@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { normalizeCriteria, acceptanceLedger, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
-import { BROAD_COMMAND, INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, needsOf, resolveExecutable } from '../lib/ecosystems.js'
+import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const snapshot = { id: 'a'.repeat(64), complete: true }
@@ -184,16 +186,27 @@ test('严格执行规则不收紧体检的测试、宽泛命令和生态依赖�
     assert.equal(TEST_COMMAND.test(command), true, command)
   }
   for (const command of ['npm *', 'PYTHON *', 'php *', 'deno *', '*']) {
-    assert.equal(BROAD_COMMAND.test(command), true, command)
+    assert.equal(isBroadCommand(command), true, command)
+  }
+  // 判据与执行侧共用：执行侧对 `xxx*` 是前缀放行，所以 `npm exec *` 与 `npm *` 是同一个洞。
+  // 不按子命令逐个列举——列举只能覆盖想到的那几个，`npm x *`、`uv run *` 这类就漏了。
+  for (const command of [
+    'npm exec *', 'npm exec --package *', 'npm x *', 'pnpm exec *', 'pnpm dlx *', 'yarn dlx *', 'bun x *',
+    'uvx *', 'uv run *', 'pipx run *', 'cargo install *', 'go install *', 'docker run *', 'composer global require *',
+    // yarn 1 的 run 找不到 script 会回退到 node_modules/.bin，bun run 能直接跑文件：都不算有界。
+    'yarn run *', 'bun run *',
+  ]) {
+    assert.equal(isBroadCommand(command), true, command)
   }
   // 清单条目可以带执行目录（`node * [.]`）：只给超宽命令加一个方括号后缀就能把它洗成
   // 「看起来限定在某目录」的合规条目，所以超宽判定必须穿透后缀看命令本身。
   for (const command of ['npm * [.]', 'node * [packages/web]', '* [packages/web]', 'PYTHON * [ a/b ]']) {
-    assert.equal(BROAD_COMMAND.test(command), true, command)
+    assert.equal(isBroadCommand(command), true, command)
   }
   // 具体命令带后缀不算超宽：后缀不是命令的一部分。
-  for (const command of ['npm run * [packages/web]', 'node test/host.test.mjs [.]']) {
-    assert.equal(BROAD_COMMAND.test(command), false, command)
+  // `npm run *` 是登记表里声明过的有界通配（只能在 scripts 里选），是唯一放过的写法。
+  for (const command of ['npm run *', 'npm run * [packages/web]', 'pnpm run *', 'node test/host.test.mjs [.]', 'npm test', 'npm run build']) {
+    assert.equal(isBroadCommand(command), false, command)
   }
   for (const [token, ids] of [
     ['"C:/工具/NODE.EXE"', ['node']], ['C:\\tools\\python3.exe', ['python']],
@@ -203,6 +216,11 @@ test('严格执行规则不收紧体检的测试、宽泛命令和生态依赖�
   assert.deepEqual(needsOf('C:\\tools\\pip3.exe'), ['python', 'python3', 'py'])
   const readiness = scopeReadiness([{ ...unit, verification: { ...unit.verification, commands: ['python -E -m pytest -q'] } }], ['python -E -m pytest -q', 'deno test --allow-all'], ['test/example.test.js'])
   assert.ok(!readiness.risks.some((risk) => risk.code === 'no-test-command'))
+  // 超宽命令是硬阻塞：`npm exec *` 等于授权安装并运行任意第三方包，不是「缺口，需显式接受」。
+  const overBroad = scopeReadiness([{ ...unit, verification: { ...unit.verification, commands: ['npm exec *'] } }], ['npm exec *'], ['test/example.test.js'])
+  assert.deepEqual(overBroad.blockers.map((item) => item.code), ['over-broad-command'])
+  assert.deepEqual(overBroad.blockers[0].commands, ['npm exec *'])
+  assert.match(overBroad.blockers[0].message, /npm exec/)
 })
 
 test('带目录的写法相对仓库根解析：宿主进程 cwd 不是仓库根时也不误报', () => {
@@ -220,6 +238,37 @@ test('带目录的写法相对仓库根解析：宿主进程 cwd 不是仓库根
   assert.equal(absolute.source, 'absolute')
   // 空 token 不猜。
   assert.equal(resolveExecutable('   ').source, 'empty')
+  assert.equal(resolveExecutable('   ').reason, 'empty')
+})
+
+test('可执行性体检不只看名字：同名目录、没有执行位的文件都不算找到', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flowgate-exec-'))
+  try {
+    // 同名目录：`existsSync` 会说「找到了」，真到执行时是 126/127。
+    mkdirSync(join(dir, 'tool-dir'))
+    const asDir = resolveExecutable('./tool-dir', { cwd: dir })
+    assert.equal(asDir.found, false)
+    assert.equal(asDir.reason, 'directory')
+    // PATH 上撞到同名目录不算找到，继续往后找。
+    assert.equal(resolveExecutable('tool-dir', { pathDirs: [dir], platform: 'linux' }).reason, 'directory')
+    // 文件但 POSIX 下没有执行位：要先 `chmod +x`。
+    writeFileSync(join(dir, 'tool-file'), '#!/bin/sh\n')
+    chmodSync(join(dir, 'tool-file'), 0o644)
+    assert.equal(resolveExecutable('./tool-file', { cwd: dir, platform: 'linux' }).reason, 'not-executable')
+    // Windows 的可执行性写在扩展名上（PATHEXT），不看权限位。
+    assert.equal(resolveExecutable('./tool-file', { cwd: dir, platform: 'win32' }).found, true)
+    // 加上执行位后 POSIX 下才算找到（Windows 上 chmod 不落执行位，跳过这一半）。
+    chmodSync(join(dir, 'tool-file'), 0o755)
+    if (process.platform !== 'win32') {
+      const asExec = resolveExecutable('./tool-file', { cwd: dir, platform: 'linux' })
+      assert.equal(asExec.found, true)
+      assert.equal(asExec.reason, '')
+    }
+    // 不存在的路径给 missing，与「是文件夹」「没权限」区分开，文案才能分三种说。
+    assert.equal(resolveExecutable('./nope', { cwd: dir }).reason, 'missing')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('工具在、它依赖的解释器不在时照样报缺口，并点名缺的是哪一层', () => {

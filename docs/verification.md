@@ -97,7 +97,7 @@
 - **`working_directory` 在 S2 / S4 受限**：`workingDirectoryDenial` 核对 cd 的实际目标。根外、无法确认以及与请求路径不一致的目录一律拒绝。
 - **子代理同一套规则**：`childDenial` 的 `scopeShell` 闭包捕获子会话 `header.cwd`，并多接一个 `workdir` 参数（`readonlyDenial` 把 `shellWorkdir(args)` 传进去）。子代理的直接 shell 调用共用目录校验，前置拒绝或最终守卫会写审计。
 - **界面说清目录**：`scopeEntryDir` 取出后缀，清单 / 待补 / 已明确不补三处都补一句「仅限 packages/web 目录内执行」。
-- **超宽判定穿透后缀**：`BROAD_COMMAND` 允许末尾 `[目录]`，`npm * [.]` 仍算超宽，加个目录洗不成合规条目。
+- **超宽判定穿透后缀**：`isBroadCommand` 允许末尾 `[目录]`，`npm * [.]` 仍算超宽，加个目录洗不成合规条目。判据与执行侧 `scopeCommandMatches` 的前缀通配共用一条：凡以 `*` 结尾就算超宽，只有登记表 `bounded` 声明过的 `npm run *` / `pnpm run *` 例外（`yarn run *`、`bun run *` 会回退到任意可执行或直接跑文件，仍算超宽）。
 
 改动范围：`lib/index.js`、`lib/ecosystems.js`、`lib/client.js`、`test/host.test.mjs`、`test/integration.test.mjs`、`test/subagents.test.mjs`、`test/client.test.mjs`、`test/acceptance.test.mjs`、`docs/development.md`、`README.md`、`CHANGELOG.md`、本文件。
 
@@ -113,7 +113,8 @@
 | AC-8 S3 / S4 子代理 shell 与主 Agent 同一套 cwd 规则 | 通过 | `test/subagents.test.mjs`「AC-8 子代理 shell 与主 Agent 同一套目录规则」；子会话在流程根跑 `node --test … [packages/web]` 被拒、`npm test` 放行、含换行命令拒且理由点名换行。同一条用例还覆盖 `workdir` 这个入口：子会话 `header.cwd` 在流程根但带 `workdir: 'packages/web'` 时，指向被批准子目录的命令放行、流程根批准的命令被拒；主 Agent 侧同样两向断言 |
 | AC-9 工作台展示带目录后缀条目时补「仅限 packages/web 目录」 | 通过 | `test/client.test.mjs`「AC-9 命令清单里带目录的条目补一句执行目录」；断言含条目原文、`仅限 packages/web 目录内执行`、`方括号后缀是执行目录`、`没有后缀的条目只认流程根目录` |
 | AC-10 补进清单自动带上被拒时所在目录的后缀 | 通过 | `test/integration.test.mjs`「AC-10 补进清单时自动带上被拒时的目录后缀」；退回 S1 后 `pendingScope.commands` 深等于 `[command + ' [packages/web]']`，重新批准后冻结清单保留带后缀条目。`test/client.test.mjs`「待补命令按目录单独勾选，无法补录的目录只显示原因」验证无效目录无法补录，同名待补命令按目录独立处理 |
-| 超宽判定不被后缀绕过 | 通过 | `test/acceptance.test.mjs`；`npm * [.]`、`node * [packages/web]`、`* [packages/web]`、`PYTHON * [ a/b ]` 仍为 true，`npm run * [packages/web]` 与 `node test/host.test.mjs [.]` 为 false |
+| 超宽判定不被后缀绕过 | 通过 | `test/acceptance.test.mjs`；`npm * [.]`、`node * [packages/web]`、`* [packages/web]`、`PYTHON * [ a/b ]` 仍为 true，`npm run *`、`npm run * [packages/web]` 与 `node test/host.test.mjs [.]` 为 false；`npm exec *`、`pnpm dlx *`、`uv run *`、`docker run *` 为 true 且以 `blockers` 拦下提交 |
+| 可执行性体检不只看名字 | 通过 | `test/acceptance.test.mjs`「可执行性体检不只看名字」用临时目录造同名目录、无执行位文件与正常可执行文件，断言 `reason` 分别为 `directory`、`not-executable`、空；`./package.json` 这类普通文件仍算找到 |
 
 限制：
 

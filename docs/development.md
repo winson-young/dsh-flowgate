@@ -219,12 +219,14 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 | `procedure-file-outside-scope` | 验证步骤点名了 scope 之外的文件 | 缺口，需显式接受 |
 | `visual-without-measurement` | 声明 `visual` 却没在 procedure 里写怎么量（自动采集只支持左右边界） | 缺口，需显式接受 |
 | `layout-method-suspicion` | 正文读起来像视觉结果（出现 width / 对齐等），却声明为 `unit` / `integration` | 只提示，不阻塞；方法仍由声明决定 |
-| `over-broad-command` | 出现 `npm *`、`node *`、`*` 这类通配（带 `[目录]` 后缀的同样算：`BROAD_COMMAND` 先剥后缀再判，加个目录洗不成合规条目），或条目数超过 `max(8, 可执行 AC 数 × 2)` | 缺口，需显式接受 |
+| `over-broad-command` | 出现 `npm *`、`node *`、`npm exec *`、`pnpm dlx *` 这类以 `*` 结尾的通配（带 `[目录]` 后缀的同样算：`isBroadCommand` 先剥后缀再判，加个目录洗不成合规条目），或条目数超过 `max(8, 可执行 AC 数 × 2)` | 阻塞，提交时就退回 |
 | `command-not-applicable` | `npm run <script>` 的脚本在 `package.json` 里不存在 | 缺口，需显式接受 |
-| `command-runtime-missing` | 命令用到的可执行体在当前 PATH 上找不到（`node`、`php`、`cargo`…），或者它本身在、它依赖的解释器不在（`npm` 在而 `node` 不在） | 缺口，需显式接受 |
+| `command-runtime-missing` | 命令用到的可执行体在这台机器上跑不起来：名字找不到、同名的是文件夹、有文件但没有执行位（POSIX 下缺 `chmod +x`），或者它本身在、它依赖的解释器不在（`npm` 在而 `node` 不在） | 缺口，需显式接受 |
 | `command-without-ac` | 命令没挂任何 AC（可能用于构建或静态检查） | 只提示，不阻塞 |
 
-`npm run *` 不算超宽：它只能在 `package.json` 的 `scripts` 里选，范围本身有限，插件一直支持这种前缀通配。
+`npm run *`（以及 `pnpm run *`）不算超宽：它只能在 `package.json` 的 `scripts` 里选，范围本身有限，插件一直支持这种前缀通配。这是登记表里唯一声明了有界写法（`bounded`）的通配，其余一律按「以 `*` 结尾就是超宽」判。`yarn run *` 与 `bun run *` 不在其中：yarn 1 的 `run` 找不到同名 script 会回退到 `node_modules/.bin` 里的任意可执行，`bun run` 能直接执行任意文件——两者都等于「任意代码」，不是「一份 scripts 清单」。
+
+判据与执行侧共用一条：`scopeCommandMatches` 对 `xxx*` 是前缀放行，所以 `npm exec *`、`pnpm dlx *`、`docker run *` 与 `npm *` 是同一个洞——等于授权安装并运行任意第三方包。这里刻意不枚举危险子命令（`exec`、`dlx`、`publish`…）：枚举只覆盖想得到的那几个，`npm x *`、`uv run *` 换个写法就漏了。
 
 ### 解释器与生态登记表
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.38
+
+- **G18 体检判定不准：危险写法认不出，程序在不在也只看名字**。两处方向相反的错判都出在体检侧字段上，而体检结论直接进入 scope 评审与 S4 验收，判错会让整套风险提示失去意义。
+  - ① **超宽命令只认「管理器名 + 单个星号」**：`BROAD_COMMAND` 是 `^(?:名字)\s+\*$|^\*$`，实测 `npm *` 命中、`npm exec *` 与 `pnpm dlx *` 不命中，而执行侧 `scopeCommandMatches` 对 `xxx*` 是前缀放行——于是 `npm exec *`（等于授权安装并运行任意第三方包）在体检里一声不响，到 S2 却真的放行。改法不是枚举危险子命令（`exec`/`dlx`/`publish` 只覆盖想得到的那几个，`npm x *`、`uv run *` 换个写法就漏），而是把判据收成与执行侧同一条：**以 `*` 结尾就算超宽**，唯一例外是登记表里声明了有界写法的 `npm run *` / `pnpm run *`（只能在 `package.json` scripts 里选）；`yarn run *` 与 `bun run *` 不算有界（yarn 1 会回退到 `node_modules/.bin` 里的任意可执行，`bun run` 能直接跑文件）。`BROAD_COMMAND` 换成 `isBroadCommand(entry)`，先剥 `[目录]` 后缀再判；顺带删掉 16 个生态条目里无人读取的 `broad` 字段，换成真正被读取的 `bounded`。
+  - ② **可执行性体检只问名字**：`resolveExecutable` 两处判定都是裸 `existsSync`，于是同名目录、没有执行位的文件都被判「找到了」，真到 S2 执行时才 126/127。改成 `statSync` 后区分三种原因（`missing` / `directory` / `not-executable`，POSIX 下判 `mode & 0o111`，Windows 的可执行性写在 PATHEXT 上故不判权限位），`reason` 一并带回返回值；PATH 上撞到同名目录会继续往后找，而不是直接判死。
+  - ③ **文案与档位跟着改**：`command-runtime-missing` 按三种原因分桶说话（「命令本身找不到：X」/「X 是个文件夹，不是可执行文件」/「X 没有执行权限，POSIX 下要 chmod +x」），修法各不相同；`over-broad-command` 从 `risks` 升为 `blockers`——清单写 `npm *` 等于授权执行任意命令，不该由用户点「接受」拍板。
+
+  验证：`test/acceptance.test.mjs` 补 `npm exec *`、`npm exec --package *`、`npm x *`、`pnpm dlx *`、`yarn dlx *`、`bun x *`、`uvx *`、`uv run *`、`pipx run *`、`cargo install *`、`go install *`、`docker run *`、`composer global require *` 判超宽并断言以 `blockers` 拦下提交，`npm run *` / `npm run * [packages/web]` 仍不超宽；新增「可执行性体检不只看名字」用临时目录造同名目录、无执行位文件与正常可执行文件，断言 `reason` 分别为 `directory` / `not-executable` / 空。并发重跑 `test/acceptance.test.mjs`（48）、`test/host.test.mjs`（469）、`test/integration.test.mjs`（45）、`test/runtime.test.mjs`（25）、`test/client.test.mjs`、`docs/verify-layout.mjs --self-test`（25）、`scripts/verify-checks.mjs`（735 calls in 13 files）全通过。版本 0.1.38。
+
 ## 0.1.37
 
 - **G29 连续退回没有收敛判据：改道只认测试、评审历史不留、退回清单把「必须修」和「可以商量」一起发给 Agent**。四道缺口合起来就是「改 → 评 → 退」这个循环没有出口：评审可以无限打回，改道保护只覆盖测试侧，次数记不下来，历史留不下来，建议还在不断派活。本轮把判据收成一条、历史留成账、清单分成两份。
