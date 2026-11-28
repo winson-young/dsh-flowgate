@@ -6464,4 +6464,77 @@ async function keepAlive(promise) {
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
 }
 
+// ---------------------------------------------------------------------------
+// G29：连续退回的判据两侧共用一条，且改道后重新计数。
+// 此前改道只认 test-rejected：评审连退三轮照转；账本 rounds 跨改道累加，
+// 改道后第一次退回又是第 3 轮，换方案等于零次机会。
+// ---------------------------------------------------------------------------
+{
+  const fx = await provenanceFixture('g29-review-stall')
+  try {
+    assert.equal((await fx.act('setGateMode', { mode: 'manual' })).status, 200)
+    assert.equal((await fx.state()).stage, 'S3')
+    // 同一处问题每轮都上报：账本按「文件 + 摘要里的符号」给它一个与行号无关的 id，
+    // 所以第二轮换个行号也仍算同一处，这正是「有没有在原地打转」要判断的东西。
+    const finding = reviewFinding({ file: 'src/session.mjs', severity: 'MAJOR', ac: 'AC-1', summary: '过期分支仍可能返回 200', evidence: 'response' })
+    const minor = reviewFinding({ file: 'src/session.mjs', severity: 'MINOR', ac: 'AC-1', summary: '命名可以更清楚', evidence: 'response' })
+    const seen = []
+    for (let round = 1; round <= 3; round += 1) {
+      if ((await fx.state()).stage === 'S2') await fx.round('flowgate_gate', {}, { decision: 'pass' })
+      const pending = fx.px.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking', findings: [finding, minor] }] })
+      await tick()
+      await fx.act('gate', { decision: 'back', to: 'S2', note: '还是同一处' })
+      const outcome = await pending
+      const view = await fx.state()
+      // 卡住记录挂在评审账本上（view.reviewLedger.stall），不是顶层字段：
+      // 它和 history 一样属于「跨轮趋势」，与这一轮的报告同生共死会看不清收敛与否。
+      seen.push({ round, stage: view.stage, scope: view.scope, stall: view.reviewLedger?.stall ?? null, ledger: view.reviewLedger, rollbacks: view.rollbacks, message: String(outcome?.message ?? '') })
+    }
+    check('G29 评审连退：前两轮留在 S2 并逐轮记账', () => {
+      assert.equal(seen[0].stage, 'S2')
+      assert.equal(seen[0].stall.streak, 1)
+      assert.equal(seen[1].stage, 'S2')
+      assert.equal(seen[1].stall.streak, 2)
+      assert.equal(seen[0].rollbacks.byReason['review-rejected'], 1)
+    })
+    check('G29 第三轮仍是同一批阻塞发现就改道 S1，而不是让人继续在同一个循环里烧 token', () => {
+      assert.equal(seen[2].stage, 'S1')
+      assert.equal(seen[2].stall.streak, 1)
+      assert.equal(seen[2].stall.redirects, 1)
+      assert.equal(typeof seen[2].stall.redirectedAt, 'string')
+      // 改道要解冻 scope：否则用户改了文档、S2 仍按旧白名单放行。
+      assert.notEqual(seen[2].scope?.frozen, true)
+    })
+    check('G29 改道留下可核对的事件，且念的是发现而不是测试缺口', () => {
+      const lines = readFileSync(join(fx.ws, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n')
+      const redirected = lines.map((line) => JSON.parse(line)).filter((entry) => entry.type === 'flow.rollback.redirected')
+      assert.equal(redirected.length, 1)
+      assert.equal(redirected[0].detail.repeats, 3)
+      assert.equal(redirected[0].detail.from, 'S2')
+      assert.equal(redirected[0].detail.to, 'S1')
+      assert.equal(redirected[0].detail.findings.length, 1)
+      assert.equal(redirected[0].detail.gaps, undefined)
+    })
+    check('G29 改道说明讲清卡在哪条发现、为什么改道、这是第几次', () => {
+      const last = seen[2].message
+      assert.match(last, /已改道 S1/)
+      assert.match(last, /src\/session\.mjs:1/)
+      assert.match(last, /过期分支仍可能返回 200/)
+      assert.match(last, /这是第 1 次改道/)
+      // 第二轮的说明还在「退回 S2 重做」阶段，也要念清卡的是哪条。
+      assert.match(seen[1].message, /退回到 S2/)
+      assert.match(seen[1].message, /过期分支仍可能返回 200/)
+    })
+    check('G29 退回清单只把必须修的交给 Agent，建议只报条数', () => {
+      const last = seen[2].message
+      assert.match(last, /退回修复清单（按 AC）/)
+      assert.match(last, /另有 1 条非阻塞发现/)
+      // 建议明细不进 Agent 的作业单：它会照着全修，于是每轮都修出新发现。
+      assert.doesNotMatch(last, /命名可以更清楚/)
+      assert.equal(seen[2].ledger.history.length, 3)
+      assert.deepEqual(seen[2].ledger.history.map((entry) => entry.blocking), [1, 1, 1])
+      assert.deepEqual(seen[2].ledger.history.map((entry) => entry.advisories), [1, 1, 1])
+    })
+  } finally { rmSync(fx.ws, { recursive: true, force: true }) }
+}
 console.log('\n全部通过：' + passed.length + ' 项')

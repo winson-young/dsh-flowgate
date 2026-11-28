@@ -261,7 +261,7 @@
 - 流程级字段 `gateMode: 'auto' | 'manual'`，任何阶段可切，fast 档默认 `auto`、strict 档默认 `manual`。自动通过只跳过「点通过」这个动作，**不放开任何权限**：不代替用户勾 shell 授权、不代替用户接受验收方案缺口，判定口径与手动通过共用 `gateValidation`。
 - 四处门禁统一走 `awaitGate`（`flowgate_doc` / `flowgate_gate` / `waitReviewGate` / `waitTestGate`）：auto 且 `gateBlockers` 为空则放行并记 `autoPassed`，否则把原因写进 `gateBlockers` 后挂起；挂起期间切模式会以 `mode-changed` 唤醒并重判。
 - `scope.commands` 改为从项目推导（`package.json` scripts、测试框架配置、`tsconfig`、`Makefile`），新增可选 `command_sources` 标注来源与对应 AC；`scopeReadiness` 增加过少与过多两侧的检查。
-- S4 缺口分类：`excluded`（环境受限）不再算缺口；`rollbackTo` 加打回预算，同一缺口指纹连续退回超过 2 次改回 S1。
+- S4 缺口分类：`excluded`（环境受限）不再算缺口；`rollbackTo` 加打回预算，同一缺口指纹连续退回超过 2 次改回 S1。（2026-11-26 订正：`gapSignature` 后来因取错字段被删除，判据统一到 `lib/ledger.js` 的 `observeStall`，测试侧与评审侧共用；现行行为见 `docs/development.md` 的[打回预算](#打回预算)。）
 
 改动范围：`lib/index.js`（`gateBlockers`、`awaitGate`、`gapSignature`、`projectProfile`、`gateValidation` 的缺口口径、`rollbackTo` 预算、`setGateMode` 接口、`view()` 的 `gateMode` / `gateBlockers` / `autoPassed`、`flowgate_doc` 参数描述与 `flowgate_status` 文案）、`lib/acceptance.js`（`excluded` 状态、`scopeReadiness` 的 `options.commandSources` / `options.project` 与七类风险码）、`lib/client.js`（`GateModeToggle`、门禁卡 `modeBar`、命令来源渲染）、`test/gatemode.test.mjs`（新增 10 条）、`test/host.test.mjs` / `test/integration.test.mjs` / `test/subagents.test.mjs`（夹具改为启动后显式切 manual）、`test/acceptance.test.mjs`（`counts` 补 `excluded`）、`package.json`（`test:gatemode` 并入 `test`）、`docs/development.md`、`docs/verification.md`。
 
@@ -276,7 +276,7 @@
 | AC-7 自动通过因阻塞停下后切回手动仍然等用户 | 通过 | 同文件「自动通过因阻塞项停下后切回每步确认仍然等用户」：切 manual 后 `doc.pending` 仍为 true，用户点批准才冻结 |
 | AC-8 非法模式被拒绝、重复设置幂等 | 通过 | 同文件「非法门禁模式被拒绝且不改流程」（409 且模式不变）与「同一模式重复设置是幂等的」 |
 | AC-9 缺口口径不再把 excluded 算作缺口 | 通过 | `lib/index.js` 的 `gateValidation` 改为 `unpassedPoints = fail + uncovered`、`gaps = total - pass - excluded`；`lib/acceptance.js` 的 `counts` 增加 `excluded`；`test/acceptance.test.mjs` 断言补 `excluded: 0` |
-| AC-10 打回预算生效 | 通过 | `lib/index.js` 的 `rollbackTo` 按 `gapSignature` 计数，超过 2 次改写目标阶段并记 `flow.rollback.redirected`；既有「S4 退回」用例仍通过（首次退回仍是 S2） |
+| AC-10 打回预算生效 | 通过（已演进） | 当轮实现：`lib/index.js` 的 `rollbackTo` 按 `gapSignature` 计数，超过 2 次改写目标阶段并记 `flow.rollback.redirected`；既有「S4 退回」用例仍通过（首次退回仍是 S2）。2026-11-26 订正：`gapSignature` 已删除（它取错字段，见 G20），判据统一为 `lib/ledger.js` 的 `observeStall`，测试侧与评审侧共用、上限 `STALL_LIMIT`（3）；现行行为见 `docs/development.md` 的[打回预算](#打回预算) |
 | AC-11 无回归 | 通过 | 逐入口实跑：内容快照 20、验收账本 30、运行版本 18、宿主 349、门禁模式 10、子代理 82、集成 33、客户端 240、安装 17，合计 799 项全通过 |
 
 ### 执行环境与方式

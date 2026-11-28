@@ -5282,6 +5282,36 @@ await check('阶段提示：回答区选项在任何视口都竖排、整行铺�
 })
 
 // ---------------------------------------------------------------------------
+// G29：评审卡上的连退趋势——单轮数字看不出是在收敛还是在发散。
+// ---------------------------------------------------------------------------
+
+await check('评审卡：同一批发现连退时画出趋势，并说明再退几轮会改道', async () => {
+  currentView = baseView('S3', {
+    review: { counts: { total: 1, critical: 0, major: 1, minor: 0, blocking: 1, advisories: 0, unscoped: 0, unverified: 0, unverifiedSevere: 0 },
+      angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking', findings: [] }] },
+    reviewLedger: {
+      round: 2,
+      stall: { streak: 2, limit: 3, redirects: 0, findings: ['f-1'] },
+      history: [{ round: 1, blocking: 1, advisories: 0 }, { round: 2, blocking: 1, advisories: 0 }],
+    },
+  })
+  const text = flat((await render(FlowDetail, {})).toJSON())
+  assert.ok(text.includes('同一批阻塞发现已连续退回 2 轮'), '应说明已经退了几轮：' + text)
+  assert.ok(text.includes('再退 1 轮就会改道 S1'), '应说明还剩几轮：' + text)
+  assert.ok(text.includes('每轮趋势：第 1 轮 阻塞 1 · 建议 0 → 第 2 轮 阻塞 1 · 建议 0'), '应列出每轮条数：' + text)
+})
+
+await check('评审卡：只有一轮时不画趋势，改道次数为 0 时不提改道', async () => {
+  currentView = baseView('S3', {
+    review: { counts: { total: 0, critical: 0, major: 0, minor: 0, blocking: 0, advisories: 0, unscoped: 0, unverified: 0, unverifiedSevere: 0 }, angles: [] },
+    reviewLedger: { round: 1, stall: null, history: [{ round: 1, blocking: 0, advisories: 0 }] },
+  })
+  const text = flat((await render(FlowDetail, {})).toJSON())
+  // 一轮都没有连退记录时这行整段不渲染：空趋势比没有更让人以为出了事。
+  assert.ok(!text.includes('每轮趋势'), '不该画只有一轮的趋势：' + text)
+  assert.ok(!text.includes('已改道'), '没改道过就不提改道：' + text)
+})
+// ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------
 

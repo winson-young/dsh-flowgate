@@ -119,7 +119,7 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 回退会重置目标阶段及后续门禁；已有代码保留，不会恢复 Git 状态。回到 S1 另清除当前有效范围和需求文档，需要重新提交并批准。升档重置评审角度和测试方向，保留开发规则选择。回退到 S2 时清空本轮报告，但不作废发现账本：上一轮说过什么、用户豁免过什么，都跨轮保留。审批链路里没有「整轮复用」这条捷径——评审只看本轮 hunk，账本按 hunk 对账出 `fixed` / `persisting`，所以每轮都必须真的按本轮改动重新下结论，而不是把旧报告搬过来。回到 S1 时账本同样保留，但改动摘要、scope 与规则的前提都变了，下一轮会从新的 diff 重新采集。
 
-评审侧另有一本跨轮的发现账本 `flow.findings[]`：每条有稳定 id（文件 + 函数名 + 归一化摘要的哈希，不含行号）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（`open` / `persisting` / `fixed` / `waived` / `refuted`）。回退只清这一轮的报告 `flow.review` 与可复用结论，账本与 `flow.waivers[]` 不跟着退。下一轮评审先按本轮 `devChanges.hunks` 对账：hunk 覆盖到的旧条目判 `fixed`，仍被上报的判 `persisting` 且 `rounds` 加一；报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。id 不含行号，所以「同一处问题换一个行号再来一次」在结构上不会发生。`blocking === 0` 时用户可一次性接受建议：服务端把本轮可见条目标 `waived` 并写 `flow.waivers[]`，此后同一 id 不再上报；同一处持续 `REVIEW_STALL_LIMIT`（3）轮触发 `flow.rollback.redirected` 改道回 S1。轮转审计每轮额外交给评审一个非改动文件（`reviewAuditCursor` 递增），n 轮覆盖整个 scope。
+评审侧另有一本跨轮的发现账本 `flow.findings[]`：每条有稳定 id（文件 + 函数名 + 归一化摘要的哈希，不含行号）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（`open` / `persisting` / `fixed` / `waived` / `refuted`）。回退只清这一轮的报告 `flow.review` 与可复用结论，账本与 `flow.waivers[]` 不跟着退。下一轮评审先按本轮 `devChanges.hunks` 对账：hunk 覆盖到的旧条目判 `fixed`，仍被上报的判 `persisting` 且 `rounds` 加一；报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。id 不含行号，所以「同一处问题换一个行号再来一次」在结构上不会发生。`blocking === 0` 时用户可一次性接受建议：服务端把本轮可见条目标 `waived` 并写 `flow.waivers[]`，此后同一 id 不再上报；同一批阻塞发现持续 `STALL_LIMIT`（3）轮触发 `flow.rollback.redirected` 改道回 S1（判据与测试侧共用 `lib/ledger.js` 的 `observeStall`，见[打回预算](#打回预算)）。轮转审计每轮额外交给评审一个非改动文件（`reviewAuditCursor` 递增），n 轮覆盖整个 scope。
 
 工作台会记住上次停留的位置：切到别的会话再点侧栏进入时，面板按 `localStorage` 里的 `dsh-flowgate.hub.memory.v1` 恢复到上次的工作区目录、展开的流程详情与流程记录分页。
 恢复顺序是先按目录进工作区页，再在列表里按 `sessionId` 找回那条流程；记忆里的目录已经从名单移除时回首页，避免停在「目录不可用」；主动点「工作区列表」时记忆一并清到首页。
@@ -257,11 +257,19 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 
 ## 打回预算
 
-S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 改代码永远修不好。同一批 AC 连续退回 3 次（`TEST_STALL_LIMIT`）时，`rollbackTo` 把目标改成 S1（写 `flow.rollback.redirected` 事件）：要么改 scope 换验证方式，要么显式接受缺口。改道后从第一轮重新数起：`streak` 置 1、`redirects` 加一、记下 `redirectedAt`。不重置的话，用户回 S1 改完 scope 再退一次就是第 4 轮，立刻又被扔回 S1——补救路径等于只给一次机会。
+S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 改代码永远修不好；评审侧同理——同一处发现在 S2 改不动（判据有争议，或这条 AC 本身不成立）时，再退一轮只是把同一段代码重采样一遍。两侧因此共用一条判据（`lib/ledger.js` 的 `observeStall`）：同一批 key 连续退回 `STALL_LIMIT`（3）轮时，`rollbackTo` 把目标改成 S1（写 `flow.rollback.redirected` 事件，测试侧带 `gaps`、评审侧带 `findings`）：要么改 scope 换验证方式，要么显式接受缺口。改道后从第一轮重新数起：`streak` 置 1、`redirects` 加一、记下 `redirectedAt`。不重置的话，用户回 S1 改完 scope 再退一次就是第 4 轮，立刻又被扔回 S1——补救路径等于只给一次机会。
 
 判据是**未通过 AC 的身份集合**，不是「id + 状态」拼出来的签名（`lib/acceptance.js` 的 `testStall` 与 `gapKey`）。身份由 id、验证方法（`method`）、验收步骤（`procedure`）三者一起构成：改道 S1 的用意就是换一种能量测的验收办法，而用户改的往往正是 `procedure`，id 一个字没变。只认 id 的话，改完再退一次又被判成原地打转，改道等于没生效。所以身份集合相同才累加，换一批（多一条、少一条、换一条、换了验证方法或步骤）就重置为 1；状态抖动（`fail` → `uncovered`）不算新缺口；顺序不参与比对。写成「id + 状态」两头都判不准：换一批不同的问题只要数量与状态组合相同就被当成原地打转，真在原地打转时状态一变又数不出来。
 
 改道必须可见：退回文案念出「卡在哪几条 AC、各是什么状态、连续几轮」，工作台门禁卡给出「还剩 N 轮」的倒计时，最后一轮明说「下一轮退回还是同一批就会改道 S1」。倒计时的轮数按「同一批还能再退几次」算，不是再减一：`TEST_STALL_MAX - streak`，streak 为 1 时是还剩 2 轮。回到 S1 后换一张说法（`redirectNotice`）：已从测试阶段改道几次、卡在哪几条 AC、以及「换一种能量测的验收办法会重新计轮次，照原样重交就又会改道」——不然用户只看到阶段突然变成 S1，不知道自己是被请回来的。
+
+评审侧的卡住记录是 `flow.reviewStall`（`{ keys, streak, reached, redirects, history, redirectedAt }`），key 是**本轮仍上报的阻塞发现 id**（`reviewStallKeys`，排序后比对）：id 由文件 + 摘要里的符号 + 归一化摘要算出、不含行号，改完换个行号仍落回同一条，所以「换个位置提同一件事」不会让计数归零；本轮一条阻塞都不剩时清空记录，下次从头数。这里刻意不读账本的 `rounds`：`rounds` 跨改道累加，改道后第一次退回又是第 3 轮，等于换方案零次机会。
+
+`flow.lastRedirect` 只在真的因连退上限改道时置位（`side: 'test' | 'review'`），退回文案据此区分「连退改道」与「升档之类别的原因退回 S1」——把后者也说成改道，用户会以为系统判定他改不动代码。
+
+`flow.reviewHistory[]` 每轮记 `{ round, blocking, advisories, at }`（最多 5 条），工作台在评审卡上画「每轮阻塞 / 建议」趋势：单轮数字看不出是在收敛还是在发散，连退几轮时这几行才是判断依据。
+
+退回清单有**两份说法**：`remediationList` 已经把条目分成 `items`（必须修）与 `advisories`（可商量），发给 Agent 的却只有 `items`（`agentNote`），建议只报条数并注明「不计入修复要求、不要主动改」；界面另给一份含明细的清单（可展开、可一键接受）。混成一条消息发出去的话 Agent 会全修，于是每轮都修出新发现，又回到同一个循环。
 
 ## 退回累计账
 

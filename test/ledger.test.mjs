@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  findingId, hunkRanges, ledgerSummary, normalizeSummary,
+  findingId, hunkRanges, ledgerSummary, normalizeSummary, observeStall,
   reconcileLedger, touchedByHunk, visibleEntries, waiveFindings,
 } from '../lib/ledger.js'
 
@@ -84,4 +84,37 @@ test('visibleEntries 只给本轮新发现与本轮仍在持续的', () => {
   assert.equal(visible.length, 1)
   assert.equal(visible[0].summary, '[y] 二')
   assert.equal(visibleEntries(first.entries, 1).length, 2)
+})
+
+test('observeStall：同一批累加、换批重置、到上限改道并留档', () => {
+  const one = observeStall({ keys: ['a', 'b'], previous: null })
+  assert.equal(one.streak, 1)
+  assert.equal(one.redirect, false)
+  const two = observeStall({ keys: ['a', 'b'], previous: one })
+  assert.equal(two.streak, 2)
+  // 换了一批（修好一条、多一条）就是进展，从第一轮重新数。
+  assert.equal(observeStall({ keys: ['a'], previous: two }).streak, 1)
+  const three = observeStall({ keys: ['a', 'b'], previous: two, at: '2026-01-01T00:00:00Z' })
+  assert.equal(three.streak, 3)
+  assert.equal(three.redirect, true)
+  assert.equal(three.redirects, 1)
+  // 改道这一轮如实报「连退了几轮」：归零由回退那一侧做，纯函数不替调用方决定现场。
+  assert.equal(three.reached, 3)
+  assert.deepEqual(three.history, [{ keys: ['a', 'b'], streak: 3, at: '2026-01-01T00:00:00Z' }])
+})
+
+test('observeStall：改道后从第一轮重新数，改道次数与历史跨轮累加', () => {
+  let state = null
+  for (let round = 1; round <= 3; round += 1) state = observeStall({ keys: ['x'], previous: state })
+  assert.equal(state.redirect, true)
+  // 回退那一侧把 streak 置 1，这里模拟它：不重置的话，用户改完 scope 再退一次就是第 4 轮，
+  // 立刻又被扔回 S1——补救路径等于只给一次机会。
+  const afterRedirect = { ...state, streak: 1 }
+  const again = observeStall({ keys: ['x'], previous: afterRedirect })
+  assert.equal(again.streak, 2)
+  assert.equal(again.redirects, 1)
+  const second = observeStall({ keys: ['x'], previous: again })
+  assert.equal(second.redirect, true)
+  assert.equal(second.redirects, 2)
+  assert.equal(second.history.length, 2)
 })

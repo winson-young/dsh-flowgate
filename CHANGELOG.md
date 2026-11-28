@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.37
+
+- **G29 连续退回没有收敛判据：改道只认测试、评审历史不留、退回清单把「必须修」和「可以商量」一起发给 Agent**。四道缺口合起来就是「改 → 评 → 退」这个循环没有出口：评审可以无限打回，改道保护只覆盖测试侧，次数记不下来，历史留不下来，建议还在不断派活。本轮把判据收成一条、历史留成账、清单分成两份。
+  - ① **判据收口**：测试侧的 `testStall` 与评审侧各写一套的连退判定合并为 `lib/ledger.js` 的纯函数 `observeStall({ keys, previous, limit })`，返回 `{ keys, streak, reached, redirects, history, redirect }`；两侧只是 key 不同（测试侧是未通过 AC 的 `gapKey`，评审侧是本轮阻塞发现的 id）。`testStall` 保留为薄包装，原 5 组用例不变。顺带修掉一条死分支：`decideGate` 从 S3 点「退回开发修复」时 reason 记成 `'user'`，`rollbackTo` 里 `reason === 'review-rejected'` 的判定在真实点击路径上永远不成立——评审侧改道是只有测试才走得到的路。现在 S3 退回记 `review-rejected`。
+  - ② **换方案不背旧账**：真改道回 S1 时把连退轮数 `streak` 置 1，旧账（`flow.findings`）继续留着供复盘。判据刻意不读账本的 `rounds`：`rounds` 跨改道累加，改道后第一次退回又是第 3 轮，等于换方案零次机会。也刻意不按「第几轮方案」隔离账本条目：换方案后同一处问题通常仍会被重新报出来，隔离会让它在新一轮里变成另一条，连退判据永远从 1 开始、再也到不了上限。
+  - ③ **作业单与提示分开**：退回清单拆成 `agentNote`（只序列化 `items`，建议仅报条数并注明「不计入修复要求、不要主动改」）与界面侧的明细清单。此前 `advisories` 与阻塞项混在同一条 JSON 里发出去，Agent 会全修，于是每轮都修出新发现。
+  - ④ **改道要讲人话**：新增 `redirectNote`，退回文案念出「卡在哪几条 AC / 哪几处发现、为什么改道、这是第几次改道」；`flow.lastRedirect` 只在真改道时置位，升档之类别的原因退回 S1 不会被说成改道。
+  - ⑤ **评审历史轻量留档**：`flow.reviewHistory[]` 每轮记 `{ round, blocking, advisories, at }`（最多 5 条），工作台在评审卡上加趋势行（「同一批阻塞发现已连续退回 N 轮…」「每轮趋势：第 N 轮 阻塞 x · 建议 y」）。
+
+  验证：`test/host.test.mjs` 新增「G29 评审连退」5 条（前两轮留在 S2 且逐轮记账、第三轮改道 S1 且 `streak` 归 1、`flow.rollback.redirected` 恰 1 条且带 `findings` 不带 `gaps`、文案含「已改道 S1」与发现位置摘要及「这是第 1 次改道」、退回清单只发 `items` 并把建议降为条数）；`test/client.test.mjs` 新增 2 条趋势行用例（连退两轮画出「每轮趋势」与「再退 1 轮就会改道」；只有一轮时不画趋势）；`test/ledger.test.mjs` 新增 2 条纯函数用例（同一批累加 / 换批重置 / 到上限改道并留档、改道后从第一轮重新数与改道次数跨轮累加）。`npm test` 十六套全 PASS。版本 0.1.37。
 ## 0.1.36
 
 - **移除「整轮复用」机制**：`flowgate_review` / `flowgate_test` 的 `reusedAngles` / `reusedDirections` 参数、`flowgate_review_run` / `flowgate_test_run` 的 `reuse` 参数、`flow.carryOver` 与视图里的 `carryOver`、回退时的 `carryOverOf` / `carryOverAdvice` / `reusePlan` / `mergeReusedAngles` / `mergeReusedDirections`、客户端评审与测试卡片上的「复用上轮」徽标和提示，全部删除。
