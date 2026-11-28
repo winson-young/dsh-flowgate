@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.39
+
+- **G34 只读命令用 \`&&\` 串成一条就被整条拒绝，连写进清单都不可能**。判定单元是「整条命令行」：\`SHELL_ESCAPE_HINTS\` 的字符类里有 \`&\`，命中即拒且不看阶段，于是 \`git status && git log --oneline -3\` 在 S1–S4 全被拒，清单录入又跑同一道检查，预先授权这条路也堵死。方向与越权相反：合法的只读组合取不到信息，S1 最吃亏。
+  - ① **判定单元拆到每段简单命令**：新增 \`lib/shellchain.js\` 的单遍词法扫描器 \`splitCommandChain\`，引号与反斜杠感知，只在引号外把 \`&&\` 当分隔符；段数上限 4；每段各自 \`stripHarmlessSuffixes\`、各自查逃逸选项、各自过只读白名单/清单，全部命中才放行，任一段不命中就指出是第几段。顺序必须是「先切段再逐段剥后缀」，否则 \`npm test 2>&1 && npm run lint\` 中间那段的 \`2>&1\` 剥不到。
+  - ② **只放开 \`&&\`**：\`;\`（无条件接着跑）、\`||\`（前一段失败后继续）、单 \`&\`（丢后台）、\`|\`（换执行体，只保留 \`| head\` / \`| tail\` 收尾）、\`(\` \`)\` \`{\` \`}\`、反引号与 \`$(\` 全部保持拒绝，并各给一句专属理由，不再是笼统一句「可能写盘或执行任意代码」。空段、超 4 段、未闭合引号也各有文案。
+  - ③ **四处判定同源**：执行侧 \`shellDenial\`、子代理只读通道 \`readonlyDenial\`、清单录入 \`normalizePendingScope\`、验收记账 \`commandAuthorized\` 共用同一套切分与 \`readonlyCommandOk\` / \`chainCoveredBy\`。\`SHELL_READONLY\` / \`SHELL_GIT_BRANCH\` / \`readonlyCommandOk\` / \`normalizeScopeDir\` 从 \`lib/index.js\` 下沉到 \`lib/shellchain.js\`，避免各写一份又出现分叉。
+  - ④ **参数还原视图**：抹白副本之外新增 \`effectiveArguments\`（去引号、按 shell 规则还原反斜杠），修掉 \`git diff --outp\ut=/tmp/x\` 与 \`git diff "--outp\ut=/tmp/x"\` 两条绕过——旧实现把 \`\X\` 连同下一个字符抹成空格，逃逸检查看不见 \`--output\`，而 git 真的写了盘。
+  - ⑤ **验收记账对齐执行侧**：\`commandAuthorized\` 先看只读白名单，再按段比对清单；只比命令不比目录（执行目录要到执行时才知道，验收证据里没有这个字段）。
+  - ⑥ **界面文案**：命令清单说明写明「用 && 连接的多段命令，每一段都单独判定：要么整条写进清单，要么每一段各自在清单里」。
+
+  验证：\`test/host.test.mjs\` 新增三组 G34 用例（四阶段放行 \`git status && git log --oneline -3\` / \`ls && pwd\` / \`git status && git diff\`、段内无害收尾 \`git status && git log | head -5\`、引号里的 \`&&\` 与 \`|\` 当参数；一段不合法整条拒并指出段号、部分覆盖不放行、只读+清单混合放行；\`||\` \`;\` \`&\` \`| cat\` 空段 5 段 未闭合引号全部拒，反斜杠/引号拼接仍被识别）。\`test/acceptance.test.mjs\` 新增只读命令记账用例。全量 \`node scripts/run-tests.mjs\` 16 套 PASS。版本 0.1.39。
+
 ## 0.1.38
 
 - **G18 体检判定不准：危险写法认不出，程序在不在也只看名字**。两处方向相反的错判都出在体检侧字段上，而体检结论直接进入 scope 评审与 S4 验收，判错会让整套风险提示失去意义。

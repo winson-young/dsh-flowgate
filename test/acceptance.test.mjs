@@ -770,6 +770,20 @@ test('环境受限不是写句理由就免检：探测命令、退出码、失�
   reviewOnly.review = report([{ ac: 'AC-1', status: 'excluded', method: 'unit', excludeReason: '没有浏览器', summary: '探测失败', probe: { command: 'npx playwright test', exitCode: 1, failure: 'ENOENT' }, version: snapshot.id }])
   assert.match(acceptanceLedger(reviewOnly, snapshot).items[0].reason, /评审阶段不能把验收标准标记为环境受限/)
 })
+test('只读命令不写进清单也能记账，与执行侧的只读通道同源', () => {
+  // 执行侧对只读白名单命令（git status / ls / pwd…）不看清单；记账若只比清单，
+  // 就会把「确实放行过、也确实跑了」的命令记成 uncovered，S4 永远过不去。
+  const flow = flowOf()
+  flow.test = report([evidence('AC-1', { command: 'git status && git log --oneline -3' })])
+  assert.equal(statusOf(flow), 'pass')
+  // 清单里没有、又不是只读：仍然 uncovered，只读通道不是万能放行。
+  flow.test = report([evidence('AC-1', { command: 'rm -rf src' })])
+  assert.equal(statusOf(flow), 'uncovered')
+  // 探测命令走同一条判定：只读命令不需要先进清单。
+  const probeFlow = excludedFlow({ probe: { command: 'git status', exitCode: 1, failure: 'not a git repository' } })
+  assert.equal(statusOf(probeFlow), 'excluded')
+})
+
 test('任务 ID 不代表完成，开发提交与流程取消也不能变成执行成功', () => {
   const flow = flowOf()
   flow.devChanges = { files: [] }

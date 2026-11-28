@@ -4138,6 +4138,10 @@ for (const [kind, reason, expected] of [
       [['   '], /空命令条目/],
       [['x'.repeat(400)], /超过 300 字/],
       [['node -e "process.exit(0)"'], /永远不会被放行/],
+      // 引号不改变参数含义：git 收到的还是 --output，写成 "--output=x" 一样会写盘。
+      // 录入与执行都看「去掉引号之后的那串参数」，否则加一对引号就能绕过。
+      [['git diff "--output=evil.patch"'], /永远不会被放行/],
+      [['bash -c "rm -rf src"'], /永远不会被放行/],
       // 换行是命令分隔符：一条条目里写两条命令，放行的永远只是第一行。
       [['npm run build\nrm -rf src'], /换行/],
       // 换行落在目录后缀前面也得拦：后缀正则的 `\s+\[` 会把那个换行当成空白吃掉，
@@ -4162,7 +4166,9 @@ for (const [kind, reason, expected] of [
         files_expected_to_change: ['src/cmd.ts'],
         // 无效条目必须在 S1 就报错。原来空白与超长会被静默剔掉、`node -e *` 会被安静存下来：
         // 界面显示「已经授权」，实际每次都被逃逸检查拦掉，用户与 Agent 都以为放行过了。
-        commands: ['  npm test  ', 'npm test', 'npm run *', 'node test/host.test.mjs'],
+        // G34：`&&` 连起来的只读组合以前连写进清单都不可能（录入用同一道逃逸检查）。
+        // 现在录入与执行共用同一套切分：能跑的命令才写得进去，写得进去的也一定跑得起来。
+        commands: ['  npm test  ', 'npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'],
         capabilities: ['改 cmd.ts'],
         out_of_scope_explicitly: [],
         acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权' }],
@@ -4172,7 +4178,7 @@ for (const [kind, reason, expected] of [
     const approvedCmd = await act('doc', { decision: 'approve' })
     await cmdDoc
     check('scope 命令清单规范化：去空、去重、保留原顺序', () => {
-      assert.deepEqual(approvedCmd.body.scope.data.in_scope.commands, ['npm test', 'npm run *', 'node test/host.test.mjs'])
+      assert.deepEqual(approvedCmd.body.scope.data.in_scope.commands, ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'])
     })
 
     const listExact = await cx.guard('bash', { command: 'npm test' })
@@ -4282,6 +4288,94 @@ for (const [kind, reason, expected] of [
       assert.ok(shellDenial(listed, { command: 'npm run build\nrm -rf src' }))
       // 单独的 \r 同样是分隔符：只加 \n 会留下 CR 这条缝。
       assert.ok(shellDenial(flowOf('S2', ['npm test']), { command: 'npm test\rrm -rf src' }))
+    })
+    // G34：`&&` 串起来的只读组合原来在四个阶段里整条被拒，连写进清单都不可能。
+    // 判定单元从「整条命令行」拆到「每段简单命令」之后，两段都合法就放行。
+    check('G34 两段只读命令用 && 连接在四个阶段都放行', () => {
+      for (const stage of ['S1', 'S2', 'S3', 'S4']) {
+        const flow = flowOf(stage, [])
+        assert.equal(shellDenial(flow, { command: 'git status && git log --oneline -3' }), null, stage)
+        assert.equal(shellDenial(flow, { command: 'ls && pwd' }), null, stage)
+        assert.equal(shellDenial(flow, { command: 'git status && git diff' }), null, stage)
+      }
+      // 无害收尾可以落在中间那一段：先切段再剥后缀，不能因为段里有 `|` 就把整条链判成管道。
+      assert.equal(shellDenial(flowOf('S2', []), { command: 'git status && git log | head -5' }), null)
+      // 引号里的 `&&` / `|` 是参数，不是分隔符。
+      assert.equal(shellDenial(flowOf('S1', []), { command: 'git status "&& rm -rf x"' }), null)
+      assert.equal(shellDenial(flowOf('S1', []), { command: 'git log --grep="fix|bug"' }), null)
+    })
+    check('G34 一段不合法就整条拒，并指出是哪一段', () => {
+      const listed = flowOf('S2', ['npm test'])
+      const second = shellDenial(listed, { command: 'npm test && rm -rf src' })
+      assert.ok(second)
+      assert.match(second, /第 2 段/)
+      // 清单里有 npm test，不等于批准了「npm test 后面再接任意一条」。
+      assert.ok(shellDenial(listed, { command: 'npm test && npm run lint' }), '部分覆盖不能放行')
+      // 每段各自被批准过才放行。
+      assert.equal(shellDenial(flowOf('S2', ['npm test', 'npm run lint']), { command: 'npm test && npm run lint' }), null)
+      // 整条链作为一条条目写进清单也算批准过：用户看到的就是这一整行。
+      assert.equal(shellDenial(flowOf('S2', ['npm test && npm run lint']), { command: 'npm test && npm run lint' }), null)
+      // 多出第三段就不算了：覆盖必须正好对得上。
+      assert.ok(shellDenial(flowOf('S2', ['npm test', 'npm run lint']), { command: 'npm test && npm run lint && npm publish' }))
+      // 只读与清单可以混着来：第一段只读、第二段在清单里。
+      assert.equal(shellDenial(flowOf('S2', ['npm run lint']), { command: 'git status && npm run lint' }), null)
+      // S1 / S3 没有清单通道，第二段是变更性命令照样拒。
+      assert.ok(shellDenial(flowOf('S1', ['npm run lint']), { command: 'git status && npm run lint' }))
+    })
+    check('G34 只放开 &&：其余分隔符各有专属理由，段数有上限', () => {
+      const flow = flowOf('S2', ['npm test'])
+      for (const [command, pattern] of [
+        ['git status || true', /\|\|/],
+        ['git status; git log', /无条件接着跑/],
+        ['git status &', /后台/],
+        ['git status | cat', /把输出交给另一个程序/],
+        ['git status &&', /两边都必须是完整命令|空段/],
+        ['&& git status', /两边都必须是完整命令|空段/],
+        ['git status && node -e "process.exit(0)"', /第 2 段含解释器内联/],
+        ['git status && git diff --output=evil.patch', /第 2 段含把输出写进文件/],
+      ]) {
+        const denial = shellDenial(flow, { command })
+        assert.ok(denial, command + ' 不该被放过')
+        assert.match(denial, pattern, command)
+      }
+      // 不设上限等于把一次调用变成一整个脚本。
+      const long = shellDenial(flow, { command: 'pwd && pwd && pwd && pwd && pwd' })
+      assert.ok(long)
+      assert.match(long, /最多.*4 段/)
+      // 未闭合引号不能靠「后面还有一段」蒙过去：切分直接失败。
+      assert.ok(shellDenial(flow, { command: 'git status && git log --grep="x' }))
+    })
+    // 引号只是写法，不改变参数含义：加一对引号不能把写盘选项或内联执行藏起来。
+    check('G34 反斜杠与引号拼接也拼不回一个逃逸选项', () => {
+    // shell 会把 \X 还原成 X、把相邻的引号片段拼成一个参数：--outp\ut 与 --out"put" 交给 git
+    // 的都是 --output。只按「抹白副本」判的话两者都看不见，等于给出两条绕过通道。
+    for (const command of ['git diff --outp\\ut=/tmp/x', 'git diff --outp\'\'ut=/tmp/x', 'git diff --out"put"=x']) {
+      const denied = shellDenial(flowOf('S1', []), { command })
+      assert.ok(denied, command)
+      assert.match(denied, /把输出写进文件/, command)
+    }
+    assert.equal(shellDenial(flowOf('S1', []), { command: 'git log --grep="a\\|b"' }), null)
+  })
+
+  check('G34 引号里的写盘选项与内联执行照样被识别', () => {
+      for (const command of [
+        'git diff "--output=evil.patch"',
+        'git log "--output=evil.patch"',
+        'git status && git diff "--output=evil.patch"',
+      ]) {
+        const denial = shellDenial(flowOf('S1', []), { command })
+        assert.ok(denial, command + ' 不该被放过')
+        assert.match(denial, /把输出写进文件/, command)
+      }
+      for (const command of ['bash -c "rm -rf src"', 'node "-e" "process.exit(0)"', 'git status && pwsh -Command "Remove-Item src"']) {
+        const denial = shellDenial(flowOf('S1', []), { command })
+        assert.ok(denial, command + ' 不该被放过')
+        assert.match(denial, /解释器内联执行/, command)
+      }
+      // 反过来不能误伤：引号里的普通文字既不是选项也不是分隔符。
+      for (const command of ['git log --grep="fix|bug"', 'git log --oneline --grep="-e"', 'git status "&& rm -rf x"']) {
+        assert.equal(shellDenial(flowOf('S1', []), { command }), null, command)
+      }
     })
     // AC-2：条目带目录后缀时，剥掉后缀剩下的命令仍然按前缀通配匹配。
     check('AC-2 带目录后缀的条目剥掉后缀后仍按前缀通配', () => {
