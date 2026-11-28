@@ -8,6 +8,42 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 命令身份收口：一处归一，三处共用（2026-11-29）
+
+需求：用户原文「G25『无害输出后缀』在三处用了三种口径，这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「按你说的方案修复，多开几个子进程或者智能体并发回归测试」。
+
+复核结论：报告原文的前两处（录入存原文、执行先剥壳）在当前版本成立；第三处「子代理用未剥壳原文判逃逸」已不成立——子代理通道的 `childDenial` 走 `scopeCommandMatches` → `chainCoveredBy`，与执行侧同源。真正的残留是第四处：[lib/acceptance.js](../lib/acceptance.js) 的 `scopeReadiness` 用 `commandList.includes(command)` 做严格字符串相等，而 `commandList` 保留清单原文（含无害收尾与 `[目录]` 后缀），于是执行侧放行的命令在 S1 体检里报 `ac-command-not-authorized` 与 `supplemented-command-dropped`，scope 卡在 S1 批不下来。
+
+| 场景 | 执行侧（修复前） | S1 体检（修复前） | 修复后两侧 |
+| :--- | :--- | :--- | :--- |
+| 清单 `npm test 2>&1 \| tail -20`，AC 写 `npm test` | 放行 | `ac-command-not-authorized` | 都放行 |
+| 清单 `npm test`，AC 写 `npm test 2>&1` | 放行 | `ac-command-not-authorized` | 都放行 |
+| 清单 `npm  test`（双空格），AC 写 `npm test` | 放行 | `ac-command-not-authorized` | 都放行 |
+| 清单 `npm run build [packages/web]`，AC 照抄带后缀形态 | 放行 | `ac-command-not-authorized` | 都放行 |
+| 清单 `npm test` + `npm run lint`，AC 写整链 | 放行 | `ac-command-not-authorized` | 都放行 |
+| 清单 `node --check *`，AC 写 `node --check lib/index.js` | 放行 | `ac-command-not-authorized` + `over-broad-command` | 越权项消失，超宽提示保留 |
+| 清单 `npm test`，AC 写 `npm test --watch` | 拒绝 | 报阻塞 | 都拒绝（不变） |
+
+方案四步：
+
+- **唯一出口**：`lib/shellchain.js` 新增 `normalizeCommand(command)`（空白归一 → `stripHarmlessSuffixes` → 再归一 → `commandIdentity`）与 `commandCoveredBy(commands, command)`。清单条目先 `scopeEntryCommand` 剥目录后缀再归一，交给 `chainCoveredBy`；待判定命令先按原文判，再按剥掉目录后缀的形态判一次。
+- **录入即归一**：`lib/index.js` 清单录入循环先 `normalizeCommand`，为空（只写了收尾）当场报错，否则按 `scopeCommandEntry(canonical, parsed.dir)` 入库。清单从此只有一种写法。
+- **体检换成覆盖判定**：`lib/acceptance.js` 的 `commandAuthorized` 改为 `commandCoveredBy`；`scopeReadiness` 的 `commandList.includes(command)`、删条核对、补录作证核对全部改走同一判定，`attested` 由 Set 改数组。
+- **补录侧与队列侧收口**：`supplementScopeCommands` 的补录映射先 `normalizeCommand` 再 `scopeCommandEntry`，去重从 `commands.includes` 换成 `commandCoveredBy`；申请单条目存归一写法；`reconcileScopeQueues` 的出队判定、`resolveChosenCommands` 的选择匹配、`scopeRequests` 的 `attestedBy` 核对全部改走同一判定。清单入库早已归一，但补录进来的仍是 Agent 拼出来的原文，队列因此清不掉、门禁反复追问。
+- **来源标注与「不补」文案归一**：`command_sources` 的匹配从 `commands.includes(command)` 改为 `commandCoveredBy`，命中后存那条清单条目（界面按同一条串比对）；用户点「不补」时带出的 `declinedCommands` 先 `normalizeCommand`，唤醒载荷与 `scope.command_gap_decided` 事件不再出现输出收尾。
+- **文案统一**：新增 `describeScopeCommand`，把 `npm run build [packages/web]` 说成 `npm run build（在 packages/web 目录执行）`。`directionPrompt`（测试子代理提示词）、`reopenedMessage`（补录后退回 S1 的说明）、`wakeNotesText`（等待期间补了/不补的通知）三处不再把带方括号的清单原文直接拼进去，并明确 AC 的 `verification.commands` 写命令本体、输出收尾不必照抄。旧文案教 Agent「照抄含目录后缀的原文」，Agent 连方括号一起执行，就成了一条对不上的新命令。
+
+| 验收项 | 状态 | 证据与限制 |
+| --- | --- | --- |
+| 归一与覆盖判定的正反向 | 通过 | [test/command-identity.test.mjs](../test/command-identity.test.mjs) 24 条：`normalizeCommand` 三种形态、`commandCoveredBy` 十种正反向（含清单比命令更宽、只覆盖一段、空清单）、`describeScopeCommand` 的四种形态、来源标注的覆盖匹配、剥壳只剥段尾不剥中间真管道 |
+| S1 体检不再误报 | 通过 | 同文件五组体检用例断言 `blockers` 为空；清单外命令与更宽的 AC 仍报 `ac-command-not-authorized` |
+| 补录核对同源 | 通过 | 「补进清单的命令换了写法不算被删」与「没人作证的补录命令仍然报出来」两条 |
+| 新套件进入默认链路 | 通过 | `package.json` 增 `test:identity`；`scripts/run-tests.mjs` 增 `identity` 套件（`conditional`，夹具无 `test/` 时不接入）；`test/test-runner.test.mjs` 的套件数断言 15 → 16 |
+| 全量回归 | 通过 | `node scripts/run-tests.mjs` 十七套 PASS：revisions / provenance / acceptance / identity / ledger / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner |
+| 版本戳 | 通过 | `node scripts/stamp-revisions.mjs --check` 输出 `Module revisions verified (8 modules).` |
+
+限制：以上均为本机自动化验证，未在真实 DSH 宿主里重启后实机点一遍；`test/command-identity.test.mjs` 只覆盖 `lib/shellchain.js` 与 `lib/acceptance.js` 的纯函数层，工具层的放行路径由 `test/host.test.mjs` 与 `test/integration.test.mjs` 覆盖。
+
 ## 受限沙箱下的测试链路自证（2026-11-27）
 
 需求：用户原文「这个问题还存在吗？」（承接 G13：五处 `check()` 传空函数），随后授权「做元验证吧」并贴来外部建议「DSH 沙箱拦的是管道 stdio 派生进程，试试文件描述符」。本条同时记录元验证落地与 EPERM 移植两件事。

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.40
+
+- **G25 同一条命令在录入、执行、验收体检三处用了三套口径**。清单允许保存 `npm test 2>&1 | tail -20` 的原文，执行时先 `stripHarmlessSuffixes` 剥成 `npm test` 再比对，验收体检却拿清单原文与 AC 里写的命令做严格字符串相等——于是「执行能跑、验收不认账」，一条 `ac-command-not-authorized` 把 scope 卡在 S1 批不下来。`lib/acceptance.js` 顶部注释早已写明要避免这种分叉，实际没修到。
+  - ① **立唯一出口**：`lib/shellchain.js` 新增 `normalizeCommand(command)`（空白归一 → 剥无害收尾 → 再归一 → `commandIdentity`）与 `commandCoveredBy(commands, command)`。后者把清单条目先 `scopeEntryCommand` 剥目录后缀、再 `normalizeCommand` 归一，交给已有的 `chainCoveredBy` 判定；待判定的一侧先按原文判，再按剥掉目录后缀的形态判一次，因为 AC 的 `verification.commands` 按约定要连目录后缀一起照抄。
+  - ② **录入时存规范化写法**：`lib/index.js` 的清单录入循环先算 `canonical = normalizeCommand(parsed.command)`，为空（只写了 `2>&1` 这类收尾）就当场报「这条命令只有输出收尾」，否则按 `scopeCommandEntry(canonical, parsed.dir)` 入库。清单从此只有一种写法，用户抄哪条都一样。
+  - ③ **体检侧全部换成覆盖判定**：`lib/acceptance.js` 的 `commandAuthorized` 改为 `commandCoveredBy`；`scopeReadiness` 里 `commandList.includes(command)` 的严格相等换成 `!commandAuthorized(command, commandList)`；`supplementedCommands` 的删条核对与补录作证核对一并改掉，`attested` 从 Set 换成数组以便按同一判定比对。
+  - ④ **补录侧与队列侧也收口**：`supplementScopeCommands` 的补录映射同样先 `normalizeCommand` 再 `scopeCommandEntry`（只写了 `2>&1` 这类收尾时当场报「没有可执行的命令本体」），去重从 `commands.includes` 改为 `commandCoveredBy`；申请单的 `entry` 存归一写法；`reconcileScopeQueues` 的出队判定与 `resolveChosenCommands` 的选择匹配、`scopeRequests` 的 `attestedBy` 核对一并改走同一判定。此前清单入库已归一，但补录进来的仍是 Agent 拼出来的原文，队列清不掉、门禁反复追问。
+  - ⑤ **来源标注与「不补」文案同样归一**：`command_sources` 的匹配原本是 `commands.includes(command)`（归一后的清单 vs Agent 自填原文），写法一差来源标注就被静默丢掉；改成 `commandCoveredBy` 命中后直接存那条清单条目，界面按同一条串比对才显示得出来。用户点「不补」时带出的 `declinedCommands` 也先 `normalizeCommand`，唤醒载荷与 `scope.command_gap_decided` 事件里不再出现 `2>&1 | tail -20` 这类收尾。
+  - ⑥ **提示词只说命令本体**：新增 `describeScopeCommand`，把 `npm run build [packages/web]` 说成 `npm run build（在 packages/web 目录执行）`。`directionPrompt`（测试子代理提示词）与 `reopenedMessage`（补录后退回 S1 的说明）不再把带方括号的清单原文直接拼进去，并明确 AC 的 `verification.commands` 写命令本体、输出收尾不必照抄。旧文案教 Agent「照抄含目录后缀的原文」，Agent 连方括号一起执行，就变成一条对不上的新命令。
+
+  验证：新增 `test/command-identity.test.mjs` 24 条（`normalizeCommand` 三种、`commandCoveredBy` 十种正反向、S1 体检五组、补录核对两条、`describeScopeCommand` 四种、来源标注覆盖匹配一条、剥壳行为不变），并接入默认链路（`package.json` 增 `test:identity`，`scripts/run-tests.mjs` 增 `identity` 套件，`test/test-runner.test.mjs` 的套件数断言 15 → 16）。全量 `node scripts/run-tests.mjs` 十七套 PASS（revisions / provenance / acceptance / identity / ledger / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）。版本 0.1.40。
+
 ## 0.1.39
 
 - **G34 只读命令用 \`&&\` 串成一条就被整条拒绝，连写进清单都不可能**。判定单元是「整条命令行」：\`SHELL_ESCAPE_HINTS\` 的字符类里有 \`&\`，命中即拒且不看阶段，于是 \`git status && git log --oneline -3\` 在 S1–S4 全被拒，清单录入又跑同一道检查，预先授权这条路也堵死。方向与越权相反：合法的只读组合取不到信息，S1 最吃亏。

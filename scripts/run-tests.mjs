@@ -21,6 +21,8 @@ const conditional = (file, entry) => {
 const testSuites = [
   ['provenance', 'test:provenance', tap],
   ['acceptance', 'test:acceptance', tap],
+  // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
+  ...conditional('test/command-identity.test.mjs', ['identity', 'test:identity', tap]),
   ...conditional('test/ledger.test.mjs', ['ledger', 'test:ledger', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
