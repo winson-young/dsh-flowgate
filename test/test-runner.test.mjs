@@ -57,7 +57,7 @@ test('默认测试汇总过期指纹，继续运行其余十套且不改写模�
   const cwd = join(temp(t), 'test project')
   for (const dir of ['lib', 'scripts']) mkdirSync(join(cwd, dir), { recursive: true })
   // capture-child.mjs 是 run-tests.mjs 的直接依赖（受限沙箱里靠它捕获子进程输出），夹具必须一起复制。
-  for (const file of ['scripts/run-tests.mjs', 'scripts/stamp-revisions.mjs', 'scripts/capture-child.mjs', ...HOST_MODULES.map((name) => 'lib/' + name)]) {
+  for (const file of ['scripts/run-tests.mjs', 'scripts/stamp-revisions.mjs', 'scripts/capture-child.mjs', ...HOST_MODULES.map((name) => 'lib/' + name), 'lib/ledger.js']) {
     copyFileSync(join(root, file), join(cwd, file))
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -265,7 +265,7 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   assert.equal(runner.completion, suiteFor('provenance').completion)
   assert.equal(suites[0].name, 'revisions')
   assert.equal(suites[suites.length - 1].name, 'runner')
-  assert.equal(suites.length, 14 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.equal(suites.length, 15 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('接上输出通道时子进程输出不进汇总通道', (t) => {

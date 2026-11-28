@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  findingId, hunkRanges, ledgerSummary, normalizeSummary,
+  reconcileLedger, touchedByHunk, visibleEntries, waiveFindings,
+} from '../lib/ledger.js'
+
+test('findingId 只认文件与摘要，不认行号与标点', () => {
+  const a = findingId({ file: 'a/b.js', line: 3, summary: '[run · 未引用] 没有校验 第 3 行' })
+  const b = findingId({ file: './a/b.js', line: 99, summary: '[run · 未引用] 没有校验 第 88 行' })
+  assert.equal(a, b)
+  assert.notEqual(a, findingId({ file: 'a/b.js', line: 3, summary: '[run · 未引用] 校验了' }))
+  // 同一个文件用反斜杠写还是同一个 id：Windows 上两种写法都会出现。
+  assert.equal(a, findingId({ file: 'a\\b.js', line: 3, summary: '[run · 未引用] 没有校验 第 3 行' }))
+})
+
+test('normalizeSummary 去掉行号与标点', () => {
+  assert.equal(normalizeSummary('[run] 第 12 行：没有校验。'), 'run没有校验')
+})
+
+test('hunkRanges 不给删除行分配新行号', () => {
+  const ranges = hunkRanges([{ file: 'a.js', start: 10, lines: [
+    { kind: 'del', text: 'x' }, { kind: 'ctx', text: 'y' }, { kind: 'add', text: 'z' },
+  ] }])
+  assert.equal(touchedByHunk(ranges, 'a.js', 10), true)
+  assert.equal(touchedByHunk(ranges, 'a.js', 11), true)
+  assert.equal(touchedByHunk(ranges, 'a.js', 12), false)
+})
+
+test('第一轮新增，第二轮同一处变 persisting 并累计轮数', () => {
+  const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MAJOR' }
+  const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
+  assert.equal(first.entries.length, 1)
+  assert.equal(first.entries[0].state, 'open')
+  assert.equal(first.entries[0].rounds, 1)
+  assert.deepEqual(first.added, [first.entries[0].id])
+  // 行号变了但摘要还是同一处：必须落回同一个 id，而不是又开一案。
+  const second = reconcileLedger({ entries: first.entries, submitted: [{ ...finding, line: 12 }], hunks: [], round: 2 })
+  assert.equal(second.entries.length, 1)
+  assert.equal(second.entries[0].state, 'persisting')
+  assert.equal(second.entries[0].rounds, 2)
+  assert.equal(second.entries[0].lastSeenRound, 2)
+  assert.equal(second.entries[0].firstSeenRound, 1)
+  assert.equal(ledgerSummary(second.entries).worstStreak, 2)
+})
+
+test('本轮 hunk 覆盖了它所在的行就判 fixed', () => {
+  const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MAJOR' }
+  const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
+  const hunks = [{ file: 'a.js', start: 9, lines: [{ kind: 'ctx' }, { kind: 'add' }, { kind: 'add' }] }]
+  const second = reconcileLedger({ entries: first.entries, submitted: [], hunks, round: 2 })
+  assert.equal(second.entries[0].state, 'fixed')
+  assert.equal(second.entries[0].fixedRound, 2)
+})
+
+test('fixed 之后再次上报当成新开的一案', () => {
+  const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MAJOR' }
+  const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
+  const hunks = [{ file: 'a.js', start: 10, lines: [{ kind: 'add' }] }]
+  const fixed = reconcileLedger({ entries: first.entries, submitted: [], hunks, round: 2 })
+  const again = reconcileLedger({ entries: fixed.entries, submitted: [finding], hunks: [], round: 3 })
+  assert.equal(again.entries[0].state, 'open')
+  assert.equal(again.entries[0].rounds, 1)
+  assert.equal(again.entries[0].firstSeenRound, 3)
+})
+
+test('waived 的发现不再回流，也不覆盖账本', () => {
+  const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MINOR' }
+  const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
+  const id = first.entries[0].id
+  const waived = waiveFindings(first.entries, [id], { at: '2026-01-01', note: '不改' })
+  const again = reconcileLedger({ entries: waived, submitted: [finding], hunks: [], round: 2 })
+  assert.deepEqual(again.waived, [id])
+  assert.equal(again.entries[0].state, 'waived')
+  assert.equal(again.entries[0].rounds, 1)
+})
+
+test('visibleEntries 只给本轮新发现与本轮仍在持续的', () => {
+  const one = { file: 'a.js', line: 1, summary: '[x] 一', severity: 'MAJOR' }
+  const two = { file: 'b.js', line: 2, summary: '[y] 二', severity: 'MAJOR' }
+  const first = reconcileLedger({ entries: [], submitted: [one, two], hunks: [], round: 1 })
+  const second = reconcileLedger({ entries: first.entries, submitted: [two], hunks: [], round: 2 })
+  const visible = visibleEntries(second.entries, 2)
+  assert.equal(visible.length, 1)
+  assert.equal(visible[0].summary, '[y] 二')
+  assert.equal(visibleEntries(first.entries, 1).length, 2)
+})

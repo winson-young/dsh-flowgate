@@ -4711,19 +4711,19 @@ await check('S2展示自动修复清单与建议数量', async () => {
 
 await check('零阻塞仍显示完整严重度与未覆盖AC，fast只折叠余项', async () => {
   const findings = Array.from({ length: 5 }, (_, index) => ({ severity: 'MINOR', summary: 'minor-' + index, file: 'src/auth/session.ts', ac: 'AC-1', acMatched: true, fileInScope: true }))
-  currentView = baseView('S3', { acceptance: acceptanceOf(['uncovered']), review: { counts: { total: 5, critical: 0, major: 0, minor: 5, blocking: 0, advisories: 5, unscoped: 0 }, fresh: 1, reused: [], angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings }] } })
+  currentView = baseView('S3', { acceptance: acceptanceOf(['uncovered']), review: { counts: { total: 5, critical: 0, major: 0, minor: 5, blocking: 0, advisories: 5, unscoped: 0 }, angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings }] } })
   const tree = (await render(FlowDetail, {})).toJSON()
   const text = flat(tree)
-  for (const wanted of ['无阻塞项', '共 5 条发现', 'MINOR 5', '未覆盖 1', '本轮评审 1', '展开其余 2 条发现', 'minor-4']) assert.ok(text.includes(wanted), text)
+  for (const wanted of ['无阻塞项', '共 5 条发现', 'MINOR 5', '未覆盖 1', '共 1 个角度', '展开其余 2 条发现', 'minor-4']) assert.ok(text.includes(wanted), text)
   const details = findTags(tree, 'details').find((node) => flat(node).includes('展开其余'))
   assert.ok(details && !details.props.open, '余项使用原生details折叠，所有发现仍在树内')
   assert.equal(findTags(details, 'div').filter((node) => node.props.className === 'fg-item fg-finding').length, 2)
 })
 
 await check('摘要分开实现验证生效执行，技术哈希仅在诊断详情内', async () => {
-  currentView = baseView('S2', { acceptance: acceptanceOf(['uncovered']), runtime: { status: 'unverified', hostRevision: 'host-hash', expectedClientRevision: 'client-hash' }, snapshot: { id: 'snapshot-hash', complete: false, files: [], errors: ['读取失败'] }, stageSummary: { implementation: { status: 'complete', text: '已完成实现' }, verification: acceptanceOf(['uncovered']).counts, runtime: { status: 'unverified', text: '页面尚未核对' }, execution: { status: 'idle', text: '等待独立验证' }, review: { fresh: 1, reused: 2, total: 3 }, test: { fresh: 2, reused: 1, total: 3 } } })
+  currentView = baseView('S2', { acceptance: acceptanceOf(['uncovered']), runtime: { status: 'unverified', hostRevision: 'host-hash', expectedClientRevision: 'client-hash' }, snapshot: { id: 'snapshot-hash', complete: false, files: [], errors: ['读取失败'] }, stageSummary: { implementation: { status: 'complete', text: '已完成实现' }, verification: acceptanceOf(['uncovered']).counts, runtime: { status: 'unverified', text: '页面尚未核对' }, execution: { status: 'idle', text: '等待独立验证' }, review: { total: 3 }, test: { total: 3 } } })
   const tree = (await render(FlowDetail, {})).toJSON()
-  for (const text of ['实现：', '验证：', '生效：', '执行：', '已完成实现', '页面尚未核对', '等待独立验证', '采集不完整', '读取失败', '评审：本轮 1 · 复用 2 · 合计 3']) assert.ok(flat(tree).includes(text), text)
+  for (const text of ['实现：', '验证：', '生效：', '执行：', '已完成实现', '页面尚未核对', '等待独立验证', '采集不完整', '读取失败', '评审：3 个角度']) assert.ok(flat(tree).includes(text), text)
   const diagnostics = findTags(tree, 'details').find((node) => flat(node).includes('技术诊断'))
   assert.ok(flat(diagnostics).includes('host-hash'))
   assert.ok(!diagnostics.props.open)

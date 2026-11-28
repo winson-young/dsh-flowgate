@@ -21,6 +21,7 @@ const conditional = (file, entry) => {
 const testSuites = [
   ['provenance', 'test:provenance', tap],
   ['acceptance', 'test:acceptance', tap],
+  ...conditional('test/ledger.test.mjs', ['ledger', 'test:ledger', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],

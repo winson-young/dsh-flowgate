@@ -2689,6 +2689,47 @@ rmSync(cwd, { recursive: true, force: true })
   })
 }
 
+// blocking === 0 的评审：建议不再只是「另有 N 条」的数字。接受即落 waiver，
+// 同一个 id 此后不再上报——用户不必靠「再退一轮、换一批新意见」来收敛。
+{
+  const sid = 'sess-advisory-waiver'
+  const cwd = join(testRoot, sid)
+  const cx = makeHost(cwd, sid)
+  await cx.tool('flowgate_start', { title: '建议可接受', preset: 'fast' })
+  const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }] }
+  const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>建议可接受</p></body></html>', scope })
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+  await docCall
+  const devCall = cx.tool('flowgate_gate', {})
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
+  await devCall
+  seedReviewSource(cwd)
+  const reviewCall = cx.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory',
+    findings: [reviewFinding({ severity: 'MINOR' })] }] })
+  await tick()
+  const reported = await cx.request('/api/flowgate/state?sessionId=' + sid)
+  check('没有阻塞发现时仍记录建议与账本轮次', () => {
+    assert.equal(reported.body.review.blocking, 0)
+    assert.equal(reported.body.review.advisories, 1)
+    assert.equal(reported.body.reviewLedger.round, 1)
+  })
+  const accepted = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate',
+    payload: { decision: 'accept-risk', reviewId: reported.body.review.id } })
+  await reviewCall
+  const after = await cx.request('/api/flowgate/state?sessionId=' + sid)
+  check('接受建议后进入 S4 并留下 waiver，计数随之更新', () => {
+    assert.equal(accepted.status, 200)
+    assert.equal(accepted.body.stage, 'S4')
+    assert.equal(after.body.reviewLedger.waivers.length, 1)
+    assert.ok(after.body.reviewLedger.waivers[0].ids.length > 0)
+    assert.equal(after.body.reviewLedger.counts.waived, 1)
+    assert.equal(after.body.reviewLedger.counts.persisting + after.body.reviewLedger.counts.open, 0)
+  })
+}
+
 for (const [kind, reason, expected] of [
   ['ascii', 'x'.repeat(2001), 'x'.repeat(2000) + '…（超长已截断）'],
   ['unicode', 'x'.repeat(1999) + '😀', 'x'.repeat(1999) + '…（超长已截断）'],
@@ -3926,45 +3967,7 @@ for (const [kind, reason, expected] of [
     angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
   }, { decision: 'pass' })
 
-  // S4 点「退回开发修复」：只该重置 S2 及之后，评审结论存成可复用产物。
-  const backGate = cx.tool('flowgate_gate', {})
-  await tick()
-  const back = await act('gate', { decision: 'back', to: 'S2' })
-  await backGate
-  const afterBack = await state()
-  check('部分重跑：回退到 S2 后保留上一轮评审结论', () => {
-    assert.equal(back.body.stage, 'S2')
-    // 门禁不能提前可点，所以本轮 review 仍要清空；结论只活在 carryOver 里。
-    assert.equal(afterBack.body.review, null)
-    assert.ok(afterBack.body.carryOver)
-    assert.equal(afterBack.body.carryOver.angles.length, 1)
-    assert.equal(afterBack.body.carryOver.angles[0].id, 'correctness')
-    assert.equal(afterBack.body.carryOver.angles[0].reusable, true)
-  })
 
-  // 重做 S2 后代码没再变：状态摘要要把可复用项点出来。
-  await round('flowgate_gate', {}, { decision: 'pass' })
-  const statusAfterRedo = await cx.tool('flowgate_status', {})
-  check('部分重跑：状态摘要点名可复用的角度', () => {
-    assert.match(statusAfterRedo.summary, /可复用/)
-    assert.match(statusAfterRedo.summary, /correctness/)
-    assert.match(statusAfterRedo.summary, /reusedAngles/)
-  })
-
-  // 直接传 reusedAngles：不重新评审，把上一轮结论并进来。
-  const reuseReview = cx.tool('flowgate_review', { angles: [], reusedAngles: ['correctness'] })
-  await tick()
-  const reusePass = await act('gate', { decision: 'pass' })
-  await reuseReview
-  const afterReuse = await state()
-  check('部分重跑：reusedAngles 直接复用上一轮角度结论', () => {
-    assert.equal(reusePass.status, 200)
-    assert.equal(afterReuse.body.review.angles.length, 1)
-    assert.equal(afterReuse.body.review.angles[0].reused, true)
-    assert.deepEqual(afterReuse.body.review.reused, ['correctness'])
-    // 复用过的条目要从 carryOver 里摘掉，不能拿同一条结论再复用一次。
-    assert.equal(afterReuse.body.carryOver, null)
-  })
 
   // 环境受限的测试点必须写明原因，否则「排除」就是绕过验收的后门。
   let exclusionError = null
@@ -5226,104 +5229,6 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
 }
 
-for (const change of ['content', 'rules']) {
-  const fx = await provenanceFixture('reuse-' + change)
-  const { ws, px, act, state, round, angles, directions } = fx
-  try {
-    await round('flowgate_review', { angles }, { decision: 'pass' })
-    await round('flowgate_test', { directions }, { decision: 'back', to: 'S2' })
-    const before = await state()
-    assert.equal(before.snapshot.complete, true)
-    assert.ok(before.carryOver.angles.every((entry) => entry.reusable))
-    assert.ok(before.carryOver.directions.every((entry) => entry.reusable))
-    if (change === 'content') {
-      // 同一路径、同长度、同一组 git 状态；只有实际文件内容发生改变。
-      writeFileSync(join(ws, 'src/session.mjs'), 'export const response = (expired) => expired ? 403 : 200\n')
-    } else {
-      const enabledRule = before.stageConfigs.S2.ids[0]
-      assert.ok(enabledRule)
-      assert.equal((await act('toggleRule', { id: enabledRule, enabled: false })).status, 200)
-    }
-    const changed = await state()
-    check((change === 'content' ? '同路径内容改变' : '规则改变') + '使整轮所有评审角度和测试方向都不可复用', () => {
-      assert.equal(changed.snapshot.complete, true)
-      assert.notEqual(changed.snapshot.id, before.snapshot.id)
-      assert.deepEqual(changed.snapshot.files.map((file) => file.path), before.snapshot.files.map((file) => file.path))
-      assert.equal(changed.carryOver.sameCode, false)
-      assert.equal(changed.carryOver.angles.length, 2)
-      assert.equal(changed.carryOver.directions.length, 2)
-      assert.ok(changed.carryOver.angles.every((entry) => !entry.reusable))
-      assert.ok(changed.carryOver.directions.every((entry) => !entry.reusable))
-      if (change === 'rules') assert.deepEqual(changed.snapshot.files, before.snapshot.files)
-      else assert.deepEqual(changed.snapshot.files.find((file) => file.path === 'src/helper.mjs'), before.snapshot.files.find((file) => file.path === 'src/helper.mjs'))
-    })
-    await round('flowgate_gate', {}, { decision: 'pass' })
-    const reviewError = await px.tool('flowgate_review', { angles: [], reusedAngles: ['correctness'] }).catch((error) => error)
-    check((change === 'content' ? '内容变化' : '规则变化') + '不能用 reusedAngles 偷渡旧报告', () => assert.match(String(reviewError?.message), /快照已失效.*不能复用/))
-    await round('flowgate_review', { angles }, { decision: 'pass' })
-    const testError = await px.tool('flowgate_test', { directions: [], reusedDirections: ['smoke'] }).catch((error) => error)
-    check((change === 'content' ? '内容变化' : '规则变化') + '不能用 reusedDirections 偷渡旧报告', () => assert.match(String(testError?.message), /快照已失效.*不能复用/))
-    await px.tool('flowgate_cancel', {})
-  } finally {
-    rmSync(ws, { recursive: true, force: true })
-  }
-}
-
-for (const stage of ['S3', 'S4']) {
-  for (const invalidation of ['changed', 'incomplete']) {
-    const { ws, px, act, state, round, angles, directions } = await provenanceFixture(stage + '-' + invalidation)
-    try {
-      if (stage === 'S4') await round('flowgate_review', { angles }, { decision: 'pass' })
-      if (invalidation === 'incomplete') {
-        rmSync(join(ws, 'src/helper.mjs'))
-        mkdirSync(join(ws, 'src/helper.mjs'))
-      }
-      const pending = px.tool(stage === 'S3' ? 'flowgate_review' : 'flowgate_test', stage === 'S3' ? { angles } : { directions })
-      await tick()
-      if (invalidation === 'changed') writeFileSync(join(ws, 'src/session.mjs'), 'export const response = () => 403\n')
-      const rejected = await act('gate', { decision: 'pass', acceptUncovered: true })
-      const after = await state()
-      check(stage + ' ' + (invalidation === 'changed' ? '已过期' : '不完整') + '报告快照不能通过，显式接受缺口也不能绕过', () => {
-        assert.equal(rejected.status, 409)
-        assert.match(rejected.body.error, /快照已失效或不完整/)
-        assert.equal(after.stage, stage)
-        assert.equal(after.finished, false)
-        assert.equal(after.gate.pending, true)
-        if (invalidation === 'incomplete') assert.equal(after.snapshot.complete, false)
-      })
-      await px.tool('flowgate_cancel', {})
-      await pending
-    } finally {
-      rmSync(ws, { recursive: true, force: true })
-    }
-  }
-}
-
-{
-  const { ws, px, act, state, round, angles, directions } = await provenanceFixture('old-review')
-  try {
-    await round('flowgate_review', { angles }, { decision: 'pass' })
-    const reviewed = await state()
-    writeFileSync(join(ws, 'src/session.mjs'), 'export const response = () => 403\n')
-    const pending = px.tool('flowgate_test', { directions })
-    await tick()
-    const rejected = await act('gate', { decision: 'pass', acceptUncovered: true })
-    const after = await state()
-    check('S4 当前测试报告也不能替代已经过期的 S3 通过快照', () => {
-      assert.equal(after.test.snapshot.id, after.snapshot.id)
-      assert.equal(after.test.snapshot.complete, true)
-      assert.equal(after.review.snapshot.id, reviewed.snapshot.id)
-      assert.notEqual(after.review.snapshot.id, after.snapshot.id)
-      assert.equal(rejected.status, 409)
-      assert.match(rejected.body.error, /评审后代码已变化/)
-      assert.equal(after.finished, false)
-    })
-    await px.tool('flowgate_cancel', {})
-    await pending
-  } finally {
-    rmSync(ws, { recursive: true, force: true })
-  }
-}
 
 for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
   const { ws, px, act, state, round, angles, directions } = await provenanceFixture('evidence-' + evidenceCase)

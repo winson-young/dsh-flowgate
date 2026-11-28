@@ -157,7 +157,7 @@ function fixture() {
     mkdirSync(join(root, 'lib'))
     mkdirSync(join(root, 'scripts'))
     writeFileSync(join(root, 'package.json'), '{"type":"module"}')
-    for (const name of [...HOST_MODULES, 'client.js']) copyFileSync(join(repo, 'lib', name), join(root, 'lib', name))
+    for (const name of [...HOST_MODULES, 'client.js', 'ledger.js']) copyFileSync(join(repo, 'lib', name), join(root, 'lib', name))
     copyFileSync(join(repo, 'scripts', 'stamp-revisions.mjs'), join(root, 'scripts', 'stamp-revisions.mjs'))
     execFileSync(process.execPath, [join(root, 'scripts', 'stamp-revisions.mjs')], { stdio: 'inherit' })
     return root

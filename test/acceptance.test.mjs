@@ -641,13 +641,13 @@ test('未核实的 MAJOR 保留原严重度但只能进入重做建议', () => {
   assert.equal(result.advisories[0].unverified, true)
 })
 
-test('阶段摘要独立展示开发、验收、运行态、执行及复用数量', () => {
+test('阶段摘要独立展示开发、验收、运行态、执行及报告规模', () => {
   const flow = flowOf()
   flow.devChanges = { files: ['src/ui.js'], untracked: [{ path: 'src/helper.js' }, 'src/ui.js'] }
   flow.gateNote = '实现已提交，等待浏览器实测'
   flow.execution = { status: 'running', taskId: 'job-1' }
-  flow.review = { angles: [{ id: 'new' }, { id: 'old' }], reused: ['old'] }
-  flow.test = { directions: [{ id: 'fresh' }, { id: 'reused' }, { id: 'another' }], reused: ['reused'] }
+  flow.review = { angles: [{ id: 'new' }, { id: 'old' }] }
+  flow.test = { directions: [{ id: 'fresh' }, { id: 'reused' }, { id: 'another' }] }
   const summary = stageSummary(flow, acceptanceLedger(flow, snapshot), runtime)
   assert.equal(summary.implementation.status, 'submitted')
   assert.equal(summary.implementation.text, flow.gateNote)
@@ -657,8 +657,8 @@ test('阶段摘要独立展示开发、验收、运行态、执行及复用数�
   assert.equal(summary.execution.status, 'running')
   assert.equal(summary.runtime.status, 'verified')
   assert.equal(stageSummary(flow, undefined, { status: 'stale', reason: '客户端版本仍旧' }).runtime.text, '客户端版本仍旧')
-  assert.deepEqual(summary.review, { fresh: 1, reused: 1, total: 2 })
-  assert.deepEqual(summary.test, { fresh: 2, reused: 1, total: 3 })
+  assert.deepEqual(summary.review, { total: 2 })
+  assert.deepEqual(summary.test, { total: 3 })
 })
 
 test('执行摘要保留具体阶段文案，流程或执行取消时固定取消提示', () => {

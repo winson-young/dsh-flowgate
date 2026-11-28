@@ -380,9 +380,9 @@ await test('新版 review：预留真实 childId，执行前已有最终只读�
     }
     const correctnessPrompt = host.activations.find((activation) => activation.spec.label.includes('正确性')).spec.prompt[0].text
     assert.match(correctnessPrompt, /用户定义的开发规则/)
-    // 全量枚举：一次报全被改函数的边界分支，不逐条增量上报。
-    assert.match(correctnessPrompt, /全量枚举/)
-    assert.match(correctnessPrompt, /发现一个报一个/)
+    // 增量枚举：只报 hunk 触及的函数，且单轮有硬上限——整仓重采样正是 G42 的病根。
+    assert.match(correctnessPrompt, /增量枚举/)
+    assert.match(correctnessPrompt, /单轮最多输出 8 条/)
     for (const token of ['带引号引用', '普通引用', '未引用', 'Unicode', 'UNC', '盘根', '上限 + 1']) {
       assert.ok(correctnessPrompt.includes(token), '提示词缺少边界分支：' + token)
     }
@@ -1366,59 +1366,7 @@ await test('S4 执行状态等待 result 与 dispose，不把任务 ID 或报告
   })
 })
 
-for (const kind of ['review', 'test']) {
-  await test(kind + ' 内容快照不变时全量复用：新执行 0，保持原验收状态', async () => {
-    await fixture({}, async (host) => {
-      await host.advance(kind === 'review' ? 'S3' : 'S4')
-      const first = host.call('flowgate_' + kind + '_run')
-      await eventually(async () => Boolean((await host.state())[kind]) && (await host.state()).waitingKind === 'gate', '首轮报告门禁')
-      const original = await host.state()
-      const entries = original[kind][kind === 'review' ? 'angles' : 'directions']
-      assert.equal(original.stageSummary[kind].fresh, entries.length)
-      await host.action('gate', { decision: 'back', to: 'S2', note: '检查原快照复用' })
-      await within(first, '首轮退回')
-      const dev = host.call('flowgate_gate')
-      await eventually(async () => (await host.state()).waitingKind === 'gate', '复用前开发门禁')
-      await host.action('gate', { decision: 'pass' })
-      await within(dev, '复用前开发提交')
-      assert.equal((await host.state()).snapshot.id, original.snapshot.id)
-      if (kind === 'test') {
-        await host.complete('review', host.call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }))
-      }
-      const started = host.activations.length
-      const { before } = await host.complete(kind, host.call('flowgate_' + kind + '_run'))
-      assert.equal(host.activations.length, started, '全复用不得启动任何新子代理')
-      assert.deepEqual(before[kind].reused, entries.map((entry) => entry.id))
-      assert.equal(before[kind].fresh, 0)
-      assert.deepEqual(before.stageSummary[kind], { fresh: 0, reused: entries.length, total: entries.length })
-      assert.equal(before.stageSummary.execution.status, 'completed')
-      assert.match(before.stageSummary.execution.text, kind === 'review' ? /本轮新评审 0 个角度/ : /本轮新测 0 个方向/)
-      assert.deepEqual(before.acceptance.counts, original.acceptance.counts)
-      assert.equal(before.acceptance.counts.pass, 0)
-    })
-  })
-}
 
-await test('复用角度保留原结论但不带上轮结论冲突', async () => {
-  await fixture({ response: (activation) => ({ stopReason: 'completed',
-    structured: { ...JSON.parse(reportForActivation(activation).output[0].text), verdict: 'pass' }, output: [],
-  }) }, async (host) => {
-    await host.advance()
-    const first = host.call('flowgate_review_run')
-    await eventually(async () => Boolean((await host.state()).review), '首轮冲突报告')
-    assert.deepEqual((await host.state()).review.angles[0].verdictConflict, { declared: 'pass', derived: 'advisory' })
-    await host.action('gate', { decision: 'back', to: 'S2' })
-    await within(first, '退回开发')
-    const dev = host.call('flowgate_gate')
-    await eventually(async () => (await host.state()).waitingKind === 'gate', '开发门禁')
-    await host.action('gate', { decision: 'pass' })
-    await within(dev, '开发完成')
-    const { before } = await host.complete('review', host.call('flowgate_review_run'))
-    assert.equal(before.review.angles[0].reused, true)
-    assert.equal(before.review.angles[0].verdict, 'advisory')
-    assert.equal(Object.hasOwn(before.review.angles[0], 'verdictConflict'), false)
-  })
-})
 
 for (const kind of ['review', 'test']) for (const stale of [false, true]) {
   await test(kind + ' 子报告传输 AC 证据与原始版本，不替陈旧证据补盖当前版本：' + stale, async () => {
@@ -1509,49 +1457,3 @@ await test('S4 无 AC 证据及非通过要点必须显式接受缺口，接受�
   })
 })
 
-for (const kind of ['review', 'test']) for (const stale of [false, true]) {
-  await test(kind + ' 人工顶层 AC 证据在自动全复用后保留来源内容与原始版本：' + stale, async () => {
-    await fixture({}, async (host) => {
-      await host.advance(kind === 'review' ? 'S3' : 'S4')
-      const state = await host.state()
-      const submitted = {
-        ac: 'AC-1', status: 'uncovered', method: 'manual',
-        summary: '来源：人工顶层报告；当前模拟宿主未进行实际执行，保持未覆盖。',
-        version: stale ? '0'.repeat(64) : state.snapshot.id,
-      }
-      const entries = kind === 'review'
-        ? state.angles.map(({ id, name }) => ({ id, name, verdict: 'advisory', findings: [] }))
-        : state.directions.map(({ id, name, points }) => ({ id, name, points: points.map((point) => ({ point, result: 'uncovered', detail: '人工夹具没有实际执行' })) }))
-      const field = kind === 'review' ? 'angles' : 'directions'
-      assert.ok(entries.length > 0)
-      assert.ok(entries.every((entry) => !('acceptance' in entry)), '证据必须仅位于人工报告顶层')
-      const originalCall = host.call('flowgate_' + kind, { [field]: entries, acceptance: [submitted] })
-      await eventually(async () => Boolean((await host.state())[kind]) && (await host.state()).waitingKind === 'gate', '人工顶层报告门禁')
-      const original = await host.state()
-      assert.equal(original[kind].acceptance.length, 1)
-      for (const [key, value] of Object.entries(submitted)) assert.deepEqual(original[kind].acceptance[0][key], value)
-      await host.action('gate', { decision: 'back', to: 'S2', note: '检查人工顶层证据的同快照复用' })
-      await within(originalCall, '人工报告退回')
-      const dev = host.call('flowgate_gate')
-      await eventually(async () => (await host.state()).waitingKind === 'gate', '人工证据复用前开发门禁')
-      await host.action('gate', { decision: 'pass' })
-      await within(dev, '人工证据复用前提交开发')
-      assert.equal((await host.state()).snapshot.id, original.snapshot.id)
-      if (kind === 'test') {
-        await host.complete('review', host.call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }))
-      }
-      const started = host.activations.length
-      const { before } = await host.complete(kind, host.call('flowgate_' + kind + '_run'))
-      assert.equal(host.activations.length, started, '全复用不得启动新的子代理')
-      assert.deepEqual(before[kind].reused, entries.map((entry) => entry.id))
-      assert.equal(before[kind].fresh, 0)
-      assert.equal(before[kind].snapshot.id, original.snapshot.id)
-      assert.equal(before[kind].acceptance.length, 1, '角度或方向没有局部证据也必须保留人工顶层证据')
-      for (const [key, value] of Object.entries(submitted)) assert.deepEqual(before[kind].acceptance[0][key], value)
-      assert.equal(before.acceptance.items[0].status, 'uncovered')
-      assert.equal(before.acceptance.counts.pass, 0)
-      if (stale) assert.match(before.acceptance.items[0].reason, /版本/)
-      else assert.match(before.acceptance.items[0].summary, /来源：人工顶层报告/)
-    })
-  })
-}

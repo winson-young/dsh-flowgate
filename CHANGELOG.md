@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.36
+
+- **移除「整轮复用」机制**：`flowgate_review` / `flowgate_test` 的 `reusedAngles` / `reusedDirections` 参数、`flowgate_review_run` / `flowgate_test_run` 的 `reuse` 参数、`flow.carryOver` 与视图里的 `carryOver`、回退时的 `carryOverOf` / `carryOverAdvice` / `reusePlan` / `mergeReusedAngles` / `mergeReusedDirections`、客户端评审与测试卡片上的「复用上轮」徽标和提示，全部删除。
+- 理由是它已经不干活：判定条件是「整仓内容快照一字不差」才复用，而回退到 S2 后必然有改动，四轮实测 `reused` 恒为 `[]`；0.1.35 的发现账本接管了跨轮记忆，账本按 `file:line` 是否被本轮 hunk 覆盖来判 `fixed` / `persisting`，比「整仓相同」精确得多。留着只会让代码里有两条记忆路径，读者分不清哪条算数。
+- 副作用：阶段摘要里的评审 / 测试规模只剩 `total`（不再有本轮 / 复用拆分）；仅验证复用的三组测试（host 的部分重跑与快照变化、subagents 的全量复用）删除，新增的账本用例覆盖跨轮记忆。
+## 0.1.35
+
+- **G42 评审每一轮都在整仓重新采样：连退三轮 17 条意见按行号零重叠，按主题只有四类各被提了三次**。根因不在 Agent 偷懒，而在评审的输入与输出两侧都没有「增量」这个概念：`collectChanges` 只记文件与增删行数，于是 `BOUNDARY_ENUMERATION` 第 1 条要求「把该文件的每个导出函数都算作被改函数」，8 个文件 × 六维矩阵的下限就是几百格；回退时 `rollbackTo` 又把 `flow.review = null` 清空，`carryOver` 只外露 `{id, name, reusable}`，复用判据是整仓快照相等——而 S2 每轮必然改文件，四轮实测 `reused` 全是 `[]`。本轮把三件事一起换掉。① **输入换成 diff**：`gitSummaryText` 与 S2 的采集命令增加 `git diff -U3`，新增 `parseHunks` 解析成 `devChanges.hunks`（文件、起始行、逐行 add/del/ctx，超限截断并记 `diffTruncated`）；评审目标改为 hunk 覆盖的文件，`BOUNDARY_ENUMERATION` 第 1 条改成「只枚举 hunk 前后各 3 行内出现的函数，hunk 之外的导出函数不是本轮改动」，只有拿不到 hunk 时才退回整份 scope 并在提示里注明这是降级路径。② **产出变成追加账本**：新增纯函数模块 `lib/ledger.js`，`flow.findings[]` 每条有稳定 id（文件 + 括号内函数名 + 归一化摘要的 sha1，换行号仍是同一案）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（open / persisting / fixed / waived / refuted）；每轮评审先按本轮 hunk 对账上一轮的 `open` 条目，覆盖到的判 `fixed`，再报的判 `persisting` 并把 `rounds` 加一，报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。③ **建议有了出口**：`blocking === 0` 时门禁主按钮变成「接受 N 条建议并进入测试」，服务端把本轮可见条目标 `waived` 并写 `flow.waivers[]`，此后同一 id 不再上报；`accept-risk` 不再因为「没有阻塞发现」被 409 拒绝，卡片上的建议明细也从「另有 N 条」变成可展开的清单。配套四件：单轮 findings 上限 8 条（超出的只在 `coverage` 记总数，`FINDINGS_LIMIT` 仍是保存上限）、提示词里「对不上 AC 会被降级成建议」这句明示的「多报无妨」改成计入本角度误报统计、每轮额外交给评审一个非改动文件做轮转审计（`reviewAuditCursor`，n 轮覆盖全仓）、同一处持续 3 轮（`REVIEW_STALL_LIMIT`）即触发 `flow.rollback.redirected` 改道回 S1——此前改道只认 `test-rejected`，评审退回时 stage 是 S3，签名恒为空，所以连退三轮也从未改道。
+
+  验证：新增 `test/ledger.test.mjs` 8 项（id 与行号/标点无关、hunk 区间不给删除行分行号、两轮 persisting、hunk 覆盖判 fixed、fixed 后再报重置、waived 不回流、visibleEntries 只给本轮）；`test/host.test.mjs` 新增「没有阻塞发现时仍记录建议与账本轮次」与「接受建议后进入 S4 并留下 waiver」；`test/subagents.test.mjs` 的提示词断言从「全量枚举 / 发现一个报一个」改成「增量枚举 / 单轮最多输出 8 条」；`test/runtime.test.mjs` 与 `test/test-runner.test.mjs` 的 fixture 复制清单补上 `lib/ledger.js`，套件总数 15→16。`npm test` 十六套全 PASS。版本 0.1.35。
+
 ## 0.1.34
 
 - **G21 收尾三处：界面还在念「会被自动结束」、文档还写着旧判死、改需求不清计数**。① `lib/client.js` 的 S1 退回说明不读 `strikes.stalled`，第三次退回后仍说「同一批缺口再出现一次，这条流程会被自动结束」——宿主早就改成停在 S1 了，这句是假消息，而且流程停住时界面不给任何「请选一条路」的提示。现在分两支：未到上限说「下一次会停在 S1 等你决定，不会自动结束」，到上限说「已经停在 S1：不会自动结束，也不会再自动重试」，并按实际可用的出路编号列出（没有待补命令时不提那条无处可点的路）。② `docs/development.md` 仍写「缺口签名 = code 拼串、三次就 `cancelFlow`、字段在 `flow.scopeRiskStrikes`」，三处都与现状不符；改为带 AC 身份的签名、停在 S1 三选一、`flow.scopeCycle.strikes` / `.riskLast`，并补上 `scopeCycle` 的结构与换轮语义（`docs/` 里此前一个字都没有）。③ 点「修改需求」只清 `draft` / `dropped` / `risks` / `requests`，没清 `strikes` / `riskLast`——用户主动改需求是最明确的「scope 内容要变」，Agent 改完重交时只要签名碰巧一样，计数就从 2 跳到 3，刚改完就被判卡住；现在一起清零。
