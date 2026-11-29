@@ -383,7 +383,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 插件在运行时算两套指纹，`flowgate_status` 每次调用都把它们念出来，Agent 不必相信「已经重启过了」。
 
-- **宿主侧**：`moduleRevisions()` 读出九个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
+- **宿主侧**：`moduleRevisions()` 读出十一个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
 - **页面侧**：`client.js` 里 `flowgate-factory` 起止标记之间的源码算出的指纹是页面实际执行的那一份，页面上报后宿主按 30 秒 TTL 验收。`clientState()` 分四态：`verified`、`mismatch`、`absent`（没有上报，含上报过期）、`unverified`（期望指纹读不到，或页面参与了轮询却没有指纹可报，或上报被拒）。三种 unverified 的文案各不相同：标记缺失念「页面源码标记缺失」，页面上报被拒念「上报被拒」。
 - **过期判定排在所有记录形态之前**：TTL 检查必须早于 `rejected` 与 `reported` 两支。排在后面时，页面关掉之后那条旧记录会一直把 `clientStatus` 钉在 `unverified`——`absent` 与 `unverified` 的分界变成「历史上报过垃圾」而不是「现在有没有在跑」，Agent 会去查一个根本没在跑的页面。过期后一律返回 `absent`，原记录的原因降为结构化字段 `rejectedReason` / `reportedWithoutRevision` 留着排查，由 `describeRuntime` 的 `expiredNote()` 在文案末尾补一句；不再往 `reason` 里拼「；另：上报被拒（…）」，也不再从 `reason` 里正则捞。`clientState` 返回的 `expired` 同样是结构化标记——改文案就断的判定不算判定，一半结构化一半拼串同样算断。
 - **TTL 只在一处判定**：`clientState()` 判过期，`runtimeOf()` 不再用 `Date.now() - page.reportedAt <= CLIENT_REPORT_TTL` 判第二遍。两处各比一次时，阈值一旦漂移，页面层与合并层就会对「过期」给出不同结论，而 G38 的全部价值就在这两层结论可互相核对。合并层因此只看 `client.status`：`verified` 即没过期，`verified` 却缺 pageId / 视口时按「页面实例不全」念，不借用「已核对」的文案。
@@ -458,10 +458,20 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `directions.changed` | active | S4 测试方向开关 | `id`、`enabled` |
 | `angle.added` | active | 新增自定义评审角度 | `name` |
 | `direction.added` | active | 新增自定义测试方向 | `name` |
+| `audit.degraded` | active | 审计流水 flows.jsonl 写盘失败，已降级记进状态快照 | `count`、`message` |
 | `shell.granted` | retired（已下线） | 早期版本的「命令被授权」，已由 scope.command_supplemented 取代（历史记录 detail 为空对象） | （无字段） |
 | `write.declared` | retired（已下线） | 早期版本的「写入声明」，声明通道已删除 | （无字段） |
 | `scope.reopened` | retired（已下线） | 改名后叫 scope.command_supplemented | （无字段） |
 <!-- END EVENT TABLE -->
+
+## 落盘与审计的收尾：草稿箱、降级记账、按字素截断
+
+状态文件一直用「先写临时文件、再改名」的稳妥做法，但只做对了一半：改名之前进程崩掉，临时文件就留在目录里没人管；审计流水写失败时一声不吭；日志里的超长文本按两个字节两个字节切，能把一个表情符号切成半个。三处都不会当场报错，各自留下一类「事后查不出来」的残留。这一节记的是现在怎么处理。
+
+- **草稿箱**：临时文件不再与正式文件挤在同一个目录，而是落到 `<目录>/tmp/` 下，名字是 `<文件名>.<pid>-<uuid8>.draft`。`writeJsonAtomic` 用 `try/finally` 包住「写 + 改名」，无论成败都删草稿——正常路径下草稿连一毫秒都活不到。真正需要兜底的是崩溃：`sweepDrafts(dir)` 在加载流程时扫一遍 `.dsh-flowgate/tmp` 与 `.dsh-flowgate/flows/tmp`，删掉 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的草稿，清理结果记进 `draftSweeps` 并出现在 `flowgate_status` 的 `staleDrafts` 与工作台横幅里。留一小时而不是立刻清，是因为目录里可能同时有别的进程正在写的草稿；同盘 rename 仍然原子，换个目录不改变这一点。
+- **审计降级记账**：`appendEvent` 写 `flows.jsonl` 失败时不再空着 `catch`，而是走 `noteAuditFailure(flow, error)`：把 `{ count, lastAt, message }` 累加进 `flow.auditFailures`，**只在第一次**往内存里补一条 `audit.degraded` 事件，随后随快照落盘。之所以不重试、也不把这次失败写进 `flows.jsonl`——前者在磁盘满、权限错这类故障上只会重演，后者正是失败的那个动作，会自己套自己。计数只增不减：恢复写盘之后数字仍在，说明「这段时间的流水有断口」，`flowgate_status` 的摘要与工作台横幅会把它念成人话，而不是只留一个数字。
+- **按字素截断**：`lib/text.js` 提供 `graphemes(value)`、`graphemeLength(value)`、`clipGraphemes(value, limit)`（返回 `{ text, truncated, kept, total }`），底层是 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。用字素而不是码点，是因为家庭 emoji（`👨‍👩‍👧‍👦`）由七个码点、四个表情加连接符组成，`Array.from` 会把它切成十片；用码元（`String.prototype.slice`）则可能切在代理对中间，产出半个字符。截断的单位是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 都走这条路；机器标识符（`randomUUID().slice(0, 8)`）不在此列，它只需要稳定唯一，不需要好看。
+- **上限单一来源**：`lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），宿主与 `lib/requirements.js` 从这里取；报错文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」），改上限不会再出现文案与判定打架。工作台是独立产物、不能 import 宿主模块，所以 `lib/client.js` 各自留一份常量——这是唯一允许的重复，`test/text.test.mjs` 会读两份源码比对，改一边忘另一边当场红。超限判定也按字素算：一个家庭 emoji 记 1 个字符，不记 11 个。
 
 ## 工具索引
 
@@ -559,7 +569,7 @@ node scripts/publish.mjs --force        # 确需重发同一版本时放行
 
 运行信息包含 `hostRevision`、`diskHostRevision`、`expectedClientRevision`、`clientRevision`，以及 `status: verified | mismatch | unverified` 和 `reason`。只有运行宿主等于磁盘宿主、执行工厂等于磁盘工厂且所有版本均已核对，才是 `verified`；不匹配与未核对都不能报告运行生效。
 
-宿主已加载模块不是通过当前磁盘扫描来冒充：九个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`（`index.js`、`runtime.js`、`provenance.js`、`acceptance.js`、`ecosystems.js`、`requirements.js`、`revisions.js`、`shellchain.js`、`events.js`），改这个常量即可，别在文档或脚本里再抄一份。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
+宿主已加载模块不是通过当前磁盘扫描来冒充：十一个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`（`index.js`、`runtime.js`、`provenance.js`、`acceptance.js`、`ecosystems.js`、`requirements.js`、`revisions.js`、`shellchain.js`、`events.js`、`limits.js`、`text.js`），改这个常量即可，别在文档或脚本里再抄一份。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
 
 ### 真实桌面端布局取证
 
@@ -644,10 +654,11 @@ README 的界面图使用真实插件组件与示例数据；[预览页](ui-prev
 ```bash
 pnpm install --frozen-lockfile
 npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描
-npm test                  # 顺序执行默认链路（全量十九套；checks、identity、rollback、events、publish 与 runner 按测试文件是否存在接入）
+npm test                  # 顺序执行默认链路（全量二十套；checks、identity、rollback、events、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:acceptance    # 验收标准与证据判定
+npm run test:text          # 字素计量、截断不切半个字符、上限单一来源
 npm run test:identity      # 命令身份归一与清单覆盖判定（执行侧与验收体检同一口径）
 npm run test:runtime       # 运行时验证
 npm run test:host          # 状态机、scope 守卫、规则与门禁流转

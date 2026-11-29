@@ -3134,7 +3134,9 @@ for (const [kind, reason, expected] of [
     })
 
     fs.writeFileSync = function (file, ...args) {
-      if (String(file).startsWith(configFile)) throw Object.assign(new Error('写入失败 EACCES'), { code: 'EACCES' })
+      const target = String(file)
+      // 原子写是先落草稿再 rename：拦截必须覆盖草稿路径，否则「写失败」根本没发生，用例会假绿。
+      if (target === configFile || /tmp[\\/]config\.json\.[^\\/]*\.draft$/.test(target)) throw Object.assign(new Error('写入失败 EACCES'), { code: 'EACCES' })
       return originals.writeFileSync.call(this, file, ...args)
     }
     syncBuiltinESMExports()
@@ -6732,6 +6734,97 @@ async function keepAlive(promise) {
       assert.match(status.summary, /本流程已退回 2 次/)
       assert.match(status.summary, /补命令退回 1/)
       assert.match(status.summary, /用户退回 1/)
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+// ---------------------------------------------------------------------------
+// G26：崩溃残留的草稿、审计流水断行——两件「不报错，但事后查不到」的事。
+// ---------------------------------------------------------------------------
+{
+  const ws = mkdtempSync(join(tmpdir(), 'flowgate-g26-'))
+  const sid = 'g26-storage'
+  const dataRoot = join(ws, '.dsh-flowgate')
+  const flowsDir = join(dataRoot, 'flows')
+  const draftsDir = join(flowsDir, 'tmp')
+  try {
+    const cx = makeHost(ws, sid)
+    await cx.tool('flowgate_start', { title: '草稿箱与审计', preset: 'fast' })
+    const first = currentService().get(sid)
+    check('G26-1 快照写完后草稿箱是空的，快照目录里只剩 .json', () => {
+      assert.ok(existsSync(join(flowsDir, first.id + '.json')), '快照应当已经落盘')
+      const strays = fs.readdirSync(flowsDir, { withFileTypes: true }).filter((item) => item.isFile() && !item.name.endsWith('.json'))
+      assert.deepEqual(strays.map((item) => item.name), [], '快照目录里只应有 .json，草稿归 tmp/ 管')
+      assert.deepEqual(existsSync(draftsDir) ? fs.readdirSync(draftsDir) : [], [], '写完的草稿应当被 rename 走')
+    })
+
+    // 崩溃残留：写盘中途被强杀会留下草稿；正常写入毫秒级就 rename 走了。
+    const staleName = first.id + '.json.999999-deadbeef.draft'
+    const stalePath = join(draftsDir, staleName)
+    writeFileSync(stalePath, '{"half":')
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000)
+    fs.utimesSync(stalePath, twoHoursAgo, twoHoursAgo)
+    // 刚写的草稿可能正在写：清理不能把它一起删了。
+    const freshName = first.id + '.json.999999-fresh000.draft'
+    const freshPath = join(draftsDir, freshName)
+    writeFileSync(freshPath, '{"fresh":')
+
+    // 换一个 service 实例再打开工作区：清理发生在加载工作区的时候。
+    const cx2 = makeHost(ws, 'g26-sweep')
+    const swept = await cx2.tool('flowgate_status', {})
+    check('G26-2 加载时清掉崩溃残留的草稿，只清足够老的，并且念出来', () => {
+      assert.equal(existsSync(stalePath), false, '超过一小时的草稿是崩溃残留，应当清掉')
+      assert.equal(existsSync(freshPath), true, '刚写的草稿可能正在写，不能删')
+      assert.equal(swept.staleDrafts.count, 1)
+      assert.deepEqual(swept.staleDrafts.files, [staleName])
+      assert.match(swept.summary, /草稿箱：清理了 1 个/)
+    })
+    rmSync(freshPath, { force: true })
+
+    // 审计流水写盘失败：以前这里是空的 catch，流水断了行，状态看起来却完全正常。
+    const auditFile = join(dataRoot, 'flows.jsonl')
+    const originalAppend = fs.appendFileSync
+    let blocked = 0
+    fs.appendFileSync = function (file, ...rest) {
+      if (String(file) === auditFile) {
+        blocked++
+        const error = new Error('EIO: 审计流水写盘失败')
+        error.code = 'EIO'
+        throw error
+      }
+      return originalAppend.call(this, file, ...rest)
+    }
+    syncBuiltinESMExports()
+    try {
+      await cx2.tool('flowgate_start', { title: '审计降级', preset: 'fast' })
+      await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
+      await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
+    } finally {
+      fs.appendFileSync = originalAppend
+      syncBuiltinESMExports()
+    }
+    const degradedFlow = currentService().get('g26-sweep')
+    const countAfterFailures = degradedFlow.auditFailures?.count ?? 0
+    check('G26-3 写盘失败不再静默：计数累加，首次只补一条 audit.degraded', () => {
+      assert.ok(blocked >= 2, '每次写流水都应当试过并失败，实际 ' + blocked)
+      assert.ok(countAfterFailures >= 2, '失败次数应当累加，实际 ' + countAfterFailures)
+      assert.match(degradedFlow.auditFailures.message, /EIO/)
+      const records = degradedFlow.events.filter((item) => item.type === 'audit.degraded')
+      assert.equal(records.length, 1, '只补一条：每次失败都补会把快照撑爆')
+      assert.equal(records[0].detail.count, 1)
+    })
+    // 恢复写盘：成功写入不该把计数清零，否则「这段流水断过行」的证据会自己消失。
+    await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
+    check('G26-4 恢复写盘后计数不归零，快照里带着这份记账', () => {
+      const flow = currentService().get('g26-sweep')
+      assert.equal(flow.auditFailures.count, countAfterFailures)
+      const snapshot = JSON.parse(readFileSync(join(flowsDir, flow.id + '.json'), 'utf8'))
+      assert.equal(snapshot.auditFailures.count, countAfterFailures, '重启后还要能读到这份记账')
+    })
+    const auditStatus = await cx2.tool('flowgate_status', {})
+    check('G26-5 status 把断掉的审计流水念出来，而不是只留一个数字', () => {
+      assert.equal(auditStatus.auditFailures.count, countAfterFailures)
+      assert.match(auditStatus.summary, /审计流水：flows\.jsonl 有 \d+ 次写盘失败/)
+      assert.match(auditStatus.summary, /事后不能只凭 jsonl 复现/)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }

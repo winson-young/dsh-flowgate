@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.44
+
+- **G26 落盘与审计的三处沉默：草稿没人清、流水断了不吭声、截断切在半个字符上**。三处都不会当场报错，各自留下一类「事后查不出来」的残留：崩溃后目录里越积越多的临时文件；`flows.jsonl` 写失败时审计链路断行而状态看起来正常；按 UTF-16 码元截断会把一个 emoji 切成半个，日志里出现替换符，按字符边界做的搜索随之漏命中。复核时报告四条里三条仍成立，`.tmp-ui/` 一条已消解（那是 Chrome profile 噪声，且 `.gitignore` 早有 `.tmp-*`）；第四条「文案硬编码」的真实问题不是文案，而是同一个上限散在四处。
+  - ① **临时文件改走草稿箱**：`writeJsonAtomic`（`lib/index.js`）不再写 `file + '.tmp-' + process.pid + '-' + randomUUID().slice(0,8)`，改写 `<目录>/tmp/<文件名>.<pid>-<uuid8>.draft`，并用 `try/finally` 包住「写 + 改名」，正常路径下草稿立刻删除。崩溃残骸由新增的 `sweepDrafts(dir)` 在加载流程时清理：只删 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的，因为目录里可能同时有别的进程正在写的草稿；结果记进 `draftSweeps`。同盘 `rename` 仍原子，换目录不改变这一点。
+  - ② **审计失败从静默改成记账**：`appendEvent` 的 `catch` 改调新增的 `noteAuditFailure(flow, error)`，把 `{ count, lastAt, message }` 累加进 `flow.auditFailures`，**只在第一次**补一条 `audit.degraded` 事件（登记进 `EVENT_TABLE`，`detail` 为 `{ count, message }`），随快照落盘。不重试——磁盘满、权限错这类故障重试只会重演；也不把这次失败写进 `flows.jsonl`——那正是失败的动作，会自己套自己。计数只增不减：恢复写盘后数字仍在，因为「这段时间的流水有断口」本身要保留。`flowgate_status` 的 `summary` 与工作台横幅把它念成人话，不是只留一个数字。
+  - ③ **按字素截断**：新增 `lib/text.js`，`graphemes` / `graphemeLength` / `clipGraphemes`（返回 `{ text, truncated, kept, total }`）基于 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。实测家庭 emoji `👨‍👩‍👧‍👦` 是 11 码元 / 7 码点 / 1 字素：`Array.from` 切成 10 片，`slice` 切在代理对中间（`'😀😀😀😀'.slice(0,1)` 得到 `"\ud83d"`），只有字素是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 全部改走它；`randomUUID().slice(0, 8)` 这类机器标识符不动。
+  - ④ **上限单一来源**：新增 `lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24）；`lib/requirements.js` 改为转出这两个常量，`RangeError` 文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」）并带 `code: 'BRIEF_TOO_LONG'` / `statusCode: 400` / `limit` / `actual`；路由里写死的 `20000` 换成按字素判定的 `MAX_INPUT_CHARS`。工作台是独立产物、不能 import 宿主模块，`lib/client.js` 各留一份常量——这是唯一允许的重复，`test/text.test.mjs` 读两份源码比对，改一边忘另一边当场红。
+
+  验证：新增 `test/text.test.mjs` 7 项（字素与码元口径不同、`clipGraphemes` 不产出孤立代理对、非法 `limit` 按不截断、`sanitizeTitle` 按字素截断、`prepareRequirement` 超限的四个字段、客户端常量与 `lib/limits.js` 一致且除常量定义行外不出现 `20000`）；`test/host.test.mjs` 补 G26 五条（快照写完草稿箱为空、加载时只清够老的并念出来、写盘失败计数累加且 `audit.degraded` 只一条、恢复后计数不归零、`status` 把断掉的流水念出来），宿主测试 485 项全绿；同时修了既有用例 `test/host.test.mjs` 的 `fs.writeFileSync` 补丁——原子写现在先落 `flows/tmp` 草稿，原来只拦 `configFile` 全等会让「写入失败」根本不发生、用例假绿。全量 `node scripts/run-tests.mjs` 二十套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / text / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 11 个、语法 45 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件全部有写入点、事件表 52 个、check 契约 751 处调用 17 文件、frozen 不变量 14 文件）。`lib/index.js`、`lib/runtime.js`、`lib/requirements.js`、`lib/events.js`、`lib/limits.js`、`lib/text.js` 已重新盖章。版本 0.1.44。
 ## 0.1.43
 
 - **G23 内容指纹取样范围不对：该变的没变**。两处指纹都只取了内容的一部分，失真方向单一——永远不会误报「变了」，只会漏报「没变」，而「没变」正是「可以复用」的唯一依据：方案指纹不变，评审结论被复用；页面指纹不变，`runtimeState` 报 `verified`，用户以为看到的是最新界面。

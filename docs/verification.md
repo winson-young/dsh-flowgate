@@ -8,6 +8,31 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 落盘与审计的收尾：草稿箱、降级记账、按字素截断（2026-11-29）
+
+需求：用户原文「G26 存储与审计的收尾细节：临时文件、静默失败的流水、切在半个字符上的截断……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「全做，开发和测试的时候能并发就并发」。
+
+复核结论：报告四条里三条仍成立，一条已消解。成立的三条：`writeJsonAtomic`（[lib/index.js](../lib/index.js)）用 `file + '.tmp-' + process.pid + '-' + randomUUID().slice(0, 8)` 命名临时文件，`writeFileSync` 之后直接 `renameSync`，既没有 `try/finally` 也没有启动清扫，进程在改名之前崩掉就必然留下一个没人认领的 `.tmp-*`；`appendEvent` 写 `flows.jsonl` 的 `catch` 是空的（注释写着「日志失败不影响流程本身」），而 `flow.events.push` 在 `try` 之前，于是内存里有一条、磁盘上没有，事后翻流水看不到任何断口；`sanitizeTitle`（[lib/requirements.js](../lib/requirements.js)）用 `cleaned.slice(0, MAX_TITLE_CHARS)` 按 UTF-16 码元切，`'😀😀😀😀'.slice(0, 1)` 实测得到 `"\ud83d"`——半个代理对，落进日志就是替换符。已消解的一条：`.tmp-ui/` 是无关的 Chrome profile 噪声，且 `.gitignore` 里早有 `.tmp-*`，根目录的临时脚本不会入库。第四条（`RangeError('brief must not exceed 20000 characters')` 硬编码）成立，但真正的问题不是文案而是**同一个上限散在四处**：`MAX_INPUT_CHARS` 在 [lib/requirements.js](../lib/requirements.js) 里未导出、路由里另写了一个 `20000`、[lib/client.js](../lib/client.js) 里还有两处。
+
+方案：一句话——让三处「沉默」各自变成可核对的状态，把「一个字符」的定义收回到一处。
+
+- **草稿箱**：临时文件改落 `<目录>/tmp/`，名字 `<文件名>.<pid>-<uuid8>.draft`；`writeJsonAtomic` 用 `try/finally` 包住写与改名，正常路径下草稿立刻消失。崩溃留下的残骸由 `sweepDrafts(dir)` 在加载流程时清掉——只删 mtime 超过一小时的（`TMP_DRAFT_TTL_MS`），因为目录里可能有别的进程正在写的草稿。清理结果进 `draftSweeps`，由 `flowgate_status` 的 `staleDrafts` 与工作台横幅念出来。
+- **审计降级记账**：`appendEvent` 的 `catch` 改调 `noteAuditFailure(flow, error)`，把 `{ count, lastAt, message }` 累加进 `flow.auditFailures`，只在第一次补一条 `audit.degraded` 事件（登记进 `EVENT_TABLE`），随快照落盘。不重试（磁盘满、权限错重试只会重演），也不把这次失败写进 `flows.jsonl`（那正是失败的动作，会自己套自己）。计数只增不减：恢复写盘后数字仍在，因为「这段时间的流水有断口」本身就是需要保留的事实。
+- **按字素截断**：新增 [lib/text.js](../lib/text.js)，`graphemes` / `graphemeLength` / `clipGraphemes` 基于 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。实测家庭 emoji `👨‍👩‍👧‍👦` 是 11 个码元、7 个码点、1 个字素——`Array.from` 会切成 10 片，`slice` 会切在代理对中间，只有字素是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、`deriveTitle` 全部改走它；`randomUUID().slice(0, 8)` 这类机器标识符不动。
+- **上限单一来源**：新增 [lib/limits.js](../lib/limits.js) 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），报错文案由常量插值生成并带 `code` / `statusCode` / `limit` / `actual`。工作台不能 import 宿主模块，`lib/client.js` 里各留一份，由 `test/text.test.mjs` 读两份源码比对——这是唯一允许的重复，改一边忘另一边当场红。超限判定也按字素算。
+
+| 验收项 | 状态 | 证据与限制 |
+| --- | --- | --- |
+| 正常写盘不留草稿 | 通过 | `test/host.test.mjs`「G26-1 快照写完后草稿箱是空的，快照目录里只剩 .json」：按 `withFileTypes` 过滤 `isFile()`，因为 `flows/tmp` 子目录本身也在 `flows` 下 |
+| 崩溃残骸会被清掉，且只清够老的 | 通过 | 「G26-2 加载时清掉崩溃残留的草稿，只清足够老的，并且念出来」：`utimesSync` 造两小时前的 stale 与刚写的 fresh，重新加载后 stale 被删、fresh 保留，`status.staleDrafts.count === 1` 且摘要含「草稿箱：清理了 1 个」 |
+| 写盘失败不再静默 | 通过 | 「G26-3 写盘失败不再静默：计数累加，首次只补一条 audit.degraded」：补丁 `appendFileSync` 抛 `EIO`，`events` 里 `audit.degraded` 只有一条且 `detail.count === 1`；「G26-4 恢复写盘后计数不归零，快照里带着这份记账」 |
+| 断口能被念出来 | 通过 | 「G26-5 status 把断掉的审计流水念出来，而不是只留一个数字」：摘要匹配「审计流水：flows.jsonl 有 N 次写盘失败」与「事后不能只凭 jsonl 复现」 |
+| 截断不切半个字符 | 通过 | `test/text.test.mjs` 七条：`'😀'` 重复三次是 3 字素 6 码元；家庭 emoji 1 字素；`👍🏽` 与 `e` 加组合符各 1；`clipGraphemes` 结果不匹配孤立代理对正则；非法 `limit`（`-1`、`1.5`）按不截断处理 |
+| 上限只有一个来源 | 通过 | 同套「上限只有一个来源：提示词与界面常量都和 lib/limits.js 一致」：正则抓出 `lib/client.js` 的 `TITLE_MAX_CHARS` 与 `MAX_BRIEF_CHARS` 与 `lib/limits.js` 比对，并要求除常量定义行外客户端不出现 `20000` |
+
+限制：`Intl.Segmenter` 在 Node 20 起默认可用，但退化路径（`Array.from`）只在没有 ICU 的环境才走，那条路径切不了组合 emoji——本仓的 `engines.node` 是 `>=20`，实际不会走到。`sweepDrafts` 只清 `tmp/` 下超过一小时的文件，正在被别的进程写的草稿靠时间窗保护，不是锁；两个进程同时写同一个状态文件仍由 `rename` 的原子性兜底，不是互斥。`auditFailures` 只记「写了但没写成」，不记「根本没走到写」——事件被守卫拒绝（未登记名）时抛错，不进这个计数。
+
+改动范围：新增 [lib/limits.js](../lib/limits.js)、[lib/text.js](../lib/text.js)、[test/text.test.mjs](../test/text.test.mjs)；`lib/index.js`（草稿箱与清扫、`noteAuditFailure`、`clampText` / `clampProof`、路由上限、`flowgate_status` 的 `auditFailures` 与 `staleDrafts`、`repairFlow`、`viewOf`）、`lib/requirements.js`（`sanitizeTitle` 与 `prepareRequirement`）、`lib/client.js`（`deriveTitle`、两处超限提示、两条横幅）、`lib/runtime.js`（`HOST_MODULES` 九项 → 十一项）、`lib/events.js`（登记 `audit.degraded`）、`package.json`（`test:text`）、`scripts/run-tests.mjs`（`text` 套件）、`test/test-runner.test.mjs`（套件数 18 → 19）、`test/host.test.mjs`（G26 五条 + 修 `writeFileSync` 补丁的拦截条件）、[docs/development.md](development.md)（新增「落盘与审计的收尾」节）、`CHANGELOG.md`、`docs/verification.md`。
 ## 审计事件登记表：让每个事件名都有出处（2026-11-29）
 
 需求：用户原文「G30 审计事件名与实现脱节：`shell.granted` 在代码里已无写入点……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「全部按你的来做，注意开发时间，回归测试和开发能用并发用并发」。

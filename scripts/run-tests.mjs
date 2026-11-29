@@ -28,6 +28,8 @@ const testSuites = [
   ...conditional('test/rollback.test.mjs', ['rollback', 'test:rollback', tap]),
   // 事件名登记表：写侧守卫、读取侧三态与静态自检（G30）。
   ...conditional('test/events.test.mjs', ['events', 'test:events', tap]),
+  // 文本计量：按字素切、按字素数上限，宿主与工作台共用同一份常量（G26）。
+  ...conditional('test/text.test.mjs', ['text', 'test:text', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],
