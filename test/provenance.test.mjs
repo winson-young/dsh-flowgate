@@ -80,7 +80,6 @@ function fixture(run, cleanupOptions) {
     cwd,
     scope: { data: {
       version: 1,
-      frozen_at: '2026-01-01T00:00:00Z',
       in_scope: { files_expected_to_change: ['src/main.js'], commands: ['node test.mjs'] },
       acceptance_criteria: [{ id: 'AC-1', when: 'input', then: 'correct result' }],
     } },
@@ -255,17 +254,63 @@ test('AC, shared contracts, commands, parsed rules and plugin version affect pro
   assert.notEqual(captureSnapshot(flow, { ...rules, config: { ...rules.config, cap: 31 } }).id, base.id)
 }))
 
-test('report contents, capture time and scope timestamp metadata do not affect content id', () => fixture(({ flow }) => {
+test('report contents and capture time do not affect content id, but timestamp-named scope terms do', () => fixture(({ flow }) => {
   const before = captureSnapshot(flow, rules)
-  flow.scope.data.frozen_at = '2030-01-01T00:00:00Z'
-  flow.scope.data.updatedAt = '2031-01-01T00:00:00Z'
+  // 报告内容与捕获时刻不是条款：换一份报告、晚一点再捕获，都不该让用户重新批准 scope。
   flow.at = 'later'
   flow.review = { angles: [{ findings: [{ severity: 'CRITICAL', summary: 'different report' }] }] }
   flow.test = { directions: [{ points: [{ result: 'fail' }] }] }
   flow.devChanges.at = 'later'
+  // 冻结时刻挂在 data 之外：它变的是元数据，不是条款。
+  flow.scope.frozenAt = '2030-01-01T00:00:00Z'
   const after = captureSnapshot(flow, rules)
   assert.equal(after.id, before.id)
   assert.equal(sameSnapshot({ ...before, at: 'old' }, { ...after, at: 'new' }), true)
+
+  // 反过来，scope.data 里叫 at / createdAt / updatedAt 的字段是条款的一部分。
+  // 旧实现按字段名在任意层级跳过它们，改了也不重算——那正是这条缺陷。
+  for (const update of [
+    (next) => { next.scope.data.at = '2026-02-02T00:00:00Z' },
+    (next) => { next.scope.data.createdAt = '2026-02-02T00:00:00Z' },
+    (next) => { next.scope.data.updatedAt = '2026-02-02T00:00:00Z' },
+  ]) {
+    const next = structuredClone(flow)
+    update(next)
+    const changed = captureSnapshot(next, rules)
+    assert.notEqual(changed.id, after.id)
+    assert.equal(sameSnapshot(after, changed), false)
+  }
+}))
+
+test('nested timestamp-named scope terms are part of the fingerprint', () => fixture(({ flow }) => {
+  // 豁免判据只能是「不在指纹输入里」，不能是字段名，所以任意深度都不能网开一面。
+  flow.scope.data.in_scope.at = '2026-01-01T00:00:00Z'
+  flow.scope.data.acceptance_criteria[0].verification = {
+    method: 'unit',
+    at: '2026-01-01T00:00:00Z',
+    createdAt: '2026-01-01T00:00:00Z',
+  }
+  const base = captureSnapshot(flow, rules)
+  for (const update of [
+    (next) => { next.scope.data.in_scope.at = '2026-01-02T00:00:00Z' },
+    (next) => { next.scope.data.acceptance_criteria[0].verification.at = '2026-01-02T00:00:00Z' },
+    (next) => { next.scope.data.acceptance_criteria[0].verification.createdAt = '2026-01-02T00:00:00Z' },
+  ]) {
+    const next = structuredClone(flow)
+    update(next)
+    const changed = captureSnapshot(next, rules)
+    assert.notEqual(changed.id, base.id)
+    assert.equal(sameSnapshot(base, changed), false)
+  }
+}))
+
+test('a newly added ordinary scope field changes content id', () => fixture(({ flow }) => {
+  // 全量序列化的正面证据：新字段即便不影响文件清单，也说明条款变了。
+  const before = captureSnapshot(flow, rules)
+  flow.scope.data.in_scope.note = '新增的业务说明'
+  const after = captureSnapshot(flow, rules)
+  assert.notEqual(after.id, before.id)
+  assert.equal(sameSnapshot(before, after), false)
 }))
 
 test('directory and non-directory intermediate paths fail closed', () => fixture(({ flow }) => {

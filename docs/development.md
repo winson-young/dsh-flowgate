@@ -362,6 +362,23 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 服务一律 `ctx.get(name)` 软取，不写进 `exports.inject`：本插件可能先于 `ui-workspace` 激活，且缺服务时插件其余部分必须照常工作。缺 `workspaces` 时「添加工作区」没有候选（只剩「添加目录…」可用）、登记会报错；缺 `uiWorkspace` 时目录选择器不弹（返回 `null`）、「打开会话」提示从左侧栏进入。`workspaces.list` 传给面板的时机也推迟到 `main` 的 inject factory 首次运行（面板挂载时），避免在插件 apply 阶段拿到 `undefined`。
 
+## 内容指纹：复用判据只看条款
+
+评审结论与验收证据能不能沿用，只取决于「代码与判据是不是同一份」。这件事由内容指纹判定：`captureSnapshot()`（`lib/provenance.js:113`）把三样东西稳定序列化后取 sha256（`lib/provenance.js:175`）——
+
+- **条款**：`flow.scope.data`（冻结后的 scope 内容），未冻结时退回草稿 `flow.scopeCycle.draft`；
+- **实际内容**：每个声明文件的哈希与存在状态（`files`）；
+- **判据**：本次生效的四阶段规则与执行档位（`rules`）。
+
+`sameSnapshot()`（`lib/provenance.js:184`）只认「两边都完整且 id 相等」，所以指纹一旦漏算，结论的方向永远是「没变、可以复用」——不会误报变了，只会漏报。
+
+**边界由数据模型划，不由哈希函数猜。** `stable()` 早先带一个 `omitTimestamps` 开关，在任意层级跳过名字叫 `at` / `createdAt` / `updatedAt` 的键。本意是忽略「记录时间」，代价却是 scope 里任何一层叫这些名字的业务字段改了也不重算。现在 `stable(value, ancestors = new Set())`（`lib/provenance.js:21`）只做稳定序列化（键排序、循环与非 JSON 检测），不按名字丢弃任何键；时间戳在进入指纹之前就已经不在数据里：
+
+- 冻结时 `flow.scope.data = frozenTermsOf(frozen)`（`lib/index.js:557`、`:3163`）剥掉 `frozen_at` 与 `scope_risks.at`；
+- 冻结时刻改挂 `flow.scope.frozenAt`（`lib/index.js:3161`），界面与门禁照旧读得到；
+- 落盘的 `.dsh-flowgate/scope.json` 仍是带时间戳的完整凭据（`lib/index.js:3155`），外部工具与人看到的内容不变。
+
+于是两件事被分开：**什么时候冻的**是元数据，改了不影响「批准了什么」；**冻了什么**是条款，任意一层改了都必须重新批准。想给指纹加豁免，做法是把字段搬出 `flow.scope.data`；需要给哈希函数加 `omitXxx` 参数时，说明有东西混进了数据模型。
 ## 运行版本可观测
 
 插件在运行时算两套指纹，`flowgate_status` 每次调用都把它们念出来，Agent 不必相信「已经重启过了」。

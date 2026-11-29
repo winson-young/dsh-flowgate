@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.43
+
+- **G23 内容指纹取样范围不对：该变的没变**。两处指纹都只取了内容的一部分，失真方向单一——永远不会误报「变了」，只会漏报「没变」，而「没变」正是「可以复用」的唯一依据：方案指纹不变，评审结论被复用；页面指纹不变，`runtimeState` 报 `verified`，用户以为看到的是最新界面。
+  - ① **`stable()` 不再按字段名跳过任何键**：`lib/provenance.js` 删掉 `TIMESTAMPS` 集合与 `omitTimestamps` 参数，签名从 `stable(value, omitTimestamps = false, ancestors = new Set())` 收敛为 `stable(value, ancestors = new Set())`，`captureSnapshot` 里的 `stable(scope, true)` 改为 `stable(scope)`。原来那句 `if (omitTimestamps && TIMESTAMPS.has(key)) continue` 在任意层级生效，scope 里任何叫 `at` / `createdAt` / `updatedAt` 的业务字段改了都不重算——本意是忽略记录时间，代价是把判据交给了字段名。
+  - ② **时间戳搬出指纹输入，而不是让哈希函数猜**：新增 `frozenTermsOf(frozen)`（`lib/index.js:557`）在冻结时剥掉 `frozen_at` 与 `scope_risks.at`，`flow.scope.data` 从此只含条款；冻结时刻改挂 `flow.scope.frozenAt`（`lib/index.js:3161`），界面与门禁照旧读得到；落盘的 `.dsh-flowgate/scope.json` 不变，仍是带时间戳的完整凭据（`lib/index.js:3155`）。判据因此收敛成一句：**用户批准过什么，指纹就盖什么**——想给指纹加豁免，做法是把字段搬出 `flow.scope.data`，而不是给哈希函数加 `omitXxx` 参数。
+  - ③ **复核订正：页面侧那条在当前代码里已不存在**：`clientFactoryRevision`（`lib/runtime.js:48-57`）截取的 `flowgate-factory` 标记区间，恰好等于整个 `flowgateFactory` 函数源码——标记外只剩第 4640 行一句 `window.__ModuleLoader__.load(...)` 注册。页面自算指纹用的是 `flowgateFactory.toString()`（`lib/client.js:898`），两端哈希的是同一段文本，所以「卡片怎么画、按钮怎么响应不进指纹」已经不成立。报告描述的是标记曾延伸到第 4016 行的旧版。`test/client.test.mjs:4732` 的同源断言（标记区间 trim 后的 sha256 必须等于函数源码的 sha256）把这条锁住，谁在标记外加顶层代码都会红。
+  - ④ **测试钉住漏报方向**：`test/provenance.test.mjs` 把原用例改写为「报告内容与捕获时刻不影响 id，但叫时间戳的条款影响 id」，并新增「任意层级的 `at` / `createdAt` 条款都在指纹里」与「新增普通业务字段会改 id」两条正面证据；`test/client.test.mjs` 三处 fixture 删掉已不会出现在 `flow.scope.data` 里的 `frozen_at`；`test/host.test.mjs` 新增一条 check，同时断言 `scope.data` 的键集不含时间戳元数据、落盘 `scope.json` 仍保留顶层 `frozen_at`。子代理用旧规则复算同一组嵌套改动得到 `id UNCHANGED`，证明护栏钉的是真缺陷而不是空转。
+
+  验证：`test/provenance.test.mjs` 25 项、`test/client.test.mjs` 259 项、`test/host.test.mjs` 480 项全部通过；全量 `node scripts/run-tests.mjs` 十九套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 9 个、语法 42 文件、布局 25 项、事件名自检 5 例 + 48 个 active 事件、事件表 51 个、check 契约 746 处调用 16 文件、frozen 不变量 12 文件）。`lib/provenance.js` 与 `lib/index.js` 已重新盖章。版本 0.1.43。
+
 ## 0.1.42
 
 - **G30 审计事件名与实现脱节：`shell.granted` 这类「没人写、也查不到出处」的事件**。事件名原来只是散落在写侧代码里的字符串字面量（46 处 `appendEvent(...)`，约 40 个名字），没有任何登记处：功能一删，写侧那行跟着消失，读侧却完全不知道——`.dsh-flowgate/flows.jsonl` 里于是留下 3 种孤儿名字。复核时发现的不止报告点名的 `shell.granted`（历史 5 条）：`write.declared`（7 条，声明通道已删）与 `scope.reopened`（1 条，已改名 `scope.command_supplemented`）同样没有写入点。报告自身的数字也已漂移（说 9 条实为 5 条，`CHANGELOG.md:99` 实为 391 行）。

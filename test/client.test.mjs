@@ -156,7 +156,6 @@ function baseView(stage, patch = {}) {
       withoutDocApproval: false,
       data: {
         version: 1,
-        frozen_at: '2026-11-17T10:00:00Z',
         in_scope: {
           files_expected_to_change: ['src/auth/session.ts'],
           capabilities: ['会话过期检测'],
@@ -1970,7 +1969,6 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       withoutDocApproval: false,
       data: {
         version: 1,
-        frozen_at: '2026-11-17T10:00:00Z',
         in_scope: {
           files_expected_to_change: ['test/host.test.mjs'],
           commands: ['node test/host.test.mjs'],
@@ -2103,7 +2101,6 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       withoutDocApproval: false,
       data: {
         version: 1,
-        frozen_at: '2026-11-17T10:00:00Z',
         in_scope: {
           files_expected_to_change: ['src/auth/session.ts'],
           commands: ['npm test', 'npm run *'],

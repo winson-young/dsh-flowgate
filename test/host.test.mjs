@@ -829,6 +829,22 @@ check('scope.json 已落盘', () => {
   // PRD 4.1.2：走「批准」路径时这个标记是 false，只有跳过需求文档评审才为 true。
   assert.equal(frozen.scope_frozen_without_doc_approval, false)
 })
+// G23：指纹只盖用户批准过的条款。冻结时刻与「何时接受缺口」属于元数据，不能混进
+// flow.scope.data；但 scope.json 是给人看的凭据，落盘形态仍要带顶层 frozen_at。
+const frozenView = await getState()
+check('冻结后的 scope.data 不含时间戳元数据，落盘 scope.json 仍保留 frozen_at', () => {
+  const data = frozenView.body.scope.data
+  // 键集本身就是契约：多出 frozen_at，指纹就会把「什么时候冻的」也算进条款。
+  assert.deepEqual(Object.keys(data).sort(), [
+    'acceptance_criteria', 'in_scope', 'out_of_scope_explicitly', 'scope_frozen_without_doc_approval', 'version',
+  ])
+  // 冻结时刻没丢：它挂在 data 之外，界面与门禁照样看得到。
+  const frozen = JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'scope.json'), 'utf8'))
+  assert.equal(typeof frozen.frozen_at, 'string')
+  assert.equal(frozenView.body.scope.frozenAt, frozen.frozen_at)
+  // 这条流程没有接受缺口；一旦有，scope_risks.at 同样是落盘元数据，不进指纹。
+  if (data.scope_risks) assert.equal('at' in data.scope_risks, false)
+})
 
 // AC-3：scope 外文件被阻断，并带路径与回退指引。
 const denyOut = await guard('write', { file_path: join(cwd, 'src/api/middleware.ts'), content: 'x' })
