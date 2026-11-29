@@ -8,6 +8,28 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 忙碌标记：一个出口、一个期限（2026-11-29）
+
+需求：用户就 G16「按钮会永久停在处理中」议题要求「动手」。此前选定的方案是「`runBusy` 收口为主、静态检查打底」——先让忙碌标记只有一条合法的置位与复位路径，再用静态检查拦住「下次又手写一遍」的退路。
+
+复核结论：报告描述的现象成立。工作台 15 处 `act` 调用各自手写 `setBusy(true)` / `try` / `finally { setBusy(false) }`，任何一处漏掉 `finally`，按钮就永久停在灰态；`postJson` 与 `resolveSession` 没有期限，宿主不回应时请求可以一直挂着。另外发现一处报告没提的隐患：`fetchWithTimeout` 的超时错误如果换成普通 `Error`，`prepareGenerated` 里靠 `err.name === 'AbortError'` 的分类会全部落进 `unavailable`，降级原因静默错判。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 忙碌标记只有 `runBusy(setBusy, fn)` 一个出口，置位、跑完、`finally` 必定复位 | `lib/client.js` 的 `runBusy`，15 处 `act` 调用点全部改写 | `test/client.test.mjs` 两条 G16 用例：换题不继承提交态、操作抛错后按钮复位 |
+| 换题时的清零保留为「重置」，不塞进 `runBusy` | `lib/client.js` 两处换题 effect 的 `setBusy(false)` | 同上第一条用例（旧请求在飞时换题，新题按钮可用） |
+| 宿主 API 加期限：`postJson` 15 秒、找会话 5 秒 | `lib/client.js` 的 `POST_TIMEOUT_MS` / `SESSION_RESOLVE_TIMEOUT_MS` / `withTimeout` | 用例「宿主 API 15 秒没有响应时收口，规则保存的按钮不会永久变灰」断言 abort 一次、提示「宿主端 15 秒没有响应」、按钮复位 |
+| 超时错误保留 `name = 'AbortError'`，`fetchWithTimeout` 合并调用方 signal | `lib/client.js` | 既有「标题生成超时被中止后照常启动」用例仍断言降级原因是 `timeout` 而非 `unavailable` |
+| `emit` 隔离订阅者、`act` 的 catch 再包一层 | `lib/client.js` | 全量客户端套件；`act` 契约「返回文案，绝不抛」 |
+| 静态检查 `scripts/verify-busy.mjs` 三条规则 + 4 条自检 | 新增文件，接入 `npm run check` 与 `npm run test:busy` | `npm run check` 报「15 处 act 调用全部在 runBusy 内，1 处 setBusy(true) 只有 runBusy 一个出口」 |
+
+限制：静态检查只认 `act` 与 `setBusy` 这两个名字，新写的异步操作若自己发明一个置位函数，扫描器看不见；退避与超时都是客户端单侧的期限，宿主端真卡死时用户仍需手动刷新；`runBusy` 不管并发，同一个按钮被连点时后一次会覆盖前一次的忙碌态，靠按钮 `disabled` 兜住。
+
+改动范围：`lib/client.js`（工作台产物，不在 `HOST_MODULES` 指纹范围内，改它不用盖章）、新增 `scripts/verify-busy.mjs`、`package.json`（`test:busy` 与 `check` 链）、`test/client.test.mjs`（三条 G16 用例 + 夹具让 `ruleHandler` 拿到 `init`）。
+
+验证：`test/client.test.mjs` 267 项全通过；全量 `node scripts/run-tests.mjs` 二十套 PASS；`npm run check` 全绿（模块指纹 11 个、语法 46 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、忙碌标记元验证 4 样例 + 15 处 act + 1 处 setBusy、check 契约 763 处调用 17 文件、frozen 不变量 14 文件）。
 ## 状态同步：请求序号、超时、两个抽屉（2026-11-29）
 
 需求：用户原文「状态同步没有序号也没有超时，失败提示会被紧接着的刷新冲掉……」，随后授权「修吧，开发和测试能并发改就并发改」。

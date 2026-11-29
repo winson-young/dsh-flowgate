@@ -273,7 +273,7 @@ globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body)
     assert.equal(init.method, 'POST')
     ruleCalls.push(body)
-    if (ruleHandler) return ruleHandler(body)
+    if (ruleHandler) return ruleHandler(body, init)
     if (Object.hasOwn(body, 'stages')) {
       const previous = workspaceRules(body.path)
       const stages = Object.fromEntries(Object.keys(stageLabels).map((stage) => [stage, resolveWorkspaceStage(stage, body.stages[stage], previous.stages[stage])]))
@@ -5444,6 +5444,116 @@ await check('G10：请求在飞时点「立即重试」不会被吞掉，回包�
     assert.match(flat(renderer.toJSON()), /会话过期检测/)
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+// ---------------------------------------------------------------------------
+// G16：忙碌标记只有一个出口——任何一条失败路径都不该把按钮永久锁死。
+// ---------------------------------------------------------------------------
+
+await check('G16：拍板卡换题时，上一题的提交态与回包都不继承', async () => {
+  const sessionId = 'g16-swap-' + (++seq)
+  const grillOf = (id) => ({
+    waiting: true,
+    waitingKind: 'answer',
+    grill: {
+      pending: { id, question: '选哪个方案？', options: [{ label: '方案A' }, { label: '方案B' }], recommended: 0, allowCustom: false, at: '2026-11-21T10:00:00Z' },
+      answeredCount: 0,
+      awaiting: true,
+    },
+  })
+  currentView = baseView('S1', grillOf('q_card_1'))
+  const renderer = await render(FlowDetail, { sessionId }, false)
+  const originalFetch = globalThis.fetch
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/action')) { await gate; return { ok: true, status: 200, json: async () => ({ ok: true }) } }
+      return originalFetch(url, init)
+    }
+    await act(async () => {
+      buttonByText(renderer.toJSON(), '方案A').props.onClick({ currentTarget: { focus() {} } })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    assert.equal(buttonByText(renderer.toJSON(), '方案A').props.disabled, true, '在飞时选项要锁住')
+    // 旧请求还挂着时换成下一题：新题的按钮不该被上一题的提交态锁死。
+    currentView = baseView('S1', grillOf('q_card_2'))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
+    const tree = renderer.toJSON()
+    assert.ok(flat(tree).includes('选哪个方案？'), '换上新问题后卡片仍在')
+    assert.equal(buttonByText(tree, '方案A').props.disabled, false, '换题后按钮不该被旧请求锁住')
+    // 旧回包这时才到：它属于上一道题，不能拿来改这一道的状态。
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 60)) })
+    const after = renderer.toJSON()
+    assert.equal(findTags(after, 'div').some((node) => node.props?.className === 'fg-err'), false, '旧回包不能在新题上报错')
+    assert.equal(buttonByText(after, '方案A').props.disabled, false)
+  } finally {
+    globalThis.fetch = originalFetch
+    await act(async () => { renderer.unmount() })
+  }
+})
+
+await check('G16：操作抛错时按钮复位并给出提示，不停在处理中', async () => {
+  const sessionId = 'g16-throw-' + (++seq)
+  currentView = baseView('S1', {
+    waiting: true,
+    waitingKind: 'answer',
+    grill: {
+      pending: { id: 'q_card_throw', question: '选哪个方案？', options: [{ label: '方案A' }, { label: '方案B' }], recommended: 0, allowCustom: false, at: '2026-11-21T10:00:00Z' },
+      answeredCount: 0,
+      awaiting: true,
+    },
+  })
+  const renderer = await render(FlowDetail, { sessionId }, false)
+  const originalFetch = globalThis.fetch
+  try {
+    // 网络层直接抛错（不是 4xx/5xx）：这条路径以前会在 finally 之前溜走，把按钮留在灰态。
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/action')) throw new Error('网络断了')
+      return originalFetch(url, init)
+    }
+    await click(buttonByText(renderer.toJSON(), '方案A'))
+    const tree = renderer.toJSON()
+    assert.match(flat(tree), /网络断了/, '抛错也要变成界面上的文案')
+    assert.equal(buttonByText(tree, '方案A').props.disabled, false, '按钮必须复位，不能停在处理中')
+  } finally {
+    globalThis.fetch = originalFetch
+    await act(async () => { renderer.unmount() })
+  }
+})
+
+await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按钮不会永久变灰', async () => {
+  resetHub([emptyMember('rules-timeout')])
+  // 期限写成字面量：拿生产常量当基准再断言它自己被用过，改坏两边一起变，断言永远不会红。
+  assert.equal(plugin.constants.postTimeoutMs, 15000, '面板请求的期限是 15 秒')
+  assert.equal(plugin.constants.sessionResolveTimeoutMs, 5000, '找会话的期限是 5 秒')
+  const renderer = await renderHub()
+  const realSetTimeout = globalThis.setTimeout
+  const aborted = []
+  let missingSignal = false
+  try {
+    await click(buttonByText(renderer.toJSON(), 'rules-timeout'))
+    await openWorkspaceRules(renderer)
+    await addDraftRule(renderer, '超时规则', '写一条')
+    // 宿主一直不回：只有客户端自己的期限能收掉这次请求。
+    ruleHandler = (body, init) => new Promise((resolve, reject) => {
+      const signal = init && init.signal
+      // 生产代码一旦不再传 signal，这里如实记下，最后由明确的断言失败收场。
+      if (!signal || typeof signal.addEventListener !== 'function') { missingSignal = true; return }
+      signal.addEventListener('abort', () => { aborted.push(1); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })) })
+    })
+    globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms === 15000 ? 0 : ms, ...args)
+    await click(buttonByText(ruleDialog(renderer), '保存规则'))
+    assert.equal(missingSignal, false, '面板请求也要带可中止的 signal')
+    assert.deepEqual(aborted, [1], '超时后必须 abort 在飞的请求')
+    const dialog = ruleDialog(renderer)
+    assert.ok(flat(dialog).includes('宿主端 15 秒没有响应'), '要把超时说成人话：' + flat(dialog))
+    assert.equal(buttonByText(dialog, '保存规则').props.disabled, false, '按钮必须复位')
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+    ruleHandler = null
+    await act(async () => { renderer.unmount() })
   }
 })
 // ---------------------------------------------------------------------------

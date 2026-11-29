@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.46
+
+- **G16 忙碌标记：按钮会永久停在「处理中」**。工作台里每个会改变状态的按钮，按下后先把自己锁住（变灰、文案换「提交中…」），结果回来再解锁。这套置位与复位原来在 15 处 `act` 调用点各手写一遍：`setBusy(true)` / `try` / `finally { setBusy(false) }`。只要有一处忘了 `finally`，那个按钮就永久停在灰态——请求早已结束，界面还在「处理中」，用户唯一能做的是刷新页面。这类缺陷不报错、不崩、不留日志，只会某天有人发现某个按钮点不动。复核时另发现两处报告没提的同类问题：`postJson` 与 `resolveSession` 都没有期限，宿主不回应时请求可以一直挂着；`fetchWithTimeout` 的超时错误若换成普通 `Error`，`prepareGenerated` 里靠 `err.name === 'AbortError'` 的分类会全部落进 `unavailable`，降级原因静默错判。
+  - ① **一个出口 `runBusy(setBusy, fn)`**：置位、跑完、`finally` 必定复位。全文件 `setBusy(true)` 只剩 `runBusy` 内部一处（`lib/client.js:1042`），15 处 `act` 全部写成 `runBusy(setBusy, () => act(...))`。换题时的 `setBusy(false)` 保留为「重置」而不塞进 `runBusy`——那是把上一题的状态丢掉，不是一次操作的收尾，包进去反而变成没有主体的操作。
+  - ② **宿主 API 也加期限**：`postJson` 15 秒（`POST_TIMEOUT_MS`）、找会话 5 秒（`SESSION_RESOLVE_TIMEOUT_MS`）。新增 `withTimeout(promise, ms, message)` 专治「不是 fetch 的 promise」——`resolveSession` 这类调用没有 `AbortController` 可挂，只能靠计时器收口。`fetchWithTimeout` 改为合并调用方 signal 与超时 signal（`AbortSignal.any`，不支持时取调用方的），并**保留 `reason.name = 'AbortError'`**。
+  - ③ **失败路径不再漏复位**：`emit` 给每个订阅者回调包 try/catch（`publish` 是所有写路径的必经之地，它一抛，调用方的复位就断了），`act` 的 catch 里再包一层，保证契约「返回文案，绝不抛」成立，`runBusy` 的 `finally` 一定跑到。
+  - ④ **静态检查 `scripts/verify-busy.mjs`**：三条规则——`setBusy(true)` 只能在 `runBusy` 内、`act(...)` 必须落在某个 `runBusy` 的实参范围内、`runBusy` 体内必须有 `finally` 且含 `setBusy(false)`。带 4 条自检用例，接进 `npm run check` 与 `npm run test:busy`。
+  - ⑤ **修掉扫描器的静默漏检**：`verify-busy` 与 `verify-checks` 共用的 `codeMask` 在代码态遇到标点时把「前一个词」整个清空，于是 `(`、`,`、`=`、`:` 这些前缀永远不命中，`/["'“”]/g` 这类正则字面量被当成除号，引号把后文整段吞进字符串态——第一版因此只数出 12 处 `act`，漏了 3 处。标点现在保留在 `lastWord` 里。**静态检查失效的方式不是报错，而是漏检。**
+
+  验证：`test/client.test.mjs` 新增三条 G16 用例并 267 项全通过——「拍板卡换题时，上一题的提交态与回包都不继承」（挂住 `/action`，换题后按钮可用，放行旧回包也不在新题上报错）、「操作抛错时按钮复位并给出提示，不停在处理中」（`fetch` 直接抛「网络断了」，界面出文案且按钮可用）、「宿主 API 15 秒没有响应时收口，规则保存的按钮不会永久变灰」（断言 `postTimeoutMs` 15000、`sessionResolveTimeoutMs` 5000，`ruleHandler` 永不 settle 并监听 `init.signal`，超时后 abort 一次、提示「宿主端 15 秒没有响应」、按钮复位）。全量 `node scripts/run-tests.mjs` 二十套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / text / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 11 个、语法 46 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、忙碌标记元验证 4 样例 + 15 处 act + 1 处 setBusy、check 契约 763 处调用 17 文件、frozen 不变量 14 文件）。本次只改 `lib/client.js`（不在 `HOST_MODULES` 指纹范围内）、新增一个脚本与测试、文档，宿主模块指纹未变。版本 0.1.46。
 ## 0.1.45
 
 - **G10 状态同步：没有序号、没有超时，失败提示被下一次刷新冲掉**。工作台每 1.5 秒向宿主端拉一次状态，回包按到达顺序直接覆盖，谁最后到谁赢；请求没有超时，卡住的连接可以一直挂着；「连不上」与「操作失败」共用一个 `error` 字段，操作刚报的错被紧接着的拉取成功清掉。复核时两条都成立，报告第三处与事实不符：连接页（`view` 为空且 `error` 为空的分支）只渲染一句「正在连接宿主端…」，**那块没有重试按钮**，不是灰的，是没有。另发现报告没提的一处：拉取失败的提示只活 1.5 秒，下一轮成功即清空。

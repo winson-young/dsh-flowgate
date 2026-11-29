@@ -484,6 +484,19 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **错误拆两个抽屉**：`connError`（连不上宿主端）与 `actionError`（操作被拒）分开存，对外快照里的 `error` 取 `actionError ?? connError`。拉取成功只清 `connError`，不碰 `actionError`——上一次操作失败说明状态是拿到了的，不该反过来禁止提交，也不该被下一轮刷新冲掉。门禁按钮的禁用判据同样只认 `connError`。
 - **退避与可点的重试**：拉取失败按 `BACKOFF_MS` = 1.5 / 3 / 6 / 12 / 30 秒退避，`retryInMs` 变化时发布快照，界面据此显示「已自动重试 N 次，M 秒后再试。」。连接页原来只有一句「正在连接宿主端…」，那块**没有**重试按钮（不是灰的，是没有），现在给一个可点的「立即重试」，`retryPull` 清掉退避并立刻强制拉一次。请求在飞时点「刷新」或「立即重试」不会被吞掉：记一笔 `forcePending`，当前那次一结束立刻补一次——否则卡住的请求还要等好几秒，点下去毫无反应会被当成坏掉。
 
+## 忙碌标记：只有一个出口
+
+工作台里每个会改变状态的按钮，按下后都要先「锁住自己」：按钮变灰、文案换成「提交中…」，等结果回来再解锁。原来这套置位与复位是每处手写的三件套（`setBusy(true)` / `try` / `finally { setBusy(false) }`），15 处 `act` 调用各写一遍。只要有一处忘了 `finally`，那个按钮就会永久停在灰态——请求其实早就结束了，界面还在「处理中」，用户唯一能做的是刷新页面。这类缺陷不报错、不崩、不留日志，只会某天有人发现某个按钮点不动。
+
+现在只有一条路：
+
+- **`runBusy(setBusy, fn)` 是唯一出口**：置位、跑完、必定复位。`setBusy(true)` 在全文件只剩 `runBusy` 内部一处（`lib/client.js:1042`），15 处 `act` 全部写成 `runBusy(setBusy, () => act(...))`。
+- **换题时的清零不走它**：拍板卡与阶段提示在问题被换掉时直接调 `setBusy(false)`——那是「重置」，不是「一次操作的收尾」，包进 `runBusy` 反而会变成一次没有主体的操作。
+- **`act` 的契约是「返回文案，绝不抛」**：失败路径上的 `applyUpdate` 与补拉各自包了 try/catch，保证 `runBusy` 的 `finally` 一定跑到。订阅者回调同样隔离，一个坏订阅者不该把整条写路径拖垮。
+- **宿主 API 也要有期限**：`postJson` 走 15 秒（`POST_TIMEOUT_MS`），找会话 5 秒（`SESSION_RESOLVE_TIMEOUT_MS`）。`withTimeout` 是给「不是 fetch 的 promise」用的——`resolveSession` 这类调用没有 `AbortController` 可挂，只能靠计时器收口。`fetchWithTimeout` 合并调用方 signal 与超时 signal 时用 `AbortSignal.any`，并**保留 `reason.name = 'AbortError'`**：上层靠 name 区分「超时」与「不可用」，换成普通 Error 会让降级原因静默错判（实测踩过）。
+- **静态检查 `scripts/verify-busy.mjs`**：三条规则——`setBusy(true)` 只能在 `runBusy` 内、`act(...)` 必须落在某个 `runBusy` 的实参范围内、`runBusy` 体内必须有 `finally` 且含 `setBusy(false)`。挂在 `npm run check` 上，带 4 条自检用例（合规写法不报错、手写置位与裸 `act` 都抓到、缺 `finally` 抓到、注释与字符串里的写法不算数）。
+
+还有一处踩坑值得记下来：这个扫描器第一版静默漏检了 3 处 `act`。它在代码态遇到标点时把「前一个词」整个清空，于是 `(`、`,`、`=`、`:` 这些前缀永远不命中，`/["'“”]/g` 这类正则字面量被当成除号，引号把后文整段吞进字符串态。**静态检查失效的方式不是报错，而是漏检**，所以 `scripts/verify-checks.mjs` 里同款的 `codeMask` 一并修了：标点要保留在 `lastWord` 里。
 ## 工具索引
 
 普通使用只需操作工作台，以下供 Agent 集成和开发时查阅：
@@ -680,6 +693,7 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
+npm run test:busy          # 忙碌标记静态检查：act 必须在 runBusy 内，setBusy(true) 只有一个出口
 npm run test:install       # 检查真实 profile 的安装就绪度
 npm run test:runner        # 聚合器元测试（经 scripts/node-test.mjs 入口）
 node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上一条一致

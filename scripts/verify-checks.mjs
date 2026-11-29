@@ -18,7 +18,7 @@ const MODES = { code: 0, line: 1, block: 2, single: 3, double: 4, template: 5, r
 
 // 正则字面量与除号在源码里长得一样，只能靠前一个代码字符判断。
 // 这个启发式在测试代码里足够：正则几乎总是出现在 `(`、`,`、`=` 之后。
-const REGEX_PREFIX = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', '}', ';', '+', '-', '*', '%', '<', '>', '~', '^', 'return', 'typeof', 'case', 'in', 'of'])
+const REGEX_PREFIX = new Set(['(', ',', '=', ':', '[', '!', '&', '|', '?', '{', ';', '+', '-', '*', '%', '<', '>', '~', '^', 'return', 'typeof', 'case', 'in', 'of'])
 
 // codeMask 把源码切成「代码态」与「非代码态」。字符串、模板、注释、正则字面量的内容
 // 不参与结构判断——否则注释里写一句 check('x', () => {}) 就能骗过扫描。
@@ -114,7 +114,10 @@ function codeMask(source) {
       word += char
     } else {
       if (word) { lastWord = word; word = '' }
-      if (!/\s/.test(char)) lastWord = ''
+      // 标点也要留作「前一个代码字符」：正则字面量常常紧跟在 ( , = : 之后。
+      // 早先这里一律清空，导致 /["'`…]/ 这类正则被当成除号，里面的引号
+      // 把后文整段吞进字符串态——扫描器于是静默漏掉了它后面的代码。
+      if (!/\s/.test(char)) lastWord = REGEX_PREFIX.has(char) ? char : ''
     }
     index += 1
   }
