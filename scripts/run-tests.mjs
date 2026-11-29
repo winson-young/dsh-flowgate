@@ -24,6 +24,8 @@ const testSuites = [
   // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
   ...conditional('test/command-identity.test.mjs', ['identity', 'test:identity', tap]),
   ...conditional('test/ledger.test.mjs', ['ledger', 'test:ledger', tap]),
+  // 退回单是纯函数模块：谁发起的、为什么退、依据什么，各字段的边界在这里钉死（G28）。
+  ...conditional('test/rollback.test.mjs', ['rollback', 'test:rollback', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],

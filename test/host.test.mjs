@@ -6527,7 +6527,8 @@ async function keepAlive(promise) {
       assert.equal(redirected.length, 1)
       assert.deepEqual(redirected[0].detail.gaps, ['AC-1'])
       assert.equal(redirected[0].detail.repeats, 3)
-      assert.equal(redirected[0].detail.from, 'S2')
+      // 测试侧连退是 S4 退回 S2：from 要记真实来源，不能写死 S2。
+      assert.equal(redirected[0].detail.from, 'S4')
       assert.equal(redirected[0].detail.to, 'S1')
     })
     const stallStatus = await fx.px.tool('flowgate_status', {})
@@ -6543,7 +6544,8 @@ async function keepAlive(promise) {
     })
     check('G20 状态摘要念出退回次数，接手的人不用翻审计才知道这条流程耗了多少轮', () => {
       assert.match(stallStatus.summary, /本流程已退回 3 次/)
-      assert.match(stallStatus.summary, /测试未通过 3/)
+      // 摘要按发起方分档：G28 之后同一句里说清「谁在退」，原因与依据看最近一张单。
+      assert.match(stallStatus.summary, /测试退回 3/)
       assert.equal(stallStatus.rollbacks.total, 3)
     })
     check('G20 改道后的退回说明念清卡在哪几条 AC，而不是只说「已退回」', () => {
@@ -6604,7 +6606,8 @@ async function keepAlive(promise) {
       const redirected = lines.map((line) => JSON.parse(line)).filter((entry) => entry.type === 'flow.rollback.redirected')
       assert.equal(redirected.length, 1)
       assert.equal(redirected[0].detail.repeats, 3)
-      assert.equal(redirected[0].detail.from, 'S2')
+      // 评审侧连退是 S3 退回 S2：from 要记真实来源。
+      assert.equal(redirected[0].detail.from, 'S3')
       assert.equal(redirected[0].detail.to, 'S1')
       assert.equal(redirected[0].detail.findings.length, 1)
       assert.equal(redirected[0].detail.gaps, undefined)
@@ -6630,5 +6633,90 @@ async function keepAlive(promise) {
       assert.deepEqual(seen[2].ledger.history.map((entry) => entry.advisories), [1, 1, 1])
     })
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
+}
+// ---------------------------------------------------------------------------
+// G28：退回单要把「谁发起的 / 为什么退 / 依据什么 / 补一句说明」分开记。
+// 以前说明 note 只活在内存里、不进流水；命令被拒之后的人工退回还与用户主动退回
+// 记成同一个 reason='user'，按原因做的任何统计必然算错。
+// ---------------------------------------------------------------------------
+{
+  const ws = g40Workspace('rollback-order')
+  const sid = 'sess-g28-rollback'
+  try {
+    const cx = makeHost(ws, sid)
+    const service = currentService()
+    const act = (action, payload) => cx.request('/api/flowgate/action', { sessionId: sid, action, payload })
+    const state = () => cx.request('/api/flowgate/state?sessionId=' + sid)
+    const submitDoc = async () => {
+      const call = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE })
+      await tick()
+      assert.equal((await act('doc', { decision: 'approve' })).status, 200)
+      await keepAlive(call)
+    }
+    const rollbackEvents = () => readFileSync(join(ws, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
+      .trim().split('\n').map((line) => JSON.parse(line))
+      .filter((entry) => entry.type === 'flow.rollback')
+
+    await cx.tool('flowgate_start', { title: '退回单', preset: 'fast' })
+    await submitDoc()
+    assert.equal(service.get(sid).stage, 'S2')
+
+    // 第一张单故意不声明 trigger：这是老客户端的走法，要验「没有 trigger 也不丢单」。
+    const first = await act('gate', { decision: 'back', to: 'S1', note: '范围要重写' })
+    check('G28-1 退回说明进流水，不再只活在内存里', () => {
+      assert.equal(first.status, 200, JSON.stringify(first.body))
+      const [entry] = rollbackEvents()
+      assert.equal(entry.detail.note, '范围要重写')
+      assert.equal(entry.detail.trigger, 'user', '没声明 trigger 的老客户端按阶段兜底')
+      assert.equal(entry.detail.from, 'S2')
+      assert.equal(entry.detail.requestedTo, 'S1')
+      assert.equal(entry.detail.to, 'S1')
+      assert.equal(entry.detail.redirected, false)
+    })
+    const afterFirst = await state()
+    check('G28-2 退回累计账按发起方分档，编号与流水一一对应', () => {
+      assert.equal(afterFirst.body.rollbacks.total, 1)
+      assert.equal(afterFirst.body.rollbacks.byTrigger.user, 1)
+      assert.equal(afterFirst.body.rollbacks.last.id, 'RB-1')
+      assert.equal(afterFirst.body.rollbacks.last.note, '范围要重写')
+    })
+
+    // 回到 S2 再撞一条不在清单里的命令：这就是「补命令退回」的由头。
+    await submitDoc()
+    assert.equal(service.get(sid).stage, 'S2')
+    await cx.guard('bash', { command: 'npm run build' })
+    assert.equal(service.get(sid).scopeCycle.pendingCommands.length, 1, '被拒的命令要先入队')
+
+    const second = await act('gate', {
+      decision: 'back',
+      to: 'S1',
+      trigger: 'command-denied',
+      reason: 'scope-commands-missing',
+      note: '命令清单缺少：npm run build',
+      evidence: ['npm run build'],
+    })
+    check('G28-3 命令被拒触发的退回单独记成补命令，不再冒充用户操作', () => {
+      assert.equal(second.status, 200, JSON.stringify(second.body))
+      const entry = rollbackEvents().at(-1)
+      assert.equal(entry.detail.trigger, 'command-denied')
+      assert.equal(entry.detail.reason, 'scope-commands-missing')
+      assert.deepEqual(entry.detail.evidence, ['npm run build'])
+      assert.equal(entry.detail.note, '命令清单缺少：npm run build')
+    })
+    const afterSecond = await state()
+    check('G28-4 两种退回各记各的账：用户退回与补命令退回不再混成一个数', () => {
+      assert.equal(afterSecond.body.rollbacks.total, 2)
+      assert.deepEqual(afterSecond.body.rollbacks.byTrigger, { user: 1, 'command-denied': 1 })
+      assert.equal(afterSecond.body.rollbacks.byReason['scope-commands-missing'], 1)
+      assert.equal(afterSecond.body.rollbacks.last.id, 'RB-2')
+      assert.deepEqual(afterSecond.body.rollbacks.log.map((entry) => entry.id), ['RB-1', 'RB-2'])
+    })
+    const status = await cx.tool('flowgate_status', {})
+    check('G28-5 状态摘要念的是谁在退，复盘不用翻审计', () => {
+      assert.match(status.summary, /本流程已退回 2 次/)
+      assert.match(status.summary, /补命令退回 1/)
+      assert.match(status.summary, /用户退回 1/)
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 console.log('\n全部通过：' + passed.length + ' 项')

@@ -273,13 +273,28 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 退回清单有**两份说法**：`remediationList` 已经把条目分成 `items`（必须修）与 `advisories`（可商量），发给 Agent 的却只有 `items`（`agentNote`），建议只报条数并注明「不计入修复要求、不要主动改」；界面另给一份含明细的清单（可展开、可一键接受）。混成一条消息发出去的话 Agent 会全修，于是每轮都修出新发现，又回到同一个循环。
 
-## 退回累计账
+## 退回单与退回累计账
 
-`flow.rollbacks` 记「这条流程一共被退回几次」：`{ total, byReason, skipped, last }`。与 `testStall` 分工不同——`testStall` 判「是不是在原地打转」，会重置也会清零；`rollbacks` 只增不减，跨回退累积，回到 S1 清 scope、清产物也不清零，因为「被退回几次」是流程级事实。
+一次「退回」要回答四个问题，各占一个字段，谁也不能顶替谁（`lib/rollback.js` 是这套结构的唯一出处，纯函数、可单测）：
 
-`byReason` 按 `user` / `test-rejected` / `review-rejected` / `scope-commands-missing` 分档；被幂等拦下的重复退回（10 秒内同目标同原因）不计入 `total`，只累加 `skipped`——状态没动，算进去会虚增次数。
+| 字段 | 回答 | 例 |
+| --- | --- | --- |
+| `trigger` | 谁发起的 | `user` / `review` / `test` / `upgrade` / `command-denied` |
+| `reason` | 为什么退 | `review-rejected` / `test-rejected` / `scope-commands-missing` … |
+| `evidence` | 依据什么 | 被拒命令原文、阻塞发现、没过的验收项 |
+| `note` | 一句话补充 | 「命令清单缺少：npm test、node scripts/x.mjs」 |
 
-三处可见：`flowgate_status` 的 `rollbacks` 字段与 summary 一行「本流程已退回 N 次（测试未通过 2 · 评审未通过 1）」、工作台门禁卡的退回说明、全局清单行尾的「退回 N 次」。流程结束后仍保留，复盘时比只看当前阶段有用。
+以前这几件事挤在 `reason` 一个字符串里：命令被拒之后的人工退回也记成 `'user'`，与用户主动点退回长得一模一样，按 reason 做的任何统计都会算错（G28）。现在 `trigger` 说「这条路是谁走的」，`reason` 说「为什么走」，两者正交；`rollbackTo(flow, stage, order)` 只收对象，`makeOrder` 校验不过就在入口抛错——退回是状态机里最贵的一步，记错比记不上更糟。
+
+发起方由**界面声明**，服务端不再从阶段差反推：同一个「退回」按钮在不同阶段是不同的事，只有点它的人知道自己是「改范围」「补命令」还是「退回修复」。`lib/client.js` 里工作台与快捷面板各 4 处退回按钮全部显式声明 `trigger`（`gate(decision, to, extra)` 的 `extra` 原样并入 payload——早先工作台那版只声明两个形参，`extra` 会被静默丢掉，声明了等于没声明）；scope 面板的「重做文档（回 S1）」在有 `pendingCommands` 时带 `trigger: 'command-denied'` 与命令原文，那条路径正是「命令被拒 → 退回」的出口。未声明 `trigger` 的老客户端由 `fallbackTrigger(stage, to)` 兜底（S4→非 S1 为 test、S3→非 S1 为 review、其余 user）。**声明了但取值不合法**与非法 `reason` 一样在入口抛错——同一张单不能一个兜底一个报错，否则「记错了」会被兜底悄悄藏起来。
+
+`flow.rollbacks` 记「这条流程一共被退回几次」：`{ total, byTrigger, byReason, skipped, last, log }`。与 `testStall` 分工不同——`testStall` 判「是不是在原地打转」，会重置也会清零；`rollbacks` 只增不减，跨回退累积，回到 S1 清 scope、清产物也不清零，因为「被退回几次」是流程级事实。`log` 只留最近 20 张退回单（`ROLLBACK_LOG_LIMIT`），复盘要看的是「这次为什么退」，不是全部历史。
+
+`byTrigger` 与 `byReason` 同时维护：前者回答「评审侧退回占几次」，后者回答「测试没过占几次」，任何一档都不再混着两种事。被幂等拦下的重复退回（已经在目标阶段、10 秒内又一次退向同一目标）不计入 `total`，只累加 `skipped`——状态没动，算进去会虚增次数。判据刻意**不比原因**：连点两下、或门禁工具被中断后补发的排队消息，reason 往往与第一次不同，按原因判会漏拦，而漏拦的代价是刚重做的产物被清掉。
+
+每张退回单有编号 `RB-N`，与流水里那条 `flow.rollback` 事件一一对应，事件 `detail` 原样落盘 `{ from, requestedTo, to, trigger, reason, note, evidence, redirected }`——界面上看到的说明与流水里记的说明是同一份，不存在「界面有、流水没有」。
+
+可见处：`flowgate_status` 的 `rollbacks` 字段与 summary 一行「本流程已退回 N 次（用户退回 2 · 评审退回 1）」、工作台门禁卡的退回说明与最近一张单的说明 / 依据、主视图的「退回说明」卡（各阶段都显示，以前只在 S2）、全局清单行尾的「退回 N 次」。流程结束后仍保留，复盘时比只看当前阶段有用。
 
 ## 左侧栏面板（先选工作区）
 
@@ -544,8 +559,9 @@ README 的界面图使用真实插件组件与示例数据；[预览页](ui-prev
 ```bash
 pnpm install --frozen-lockfile
 npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描
-npm test                  # 顺序执行默认链路（全量十七套；checks、identity、publish 与 runner 按测试文件是否存在接入）
+npm test                  # 顺序执行默认链路（全量十八套；checks、identity、rollback、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
+npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:acceptance    # 验收标准与证据判定
 npm run test:identity      # 命令身份归一与清单覆盖判定（执行侧与验收体检同一口径）
 npm run test:runtime       # 运行时验证

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.41
+
+- **G28 退回单：谁发起的、为什么退、依据什么，各占一个字段**。此前 `rollbackTo(flow, stage, reason, note)` 收下了 `note` 却只把它塞进内存里的 `flow.remediation`（下一轮重建就丢），落盘的 `flow.rollback` 事件只有 `{ to, reason }`；而「命令被拒之后的人工退回」与「用户主动点退回」用的是同一个 `reason: 'user'`，界面与统计都分不开。2026-11-26 的全局复核订正了一半：`user` 确实对应「用户主动点 back」，缺的是拒绝原因与后续人工退回之间的关联——命令被拒只进队列、不再自动退回，但那条「重做文档（回 S1）」的人工退回仍然什么都没带。
+  - ① **新增 `lib/rollback.js`（纯函数）**：`trigger`（`user` / `review` / `test` / `upgrade` / `command-denied`）与 `reason`（六种）正交，`makeOrder(input)` 校验不过就在入口抛错；`note` 截断 200 字、`evidence` 去重后最多 8 条各 200 字。退回是状态机里最贵的一步，记错比记不上更糟。
+  - ② **`rollbackTo` 改收退回单对象**：六个调用点全部改成 `{ trigger, reason, note, evidence }`；`flow.rollback` 事件 `detail` 变成 `{ from, requestedTo, to, trigger, reason, note, evidence, redirected }`，与界面看到的是同一份——不存在「界面有、流水没有」。
+  - ③ **发起方由界面声明**：门禁决策 payload（`/api/flowgate/action` 的 `gate` 分支）新增 `trigger` / `reason` / `evidence` 三个字段，工作台与快捷面板的 4 处退回按钮各自显式声明。同时修掉一个「声明了却发不出去」的坑：工作台 `GatePanel` 的 `gate(decision, to)` 只声明两个形参，`extra` 被静默丢弃，那 4 处写的 `trigger` 从未发出——服务端只能按阶段差兜底，一旦按钮语义偏离阶段差就会记错且无人报错。scope 面板「重做文档（回 S1）」在有待补命令时带 `command-denied` 与被拒命令原文。未声明 `trigger` 的老客户端由 `fallbackTrigger(stage, to)` 兜底；兜底分不清「用户主动」与「补命令」，所以新代码一律显式声明。非法 `trigger` 与非法 `reason` 一样在入口抛错（同一张单不能一个兜底一个报错）；只有**没声明** `trigger` 时才走 `fallbackTrigger`。
+  - ④ **累计账加维度与明细**：`flow.rollbacks` 从 `{ total, byReason, skipped, last }` 变成 `{ total, byTrigger, byReason, skipped, last, log }`，`log` 留最近 20 张单，每张带编号 `RB-N` 与 `from` / `requestedTo` / `redirected`；summary 一行改按「谁发起」分档（「用户退回 2 · 评审退回 1」）。
+  - ⑤ **界面**：门禁卡的退回说明念最近一张单的「编号 · 谁 · 为什么 · 说明 · 依据」；「退回说明」卡不再限定 S2（退回 S1 时也能看到），并把原来的 reason 原始码换成中文。
+
+  验证：新增 `test/rollback.test.mjs` 13 条（纯函数：`makeOrder` 的 trigger/reason 封闭枚举与「`reason=user` 不得被别的发起方借用」、`note` 截 200 字与 `evidence` 去重去空截断、`fallbackTrigger` 三档、`noteRollback` 的 byTrigger/byReason/log 上限与改道落点、`repairRollbacks` 坏形状按空账、`emptyRollbacks` 每次新对象）；`test/host.test.mjs` 补 G28 端到端五条：说明进流水、累计账按发起方分档、命令被拒后的退回记成 `command-denied` 而非 `user`、两种退回各记各的账、`flowgate_status` 摘要念「谁在退」。接入默认链路：`package.json` 增 `test:rollback`，`scripts/run-tests.mjs` 增 `rollback` 套件，`test/test-runner.test.mjs` 的套件数断言 16 → 17，`test/runtime.test.mjs` 与 `test/test-runner.test.mjs` 的冷加载夹具补复制 `lib/rollback.js`。全量 `node scripts/run-tests.mjs` 十八套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner），`npm run check` 全绿（模块指纹 8 个、语法 38 文件、布局 25 项、check 契约 745 处调用）。版本 0.1.41。
+
 ## 0.1.40
 
 - **G25 同一条命令在录入、执行、验收体检三处用了三套口径**。清单允许保存 `npm test 2>&1 | tail -20` 的原文，执行时先 `stripHarmlessSuffixes` 剥成 `npm test` 再比对，验收体检却拿清单原文与 AC 里写的命令做严格字符串相等——于是「执行能跑、验收不认账」，一条 `ac-command-not-authorized` 把 scope 卡在 S1 批不下来。`lib/acceptance.js` 顶部注释早已写明要避免这种分叉，实际没修到。

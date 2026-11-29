@@ -2556,12 +2556,15 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
     assert.ok(flat(tree).includes('更多操作'))
   })
 
-  await check('S3 点「退回开发修复」提交 gate/back S2', async () => {
+  await check('S3 点「退回开发修复」提交 gate/back S2，并声明发起方是评审', async () => {
     await click(buttonByText(renderer.toJSON(), '退回开发修复'))
     const last = posted[posted.length - 1]
     assert.equal(last.action, 'gate')
     assert.equal(last.payload.decision, 'back')
     assert.equal(last.payload.to, 'S2')
+    // 发起方必须真的发出去：只写在按钮回调里、被 gate 的形参列表丢掉，
+    // 服务端就只能按阶段差兜底，界面这一半的声明等于不存在（G28）。
+    assert.equal(last.payload.trigger, 'review')
   })
 
   await check('升档按钮只在 fast 档出现', () => {

@@ -8,6 +8,30 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 退回单：谁发起的、为什么退、依据什么（2026-11-29）
+
+需求：用户原文「G28 退回原因在流水里读不出来：说明不入账，命令被拒触发的退回还记成『用户操作』……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「那你改吧，如果可以的话，多开几个子进程或者智能体并发回归测试」。
+
+复核结论：报告的三条里两条成立，一条按 2026-11-26 的订正收窄。成立的：[lib/index.js](../lib/index.js) 的 `rollbackTo(flow, stage, reason, note)` 收下了 `note` 却只塞进内存里的 `flow.remediation`，落盘的 `flow.rollback` 事件只有 `{ to, reason }`；`reason` 全集只有六种，而「命令被拒之后的人工退回」与「用户主动点退回」同值 `'user'`。收窄的：命令被拒本身已不再自动触发退回（只进 `scopeCycle.pendingCommands` 队列），但用户在 scope 面板点「重做文档（回 S1）」时仍然什么都没带——缺的是**拒绝原因与这次人工退回之间的关联**，不是「自动记成用户操作」。按 `reason` 做的任何统计（如「评审侧退回占比」）因此必然算错。
+
+方案：一次退回要回答四个问题，各占一个字段，谁也不顶替谁——`trigger`（谁发起的：`user` / `review` / `test` / `upgrade` / `command-denied`）、`reason`（为什么退，六种）、`evidence`（依据：被拒命令原文、卡住的发现、没过的验收项）、`note`（一句话说明）。`trigger` 与 `reason` 正交：前者说「这条路是谁走的」，后者说「为什么走」。
+
+- **纯函数模块**：[lib/rollback.js](../lib/rollback.js) 只做校验、截断、记账，不碰磁盘。`makeOrder(input)` 在入口抛错而不是记一条读不懂的单；`note` 截 200 字，`evidence` 去重后最多 8 条各 200 字。
+- **发起方由界面声明**：门禁决策 payload 新增 `trigger` / `reason` / `evidence`，`lib/client.js` 里工作台与快捷面板各 4 处退回按钮全部显式声明（工作台 `GatePanel` 的 `gate` 原先只声明两个形参，`extra` 被静默丢弃，这 4 处声明其实从未发出——已改为 `gate(decision, to, extra)` 并把 `extra` 并入 payload）；scope 面板「重做文档（回 S1）」在有待补命令时带 `command-denied` 与被拒命令原文。未声明 `trigger` 的老客户端由 `fallbackTrigger(stage, to)` 兜底——兜底只按阶段差推，分不清「用户主动」与「补命令」，所以新代码一律显式声明；**声明了但取值不合法**在入口抛错，不静默回落。
+- **流水与界面同源**：`flow.rollback` 事件的 `detail` 变成 `{ from, requestedTo, to, trigger, reason, note, evidence, redirected }`，与界面看到的是同一份，不存在「界面有、流水没有」。
+- **累计账加维度与明细**：`flow.rollbacks` 从 `{ total, byReason, skipped, last }` 变成 `{ total, byTrigger, byReason, skipped, last, log }`；`log` 留最近 20 张单，每张带编号 `RB-N` 与 `from` / `requestedTo` / `redirected`，编号与流水一一对应，界面与复盘可直接引用。摘要一行改按「谁发起」分档（「本流程已退回 3 次（测试退回 2 · 评审退回 1）」）。
+- **界面念人话**：退回说明念最近一张单的「编号 · 谁 · 为什么 · 说明 · 依据」；「退回说明」卡不再限定 S2（退回 S1 时也看得到），`reason` 原始码换成中文。
+
+| 验收项 | 状态 | 证据与限制 |
+| --- | --- | --- |
+| 说明进流水 | 通过 | `test/host.test.mjs`「G28-1 退回说明进流水，不再只活在内存里」：退回带 `note: '范围要重写'` 后，`flows.jsonl` 里那条 `flow.rollback` 的 `detail.note` 就是这句，且 `from` / `requestedTo` / `to` / `redirected` 齐全 |
+| 补命令退回不冒充用户 | 通过 | 「G28-3 命令被拒触发的退回单独记成补命令，不再冒充用户操作」与「G28-4 两种退回各记各的账」：`byTrigger` 为 `{ user: 1, 'command-denied': 1 }`，`byReason` 里 `scope-commands-missing` 单独计 1 |
+| 编号与累计账 | 通过 | 「G28-2」断言 `last.id === 'RB-1'`；`test/rollback.test.mjs` 的「记一笔：账本只留最近 20 张」断言编号连续、旧单被挤出而计数不清零 |
+| 摘要念谁在退 | 通过 | 「G28-5 状态摘要念的是谁在退」断言 `flowgate_status` 的 summary 含「本流程已退回 2 次」「补命令退回 1」「用户退回 1」 |
+| 退回单边界 | 通过 | `test/rollback.test.mjs` 13 条：缺 `trigger` 与非法 `reason` 直接抛错、`reason=user` 不得被别的发起方借用、`note` 截断与 `evidence` 去重去空、`fallbackTrigger` 三档、`summaryLine` 分档、`repairRollbacks` 坏快照按空账处理 |
+
+限制：`trigger` 由发起方声明，服务端只校验取值是否在封闭枚举内、不再反推——声明错了它不会自己纠正，所以 `makeOrder` 额外拦一条自相矛盾：`reason=user` 只属于 `trigger=user`。`evidence` 目前由界面侧从已有上下文里取（被拒命令、阻塞发现、未覆盖验收项），服务端在调用方没给时用 `rollbackEvidence(flow, trigger)` 兜底，两者都取不到时留空数组，不编造依据。
+
 ## 命令身份收口：一处归一，三处共用（2026-11-29）
 
 需求：用户原文「G25『无害输出后缀』在三处用了三种口径，这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「按你说的方案修复，多开几个子进程或者智能体并发回归测试」。
