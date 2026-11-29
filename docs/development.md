@@ -484,17 +484,19 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **错误拆两个抽屉**：`connError`（连不上宿主端）与 `actionError`（操作被拒）分开存，对外快照里的 `error` 取 `actionError ?? connError`。拉取成功只清 `connError`，不碰 `actionError`——上一次操作失败说明状态是拿到了的，不该反过来禁止提交，也不该被下一轮刷新冲掉。门禁按钮的禁用判据同样只认 `connError`。
 - **退避与可点的重试**：拉取失败按 `BACKOFF_MS` = 1.5 / 3 / 6 / 12 / 30 秒退避，`retryInMs` 变化时发布快照，界面据此显示「已自动重试 N 次，M 秒后再试。」。连接页原来只有一句「正在连接宿主端…」，那块**没有**重试按钮（不是灰的，是没有），现在给一个可点的「立即重试」，`retryPull` 清掉退避并立刻强制拉一次。请求在飞时点「刷新」或「立即重试」不会被吞掉：记一笔 `forcePending`，当前那次一结束立刻补一次——否则卡住的请求还要等好几秒，点下去毫无反应会被当成坏掉。
 
-## 忙碌标记：只有一个出口
+## 写操作：忙碌标记与失败提示只有一个出口
 
-工作台里每个会改变状态的按钮，按下后都要先「锁住自己」：按钮变灰、文案换成「提交中…」，等结果回来再解锁。原来这套置位与复位是每处手写的三件套（`setBusy(true)` / `try` / `finally { setBusy(false) }`），15 处 `act` 调用各写一遍。只要有一处忘了 `finally`，那个按钮就会永久停在灰态——请求其实早就结束了，界面还在「处理中」，用户唯一能做的是刷新页面。这类缺陷不报错、不崩、不留日志，只会某天有人发现某个按钮点不动。
+工作台里每个会改变状态的按钮，按下后都要办两件事：先「锁住自己」——按钮变灰、文案换成「提交中…」，等结果回来再解锁；再把结果说出来——成功就收起，失败就报错。原来这两件事都是每处手写的：置位与复位是 `setBusy(true)` / `try` / `finally { setBusy(false) }` 三件套，失败提示是 `const failure = await act(...); if (failure) setError(failure)`。前者漏一处 `finally`，按钮就永久停在灰态；后者漏一处判断，失败就静默——界面看起来什么都没发生，用户分不清是被拒了还是坏了。两者都不报错、不崩、不留日志，只会某天有人发现某个按钮点不动、某次点击没反应。
 
 现在只有一条路：
 
-- **`runBusy(setBusy, fn)` 是唯一出口**：置位、跑完、必定复位。`setBusy(true)` 在全文件只剩 `runBusy` 内部一处（`lib/client.js:1042`），15 处 `act` 全部写成 `runBusy(setBusy, () => act(...))`。
+- **`runAction(setBusy, report, fn)` 是唯一出口**：置位、跑完、必定复位，并负责把失败交给 `report`。`setBusy(true)` 在全文件只剩它内部一处，15 处 `act` 全部写成 `runAction(setBusy, setError, () => act(...))` 这一形。返回值是「这次成没成」——确认按钮靠它决定收不收起确认态，「提交成功后清空输入框」也靠它。`report` 是「失败写到哪里」，多数传 `setError`，让提示跟着操作所在的那张卡片走，而不是统一弹到页面顶部：用户刚点的是哪张卡，就在哪张卡里看到原因。
+- **`runBusy(setBusy, fn)` 是它的薄包装**（`report` 传 `null`），只留给「操作自己 try/catch 接错」的两处：启动面板的标题生成、工作区规则保存。它们要的是「跑完没跑完」，不是一条文案。**不要在别处再复制一份置位与复位**，两份迟早各自漂移。
 - **换题时的清零不走它**：拍板卡与阶段提示在问题被换掉时直接调 `setBusy(false)`——那是「重置」，不是「一次操作的收尾」，包进 `runBusy` 反而会变成一次没有主体的操作。
-- **`act` 的契约是「返回文案，绝不抛」**：失败路径上的 `applyUpdate` 与补拉各自包了 try/catch，保证 `runBusy` 的 `finally` 一定跑到。订阅者回调同样隔离，一个坏订阅者不该把整条写路径拖垮。
+- **`act` 的契约是「返回文案，绝不抛」**：失败路径上的 `applyUpdate` 与补拉各自包了 try/catch，保证 `runAction` 的 `finally` 一定跑到。订阅者回调同样隔离，一个坏订阅者不该把整条写路径拖垮。
+- **破坏性操作只有两个入口**：`requestCancel(sessionId, setBusy, report)` 与 `requestBackToScope(view, gate)`。二次确认统一用声明式组件 `ConfirmButton`：`onConfirm` 返回 `true` 才收起确认态——**失败不收起**。关框等于告诉用户「办好了」，失败还关框就是撒谎，这正是原来门禁卡与快捷栏给出相反答案的那处。退回 S1 的确认文案必须念出后果：「已批准的 scope 和需求文档会清空，Agent 需要重新提交」——宿主端在 `stage === 'S1'` 时确实会把 `flow.scope` 重置成空、并清空 `flow.doc`，所以这不是吓唬。
 - **宿主 API 也要有期限**：`postJson` 走 15 秒（`POST_TIMEOUT_MS`），找会话 5 秒（`SESSION_RESOLVE_TIMEOUT_MS`）。`withTimeout` 是给「不是 fetch 的 promise」用的——`resolveSession` 这类调用没有 `AbortController` 可挂，只能靠计时器收口。`fetchWithTimeout` 合并调用方 signal 与超时 signal 时用 `AbortSignal.any`，并**保留 `reason.name = 'AbortError'`**：上层靠 name 区分「超时」与「不可用」，换成普通 Error 会让降级原因静默错判（实测踩过）。
-- **静态检查 `scripts/verify-busy.mjs`**：三条规则——`setBusy(true)` 只能在 `runBusy` 内、`act(...)` 必须落在某个 `runBusy` 的实参范围内、`runBusy` 体内必须有 `finally` 且含 `setBusy(false)`。挂在 `npm run check` 上，带 4 条自检用例（合规写法不报错、手写置位与裸 `act` 都抓到、缺 `finally` 抓到、注释与字符串里的写法不算数）。
+- **静态检查 `scripts/verify-busy.mjs` 管两件事**：忙碌标记，以及失败提示与破坏性入口。五条规则——`setBusy(true)` 只能在 `runAction` 内；`act(...)` 必须落在某个 `runAction` 或 `runBusy` 的实参范围内；`runAction` 体内必须有 `finally` 且含 `setBusy(false)`；`runBusy` 必须是 `runAction` 的薄包装；`act(sessionId, 'cancel', ...)` 只能出现在 `requestCancel` 内、`gate('back', 'S1', ...)` 只能出现在 `requestBackToScope` 内。挂在 `npm run check` 上，带 6 条自检用例（合规写法不报错、手写置位与裸 `act` 都抓到、缺 `finally` 抓到、`runBusy` 自己复制置位复位抓到、破坏性操作绕开入口抓到、注释与字符串里的写法不算数）。破坏性调用的扫描要看见字符串里的 `'cancel'` 却看不见注释里的写法，所以 `codeMask` 现在返回 `{ code, comment }` 两张掩码。
 
 还有一处踩坑值得记下来：这个扫描器第一版静默漏检了 3 处 `act`。它在代码态遇到标点时把「前一个词」整个清空，于是 `(`、`,`、`=`、`:` 这些前缀永远不命中，`/["'“”]/g` 这类正则字面量被当成除号，引号把后文整段吞进字符串态。**静态检查失效的方式不是报错，而是漏检**，所以 `scripts/verify-checks.mjs` 里同款的 `codeMask` 一并修了：标点要保留在 `lastWord` 里。
 ## 工具索引
@@ -693,7 +695,7 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
-npm run test:busy          # 忙碌标记静态检查：act 必须在 runBusy 内，setBusy(true) 只有一个出口
+npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口
 npm run test:install       # 检查真实 profile 的安装就绪度
 npm run test:runner        # 聚合器元测试（经 scripts/node-test.mjs 入口）
 node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上一条一致

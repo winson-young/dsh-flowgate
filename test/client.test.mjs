@@ -217,6 +217,8 @@ const rulesByPath = new Map()
 let flowHandler = null
 let ruleHandler = null
 let prepareHandler = null
+// 写操作（/action）的返回可以定制：失败提示与确认态都靠它验证。
+let actionHandler = null
 const prepareCalls = []
 // 整理请求必须挂上可中止的 signal：超时和「换不到会话」都要能收掉在飞的请求。
 const prepareSignals = []
@@ -320,7 +322,9 @@ globalThis.fetch = async (url, init) => {
     return { ok: true, status: 200, json: async () => ({ removed: true }) }
   }
   if (target.includes('/action')) {
-    posted.push(JSON.parse(init.body))
+    const body = JSON.parse(init.body)
+    posted.push(body)
+    if (actionHandler) return actionHandler(body, init)
     return { ok: true, status: 200, json: async () => ({ ok: true }) }
   }
   return { ok: true, status: 200, json: async () => currentView }
@@ -5556,6 +5560,78 @@ await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按�
     await act(async () => { renderer.unmount() })
   }
 })
+
+// ---------------------------------------------------------------------------
+// G15 写操作的结果只有一个出口：失败必须说出来，破坏性操作的确认态失败时不收起
+// ---------------------------------------------------------------------------
+
+{
+  posted = []
+  currentView = baseView('S2', { waiting: true, waitingKind: 'gate' })
+  const renderer = await render(FlowDetail, {})
+  try {
+    actionHandler = () => response({ error: '宿主拒绝了这次操作' }, 503)
+    await click(buttonByText(renderer.toJSON(), '放弃这次流程'))
+    await click(buttonByText(renderer.toJSON(), '确认放弃'))
+    const text = flat(renderer.toJSON())
+    await check('G15：放弃流程失败时说出原因，且不收起确认态', () => {
+      assert.ok(text.includes('宿主拒绝了这次操作'), '取消失败必须说出原因：' + text)
+      assert.ok(buttonByText(renderer.toJSON(), '确认放弃'), '失败还收起确认态，等于告诉用户「已经办好了」')
+      assert.equal(posted.length, 1, '只能提交一次')
+    })
+  } finally {
+    actionHandler = null
+    await act(async () => { renderer.unmount() })
+  }
+}
+
+{
+  posted = []
+  currentView = baseView('S1', {
+    doc: {
+      html: '<p>需求</p>',
+      recommendedPreset: 'fast',
+      reason: '只改两个文件',
+      at: '2026-11-17T09:20:00Z',
+      pending: true,
+    },
+    waiting: true,
+    waitingKind: 'doc',
+  })
+  const renderer = await render(FlowDetail, {})
+  try {
+    actionHandler = () => response({ error: '当前阶段不能换档位' }, 503)
+    await click(buttonByText(renderer.toJSON(), '大需求严格执行'))
+    await check('G15：换档位失败时卡片里给出提示，不是点了没反应', () => {
+      const text = flat(renderer.toJSON())
+      assert.ok(text.includes('当前阶段不能换档位'), '换档失败必须说出原因：' + text)
+      assert.equal(posted[0].action, 'preset')
+    })
+  } finally {
+    actionHandler = null
+    await act(async () => { renderer.unmount() })
+  }
+}
+
+{
+  posted = []
+  currentView = baseView('S2', { waiting: true, waitingKind: 'gate' })
+  const renderer = await render(FlowDetail, {})
+  try {
+    actionHandler = () => response({ error: '宿主拒绝了这次操作' }, 503)
+    await click(buttonByText(renderer.toJSON(), '自动通过'))
+    await check('G15：切门禁模式失败时说明原因，选中态不变也不装作成功', () => {
+      const text = flat(renderer.toJSON())
+      assert.ok(text.includes('宿主拒绝了这次操作'), '切模式失败必须说出原因：' + text)
+      assert.equal(posted[0].action, 'setGateMode')
+      assert.equal(posted[0].payload.mode, 'auto')
+    })
+  } finally {
+    actionHandler = null
+    await act(async () => { renderer.unmount() })
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------

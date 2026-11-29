@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.47
+
+- **G15 写操作：不看返回值、失败不提示、破坏性操作不确认**。工作台里会改状态的按钮，按下后都走 `act(...)`，它失败时返回一条文案。原来 15 处调用里有一半把返回值丢了：放弃流程的门禁卡写完 `await act(...)` 直接关掉确认框，失败也关；换档位、切门禁模式、设置面板升档三处连「错在哪显示」的位置都没有，点了没反应。破坏性操作（放弃流程、退回需求分析）两边行为还相反：门禁卡失败照样关框，快捷栏失败不关框。复核另发现两点报告没提的：报告点名的「历史/流程删除类入口」在代码里并不存在（历史列表只读）；退回 S1 会重置 `flow.scope` 并清空 `flow.doc`，破坏力比报告估计的大，确认文案却没提。
+  - ① **一个出口管三件事**：`runAction(setBusy, report, fn)` 负责置位、`finally` 复位、把失败交给 `report`，返回值表示成败。`runBusy` 降为它的薄包装，只留给启动面板标题生成与工作区规则保存这两处「自己 try/catch 接错」的场景。
+  - ② **确认态组件化**：新增 `ConfirmButton`，`onConfirm` 返回 `true` 才收起确认态——**失败不收起**。关框等于说「办好了」，失败还关框就是撒谎。门禁卡与快捷栏的放弃块都换成它。
+  - ③ **提示跟着卡片走**：`PresetPicker` 与 `GateModeToggle` 各加 `error` 态与 `role="alert"` 渲染，换档位失败、切门禁模式失败都在原地说明原因，选中态不变也不装作成功。
+  - ④ **破坏性操作只剩两个入口**：`requestCancel` 与 `requestBackToScope`（顺手把两份重复的 `backExtra` 合成 `backToScopeExtra`）。退回 S1 的确认文案改为念出后果：「已批准的 scope 和需求文档会清空，Agent 需要重新提交」。
+  - ⑤ **静态检查扩到两件事**：`scripts/verify-busy.mjs` 从三条规则扩到五条——`setBusy(true)` 只能在 `runAction` 内、`act(...)` 必须在 `runAction` / `runBusy` 实参内、`runAction` 必须有 `finally` 复位、`runBusy` 必须是薄包装、`act(sessionId, 'cancel', ...)` 与 `gate('back', 'S1', ...)` 只能出现在两个入口里。自检用例 6 条。`codeMask` 改为同时返回 `code` 与 `comment` 两张掩码——破坏性扫描要看见字符串里的 `'cancel'`，但注释里的写法不能算数。
+
+  验证：`test/client.test.mjs` 新增三条 G15 用例并 270 项全通过——「放弃流程失败时说出原因，且不收起确认态」（`/action` 返回 503，错误文案出现、确认按钮仍在、只发一次请求）、「换档位失败时卡片里给出提示，不是点了没反应」、「切门禁模式失败时说明原因，选中态不变也不装作成功」。全量 `node scripts/run-tests.mjs` 二十套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / text / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 11 个、语法 46 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、写操作契约元验证 6 样例 + 15 处 act + 1 处 setBusy + 2 处破坏性调用、check 契约 766 处调用 17 文件、frozen 不变量 14 文件）。本次只改 `lib/client.js`（不在 `HOST_MODULES` 指纹范围内）、一个脚本、测试与文档，宿主模块指纹未变。版本 0.1.47。
 ## 0.1.46
 
 - **G16 忙碌标记：按钮会永久停在「处理中」**。工作台里每个会改变状态的按钮，按下后先把自己锁住（变灰、文案换「提交中…」），结果回来再解锁。这套置位与复位原来在 15 处 `act` 调用点各手写一遍：`setBusy(true)` / `try` / `finally { setBusy(false) }`。只要有一处忘了 `finally`，那个按钮就永久停在灰态——请求早已结束，界面还在「处理中」，用户唯一能做的是刷新页面。这类缺陷不报错、不崩、不留日志，只会某天有人发现某个按钮点不动。复核时另发现两处报告没提的同类问题：`postJson` 与 `resolveSession` 都没有期限，宿主不回应时请求可以一直挂着；`fetchWithTimeout` 的超时错误若换成普通 `Error`，`prepareGenerated` 里靠 `err.name === 'AbortError'` 的分类会全部落进 `unavailable`，降级原因静默错判。
