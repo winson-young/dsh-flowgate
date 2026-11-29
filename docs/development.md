@@ -366,7 +366,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 插件在运行时算两套指纹，`flowgate_status` 每次调用都把它们念出来，Agent 不必相信「已经重启过了」。
 
-- **宿主侧**：`moduleRevisions()` 读出七个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
+- **宿主侧**：`moduleRevisions()` 读出九个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
 - **页面侧**：`client.js` 里 `flowgate-factory` 起止标记之间的源码算出的指纹是页面实际执行的那一份，页面上报后宿主按 30 秒 TTL 验收。`clientState()` 分四态：`verified`、`mismatch`、`absent`（没有上报，含上报过期）、`unverified`（期望指纹读不到，或页面参与了轮询却没有指纹可报，或上报被拒）。三种 unverified 的文案各不相同：标记缺失念「页面源码标记缺失」，页面上报被拒念「上报被拒」。
 - **过期判定排在所有记录形态之前**：TTL 检查必须早于 `rejected` 与 `reported` 两支。排在后面时，页面关掉之后那条旧记录会一直把 `clientStatus` 钉在 `unverified`——`absent` 与 `unverified` 的分界变成「历史上报过垃圾」而不是「现在有没有在跑」，Agent 会去查一个根本没在跑的页面。过期后一律返回 `absent`，原记录的原因降为结构化字段 `rejectedReason` / `reportedWithoutRevision` 留着排查，由 `describeRuntime` 的 `expiredNote()` 在文案末尾补一句；不再往 `reason` 里拼「；另：上报被拒（…）」，也不再从 `reason` 里正则捞。`clientState` 返回的 `expired` 同样是结构化标记——改文案就断的判定不算判定，一半结构化一半拼串同样算断。
 - **TTL 只在一处判定**：`clientState()` 判过期，`runtimeOf()` 不再用 `Date.now() - page.reportedAt <= CLIENT_REPORT_TTL` 判第二遍。两处各比一次时，阈值一旦漂移，页面层与合并层就会对「过期」给出不同结论，而 G38 的全部价值就在这两层结论可互相核对。合并层因此只看 `client.status`：`verified` 即没过期，`verified` 却缺 pageId / 视口时按「页面实例不全」念，不借用「已核对」的文案。
@@ -377,6 +377,74 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **版本字段只有一处产出**：`runtimeFields(version, host, client)` 统一算七个字段，`flowgate_status` 的两个分支、`summary` 首行、`view()` 的 `runtime` 都从它取；`STATUS_RUNTIME_KEYS` 定名单，`pickRuntime` 按名单挑字段返回。`describeRuntime` 只认对外名 `moduleRevision` / `diskModuleRevision`，删掉了 `diskModuleRevision ?? diskHostRevision` 的兜底。`hostRevision` / `diskHostRevision` 只作内部别名，留给 scope 外仍读旧名的布局证据链路（`lib/acceptance.js`、`lib/client.js`），不进 `status` 输出。加第八个版本字段仍要动三处：`runtimeFields` 的返回值、`STATUS_RUNTIME_KEYS`、以及 `output.schema` 的 `properties` 与 `required`——`properties` 是手写的，`additionalProperties` 为 `false` 时漏写就被宿主直接拒掉。`test/host.test.mjs` 有一组独立断言证明内部字段（`clientReason`、`clientExpired`、`hostRevision` 等十二个）既不进 `properties` 也不进返回值，`pickRuntime` 的剔除名单才不是自证。
 - **status 的七个版本字段**：`version`、`moduleRevision`、`diskModuleRevision`、`runtimeStatus`、`clientRevision`、`clientStatus`、`staleModules`，全部在 `required` 里，`additionalProperties` 仍是 `false`。没有流程时也带齐（此时 `clientStatus` 为 `absent`）。`summary` 首行固定是 `运行版本：<version> / host <前 8 位>（…） / client <前 8 位>（…）`；宿主 `mismatch` 时第二行逐个念出没重新盖章的模块名，并明写验证结论不可用。
 - **两个前提仍要人做**：改完 `lib/*.js` 必须跑盖章命令，重新加载插件才会生效。`status` 能证明的是「加载的这一份与磁盘是不是同一份」，不能代替重新加载。
+
+## 事件登记表
+
+审计流水里的 `type` 以前只是写侧散落的字符串：功能删掉之后写侧没了，读侧还留着查不到出处的记录（`shell.granted` 五条、`write.declared` 七条、`scope.reopened` 一条）。现在 `lib/events.js` 的 `EVENT_TABLE` 是唯一登记处，每条事件记四列：名字、状态（`active` / `retired`）、什么时候写、`detail` 有哪些字段。
+
+三道闸门保证表与代码不脱节：
+
+- **写侧**：`appendEvent()` 只认登记过的名字，写未登记或已下线的名字当场抛错（`assertEventName`）。源码里一律用 `EVENT.shell_allowed` 这类常量，不再手写字符串。
+- **静态自检**：`scripts/verify-events.mjs` 正向查「代码里的事件名都在表里」，反向查「表里每个 active 事件都有写入点」，挂在 `npm run check` 上。
+- **读取侧**：`readEventLog(file)` 给每条历史记录补 `status`，`retired` 的标成「已下线（旧版本）」，不再和现行事件混在一起。
+
+下面这张表由 `npm run docs:events` 从 `EVENT_TABLE` 生成，`npm run check` 会核对它有没有过期——手改会被 `--check` 拦下：
+
+<!-- BEGIN EVENT TABLE（由 npm run docs:events 生成，勿手改） -->
+| 事件名 | 状态 | 什么时候写 | detail 字段 |
+| --- | --- | --- | --- |
+| `flow.started` | active | 一条流程被创建，进入 S1 | `preset`、`title` |
+| `flow.finished` | active | 最后一个阶段通过，流程结束 | `skipped`、`closure`、`counts?`、`pointCounts?` |
+| `flow.cancelled` | active | 用户取消流程 | `stage`、`reason` |
+| `flow.rollback` | active | 阶段被退回（正常退回，带完整退回单） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence`、`redirected` |
+| `flow.rollback.redirected` | active | 同一处问题反复出现，退回改道回 S1 重定范围 | `from`、`to`、`repeats`、`gaps?`、`findings?` |
+| `flow.rollback.skipped` | active | 收到退回请求但没有可退的阶段（流程已结束或阶段已变） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence` |
+| `flow.gate.recovered` | active | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
+| `gate.passed` | active | 用户点了「通过」 | `stage` |
+| `gate.skipped` | active | 用户点了「跳过」 | `stage` |
+| `gate.risk_accepted` | active | 用户带着已接受的风险通过门禁 | `stage`、`...riskAcceptance` |
+| `gate.accepted_with_gaps` | active | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
+| `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage` |
+| `gate.timeout` | active | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |
+| `gate.interrupted` | active | 门禁等待被中断（不是超时） | `gateId`、`kind`、`stage`、`endKind` |
+| `gate.mode.changed` | active | 用户切换门禁模式 auto / manual | `mode`、`stage` |
+| `gate.wait.changed` | active | 用户改门禁等待上限（分钟） | `minutes`、`rejected` |
+| `scope.frozen` | active | 需求文档被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
+| `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
+| `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto` |
+| `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
+| `doc.submitted` | active | S1 需求文档交件 | `decisions`、`assumptions`、`recommendedPreset`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks` |
+| `doc.revised` | active | 用户打回需求文档要求改 | `note?`、`truncated?`、`noteLength?` |
+| `dev.summary` | active | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |
+| `review.submitted` | active | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
+| `test.submitted` | active | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
+| `acceptance.decided` | active | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at` |
+| `grill.asked` | active | S1 追问卡片发出 | `questionId`、`question` |
+| `grill.answered` | active | 用户回答了追问 | `questionId`、`choiceIndex`、`custom`、`late?` |
+| `shell.allowed` | active | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
+| `shell.denied` | active | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
+| `shell.result` | active | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?` |
+| `sandbox.escalated` | active | 工具申请提权（申请本身，不管批没批） | `tool`、`command?`、`truncated?`、`from`、`to`、`justification` |
+| `sandbox.approved` | active | 提权申请实际生效 | `tool`、`from`、`to`、`effective` |
+| `sandbox.denied` | active | 提权申请没有生效 | `tool`、`from`、`to`、`effective`、`reason?` |
+| `preset.set` | active | 用户切换流程预设 | `preset` |
+| `preset.upgraded` | active | 流程预设被升档 | `from`、`to`、`stage` |
+| `stage.defaults.followed` | active | 阶段条目跟回默认清单 | `stage` |
+| `tools.allowlist` | active | 用户改了只读工具豁免清单 | `added`、`removed` |
+| `analysis.rules.changed` | active | S1 需求分析条目开关（注意与 S3 的 rules.changed 分属两个阶段） | `id`、`enabled` |
+| `analysis.rule.added` | active | S1 新增自定义需求分析条目 | `name` |
+| `rules.changed` | active | S3 评审规则开关（注意与 S1 的 analysis.rules.changed 分属两个阶段） | `id`、`enabled` |
+| `rule.added` | active | S3 新增自定义评审规则 | `name` |
+| `rules.saved` | active | S3 评审规则整份保存 | `count`、`custom` |
+| `rules.cleared` | active | S3 评审规则清空，回到默认 | （无字段） |
+| `angles.changed` | active | S3 评审角度开关 | `id`、`enabled` |
+| `directions.changed` | active | S4 测试方向开关 | `id`、`enabled` |
+| `angle.added` | active | 新增自定义评审角度 | `name` |
+| `direction.added` | active | 新增自定义测试方向 | `name` |
+| `shell.granted` | retired（已下线） | 早期版本的「命令被授权」，已由 scope.command_supplemented 取代（历史记录 detail 为空对象） | （无字段） |
+| `write.declared` | retired（已下线） | 早期版本的「写入声明」，声明通道已删除 | （无字段） |
+| `scope.reopened` | retired（已下线） | 改名后叫 scope.command_supplemented | （无字段） |
+<!-- END EVENT TABLE -->
 
 ## 工具索引
 
@@ -474,7 +542,7 @@ node scripts/publish.mjs --force        # 确需重发同一版本时放行
 
 运行信息包含 `hostRevision`、`diskHostRevision`、`expectedClientRevision`、`clientRevision`，以及 `status: verified | mismatch | unverified` 和 `reason`。只有运行宿主等于磁盘宿主、执行工厂等于磁盘工厂且所有版本均已核对，才是 `verified`；不匹配与未核对都不能报告运行生效。
 
-宿主已加载模块不是通过当前磁盘扫描来冒充：八个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`（`index.js`、`runtime.js`、`provenance.js`、`acceptance.js`、`ecosystems.js`、`requirements.js`、`revisions.js`、`shellchain.js`），改这个常量即可，别在文档或脚本里再抄一份。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
+宿主已加载模块不是通过当前磁盘扫描来冒充：九个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`（`index.js`、`runtime.js`、`provenance.js`、`acceptance.js`、`ecosystems.js`、`requirements.js`、`revisions.js`、`shellchain.js`、`events.js`），改这个常量即可，别在文档或脚本里再抄一份。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
 
 ### 真实桌面端布局取证
 
@@ -559,7 +627,7 @@ README 的界面图使用真实插件组件与示例数据；[预览页](ui-prev
 ```bash
 pnpm install --frozen-lockfile
 npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描
-npm test                  # 顺序执行默认链路（全量十八套；checks、identity、rollback、publish 与 runner 按测试文件是否存在接入）
+npm test                  # 顺序执行默认链路（全量十九套；checks、identity、rollback、events、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:acceptance    # 验收标准与证据判定

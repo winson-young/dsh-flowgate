@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.1.41",
+  "version": "0.1.42",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -38,6 +38,7 @@
     "test:identity": "node scripts/node-test.mjs test/command-identity.test.mjs",
     "test:ledger": "node scripts/node-test.mjs test/ledger.test.mjs",
     "test:rollback": "node scripts/node-test.mjs test/rollback.test.mjs",
+    "test:events": "node scripts/node-test.mjs test/events.test.mjs",
     "test:runtime": "node test/runtime.test.mjs",
     "test:install:fixture": "node test/install.test.mjs --fixture",
     "test:layout": "node docs/verify-layout.mjs --self-test",
@@ -55,7 +56,8 @@
     "cdp": "node scripts/start-cdp.mjs",
     "ui": "node docs/capture-ui.mjs",
     "ui:verify": "node docs/capture-ui.mjs --verify-only",
-    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-checks.mjs"
+    "docs:events": "node scripts/gen-events-doc.mjs",
+    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-checks.mjs"
   },
   "dsh": {
     "bundle": {

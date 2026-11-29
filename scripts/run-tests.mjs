@@ -26,6 +26,8 @@ const testSuites = [
   ...conditional('test/ledger.test.mjs', ['ledger', 'test:ledger', tap]),
   // 退回单是纯函数模块：谁发起的、为什么退、依据什么，各字段的边界在这里钉死（G28）。
   ...conditional('test/rollback.test.mjs', ['rollback', 'test:rollback', tap]),
+  // 事件名登记表：写侧守卫、读取侧三态与静态自检（G30）。
+  ...conditional('test/events.test.mjs', ['events', 'test:events', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],

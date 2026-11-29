@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.42
+
+- **G30 审计事件名与实现脱节：`shell.granted` 这类「没人写、也查不到出处」的事件**。事件名原来只是散落在写侧代码里的字符串字面量（46 处 `appendEvent(...)`，约 40 个名字），没有任何登记处：功能一删，写侧那行跟着消失，读侧却完全不知道——`.dsh-flowgate/flows.jsonl` 里于是留下 3 种孤儿名字。复核时发现的不止报告点名的 `shell.granted`（历史 5 条）：`write.declared`（7 条，声明通道已删）与 `scope.reopened`（1 条，已改名 `scope.command_supplemented`）同样没有写入点。报告自身的数字也已漂移（说 9 条实为 5 条，`CHANGELOG.md:99` 实为 391 行）。
+  - ① **立唯一登记处 `lib/events.js`**：51 条登记（48 active + 3 retired），每条回答四个问题——叫什么、什么时候写（一句人话）、`detail` 有哪些字段、状态。`detail` 是字段名数组，`?` 结尾为可选，`...名字` 表示展开的外部对象（静态读不出字段名就如实标注，不编造）。顺序按一条流程里的出现顺序排，读起来像时间线。
+  - ② **写侧守卫 `assertEventName`**：`appendEvent` 入口先过表，未登记直接抛「先在 EVENT_TABLE 里加一条……否则 flows.jsonl 里会多出一种谁都查不到出处的事件」；`retired` 的名字不能再写，报错里说清它是什么、为什么没了、要恢复就改回 active。同时 46 处字面量全部改成 `EVENT.<键>` 常量（名字点换下划线机械生成，拼错就是 `undefined`，当场报错而不是静默落盘）。
+  - ③ **静态自检 `scripts/verify-events.mjs`**：正反两向——源码里出现的字面量必须在表里且是 active；表里每个 active 名字必须至少有一个写入点。挂在 `npm run check` 上，带 5 条自检用例（注释里的调用不算写入点、字符串里的斜杠不当注释、嵌套对象里的逗号不切参数等）。删功能时忘了改表，check 当场红。
+  - ④ **文档不手工抄 `scripts/gen-events-doc.mjs`**：把表渲染进 `docs/development.md` 的标记块，`--check` 也进 `npm run check`。手工维护的清单一定会漂移（G11 就是现成的例子），所以这张表只允许由代码生成。
+  - ⑤ **读取侧分三态 `readEvents(cwd)`**：`readEventLog` 给每条记录补 `status` 与 `label`——`active` 正常；`retired` 标成「已下线（旧版本）：……」，不再与现役事件长得一样；表里没有的名字进 `unknown` 单独列出，坏行计入 `malformed`。历史 13 条孤儿记录**不改文件、不改格式**，只在读取侧标注（比删掉更诚实）。
+
+  验证：新增 `test/events.test.mjs` 8 条（登记表完整性与名字唯一、`EVENT` 常量与表一一对应、守卫放行 active 并拒绝 retired 与未登记、读取侧三态与坏行计数、流水不存在时返回空摘要、仓库上静态自检通过且 docs 表未过期、字面量写入点被抓、写入点被删光时自检失败），接入默认链路（`package.json` 增 `test:events` 与 `docs:events`，`scripts/run-tests.mjs` 增 `events` 套件，`test/test-runner.test.mjs` 的套件数断言 17 → 18）；`lib/runtime.js` 的 `HOST_MODULES` 增 `events.js`（八个 → 九个宿主模块）。`npm run check` 全绿（模块指纹 9 个、语法 43 文件、布局 25 项、事件名自检 5 例 + 48 个 active 事件全部有写入点且 0 处字面量写入点、事件表与代码一致 51 个、check 契约 745 处调用 16 文件）。版本 0.1.42。
+
 ## 0.1.41
 
 - **G28 退回单：谁发起的、为什么退、依据什么，各占一个字段**。此前 `rollbackTo(flow, stage, reason, note)` 收下了 `note` 却只把它塞进内存里的 `flow.remediation`（下一轮重建就丢），落盘的 `flow.rollback` 事件只有 `{ to, reason }`；而「命令被拒之后的人工退回」与「用户主动点退回」用的是同一个 `reason: 'user'`，界面与统计都分不开。2026-11-26 的全局复核订正了一半：`user` 确实对应「用户主动点 back」，缺的是拒绝原因与后续人工退回之间的关联——命令被拒只进队列、不再自动退回，但那条「重做文档（回 S1）」的人工退回仍然什么都没带。

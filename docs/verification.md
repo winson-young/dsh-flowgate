@@ -8,6 +8,34 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 审计事件登记表：让每个事件名都有出处（2026-11-29）
+
+需求：用户原文「G30 审计事件名与实现脱节：`shell.granted` 在代码里已无写入点……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「全部按你的来做，注意开发时间，回归测试和开发能用并发用并发」。
+
+复核结论：问题仍在，而且孤儿事件不止一个。`lib/` 全仓零 `shell.granted` 写入点（只在 `CHANGELOG.md:391` 的历史说明里出现），但同类问题一共 3 个名字：`shell.granted`（历史 5 条）、`write.declared`（7 条，声明通道已删）、`scope.reopened`（1 条，已改名 `scope.command_supplemented`）。报告给的数字也漂了——说 9 条实为 5 条，说 `lib/index.js:1955-1960` 实为 2903。根因不是某个名字写错，而是**事件名没有登记处**：46 处 `appendEvent(...)` 里的名字都是散落的字符串字面量，删功能时写侧消失，读侧无从得知，也查不到 `detail` 里本该有哪些字段。
+
+方案：一句话——把「事件名」从散落字符串变成**一处登记、三面派生**。
+
+- **登记处**：[lib/events.js](../lib/events.js) 的 `EVENT_TABLE`，51 条（48 active + 3 retired）。每条四列：名字、什么时候写（一句人话）、`detail` 有哪些字段、状态。`detail` 是字段名数组，`?` 结尾为可选，`...名字` 表示展开的外部对象——静态读不出字段名就如实标注，不编造。顺序按一条流程里的出现顺序排，读起来像时间线。
+- **写侧守卫**：`appendEvent` 入口先 `assertEventName(type)`。未登记的名字当场抛错，报错文案直接给出下一步（「先在 EVENT_TABLE 里加一条……否则 flows.jsonl 里会多出一种谁都查不到出处的事件」）；retired 的名字拒绝写入，并说明它是什么、为什么没了、要恢复就改回 active。46 处字面量同时改成 `EVENT.<键>` 常量（名字点换下划线机械生成），拼错即 `undefined`。
+- **静态自检**：[scripts/verify-events.mjs](../scripts/verify-events.mjs) 正反两向——源码里出现的字面量必须在表里且是 active；表里每个 active 名字必须至少有一个写入点。挂进 `npm run check`。方向二是关键：删功能时忘了改表，check 当场红，而不是等到有人翻流水才发现少了一种事件。
+- **文档生成**：[scripts/gen-events-doc.mjs](../scripts/gen-events-doc.mjs) 把表渲染进 [docs/development.md](development.md) 的标记块，`--check` 同样进 check。手工维护的清单必然漂移（G11 就是现成例子），所以这张表只允许由代码生成。
+- **读取侧分三态**：[lib/index.js](../lib/index.js) 新增 `readEvents(cwd)`，底层 `readEventLog` 给每条记录补 `status` 与 `label`：`active` 正常；`retired` 标成「已下线（旧版本）：……」；表里没有的名字进 `unknown` 单独列出；坏行计入 `malformed` 而不是当成事件。
+
+| 验收项 | 状态 | 证据与限制 |
+| --- | --- | --- |
+| 登记表本身站得住 | 通过 | `test/events.test.mjs`「登记表每条都有名字、时机、字段与状态，名字不重复」：名字格式、无重复、`when` 非空、`detail` 必须是数组（`rules.cleared` 确实没有字段，如实登记成空数组，不为凑字段编造） |
+| 写侧从常量取名字 | 通过 | 「EVENT 常量与登记表一一对应」断言 `Object.values(EVENT)` 与 `activeEventNames()` 集合相等，且每个键就是名字点换下划线 |
+| 守卫拦得住 | 通过 | 「assertEventName 放行现役事件，拒绝下线与未登记事件」：未登记报「没有登记」且文案指向 `EVENT_TABLE`，retired 报「已经下线」 |
+| 读取侧三态 | 通过 | 「读取侧给每条记录标状态」：一条现役、一条 `shell.granted`、一条未登记名字混在一个文件里，断言 `status` 依次为 active / retired / unknown，`retired` 计数 1，`unknown` 为 `['mystery.event']`，坏行计入 `malformed` 且不进 `events` |
+| 缺文件不炸 | 通过 | 「流水文件不存在时返回空摘要而不是抛错」 |
+| 正反两向自检真的会红 | 通过 | 「静态自检抓得住字面量写入点」往 `lib/` 塞一条 `appendEvent(..., 'no.such.event', ...)` 后退出码 1；「抓得住空壳登记表」删掉唯一写入点文件后 48 个 active 全部报「找不到写入点」，退出码 1 |
+| 仓库当前状态干净 | 通过 | `npm run check` 输出「事件名自检通过：48 个 active 事件全部有写入点，0 处字面量写入点已登记」「事件表与代码一致：51 个事件」 |
+
+限制：`verify-events.mjs` 是文本扫描（去注释、切参数、认字面量），不是解析器——它能抓住「名字没登记」「active 名没人写」这两类，但抓不住「写入点写了，`detail` 字段与登记不符」。后者只能靠代码评审：登记表是给人看的契约，不是类型系统。`detail` 里 `...changes` 这类展开字段静态读不出，如实标注为展开，不假装列全。历史 13 条孤儿记录**没有改动**——文件名、格式、行都不动，只在读取侧标注；真要清理，应删这 13 条并补一条 `audit.migrated` 事件，而不是清空 `.dsh-flowgate`。
+
+改动范围：新增 `lib/events.js`、`scripts/verify-events.mjs`、`scripts/gen-events-doc.mjs`、`test/events.test.mjs`；`lib/index.js`（`appendEvent` 守卫、46 处事件名改常量、新增 `readEvents`、导出 `readEventLog`）、`lib/runtime.js`（`HOST_MODULES` 增 `events.js`）、`package.json`（`test:events`、`docs:events`、check 链路增两步）、`scripts/run-tests.mjs`（`events` 套件）、`test/test-runner.test.mjs`（套件数 17 → 18）、[docs/development.md](development.md)（新增「事件登记表」节 + 生成块）、`CHANGELOG.md`、`docs/verification.md`。
+
 ## 退回单：谁发起的、为什么退、依据什么（2026-11-29）
 
 需求：用户原文「G28 退回原因在流水里读不出来：说明不入账，命令被拒触发的退回还记成『用户操作』……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「那你改吧，如果可以的话，多开几个子进程或者智能体并发回归测试」。
