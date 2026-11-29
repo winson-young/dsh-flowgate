@@ -5633,6 +5633,152 @@ await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按�
 }
 
 // ---------------------------------------------------------------------------
+// G17 会话缓存与弹窗资源：登记了就得有地方划掉
+// ---------------------------------------------------------------------------
+
+{
+  // 诊断口是只读快照：测试靠它断言「会话不再被缓存」，而不是去摸内部表。
+  const cached = () => globalThis.window.__DSH_FLOWGATE_DIAGNOSTICS__.cachedSessions()
+  const findCached = (sessionId) => cached().find((item) => item.sessionId === sessionId) || null
+
+  await check('G17：会话缓存的两个闸是 60 秒冷藏与最多 12 个', () => {
+    assert.equal(plugin.constants.sessionRetireMs, 60000, '冷藏 60 秒')
+    assert.equal(plugin.constants.maxCachedSessions, 12, '最多留 12 个会话')
+  })
+
+  // 折时：把 60 秒的冷藏倒计时折成 0，不必真等一分钟。
+  const realSetTimeout = globalThis.setTimeout
+  const foldRetire = () => {
+    globalThis.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms === 60000 ? 0 : ms, ...rest)
+  }
+  const unfold = () => { globalThis.setTimeout = realSetTimeout }
+
+  // 前面的用例把组件都留在 mounted 里（原本等收尾统一卸载），缓存里塞着它们的会话。
+  // 这里先卸干净并走完一轮冷藏，后面几条断言才有干净的起点。
+  for (const renderer of mounted) await act(async () => { renderer.unmount() })
+  mounted.length = 0
+  foldRetire()
+  try {
+    await settle()
+  } finally {
+    unfold()
+  }
+
+  currentView = baseView('S1')
+  const first = await render(FlowDetail, {})
+  const firstId = 's' + seq
+
+  await check('G17：看着的时候会话在缓存里，并且记着有几个人在看', () => {
+    const entry = findCached(firstId)
+    assert.ok(entry, '正在看的会话必须缓存：' + JSON.stringify(cached()))
+    assert.equal(entry.listeners, 1, '一个详情页就是一个订阅者')
+    assert.equal(entry.retiring, false, '有人在看就不该走冷藏倒计时')
+  })
+
+  await check('G17：离开后先冷藏，倒计时到点才真的划掉', async () => {
+    foldRetire()
+    try {
+      await act(async () => { first.unmount() })
+      await settle()
+    } finally {
+      unfold()
+    }
+    assert.equal(findCached(firstId), null, '冷藏到点必须清掉：' + JSON.stringify(cached()))
+  })
+
+  currentView = baseView('S1')
+  const second = await render(FlowDetail, {})
+  const secondId = 's' + seq
+  await act(async () => { second.unmount() })
+
+  await check('G17：冷藏期没到就切回来，不闪「正在连接宿主端…」也不重拉一次', async () => {
+    const cold = findCached(secondId)
+    assert.ok(cold, '刚离开应当留在缓存里等着：' + JSON.stringify(cached()))
+    assert.equal(cold.retiring, true, '刚离开应当开始走冷藏倒计时')
+    const back = await render(FlowDetail, { sessionId: secondId }, false)
+    const text = flat(back.toJSON())
+    assert.ok(!text.includes('正在连接宿主端'), '冷藏期内切回来应该直接有状态：' + text)
+    assert.ok(text.includes('会话过期检测'), '首帧就该是原来那条流程：' + text)
+    assert.equal(findCached(secondId)?.retiring, false, '回来就该复活，不能等倒计时把自己删掉')
+  })
+
+  await check('G17：缓存超过上限时，最久没被看的先走，最新的一定留着', async () => {
+    for (let i = 1; i <= 13; i += 1) {
+      const one = await render(FlowDetail, { sessionId: 'g17-lru-' + i }, false)
+      await act(async () => { one.unmount() })
+    }
+    const list = cached()
+    assert.ok(list.length <= 12, '缓存不该超过 12 个：' + list.length)
+    assert.ok(list.some((item) => item.sessionId === 'g17-lru-13'), '最新的必须留着')
+    assert.ok(!list.some((item) => item.sessionId === 'g17-lru-1'), '最久没被看的先被淘汰')
+  })
+
+  await check('G17：还有请求在飞时不回收，等它落地再判断', async () => {
+    currentView = baseView('S1')
+    // 先正常渲染一次把状态拿到手，再让后续轮询挂住：这样缓存里确实有它，删不删看得出来。
+    const busy = await render(FlowDetail, { sessionId: 'g17-busy' }, false)
+    let release = null
+    const baseFetch = globalThis.fetch
+    globalThis.fetch = (url, init) => {
+      const target = String(url)
+      if (target.includes('/state') && target.includes('g17-busy')) {
+        return new Promise((resolve) => {
+          release = () => resolve({ ok: true, status: 200, json: async () => currentView })
+        })
+      }
+      return baseFetch(url, init)
+    }
+    try {
+      // 等下一轮轮询发出并挂住：那之后这个会话就「还有活没干完」。
+      await new Promise((resolve) => realSetTimeout(resolve, 1650))
+      const mid = findCached('g17-busy')
+      assert.ok(mid?.pulling, '应当在飞一个请求：' + JSON.stringify(mid))
+      foldRetire()
+      try {
+        await act(async () => { busy.unmount() })
+        await settle()
+      } finally {
+        unfold()
+      }
+      const entry = findCached('g17-busy')
+      assert.ok(entry, '有请求在飞的会话不该被回收：' + JSON.stringify(cached()))
+      assert.equal(entry.retiring, true, '应当记成「过一会儿再看」而不是直接删')
+      if (release) release()
+      await settle()
+    } finally {
+      globalThis.fetch = baseFetch
+    }
+  })
+
+  await check('G17：直接卸载弹窗也把滚动锁与 Esc 监听一起还回去', async () => {
+    posted = []
+    currentView = baseView('S2')
+    const renderer = await render(FlowDetail, {})
+    const before = (docListeners.get('keydown') ?? []).length
+    await openSettings(renderer)
+    assert.equal(globalThis.document.body.style.overflow, 'hidden', '打开时锁住背景')
+    assert.ok((docListeners.get('keydown') ?? []).length > before, '打开时挂上 Esc 监听')
+    await act(async () => { renderer.unmount() })
+    assert.equal(globalThis.document.body.style.overflow, '', '卸载后必须解锁')
+    assert.equal((docListeners.get('keydown') ?? []).length, before, '卸载后必须摘掉 Esc 监听')
+  })
+
+  await check('G17：两个弹窗叠着开，先关一个不会把另一个的滚动锁解开', async () => {
+    posted = []
+    currentView = baseView('S2')
+    const one = await render(FlowDetail, {})
+    await openSettings(one)
+    const two = await render(FlowDetail, {})
+    await openSettings(two)
+    assert.equal(globalThis.document.body.style.overflow, 'hidden', '两个都开着时当然锁着')
+    await act(async () => { one.unmount() })
+    assert.equal(globalThis.document.body.style.overflow, 'hidden', '还开着的那个必须继续锁着')
+    await act(async () => { two.unmount() })
+    assert.equal(globalThis.document.body.style.overflow, '', '最后一个关掉才解锁')
+  })
+}
+
+// ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------
 
