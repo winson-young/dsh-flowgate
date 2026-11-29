@@ -956,15 +956,11 @@
             "properties": {
               "byReason": {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "number"
-                }
+                "additionalProperties": true
               },
               "byTrigger": {
                 "type": "object",
-                "additionalProperties": {
-                  "type": "number"
-                }
+                "additionalProperties": true
               },
               "last": {
                 "type": "object",

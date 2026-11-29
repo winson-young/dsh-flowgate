@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { buildBaseline, collectContract } from '../scripts/collect-contract.mjs'
+import { checkToolSchemas } from '../scripts/verify-tool-schema.mjs'
 
 // ---------------------------------------------------------------------------
 // 契约基线
@@ -71,6 +72,13 @@ test('每个工具的输出 schema 在 additionalProperties:false 下自洽', ()
       }
     }
   }
+})
+
+// G43：宿主的 assertSupportedJsonSchema 只接受布尔 additionalProperties，写了对象形式的
+// schema 会让该工具注册抛错，异常发生在 ctx.inject 回调里，cordis 连同已注册的路由一起回滚——
+// 插件「装上了、apply 也跑了」，客户端却只拿到宿主兜底的 404。规则与 check 链共用一份。
+test('G43：工具 schema 落在宿主接受的子集内', () => {
+  assert.deepEqual(checkToolSchemas([...tools.values()]), [])
 })
 
 test('工具与路由的名字不重复', () => {

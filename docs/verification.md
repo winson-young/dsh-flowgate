@@ -8,6 +8,29 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 工具 schema 用了宿主不认的写法，注册抛错把路由一起带走（2026-11-30）
+
+需求：用户报告「打开工作区的时候报错：宿主返回 HTTP 404」(m00001)，且此前已按上一轮建议完全重启过宿主，仍未恢复。
+
+复核结论：安装缺失、`engines.dsh` 不兼容、bundle 清单、`cordis.patch.yml` 形态、客户端导出全部排除——`dsh --dump-config` 的组合树里 `- id: flowgate / name: dsh-flowgate` 位置正常，profile 目录下 `import('dsh-flowgate')` 也成功。真因在 `lib/index.js` 的 `flowgate_status` 输出 schema：`rollbacks.byTrigger` 与 `rollbacks.byReason` 的 `additionalProperties` 写成 `{ type: 'number' }`，宿主的 `assertSupportedJsonSchema` 只接受布尔，`Proxy.register` 抛 `JsonSchemaError`；异常发生在 `ctx.inject(['connection', 'tools'], …)` 的回调里，cordis 回滚整个 scoped fiber，同一次注入中已注册的 9 条路由全部撤销，HTTP 层兜底 404。客户端只在这份响应没有 `error` 字段时才显示「宿主返回 HTTP N」，所以看到的是裸 404；宿主对这一类失败一行 stderr 都不打。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 两处 `additionalProperties` 改成布尔 `true` | `lib/index.js` 的 `statusTool` 输出 schema | 装到 profile 后真实宿主里 9 条路由全部命中业务逻辑（`GET /api/flowgate/state` 返回 400 `sessionId 必填`，而不是 404） |
+| 新增 schema 体检脚本，按宿主子集规则核对 11 个工具与 9 条路由 | `scripts/verify-tool-schema.mjs`，导出 `checkToolSchemas` | 正常代码退出 0 输出 `tool schemas verified (11 tools, 9 routes).`；把一处改回对象形式后退出 1 并点名具体路径 |
+| 体检接进 check 链与聚合器 | `package.json` 的 `test:schema` 与 `check`、`scripts/run-tests.mjs` 的 `schema` 套件 | `npm run check` 与 `node scripts/run-tests.mjs` 都能看到它 |
+| 契约套件复用同一份规则，另立不变量 G43 | `test/contract-baseline.test.mjs`、`docs/invariants.md` | 用例「G43：工具 schema 落在宿主接受的子集内」；不变量索引双向对账 28 个编号 |
+| 契约基线随放宽更新 | `test/fixtures/contract-baseline.json` | `contract=PASS`，差异仅 `byTrigger` / `byReason` 的 `additionalProperties` |
+| 排障表订正「404 查宿主插件加载日志」 | `docs/development.md` 排障一节 | 指向 `npm run test:schema`，不再指向不存在的日志 |
+
+限制：宿主接受的子集是它的私有实现，随宿主版本可能再变，体检脚本抄的是 0.2.2-rc.5 的规则；它只能覆盖 `apply` 里静态注册的形状，运行期拼出来的 schema 覆盖不到；宿主对插件失败静默这件事本插件改不了，只能靠自查补位。
+
+改动范围：`lib/index.js`、`scripts/verify-tool-schema.mjs`（新增）、`package.json`、`scripts/run-tests.mjs`、`test/contract-baseline.test.mjs`、`test/fixtures/contract-baseline.json`、`test/test-runner.test.mjs`、`docs/invariants.md`、`docs/development.md`、`CHANGELOG.md`。
+
+验证：`node scripts/run-tests.mjs` 二十五套全 PASS；`npm run check` 退出 0（`tool schemas verified (11 tools, 9 routes).`、不变量索引 28 个编号双向对账通过）。
+
 ## 会话缓存与弹窗资源：登记了就要划掉（2026-11-29）
 
 需求：用户就 G17「客户端资源只登记不释放」议题要求核对是否仍存在，并给出通俗易懂的修复方案，随后指示「动手吧」。

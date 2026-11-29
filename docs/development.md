@@ -766,8 +766,8 @@ README 的界面图使用真实插件组件与示例数据；[预览页](ui-prev
 
 ```bash
 pnpm install --frozen-lockfile
-npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 分层校验 + 不变量索引
-npm test                  # 顺序执行默认链路（全量二十四套；contract、checks、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
+npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 工具 schema 体检 + 分层校验 + 不变量索引
+npm test                  # 顺序执行默认链路（全量二十五套；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:snapshot      # 快照代数与迁移链：旧快照怎么升、未来版本为什么不能读
@@ -785,6 +785,7 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
+npm run test:schema        # 工具 schema 体检：按宿主接受的子集核对 11 个工具与 9 条路由（additionalProperties 只收布尔，见 G43）
 npm run test:layers        # 分层校验：模块清单一致、无反向依赖、每人有修订戳、底层依赖不出白名单、依赖无环
 npm run test:invariants    # 不变量索引：lib/ 与 test/ 里出现的 G 编号、docs/invariants.md 里登记的，双向对账
 npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上
@@ -806,7 +807,7 @@ node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上�
 | 现象 | 先检查什么 |
 | :--- | :--- |
 | 没有「流程工作台」标签 | 当前 profile 是否安装；是否完全重启 DSH；运行 `test:install` |
-| 标签出现但加载失败 | 在开发者工具查看 `/api/flowgate/state`：401 检查桌面端鉴权，404 检查宿主插件加载日志 |
+| 标签出现但加载失败 | 在开发者工具查看 `/api/flowgate/state`：401 检查桌面端鉴权；404 通常是注入回调抛错把已注册的路由一起回滚了，先跑 `npm run test:schema`（宿主不认的 schema 就是这个症状，且宿主 stderr 一行不打） |
 | 门禁按钮不可用 | 是否已提交当前阶段产物，并请求对应门禁 |
 | 点击后等待工具仍未返回 | 是否操作了工具正在等待的那类门禁；问题卡片和阶段门禁不是同一个入口 |
 | 开发摘要为空 | 区分没有变更和采集失败；检查摘要中的 `error`，以及工作目录是否为 Git 仓库 |

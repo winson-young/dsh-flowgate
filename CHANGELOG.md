@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+**修复「打开工作区报 宿主返回 HTTP 404」**。现象是面板能出现、点开工作区就报 404，重启宿主无效。根因不在安装、不在版本兼容、也不在 bundle 组合：`flowgate_status` 的 `output.schema` 里两处 `additionalProperties` 写成了 `{ type: 'number' }`，宿主的 `assertSupportedJsonSchema` 只接受布尔，`Proxy.register` 抛 `JsonSchemaError`；异常发生在 `ctx.inject(['connection', 'tools'], …)` 的回调里，cordis 把整个 scoped fiber 回滚，同一次注入里已注册的 9 条 `/api/flowgate` 路由一起被撤销，宿主 HTTP 层于是兜底 404。客户端只在这份响应没有 `error` 字段时才显示「宿主返回 HTTP N」，所以看到的是裸 404。
+
+- ① **两处改布尔**：`lib/index.js` 的 `rollbacks.byTrigger` 与 `rollbacks.byReason` 改成 `additionalProperties: true`。原意是「值是数字」，宿主接受的子集表达不了，只能放宽；`rollbacks` 的字段本身仍由 `properties` 收口，不会放进来别的东西。
+- ② **为什么之前查不出来**：宿主对插件加载失败一行 stderr 都不打，`plugin-operations/operations.jsonl` 里也没有记录；`test/host.test.mjs` 的假 `tools.register` 只把定义塞进 Map，不做任何 schema 校验，所以套件全绿而真实宿主注册失败。
+- ③ **补上能提前发现它的检查**：新增 `scripts/verify-tool-schema.mjs`，用假 ctx 跑一遍 `apply`，把 11 个工具与 9 条路由按宿主子集规则体检（`additionalProperties` 必须是布尔、`type` 合法、`required` 必须是 `properties` 的子集、`enum` 非空、`properties` / `items` 的类型约束），接进 `npm run check` 与聚合器（`schema` 套件）；`test/contract-baseline.test.mjs` 另加 G43 用例复用同一份规则，规则只有一处实现。
+- ④ **契约基线随之更新**：`test/fixtures/contract-baseline.json` 里 `byTrigger` / `byReason` 的 `additionalProperties` 由对象变 `true`。这是有意的放宽——对象形式宿主本来就拒绝，描述的是一个注册不了的形状。
+- ⑤ **排障表订正**：`docs/development.md` 里「404 检查宿主插件加载日志」是误导（没有这类日志），改成指向 `npm run test:schema`。
+
+  验证：`node scripts/run-tests.mjs` 二十五套全 PASS；`npm run check` 退出 0，其中 `tool schemas verified (11 tools, 9 routes).`。负向验证是把一处改回对象形式后 `npm run test:schema` 退出 1，并点名 `flowgate_status.output.schema.properties.rollbacks.properties.byTrigger.additionalProperties`。
+
 ## 0.2.0
 
 **为什么是 0.2.0 而不是 0.1.51**：对外契约一字未变（11 个工具、9 条路由的形状与首句描述由 `test/fixtures/contract-baseline.json` 逐字节比对），变的是内部结构与盘上数据的代数——`lib/index.js` 从 9350 行拆成 32 个模块、快照新增 `schemaVersion` 字段、新增四套测试（契约基线、快照迁移、scope 守卫、命令行语义）与两项自动检查（分层校验、不变量索引）。按 semver 这属于「内部结构与数据格式有实质变化」，所以升 minor 而不是 patch。升级无需迁移动作：旧快照经 `migrateSnapshot` 自动打标，工具与路由的调用方不受影响。

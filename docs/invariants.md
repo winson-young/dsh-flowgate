@@ -58,3 +58,4 @@
 | G40 | 等待器随进程消失后要如实说明，并区分「等满超时」「被中断」「没有等待器」三种来路 | stages.js、gate-hub.js、flow.js、client.js | test/gatemode.test.mjs、test/client.test.mjs |
 | G41 | 用户补进清单的命令必须由 Agent 用 AC 说明「它证明哪一条」——补录不是点头就完事 | decisions.js、acceptance.js、guard.js、client.js | test/host.test.mjs、test/acceptance.test.mjs |
 | G42 | 增量枚举只报 hunk 触及的函数，且单轮有硬上限，不整仓重采样 | subagents.js | test/subagents.test.mjs |
+| G43 | 工具 schema 只能落在宿主接受的子集内：`additionalProperties` 只收布尔，写了对象形式会让注册抛错、把同一次注入里已注册的路由一起回滚 | index.js | scripts/verify-tool-schema.mjs、test/contract-baseline.test.mjs |
