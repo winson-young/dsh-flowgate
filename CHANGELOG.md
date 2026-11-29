@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.49
+
+- **G15 复核订正：退回 S1 之前也要问一次**。上一轮 G15 只修好一半：放弃流程走了 `ConfirmButton` 的二次确认，退回 S1 没有。`requestBackToScope` 整个函数体只有一行 `return gate('back', 'S1', backToScopeExtra(view))`，四个调用点（S2 门禁卡、S3 门禁卡「更多操作」、快捷栏 S3、scope 面板「重做文档（回 S1）」）全部直接接在 `onClick` 上，单击即发。宿主端在 `stage === 'S1'` 时会把 `flow.scope` 重置成空、并清空 `flow.doc`，所以这一下点下去，已批准的 scope 与需求文档一起没了，而且撤销不回来。更麻烦的是测试把「单击即发」钉住了：原「D4 点回 S1 发出 gate/back 且 to=S1」点一次就断言请求已发出；CHANGELOG 上一版 ④ 写的确认文案「已批准的 scope 和需求文档会清空，Agent 需要重新提交」在 `lib/client.js` 里根本不存在——文案写了，代码没做。
+  - ① **确认文案落到常量**：新增 `BACK_TO_SCOPE_QUESTION`，一句话念清后果（「退回需求分析会清空已批准的 scope 和需求文档，Agent 需要重新提交。确定吗？」），四个入口共用同一句，不再各写各的。
+  - ② **四处入口全部改成确认按钮**：`h(ConfirmButton, { onConfirm: () => requestBackToScope(view, gate) })`；快捷栏两处用 `variant: 'hint'` 保持原样式。点第一下只把按钮换成确认，点第二下才真的退回；失败时确认态留着，和放弃流程一个规矩。
+  - ③ **静态检查加第 6 条规则**：`requestCancel(...)` 与 `requestBackToScope(...)` 的调用点必须落在某个 `h(ConfirmButton, { onConfirm: ... })` 的 `onConfirm` 范围里。前五条只能证明「入口收敛」，证明不了「有人点了两次」——正是这个空档让「单击即发」活到了复核。自检样例从 6 条加到 7 条，其中一条专门钉住「调用点挂在 `onClick` 上会被抓到」。
+  - ④ **测试改成两段式**：原 D4 用例拆成「点一次只是二次确认，不会立刻退回」（断言此时没有请求、界面出现「确认退回需求分析」与后果文案）与「确认后发出 gate/back 且 to=S1」；另加「G15：退回 S1 失败时说出原因，且不收起确认态」。
+
+  验证：`test/client.test.mjs` 280 项全通过；全量 `node scripts/run-tests.mjs` 二十套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / text / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 11 个、语法 46 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、写操作契约元验证 7 样例 + 15 处 act + 1 处 setBusy + 2 处破坏性调用 + 7 处入口调用、check 契约 776 处调用 17 文件、frozen 不变量 14 文件）。本次只改 `lib/client.js`（不在 `HOST_MODULES` 指纹范围内）、`scripts/verify-busy.mjs`、测试与文档，宿主模块指纹未变。版本 0.1.49。
 ## 0.1.48
 
 - **G17 客户端资源只登记不释放**。工作台的内存里有三张按会话存的表（`entries` 存完整 `view`、`states` 存内部态、`listeners` 存订阅者），原来**一个 `delete` 都没有**：组件卸载时退订只是把函数从集合里拿走，键还留着；会话切走了，它那份 `view` 一直躺在内存里。`view` 里带着需求文档全文、评审报告、测试报告，所以页面越用越沉，而且不会自行恢复。另外 `quickStarts` 全文件没有删除路径、`quickDrafts` 只在启动成功时删；弹窗的背景滚动锁用「记住上一个值再还原」，两个弹窗叠着开时先关「先打开的那个」会提前解锁。报告的另一半（弹窗滚动锁残留）在 0.1.47 上已经修好，`Modal` 的清理函数同时摘监听与恢复 `overflow`。

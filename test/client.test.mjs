@@ -3135,12 +3135,20 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
     assert.ok(back, '没找到「回到需求分析调整 scope」按钮')
     assert.ok(flat(tree).includes('退回开发修复也改不到它们'))
   })
+  posted = []
   await click(back)
-  await check('D4 点回 S1 发出 gate/back 且 to=S1', () => {
-    const last = posted[posted.length - 1]
-    assert.equal(last.action, 'gate')
-    assert.equal(last.payload.decision, 'back')
-    assert.equal(last.payload.to, 'S1')
+  await check('D4 点回 S1 只是二次确认，不会立刻退回', () => {
+    assert.equal(posted.length, 0, '一按就退回等于把已批准的 scope 一键清空')
+    const text = flat(renderer.toJSON())
+    assert.ok(text.includes('确认退回需求分析'), '要点第二次才真的退回：' + text)
+    assert.ok(text.includes('清空已批准的 scope 和需求文档'), '确认文案必须念出后果：' + text)
+  })
+  await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
+  await check('D4 确认后发出 gate/back 且 to=S1', () => {
+    assert.equal(posted.length, 1, '只能提交一次')
+    assert.equal(posted[0].action, 'gate')
+    assert.equal(posted[0].payload.decision, 'back')
+    assert.equal(posted[0].payload.to, 'S1')
   })
 }
 
@@ -5577,6 +5585,26 @@ await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按�
     await check('G15：放弃流程失败时说出原因，且不收起确认态', () => {
       assert.ok(text.includes('宿主拒绝了这次操作'), '取消失败必须说出原因：' + text)
       assert.ok(buttonByText(renderer.toJSON(), '确认放弃'), '失败还收起确认态，等于告诉用户「已经办好了」')
+      assert.equal(posted.length, 1, '只能提交一次')
+    })
+  } finally {
+    actionHandler = null
+    await act(async () => { renderer.unmount() })
+  }
+}
+
+{
+  posted = []
+  currentView = baseView('S3', { waiting: true, waitingKind: 'gate' })
+  const renderer = await render(FlowDetail, {})
+  try {
+    actionHandler = () => response({ error: '宿主拒绝了这次操作' }, 503)
+    await click(buttonByText(renderer.toJSON(), '回到需求分析调整 scope'))
+    await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
+    const text = flat(renderer.toJSON())
+    await check('G15：退回 S1 失败时说出原因，且不收起确认态', () => {
+      assert.ok(text.includes('宿主拒绝了这次操作'), '退回失败必须说出原因：' + text)
+      assert.ok(buttonByText(renderer.toJSON(), '确认退回需求分析'), '失败还收起确认态，等于告诉用户「已经退回了」')
       assert.equal(posted.length, 1, '只能提交一次')
     })
   } finally {

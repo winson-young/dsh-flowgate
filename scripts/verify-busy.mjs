@@ -226,11 +226,48 @@ const GUARDED_CALLS = [
   },
 ]
 
+// onConfirm 这类属性值在骨架里的范围：从冒号后开始，到同层的逗号或闭合括号为止。
+// 骨架里字符串已清空，所以括号配平不会被内容里的括号带偏。
+function attributeRanges(skel, name) {
+  const ranges = []
+  const pattern = new RegExp('\\b' + name + '\\s*:', 'g')
+  let match
+  while ((match = pattern.exec(skel)) !== null) {
+    const start = skel.indexOf(':', match.index) + 1
+    let depth = 0
+    let index = start
+    for (; index < skel.length; index += 1) {
+      const char = skel[index]
+      if (char === '(' || char === '[' || char === '{') depth += 1
+      else if (char === ')' || char === ']' || char === '}') {
+        if (depth === 0) break
+        depth -= 1
+      } else if (char === ',' && depth === 0) break
+    }
+    ranges.push({ head: match.index, start, end: index })
+  }
+  return ranges
+}
+
+// onConfirm 所在的那个 h(...) 是不是 h(ConfirmButton, {...})：往前找最近的 h(。
+function ownerIsConfirmButton(skel, head) {
+  const window = skel.slice(Math.max(0, head - 400), head)
+  const pattern = /\bh\s*\(/g
+  let last = -1
+  let match
+  while ((match = pattern.exec(window)) !== null) last = match.index
+  if (last < 0) return false
+  return /^h\s*\(\s*ConfirmButton\b/.test(window.slice(last))
+}
+
+// 破坏性操作的入口函数本身也要有人管：把调用点从 onClick 挪到 onConfirm，
+// 等于把「一键执行」换成「点两下」，这一步漏了前面两条规则都看不出来。
+const GUARDED_ENTRY_CALLS = ['requestCancel', 'requestBackToScope']
 function scan(source, label = '<source>') {
   const { code, comment } = codeMask(source)
   const skel = skeleton(source, code)
   const problems = []
-  const counts = { act: 0, writes: 0, guarded: 0, actLines: [], writeLines: [], guardedLines: [] }
+  const counts = { act: 0, writes: 0, guarded: 0, confirmed: 0, actLines: [], writeLines: [], guardedLines: [], confirmedLines: [] }
 
   const runActionBody = functionBody(skel, 'runAction')
   if (!runActionBody) {
@@ -284,6 +321,23 @@ function scan(source, label = '<source>') {
       if (!code[match.index]) continue
       if (match.index > ownerBody.start && match.index < ownerBody.end) continue
       problems.push(label + ':' + lineOf(source, match.index) + ' ' + rule.message)
+    }
+  }
+
+  const onConfirms = attributeRanges(skel, 'onConfirm')
+  for (const name of GUARDED_ENTRY_CALLS) {
+    const calls = findCalls(skel, name).filter((range) => !isDefinition(skel, range.head))
+    counts.confirmed += calls.length
+    for (const call of calls) {
+      counts.confirmedLines.push(lineOf(source, call.head))
+      const host = onConfirms.find((range) => call.head > range.start && call.end < range.end)
+      if (!host) {
+        problems.push(label + ':' + lineOf(source, call.head) + ' ' + name + '(...) 只能出现在 ConfirmButton 的 onConfirm 里：单击即发等于一键清空已批准的 scope 与需求文档，中间必须隔一次「确认」。')
+        continue
+      }
+      if (!ownerIsConfirmButton(skel, host.head)) {
+        problems.push(label + ':' + lineOf(source, call.head) + ' ' + name + '(...) 必须挂在 h(ConfirmButton, { onConfirm: ... }) 上：别的组件没有确认态，接了就是单击即发。')
+      }
     }
   }
 
@@ -364,6 +418,23 @@ const SELF_TESTS = [
     '  await gate("back", "S1", { trigger: "user" })',
     '}',
   ].join('\n'), ['只能出现在 requestCancel 内部', '只能出现在 requestBackToScope 内部']],
+  ['入口调用没挂在确认按钮上会被抓到', [
+    'async function runAction(setBusy, report, fn) {',
+    '  setBusy(true)',
+    '  try { return await fn() } finally { setBusy(false) }',
+    '}',
+    'function runBusy(setBusy, fn) { return runAction(setBusy, null, fn) }',
+    'function requestCancel(sessionId, setBusy, report) {',
+    '  return runAction(setBusy, report, () => act(sessionId, "cancel", {}))',
+    '}',
+    'function requestBackToScope(view, gate) { return gate("back", "S1", {}) }',
+    'function Panel() {',
+    '  return h(ConfirmButton, { onConfirm: () => requestBackToScope(view, gate) })',
+    '}',
+    'function Bad() {',
+    '  return h(Btn, { onClick: () => requestBackToScope(view, gate) })',
+    '}',
+  ].join('\n'), ['只能出现在 ConfirmButton 的 onConfirm 里']],
   ['注释与字符串里的写法不算数', [
     'async function runAction(setBusy, report, fn) {',
     '  setBusy(true)',
@@ -430,8 +501,9 @@ function main(argv) {
     console.log('act 调用行：' + counts.actLines.join(', '))
     console.log('setBusy(true) 行：' + counts.writeLines.join(', '))
     console.log('破坏性入口行：' + counts.guardedLines.join(', '))
+    console.log('入口调用行：' + counts.confirmedLines.join(', '))
   }
-  console.log('写操作契约自检通过：' + counts.act + ' 处 act 调用全部在 runAction / runBusy 内，' + counts.writes + ' 处 setBusy(true) 只有 runAction 一个出口，' + counts.guarded + ' 处破坏性调用全部走两个入口。')
+  console.log('写操作契约自检通过：' + counts.act + ' 处 act 调用全部在 runAction / runBusy 内，' + counts.writes + ' 处 setBusy(true) 只有 runAction 一个出口，' + counts.guarded + ' 处破坏性调用全部走两个入口，' + counts.confirmed + ' 处入口调用全部挂在确认按钮上。')
   return 0
 }
 

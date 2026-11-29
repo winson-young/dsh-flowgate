@@ -53,6 +53,19 @@
 改动范围：`lib/client.js`（工作台产物，不在 `HOST_MODULES` 指纹范围内，改它不用盖章）、`scripts/verify-busy.mjs`（重写）、`test/client.test.mjs`（三条 G15 用例 + 夹具新增 `actionHandler`）。
 
 验证：`test/client.test.mjs` 270 项全通过；全量 `node scripts/run-tests.mjs` 二十套 PASS；`npm run check` 全绿（模块指纹 11 个、语法 46 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、写操作契约元验证 6 样例 + 15 处 act + 1 处 setBusy + 2 处破坏性调用、check 契约 766 处调用 17 文件、frozen 不变量 14 文件）。
+**复核订正（2026-11-29，用户核验后补修）**：上一轮的 G15 只修好一半。用户逐条核对后确认：情况一（放弃流程失败仍关框）已修、情况二（三处设置面板丢返回值）已修、静态检查从三条扩到五条也成立；但情况三只做了「放弃流程」，「退回 S1」四个入口仍是一键执行——`requestBackToScope` 整个函数体只有一行 `return gate('back', 'S1', backToScopeExtra(view))`，没有任何确认步骤，调用点直接接在 `onClick` 上。更糟的是测试把它钉住了：`test/client.test.mjs` 里「D4 点回 S1 发出 gate/back 且 to=S1」直接点一次就断言请求已发出，与放弃流程那条「要点两次才真的放弃」正好相反。CHANGELOG ④ 写的确认文案「已批准的 scope 和需求文档会清空，Agent 需要重新提交」在 `lib/client.js` 里也不存在，全仓只命中两处文档——文案写了，代码没做，静态检查也看不出来：第 5 条只查「`gate('back','S1')` 只能出现在 `requestBackToScope` 内」，于是「入口收敛」被当成了「二次确认已做」。
+
+补修四条：
+
+| 补修 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 新增常量 `BACK_TO_SCOPE_QUESTION`，把后果写成一句话 | `lib/client.js` 紧跟 `SCOPE_RISK_STRIKE_MAX` 之前 | 用例断言界面出现「清空已批准的 scope 和需求文档」 |
+| 四处调用点全部改成 `h(ConfirmButton, { onConfirm: () => requestBackToScope(view, gate) })`：S2 门禁卡、S3 门禁卡「更多操作」、快捷栏 S3、scope 面板「重做文档（回 S1）」 | `lib/client.js`，快捷栏两处用 `variant: 'hint'` | 用例「D4 点回 S1 只是二次确认，不会立刻退回」「D4 确认后发出 gate/back 且 to=S1」 |
+| `requestBackToScope` 的注释写清「这里只管怎么发，不管要不要问」 | `lib/client.js` 入口函数上方 | 读代码时不会被当成已带确认 |
+| 静态检查加第 6 条规则：入口调用必须落在 `h(ConfirmButton, { onConfirm: ... })` 的 `onConfirm` 范围内，带 7 条自检 | `scripts/verify-busy.mjs` 新增 `attributeRanges`、`ownerIsConfirmButton`、`GUARDED_ENTRY_CALLS` | `npm run check` 报「7 处入口调用全部挂在确认按钮上」 |
+
+订正后的验证：`test/client.test.mjs` 280 项全通过（原 278 项 + 拆开的 D4 两步 + 新增「G15：退回 S1 失败时说出原因，且不收起确认态」）；全量 `node scripts/run-tests.mjs` 二十套 PASS；`npm run check` 全绿（写操作契约元验证 7 样例 + 15 处 act + 1 处 setBusy + 2 处破坏性调用 + 7 处入口调用，check 契约 776 处调用 17 文件）。
+
 ## 忙碌标记：一个出口、一个期限（2026-11-29）
 
 需求：用户就 G16「按钮会永久停在处理中」议题要求「动手」。此前选定的方案是「`runBusy` 收口为主、静态检查打底」——先让忙碌标记只有一条合法的置位与复位路径，再用静态检查拦住「下次又手写一遍」的退路。

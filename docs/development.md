@@ -496,7 +496,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **`act` 的契约是「返回文案，绝不抛」**：失败路径上的 `applyUpdate` 与补拉各自包了 try/catch，保证 `runAction` 的 `finally` 一定跑到。订阅者回调同样隔离，一个坏订阅者不该把整条写路径拖垮。
 - **破坏性操作只有两个入口**：`requestCancel(sessionId, setBusy, report)` 与 `requestBackToScope(view, gate)`。二次确认统一用声明式组件 `ConfirmButton`：`onConfirm` 返回 `true` 才收起确认态——**失败不收起**。关框等于告诉用户「办好了」，失败还关框就是撒谎，这正是原来门禁卡与快捷栏给出相反答案的那处。退回 S1 的确认文案必须念出后果：「已批准的 scope 和需求文档会清空，Agent 需要重新提交」——宿主端在 `stage === 'S1'` 时确实会把 `flow.scope` 重置成空、并清空 `flow.doc`，所以这不是吓唬。
 - **宿主 API 也要有期限**：`postJson` 走 15 秒（`POST_TIMEOUT_MS`），找会话 5 秒（`SESSION_RESOLVE_TIMEOUT_MS`）。`withTimeout` 是给「不是 fetch 的 promise」用的——`resolveSession` 这类调用没有 `AbortController` 可挂，只能靠计时器收口。`fetchWithTimeout` 合并调用方 signal 与超时 signal 时用 `AbortSignal.any`，并**保留 `reason.name = 'AbortError'`**：上层靠 name 区分「超时」与「不可用」，换成普通 Error 会让降级原因静默错判（实测踩过）。
-- **静态检查 `scripts/verify-busy.mjs` 管两件事**：忙碌标记，以及失败提示与破坏性入口。五条规则——`setBusy(true)` 只能在 `runAction` 内；`act(...)` 必须落在某个 `runAction` 或 `runBusy` 的实参范围内；`runAction` 体内必须有 `finally` 且含 `setBusy(false)`；`runBusy` 必须是 `runAction` 的薄包装；`act(sessionId, 'cancel', ...)` 只能出现在 `requestCancel` 内、`gate('back', 'S1', ...)` 只能出现在 `requestBackToScope` 内。挂在 `npm run check` 上，带 6 条自检用例（合规写法不报错、手写置位与裸 `act` 都抓到、缺 `finally` 抓到、`runBusy` 自己复制置位复位抓到、破坏性操作绕开入口抓到、注释与字符串里的写法不算数）。破坏性调用的扫描要看见字符串里的 `'cancel'` 却看不见注释里的写法，所以 `codeMask` 现在返回 `{ code, comment }` 两张掩码。
+- **静态检查 `scripts/verify-busy.mjs` 管两件事**：忙碌标记，以及失败提示与破坏性入口。六条规则——`setBusy(true)` 只能在 `runAction` 内；`act(...)` 必须落在某个 `runAction` 或 `runBusy` 的实参范围内；`runAction` 体内必须有 `finally` 且含 `setBusy(false)`；`runBusy` 必须是 `runAction` 的薄包装；`act(sessionId, 'cancel', ...)` 只能出现在 `requestCancel` 内、`gate('back', 'S1', ...)` 只能出现在 `requestBackToScope` 内；**`requestCancel(...)` 与 `requestBackToScope(...)` 的调用点必须落在某个 `h(ConfirmButton, { onConfirm: ... })` 的 `onConfirm` 范围里**。挂在 `npm run check` 上，带 7 条自检用例（合规写法不报错、手写置位与裸 `act` 都抓到、缺 `finally` 抓到、`runBusy` 自己复制置位复位抓到、破坏性操作绕开入口抓到、入口调用没挂在确认按钮上抓到、注释与字符串里的写法不算数）。破坏性调用的扫描要看见字符串里的 `'cancel'` 却看不见注释里的写法，所以 `codeMask` 现在返回 `{ code, comment }` 两张掩码。
+
+第 5 条与第 6 条是一对，缺一条就会被绕过去：只查「`gate('back','S1')` 写在 `requestBackToScope` 里」只能证明入口收敛，证明不了有人点了两次——四个调用点照样可以写 `onClick: () => requestBackToScope(...)`，一键清空已批准的 scope。第 6 条补的正是这一段：调用点必须挂在 `ConfirmButton` 的 `onConfirm` 上。这条规则是用户复核时抓出来的，第一版五条规则漏了它，实测「单击即发」的用例还一直绿着。
 
 还有一处踩坑值得记下来：这个扫描器第一版静默漏检了 3 处 `act`。它在代码态遇到标点时把「前一个词」整个清空，于是 `(`、`,`、`=`、`:` 这些前缀永远不命中，`/["'“”]/g` 这类正则字面量被当成除号，引号把后文整段吞进字符串态。**静态检查失效的方式不是报错，而是漏检**，所以 `scripts/verify-checks.mjs` 里同款的 `codeMask` 一并修了：标点要保留在 `lastWord` 里。
 ## 会话缓存与弹窗资源：登记了就要划掉
@@ -710,7 +712,7 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
-npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口
+npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上
 npm run test:install       # 检查真实 profile 的安装就绪度
 npm run test:runner        # 聚合器元测试（经 scripts/node-test.mjs 入口）
 node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上一条一致
