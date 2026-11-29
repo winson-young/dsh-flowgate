@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0
+
+**为什么是 0.2.0 而不是 0.1.51**：对外契约一字未变（11 个工具、9 条路由的形状与首句描述由 `test/fixtures/contract-baseline.json` 逐字节比对），变的是内部结构与盘上数据的代数——`lib/index.js` 从 9350 行拆成 32 个模块、快照新增 `schemaVersion` 字段、新增五套测试与四项自动检查。按 semver 这属于「内部结构与数据格式有实质变化」，所以升 minor 而不是 patch。升级无需迁移动作：旧快照经 `migrateSnapshot` 自动打标，工具与路由的调用方不受影响。
+
+- **架构整理：把 9350 行的单文件拆成按层归位的模块，行为一字未改**。`lib/index.js` 原来一个文件装下持久化、流程模型、门禁决策、scope 守卫、工具、路由、工作台七件事，改动任何一处都要在 500KB 里找位置。这次按「只搬不改」拆成三十二个模块，`lib/index.js` 只剩装配与工具层。判定标准是三条自动检查，不是人眼：契约基线（11 个工具 + 9 条路由的形状与首句描述）逐字节比对、全量测试二十四套、分层校验。
+  - ① **先钉契约再搬代码**。新增 `test/contract-baseline.test.mjs` 与 `scripts/collect-contract.mjs`：用假宿主跑一遍注册，只取工具的 name/首句描述/参数形状与路由的方法/路径，存成 `test/fixtures/contract-baseline.json`。之后每搬一块，`contract=PASS` 就是「对外没变」的证明。
+  - ② **地基与结构层**：`scope.js`（scope 授权口径与命令解析）、`shellchain.js` 之外新增 `store.js`（原子写、草稿清扫、事件流水、快照读写）、`write.js`（`persist` 与 `applyChange`）、`snapshot.js`（快照代数与迁移链）、`stages.js` / `workspace.js`（阶段与工作区配置）、`limits.js`、`service.js`（当前服务实例）、`session.js`。
+  - ③ **判定层**：`guard.js` 收全部 scope 守卫（主 Agent shell、`run_code` 里的 Node IO、只读子代理工具层三条通道共用一份实现，G34 才成立）；`decisions.js` 收唤醒协议与门禁决策（工作台按钮、工具调用、自动门禁三条路径同一份实现）；`flow.js` 收流程模型；`notes.js` / `profile.js` 分走文案与外部体检。
+  - ④ **编排层**：`subagents.js`（只读子代理）、`hub.js`（全局面板与成员名单）、`routes.js`（9 条路由与唤醒投递）。
+  - ⑤ **写入收口**：43 处 `persist(flow)` 与 41 处 `appendEvent(...)` 合并成一次 `applyChange(flow, { event, detail })`。顺序刻意「流水先写」——反过来的话写盘失败会留下「快照里有、流水里没有」的无来源状态跳变。落盘层不再认识面板层：`store.js` 提供 `onPersisted` 登记表，`hub.js` 自己登记缓存刷新。
+  - ⑥ **快照版本化**：`flows/*.json` 增加 `schemaVersion`，旧快照经 `migrateSnapshot` 的迁移表升级；高于当前代的快照**不载入**并单独登记原因（降级读一次会把不认识的字段丢掉再写回盘，等于用一次运行真删数据）。`repairFlow` 仍负责脏值清洗，两者分工写进 `lib/snapshot.js` 头注释。
+  - ⑦ **分层由检查守住**：新增 `scripts/verify-layers.mjs`，守四件事——模块清单与 `lib/runtime.js` 的 `HOST_MODULES` 双向一致、除 `index.js` 外无人反向依赖它、每个模块都有修订戳、基础/结构/判定层的依赖不出白名单，另找依赖环。首次实跑就抓到两个真实问题：`ledger.js` 与 `rollback.js` 一直没盖章、`workspace.js` 依赖 `stages.js` 却没在白名单里。
+  - ⑧ **客户端只划边界不拆文件**：`lib/client.js` 的 factory 必须是单文件自包含（加载器与指纹校验都依赖这一点），所以按「样式 / 会话缓存 / 原子组件 / 阶段卡片 / 工作台外壳 / 详情视图 / 工作台面板」七个分区重排并加标题，函数体一字未动。
+  - ⑨ **文档跟上代码**：`docs/development.md` 新增「代码结构与分层」与「客户端产物：单文件、单闭包，整理靠分区不靠拆文件」两章；模块清单只在 `HOST_MODULES` 一处定义，文档不再手抄。
+  - ⑩ **测试按被测面重组**：判定面从 `test/host.test.mjs` 拆出来单独成两套——`test/guard.test.mjs`（scope 三条通道的判定与拒绝文案）与 `test/shellchain.test.mjs`（命令行语义矩阵：`node --check` 尾参、解释器隔离选项、清单覆盖）。它们只喂假流程对象、只调判定函数，与宿主接线无关；`host.test.mjs` 从此只剩「宿主怎么接线」的用例，判定面可以单独跑。
+  - ⑪ **同一事实只写一次**：`status` 的七个版本字段名单原来在 `lib/index.js` 与 `lib/runtime.js` 各写一份（两处都靠注释提醒「加字段要改三处」），现在只有 `lib/runtime.js` 的 `STATUS_RUNTIME_KEYS` 一处，`test/runtime.test.mjs` 把名单、`runtimeFields` 的返回值与 `output.schema` 的 `required` / `properties` 对起来——`required` 由名单展开，不再手抄。需求原文的上限与「超限就拒绝」这句话收进 `lib/limits.js` 的 `assertBriefSize`，路由的 prepare 前置检查与 `createFlow` 共用一份；原来流程创建那处按 UTF-16 码元算，两万个 emoji 会被当成四万个拒掉，而同一个请求走路由却能过。`test/text.test.mjs` 顺带扫 `lib/` 全部源码，宿主模块里再出现一个裸 `20000` 就红（`lib/client.js` 的界面常量是唯一例外，它 import 不了宿主模块）。
+  - ⑫ **不变量编号有了索引**：G 编号原来只写在注释里（`（G34）`、`G38：…`），全仓库 27 个编号、77 处引用，问「这条不变量由谁守」只能全文搜索再自己判断。新增 [docs/invariants.md](docs/invariants.md)：一个编号一行，写清不变量本身、落点模块、守它的检查。`scripts/verify-invariants.mjs` 双向对账——`lib/` 与 `test/` 里出现的编号必须在表里，表里的编号也必须在代码里还出现，另核对落点模块与检查文件是否还在。落点只写模块名不写函数名：函数会被搬，模块名有分层校验守着。
+
+  验证：`node scripts/run-tests.mjs` 二十四套全 PASS（含新增的 `contract`、`snapshot`、`guard` 与 `shellchain`），`contract=PASS` 证明 11 个工具与 9 条路由的对外形状未变；`pnpm run check` 退出 0（含分层校验 32 个模块、148 条本地依赖，与不变量索引 27 个编号的双向对账）。
+
 ## 0.1.49
 
 - **G15 复核订正：退回 S1 之前也要问一次**。上一轮 G15 只修好一半：放弃流程走了 `ConfirmButton` 的二次确认，退回 S1 没有。`requestBackToScope` 整个函数体只有一行 `return gate('back', 'S1', backToScopeExtra(view))`，四个调用点（S2 门禁卡、S3 门禁卡「更多操作」、快捷栏 S3、scope 面板「重做文档（回 S1）」）全部直接接在 `onClick` 上，单击即发。宿主端在 `stage === 'S1'` 时会把 `flow.scope` 重置成空、并清空 `flow.doc`，所以这一下点下去，已批准的 scope 与需求文档一起没了，而且撤销不回来。更麻烦的是测试把「单击即发」钉住了：原「D4 点回 S1 发出 gate/back 且 to=S1」点一次就断言请求已发出；CHANGELOG 上一版 ④ 写的确认文案「已批准的 scope 和需求文档会清空，Agent 需要重新提交」在 `lib/client.js` 里根本不存在——文案写了，代码没做。

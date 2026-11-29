@@ -1,0 +1,60 @@
+# 不变量索引
+
+这份表是 G 编号的唯一出处。代码注释、测试用例名、提交说明里出现的 `（G34）`、`G38：…`，
+指的都是这里的一行。
+
+## 为什么要有索引
+
+编号散在注释里时，它只能回答「写这句话的人在指什么」。等到有人问「这条不变量由谁守」，
+就只能全文搜索，然后自己判断哪几条命中的是同一件事。更糟的是反过来：
+删掉一段代码之后，引用它的注释、用例、文档都不会报错，编号就变成了没有所指的符号。
+
+所以这里做两件事：
+
+1. 每个编号一行，写清**不变量本身**、**落点模块**、**守它的检查**；
+2. `scripts/verify-invariants.mjs` 双向核对——`lib/` 与 `test/` 里出现的编号必须在表里，
+   表里的编号也必须在代码里还出现。两边只要有一边缺，`npm run check` 就红。
+
+编号是历史锚点，不是编号体系。**退役的编号不删行**，把状态写进「不变量」那一格的开头
+（如「（已退役）」），并从代码里删掉引用——脚本看到代码里没有它，就不会再报 `[unused]`。
+保留一行的理由：`docs/verification.md` 按编号记录每次修复的来龙去脉，删了行就断了链。
+
+## 怎么用
+
+- **写注释之前**：先来这里读一遍编号对应的那句话。措辞与这里不一致时，先改这里——同一件事
+  在代码里写一种说法、在索引里写另一种，等于又造了一份会漂移的清单。
+- **加一条新不变量**：先在表里加一行（编号接着往下排，跳号没关系），再在代码或测试里引用它。
+  顺序反了会被 `[unlisted]` 拦下。
+- **落点写模块名，不写函数名**：函数会被搬（这个仓库刚搬过一轮），模块名由
+  `scripts/verify-layers.mjs` 守着改名。写函数名的话，表会在下一次搬迁后静默失效。
+- **守它的检查写文件路径**：脚本会核对文件是否还在，删掉检查文件时会红。
+
+| 编号 | 不变量 | 落点（lib 模块） | 守它的检查 |
+| --- | --- | --- | --- |
+| G01 | status 里「没参与」与「参与了但读不懂」必须分开（absent ≠ unverified）；非法上报要留痕，不能删掉了事 | runtime.js | test/runtime.test.mjs |
+| G04 | 同一会话只允许一个挂起门禁；唤醒必须显式声明叫醒哪一种等待器——认错人比叫不醒更糟 | gate-hub.js、decisions.js | test/gatemode.test.mjs |
+| G07 | 流程身份来自会话，不能从目录反推：同一目录下可以同时存在多条互不相干的流程 | index.js | test/host.test.mjs |
+| G08 | 追问答案必须自带题号；缺题号、题号对不上、下标越界、选项与自定义并存，四种都拒 | index.js | test/host.test.mjs |
+| G09 | 按目录列流程只给界面提示用、返回数组；一旦「挑一条」当当前流程，就是 G07 的误伤 | index.js | test/host.test.mjs |
+| G10 | 状态同步三条硬规矩：旧快照不覆盖新状态、失败提示不被拉取冲掉、超时与退避有定值 | client.js | test/client.test.mjs |
+| G11 | 事件名清单不手工抄，由 lib/events.js 的表生成文档——手工维护的清单一定会漂移 | events.js | scripts/verify-events.mjs、scripts/gen-events-doc.mjs |
+| G13 | 断言必须写进 check 回调：写在回调外时失败不带用例名，用例计数照旧算通过 | — | scripts/verify-checks.mjs |
+| G15 | 破坏性操作失败要说出原因，且不收起确认态——收起确认态等于告诉用户「办好了」 | client.js | test/client.test.mjs |
+| G16 | 忙碌标记只有一个出口 runBusy，任何一条失败路径都不该把按钮永久锁死 | client.js | scripts/verify-busy.mjs、test/client.test.mjs |
+| G17 | 会话缓存两道闸：离开后 60 秒冷藏、最多 12 个；还有请求在飞时不回收 | client.js | test/client.test.mjs |
+| G18 | 版本与上报字段不能把「没参与」与「读不懂」压成同一个值——压成同值就再也分不出页面没开还是上报了垃圾 | runtime.js | test/runtime.test.mjs |
+| G19 | 数据超限时整份拒绝或如实记账，不能截断后当成完整数据参与判定 | limits.js、store.js、snapshot.js | test/text.test.mjs、test/host.test.mjs |
+| G20 | 缺口判据是「这一轮没通过的 AC 集合」，不是「AC + 状态」拼出来的签名 | acceptance.js、decisions.js | test/acceptance.test.mjs |
+| G21 | scope 作业状态整块可信或整块作废，不逐字段抢救——抢救出来的半套状态正是病根 | scope.js、flow.js | test/host.test.mjs |
+| G23 | 指纹只盖用户批准过的条款：冻结时刻与「何时接受缺口」属元数据，不进 scope.data | acceptance.js、routes.js | test/host.test.mjs |
+| G25 | 清单条目先归一再比对，同一条命令只有一种口径，否则「写得进去但永远跑不了」 | scope.js、decisions.js、shellchain.js | test/host.test.mjs |
+| G26 | 崩溃残留草稿与审计流水断行这两件「不报错但事后查不到」的事，必须念出来 | store.js、index.js | test/host.test.mjs |
+| G28 | 退回单必须显式声明 trigger，不从阶段差反推——反推出来的 user 同时表示「主动退回」与「原因不明」 | rollback.js、decisions.js、routes.js、client.js | test/rollback.test.mjs、test/client.test.mjs |
+| G29 | 卡住判定只有一套实现（observeStall），评审侧与测试侧共用；改道后的重置规则也只有一条 | ledger.js、acceptance.js、flow.js | test/ledger.test.mjs、test/acceptance.test.mjs |
+| G30 | 事件名必须先登记在 lib/events.js，写侧与读侧都从表里取 | events.js | scripts/verify-events.mjs、test/events.test.mjs |
+| G34 | 三条通道（主 Agent shell、run_code 里的 Node IO、只读子代理）必须给出同一份 scope 判定 | guard.js、shellchain.js、scope.js | test/guard.test.mjs、test/shellchain.test.mjs |
+| G35 | 「交件」与「等签收」是两种失败语义，不能承诺一条永远不会来的唤醒消息 | decisions.js | test/gatemode.test.mjs、test/host.test.mjs |
+| G38 | status 在任何分支（包括没有流程时）都要念出运行版本——接手任务第一件事就是确认验的是哪一版 | runtime.js、index.js | test/runtime.test.mjs、test/host.test.mjs |
+| G40 | 等待器随进程消失后要如实说明，并区分「等满超时」「被中断」「没有等待器」三种来路 | stages.js、gate-hub.js、flow.js、client.js | test/gatemode.test.mjs、test/client.test.mjs |
+| G41 | 用户补进清单的命令必须由 Agent 用 AC 说明「它证明哪一条」——补录不是点头就完事 | decisions.js、acceptance.js、guard.js、client.js | test/host.test.mjs、test/acceptance.test.mjs |
+| G42 | 增量枚举只报 hunk 触及的函数，且单轮有硬上限，不整仓重采样 | subagents.js | test/subagents.test.mjs |

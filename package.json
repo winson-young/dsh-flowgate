@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.1.49",
+  "version": "0.2.0",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -35,15 +35,21 @@
     "test": "node scripts/run-tests.mjs",
     "test:provenance": "node scripts/node-test.mjs test/provenance.test.mjs",
     "test:acceptance": "node scripts/node-test.mjs test/acceptance.test.mjs",
+    "test:contract": "node scripts/node-test.mjs test/contract-baseline.test.mjs",
     "test:identity": "node scripts/node-test.mjs test/command-identity.test.mjs",
     "test:ledger": "node scripts/node-test.mjs test/ledger.test.mjs",
+    "test:guard": "node scripts/node-test.mjs test/guard.test.mjs",
+    "test:shellchain": "node scripts/node-test.mjs test/shellchain.test.mjs",
     "test:rollback": "node scripts/node-test.mjs test/rollback.test.mjs",
     "test:events": "node scripts/node-test.mjs test/events.test.mjs",
+    "test:snapshot": "node scripts/node-test.mjs test/snapshot.test.mjs",
     "test:text": "node scripts/node-test.mjs test/text.test.mjs",
     "test:runtime": "node test/runtime.test.mjs",
     "test:install:fixture": "node test/install.test.mjs --fixture",
     "test:layout": "node docs/verify-layout.mjs --self-test",
     "test:checks": "node scripts/verify-checks.mjs",
+    "test:layers": "node scripts/verify-layers.mjs",
+    "test:invariants": "node scripts/verify-invariants.mjs",
     "test:busy": "node scripts/verify-busy.mjs",
     "test:host": "node test/host.test.mjs",
     "test:spawn": "node test/spawn.test.mjs",
@@ -59,7 +65,7 @@
     "ui": "node docs/capture-ui.mjs",
     "ui:verify": "node docs/capture-ui.mjs --verify-only",
     "docs:events": "node scripts/gen-events-doc.mjs",
-    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs"
+    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs"
   },
   "dsh": {
     "bundle": {

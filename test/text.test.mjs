@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { graphemes, graphemeLength, clipGraphemes } from '../lib/text.js'
-import { MAX_INPUT_CHARS, MAX_TITLE_CHARS } from '../lib/limits.js'
+import { MAX_INPUT_CHARS, MAX_TITLE_CHARS, assertBriefSize } from '../lib/limits.js'
 import { prepareRequirement, sanitizeTitle, SYSTEM_PROMPT } from '../lib/requirements.js'
 
 const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}'
@@ -86,4 +86,40 @@ test('上限只有一个来源：提示词与界面常量都和 lib/limits.js �
   // 除了那一行常量定义，客户端不许再出现写死的 20000：上限改了它不会跟着改。
   const withoutConst = client.split('\n').filter((line) => line.trim() !== 'const MAX_BRIEF_CHARS = ' + MAX_INPUT_CHARS).join('\n')
   assert.doesNotMatch(withoutConst, /\b20000\b/)
+})
+
+test('宿主侧上限判定只有一处：lib/ 里没有裸 20000，两处调用点都走 assertBriefSize', () => {
+  // 宿主侧曾经三处各写一遍：路由按字素判、流程创建按码元判、文案各念各的数字。
+  // 现在判定与文案都收在 lib/limits.js 的 assertBriefSize，这条用例守住「不要再长回来」。
+  const libDir = new URL('../lib/', import.meta.url)
+  const offenders = []
+  for (const name of readdirSync(libDir).filter((item) => item.endsWith('.js'))) {
+    const source = readFileSync(new URL(name, libDir), 'utf8')
+    source.split('\n').forEach((line, index) => {
+      // 注释里提到「原来写死过 20000」是历史说明，不算第二把尺子。
+      if (/^\s*(\*|\/\/)/.test(line)) return
+      if (/\b20000\b/.test(line)) offenders.push(name + ':' + (index + 1) + ' ' + line.trim())
+    })
+  }
+  // 唯一的例外是界面常量：lib/client.js 跑在浏览器里，import 不了 lib/limits.js。
+  assert.deepEqual(
+    offenders.filter((line) => !line.startsWith('client.js:')),
+    [],
+    '宿主模块不许再写一份上限：' + offenders.join(' | '),
+  )
+  // 两处调用点确实都改用了同一个判定，而不是各自留了一个 if。
+  for (const name of ['flow.js', 'routes.js']) {
+    const source = readFileSync(new URL(name, libDir), 'utf8')
+    assert.match(source, /assertBriefSize\(/u, name + ' 应当调用 assertBriefSize')
+  }
+})
+
+test('assertBriefSize 按字素判定：两万个 emoji 放行，两万零一个才拒', () => {
+  assertBriefSize('\u{1F600}'.repeat(MAX_INPUT_CHARS))
+  assert.throws(() => assertBriefSize('\u{1F600}'.repeat(MAX_INPUT_CHARS + 1)), (error) => {
+    assert.equal(error.message, '需求原文不能超过 ' + MAX_INPUT_CHARS + ' 字符，请精简后重试。')
+    return true
+  })
+  // 非字符串入参不该在这里抛类型错：调用方各自先做类型检查，这里只量长度。
+  assertBriefSize(undefined)
 })

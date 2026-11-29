@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { clientFactoryRevision, runtimeState, moduleSourceRevision, HOST_MODULES, hostState, clientState, describeRuntime, runtimeFields, packageVersion, CLIENT_REPORT_TTL } from '../lib/runtime.js'
+import { clientFactoryRevision, runtimeState, moduleSourceRevision, HOST_MODULES, hostState, clientState, describeRuntime, runtimeFields, packageVersion, CLIENT_REPORT_TTL, STATUS_RUNTIME_KEYS, pickRuntime } from '../lib/runtime.js'
 import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { captureSync } from '../scripts/capture-child.mjs'
@@ -270,5 +270,26 @@ check('stamp只更新字面量并保留CRLF与LF原始字节', () => {
       assert.equal(captureSync(process.execPath, [script, '--check'], { cwd: root }).status, 0)
     }
   } finally { rmSync(root, { recursive: true, force: true }) }
+})
+// 版本字段只有一份名单：加第八个字段时，漏改 runtimeFields 或 output.schema 都会在这里红。
+// 名单在 lib/runtime.js，这里只核对三处消费方是否都跟上了。
+check('status 的版本字段名单与 output.schema 一致', () => {
+  const baseline = JSON.parse(readFileSync(new URL('./fixtures/contract-baseline.json', import.meta.url), 'utf8'))
+  const status = baseline.tools.find((tool) => tool.name === 'flowgate_status')
+  assert.ok(status, '契约基线里必须有 flowgate_status')
+  const fields = runtimeFields('1.2.3', { status: 'verified', hostRevision: a, diskHostRevision: a, stale: ['x.js'] }, { status: 'verified', clientRevision: b })
+  const keys = [...STATUS_RUNTIME_KEYS].sort()
+  for (const key of keys) {
+    assert.ok(key in fields, 'runtimeFields 少了 ' + key)
+    assert.ok(status.output.required.includes(key), 'output.schema.required 少了 ' + key)
+    assert.ok(Object.hasOwn(status.output.properties, key), 'output.schema.properties 少了 ' + key)
+  }
+  // 反过来也要成立：schema 里多一个名单外的版本字段，pickRuntime 不会填它，调用方拿到 undefined。
+  const schemaKeys = Object.keys(status.output.properties)
+    .filter((key) => /(?:Revision|Status)$/u.test(key) || key === 'version' || key === 'staleModules')
+    .sort()
+  assert.deepEqual(schemaKeys, keys)
+  // 内部别名不许漏进输出：pickRuntime 是唯一出口。
+  assert.deepEqual(Object.keys(pickRuntime(fields)).sort(), keys)
 })
 console.log('\nRuntime: ' + passed + ' checks passed')

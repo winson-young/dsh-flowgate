@@ -19,6 +19,11 @@ const conditional = (file, entry) => {
 }
 
 const testSuites = [
+  // 契约基线：十一个工具与九条路由的对外形状。搬迁/拆分期间这一套负责证明
+  // 「对外契约没变」，它比任何单条路径的用例都更早发现 schema 漂移。
+  // 按文件存在与否接入：runner 的夹具只复制 scripts/ 与 lib/、没有 test/，
+  // 硬接会让那个回归测试的汇总多出一套必挂的 contract。
+  ...conditional('test/contract-baseline.test.mjs', ['contract', 'test:contract', tap]),
   ['provenance', 'test:provenance', tap],
   ['acceptance', 'test:acceptance', tap],
   // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
@@ -28,6 +33,14 @@ const testSuites = [
   ...conditional('test/rollback.test.mjs', ['rollback', 'test:rollback', tap]),
   // 事件名登记表：写侧守卫、读取侧三态与静态自检（G30）。
   ...conditional('test/events.test.mjs', ['events', 'test:events', tap]),
+  // 快照代数与迁移链：旧快照怎么升、未来版本的为什么不能读——读侧兼容只有这一张表。
+  ...conditional('test/snapshot.test.mjs', ['snapshot', 'test:snapshot', tap]),
+  // scope 守卫的纯函数面：三条通道（主 Agent shell、run_code 的 Node IO、只读子代理）
+  // 必须给出同一个答案，这里逐条钉住判定与拒绝文案。
+  ...conditional('test/guard.test.mjs', ['guard', 'test:guard', tap]),
+  // 命令行的语义矩阵（parse 尾参、解释器隔离选项、清单覆盖）：只喂假流程对象，
+  // 与宿主接线无关，所以不进 host 那一套。
+  ...conditional('test/shellchain.test.mjs', ['shellchain', 'test:shellchain', tap]),
   // 文本计量：按字素切、按字素数上限，宿主与工作台共用同一份常量（G26）。
   ...conditional('test/text.test.mjs', ['text', 'test:text', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],

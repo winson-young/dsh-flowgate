@@ -4253,240 +4253,6 @@ for (const [kind, reason, expected] of [
   }
 }
 
-// 阶段闸门是唯一防线：清单是用户在 S1 批准的，但放行仍然只发生在 S2 / S4。
-{
-  const stageCwd = mkdtempSync(join(tmpdir(), 'flowgate-cmd-stage-'))
-  try {
-    mkdirSync(join(stageCwd, 'packages', 'web', 'sub'), { recursive: true })
-    const flowOf = (stage, commands) => ({
-      id: 'f_cmd_stage',
-      sessionId: 'sess_cmd_stage',
-      cwd: stageCwd,
-      finished: false,
-      stage,
-      events: [],
-      scope: { frozen: true, data: { in_scope: { files_expected_to_change: ['src/a.ts'], commands, capabilities: [] } } },
-    scopeCycle: { epoch: 1, draft: null, dropped: [], risks: [], riskLast: [], strikes: null, requests: [], pendingCommands: [], declinedCommands: [] },
-    })
-    const s1 = flowOf('S1', ['npm test'])
-    const s3 = flowOf('S3', ['npm test', 'npm run *'])
-    const s4 = flowOf('S4', ['npm test', 'npm run *'])
-    check('清单命中只在 S2 / S4 放行，S1 与 S3 照样拒', () => {
-      assert.ok(shellDenial(s1, { command: 'npm test' }), 'S1 不该被清单放过')
-      assert.ok(shellDenial(s3, { command: 'npm test' }), 'S3 不该被清单放过')
-      assert.equal(shellDenial(s4, { command: 'npm test' }), null)
-      assert.equal(shellDenial(s4, { command: 'npm run build' }), null)
-    })
-    check('前缀通配只认开头，空白条目不会放行任何命令', () => {
-      assert.ok(shellDenial(s4, { command: 'docker npm run build' }))
-      assert.ok(shellDenial(flowOf('S4', ['   ']), { command: 'npm test' }))
-    })
-    // 收尾写法不换执行体、不写盘：卡住它们只会让已授权的测试命令永远跑不了。
-    check('无害输出后缀不算逃逸，剥掉后缀后仍按原命令判定', () => {
-      assert.equal(shellDenial(s4, { command: 'npm test 2>&1' }), null)
-      assert.equal(shellDenial(s4, { command: 'npm test | tail -n 20' }), null)
-      assert.equal(shellDenial(s4, { command: 'npm test > /dev/null' }), null)
-      assert.ok(shellDenial(s4, { command: 'npm publish 2>&1' }), '换了命令体照样拒')
-      assert.ok(shellDenial(s4, { command: 'npm test | rm -rf src' }), '管道接写命令照样拒')
-      assert.ok(shellDenial(s4, { command: 'npm test 2>&1; touch x' }), '分号拼接照样拒')
-    })
-    // AC-1：换行与 `;` 一样是命令分隔符。判定必须在入口就拦下，不能等清单匹配——
-    // 清单匹配看到的只是第一行，放行它等于「审查前半句、执行全部」。
-    check('AC-1 含换行的命令在任何阶段都被拒，理由指认换行', () => {
-      for (const stage of ['S1', 'S2', 'S3', 'S4']) {
-        const denial = shellDenial(flowOf(stage, ['npm test']), { command: 'pwd\nrm -rf src' })
-        assert.ok(denial, stage + ' 不该放过多行命令')
-        assert.match(denial, /多行.*换行/)
-        for (const command of ['\npwd', 'pwd\r\n', '\n']) {
-          assert.match(shellDenial(flowOf(stage, []), { command }), /多行.*换行/)
-        }
-      }
-      // 清单里原样写着这条也不行：入口断言先于清单匹配。
-      const listed = flowOf('S2', ['npm run build\nrm -rf src'])
-      assert.ok(shellDenial(listed, { command: 'npm run build\nrm -rf src' }))
-      // 单独的 \r 同样是分隔符：只加 \n 会留下 CR 这条缝。
-      assert.ok(shellDenial(flowOf('S2', ['npm test']), { command: 'npm test\rrm -rf src' }))
-    })
-    // G34：`&&` 串起来的只读组合原来在四个阶段里整条被拒，连写进清单都不可能。
-    // 判定单元从「整条命令行」拆到「每段简单命令」之后，两段都合法就放行。
-    check('G34 两段只读命令用 && 连接在四个阶段都放行', () => {
-      for (const stage of ['S1', 'S2', 'S3', 'S4']) {
-        const flow = flowOf(stage, [])
-        assert.equal(shellDenial(flow, { command: 'git status && git log --oneline -3' }), null, stage)
-        assert.equal(shellDenial(flow, { command: 'ls && pwd' }), null, stage)
-        assert.equal(shellDenial(flow, { command: 'git status && git diff' }), null, stage)
-      }
-      // 无害收尾可以落在中间那一段：先切段再剥后缀，不能因为段里有 `|` 就把整条链判成管道。
-      assert.equal(shellDenial(flowOf('S2', []), { command: 'git status && git log | head -5' }), null)
-      // 引号里的 `&&` / `|` 是参数，不是分隔符。
-      assert.equal(shellDenial(flowOf('S1', []), { command: 'git status "&& rm -rf x"' }), null)
-      assert.equal(shellDenial(flowOf('S1', []), { command: 'git log --grep="fix|bug"' }), null)
-    })
-    check('G34 一段不合法就整条拒，并指出是哪一段', () => {
-      const listed = flowOf('S2', ['npm test'])
-      const second = shellDenial(listed, { command: 'npm test && rm -rf src' })
-      assert.ok(second)
-      assert.match(second, /第 2 段/)
-      // 清单里有 npm test，不等于批准了「npm test 后面再接任意一条」。
-      assert.ok(shellDenial(listed, { command: 'npm test && npm run lint' }), '部分覆盖不能放行')
-      // 每段各自被批准过才放行。
-      assert.equal(shellDenial(flowOf('S2', ['npm test', 'npm run lint']), { command: 'npm test && npm run lint' }), null)
-      // 整条链作为一条条目写进清单也算批准过：用户看到的就是这一整行。
-      assert.equal(shellDenial(flowOf('S2', ['npm test && npm run lint']), { command: 'npm test && npm run lint' }), null)
-      // 多出第三段就不算了：覆盖必须正好对得上。
-      assert.ok(shellDenial(flowOf('S2', ['npm test', 'npm run lint']), { command: 'npm test && npm run lint && npm publish' }))
-      // 只读与清单可以混着来：第一段只读、第二段在清单里。
-      assert.equal(shellDenial(flowOf('S2', ['npm run lint']), { command: 'git status && npm run lint' }), null)
-      // S1 / S3 没有清单通道，第二段是变更性命令照样拒。
-      assert.ok(shellDenial(flowOf('S1', ['npm run lint']), { command: 'git status && npm run lint' }))
-    })
-    check('G34 只放开 &&：其余分隔符各有专属理由，段数有上限', () => {
-      const flow = flowOf('S2', ['npm test'])
-      for (const [command, pattern] of [
-        ['git status || true', /\|\|/],
-        ['git status; git log', /无条件接着跑/],
-        ['git status &', /后台/],
-        ['git status | cat', /把输出交给另一个程序/],
-        ['git status &&', /两边都必须是完整命令|空段/],
-        ['&& git status', /两边都必须是完整命令|空段/],
-        ['git status && node -e "process.exit(0)"', /第 2 段含解释器内联/],
-        ['git status && git diff --output=evil.patch', /第 2 段含把输出写进文件/],
-      ]) {
-        const denial = shellDenial(flow, { command })
-        assert.ok(denial, command + ' 不该被放过')
-        assert.match(denial, pattern, command)
-      }
-      // 不设上限等于把一次调用变成一整个脚本。
-      const long = shellDenial(flow, { command: 'pwd && pwd && pwd && pwd && pwd' })
-      assert.ok(long)
-      assert.match(long, /最多.*4 段/)
-      // 未闭合引号不能靠「后面还有一段」蒙过去：切分直接失败。
-      assert.ok(shellDenial(flow, { command: 'git status && git log --grep="x' }))
-    })
-    // 引号只是写法，不改变参数含义：加一对引号不能把写盘选项或内联执行藏起来。
-    check('G34 反斜杠与引号拼接也拼不回一个逃逸选项', () => {
-    // shell 会把 \X 还原成 X、把相邻的引号片段拼成一个参数：--outp\ut 与 --out"put" 交给 git
-    // 的都是 --output。只按「抹白副本」判的话两者都看不见，等于给出两条绕过通道。
-    for (const command of ['git diff --outp\\ut=/tmp/x', 'git diff --outp\'\'ut=/tmp/x', 'git diff --out"put"=x']) {
-      const denied = shellDenial(flowOf('S1', []), { command })
-      assert.ok(denied, command)
-      assert.match(denied, /把输出写进文件/, command)
-    }
-    assert.equal(shellDenial(flowOf('S1', []), { command: 'git log --grep="a\\|b"' }), null)
-  })
-
-  check('G34 引号里的写盘选项与内联执行照样被识别', () => {
-      for (const command of [
-        'git diff "--output=evil.patch"',
-        'git log "--output=evil.patch"',
-        'git status && git diff "--output=evil.patch"',
-      ]) {
-        const denial = shellDenial(flowOf('S1', []), { command })
-        assert.ok(denial, command + ' 不该被放过')
-        assert.match(denial, /把输出写进文件/, command)
-      }
-      for (const command of ['bash -c "rm -rf src"', 'node "-e" "process.exit(0)"', 'git status && pwsh -Command "Remove-Item src"']) {
-        const denial = shellDenial(flowOf('S1', []), { command })
-        assert.ok(denial, command + ' 不该被放过')
-        assert.match(denial, /解释器内联执行/, command)
-      }
-      // 反过来不能误伤：引号里的普通文字既不是选项也不是分隔符。
-      for (const command of ['git log --grep="fix|bug"', 'git log --oneline --grep="-e"', 'git status "&& rm -rf x"']) {
-        assert.equal(shellDenial(flowOf('S1', []), { command }), null, command)
-      }
-    })
-    // AC-2：条目带目录后缀时，剥掉后缀剩下的命令仍然按前缀通配匹配。
-    check('AC-2 带目录后缀的条目剥掉后缀后仍按前缀通配', () => {
-      assert.equal(shellDenial(flowOf('S2', ['npm run *']), { command: 'npm run build' }), null)
-      const listed = flowOf('S2', ['npm run * [packages/web]'])
-      const dir = join(stageCwd, 'packages', 'web')
-      assert.equal(shellDenial(listed, { command: 'npm run build' }, dir), null)
-      assert.ok(shellDenial(listed, { command: 'npm run build' }), '流程根不在授权目录内')
-      assert.ok(shellDenial(listed, { command: 'npm publish' }, dir), '前缀不符照样拒')
-    })
-    // AC-4：不带目录后缀的条目只认流程根。子目录里同名的 build 脚本做的是另一件事。
-    check('AC-4 不带目录后缀的条目只在流程根放行', () => {
-      const listed = flowOf('S2', ['npm run build'])
-      assert.equal(shellDenial(listed, { command: 'npm run build' }), null)
-      assert.equal(shellDenial(listed, { command: 'npm run build' }, stageCwd), null)
-      assert.match(shellDenial(listed, { command: 'npm run build' }, join(stageCwd, 'packages', 'web')), /执行目录：packages\/web/)
-    })
-    // AC-5：带 [packages/web] 的条目只在那一个目录精确匹配，父子目录都不算。
-    check('AC-5 带 [packages/web] 的条目只在该目录精确匹配', () => {
-      const listed = flowOf('S2', ['npm run build [packages/web]'])
-      const dir = join(stageCwd, 'packages', 'web')
-      assert.equal(shellDenial(listed, { command: 'npm run build' }, dir), null)
-      assert.ok(shellDenial(listed, { command: 'npm run build' }, join(dir, 'sub')), '子目录要另写一条')
-      assert.ok(shellDenial(listed, { command: 'npm run build' }, join(stageCwd, 'packages')), '父目录不匹配')
-      assert.ok(shellDenial(listed, { command: 'npm run build' }, tmpdir()), '流程根之外')
-    })
-    // AC-4 / AC-7：`ops_bash({ command, workdir })` 里的 workdir 才是真正决定跑哪个程序的东西。
-    // 只看会话 header.cwd 等于把目录绑定交回给调用方：header.cwd 在流程根、命令却带 workdir
-    // 指向子目录时，必须在子目录上判定，否则「授权不绑目录」从 workdir 这个入口原样漏回来。
-    check('AC-4 workdir 参数同样决定执行目录，不能用它绕过目录后缀', () => {
-      const listed = flowOf('S2', ['npm run build'])
-      assert.equal(shellDenial(listed, { command: 'npm run build', workdir: '.' }), null)
-      assert.equal(shellDenial(listed, { command: 'npm run build', workdir: stageCwd }), null)
-      assert.ok(shellDenial(listed, { command: 'npm run build', workdir: join(stageCwd, 'packages', 'web') }), '带 workdir 换到子目录必须按子目录判定')
-      assert.ok(shellDenial(listed, { command: 'npm run build', workdir: 'packages/web' }), '相对 workdir 一样')
-      // 审计流水要能自己说清「到底在哪儿跑的」：只记相对流程根的 dir，事后还得翻流程快照里的
-      // flow.cwd 才能还原，所以 detail 同时记 dir 与绝对路径 cwd——这里两条一起断言。
-      const audited = listed.events.filter((event) => event.type === 'shell.denied' && event.detail?.command === 'npm run build')
-      assert.equal(audited.at(-1).detail.dir, 'packages/web', '审计要记 workdir 决定的执行目录')
-      assert.equal(audited.at(-1).detail.cwd, join(stageCwd, 'packages', 'web'), '审计还要记绝对路径，流水才自足')
-      assert.ok(shellDenial(listed, { command: 'npm run build', workdir: tmpdir() }), '流程根之外更不行')
-      // 反过来：条目声明了子目录，只带 workdir 不带 cwd 也要命中；不带 workdir 就是流程根。
-      const scoped = flowOf('S2', ['npm run build [packages/web]'])
-      assert.equal(shellDenial(scoped, { command: 'npm run build', workdir: join(stageCwd, 'packages', 'web') }), null)
-      assert.ok(shellDenial(scoped, { command: 'npm run build' }), '不带 workdir 就是流程根，不该命中子目录条目')
-    })
-    // AC-6：working_directory 会改掉后面所有命令的执行位置，S2 / S4 必须留在流程根之内。
-    check('AC-6 S2 / S4 的 working_directory 只能在流程根之内换目录', () => {
-      for (const stage of ['S2', 'S4']) {
-        const flow = flowOf(stage, [])
-        assert.equal(scopeDenial(flow, 'working_directory', {}), null, stage + '：不带 cd 只查看当前目录')
-        assert.equal(scopeDenial(flow, 'working_directory', { cd: join(stageCwd, 'packages') }), null, stage + '：绝对子目录')
-        assert.equal(scopeDenial(flow, 'working_directory', { cd: 'packages/web' }), null, stage + '：相对子目录')
-        assert.ok(scopeDenial(flow, 'working_directory', { cd: tmpdir() }), stage + '：根外必须拒')
-        assert.ok(scopeDenial(flow, 'working_directory', { cd: '..' }), stage + '：父目录必须拒')
-        assert.ok(scopeDenial(flow, 'working_directory', { cd: '   ' }), stage + '：空目标必须拒')
-        assert.match(scopeDenial(flow, 'working_directory', { cd: 'packages/missing' }), /无法确认执行目录/)
-      }
-      // S1 / S3 本来就不放行变更性命令：换目录在那里不构成新的授权通道，维持原样。
-      for (const stage of ['S1', 'S3']) {
-        assert.equal(scopeDenial(flowOf(stage, []), 'working_directory', { cd: tmpdir() }), null, stage)
-      }
-    })
-    check('AC-5 / AC-6 按实际目录拒绝不一致的目录别名', () => {
-      const alias = join(stageCwd, 'packages', 'alias')
-      fs.symlinkSync(join(stageCwd, 'packages', 'web'), alias, process.platform === 'win32' ? 'junction' : 'dir')
-      try {
-        for (const stage of ['S2', 'S4']) {
-          const flow = flowOf(stage, ['npm run build [packages/alias]'])
-          assert.match(scopeDenial(flow, 'working_directory', { cd: alias }), /实际位置与请求的路径不一致/)
-          assert.match(shellDenial(flow, { command: 'npm run build', workdir: alias }), /实际位置与请求的路径不一致/)
-          assert.equal(flow.events.at(-1).detail.cwd, fs.realpathSync.native(join(stageCwd, 'packages', 'web')))
-        }
-      } finally {
-        if (process.platform === 'win32') fs.rmdirSync(alias)
-        else fs.unlinkSync(alias)
-      }
-    })
-    // 只读豁免：插件不认识的工具默认拒，用户声明后放行。写工具与 shell 不接受这种豁免。
-    check('未登记工具默认拒，用户声明只读后放行', () => {
-      const base = flowOf('S2', ['npm test'])
-      assert.match(scopeDenial(base, 'unlag_refresh', {}), /只读登记表/)
-      assert.equal(scopeDenial({ ...base, toolAllowlist: ['unlag_refresh'] }, 'unlag_refresh', {}), null)
-      // 写工具仍然按 scope 判：S2 里写 scope 内的文件本来就允许，写 scope 外照样拒。
-      assert.equal(scopeDenial({ ...base, toolAllowlist: ['write'] }, 'write', { file_path: 'src/a.ts' }), null)
-      assert.ok(scopeDenial({ ...base, toolAllowlist: ['write'] }, 'write', { file_path: 'src/b.ts' }))
-      assert.ok(scopeDenial({ ...flowOf('S1', []), toolAllowlist: ['str_replace_editor'] }, 'str_replace_editor', { path: 'src/a.ts' }))
-      assert.ok(scopeDenial({ ...base, toolAllowlist: ['ops_bash'] }, 'ops_bash', { command: 'npm publish' }))
-    })
-  } finally {
-    rmSync(stageCwd, { recursive: true, force: true })
-  }
-}
 
 // ---------------------------------------------------------------------------
 // S1 冻结前的验收方案体检：AC 声明集成验收、验证步骤点名跨模块夹具，而 scope 只列了
@@ -4837,7 +4603,8 @@ for (const [kind, reason, expected] of [
       assert.ok(returned.body.remediation.items.every((item) => item.ac === 'AC-1'))
       assert.equal(returned.body.remediation.advisories.length, 8)
     })
-    const indexSource = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+    // 提示词住在 lib/subagents.js（anglePrompt）：断言指向定义处，否则搬一次家就得再改一次测试。
+    const indexSource = readFileSync(new URL('../lib/subagents.js', import.meta.url), 'utf8')
     check('评审子代理的提示里带上冻结 scope 的影响面与验收标准', () => {
       assert.match(indexSource, /in_scope\.shared_contracts 就是本次允许触及的影响面/)
       assert.match(indexSource, /'验收标准：' \+ JSON\.stringify\(scope\.acceptance_criteria/)
@@ -5652,36 +5419,6 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
-// 真实 --check 会不会写盘，由 test/spawn.test.mjs 起真进程证明：那一套在受限环境里
-// 显式记 SKIP（FLOWGATE_TEST_SKIP），主套件不再依赖能否派生进程。
-// 这里只钉守卫对 parse 尾参与 preload 的字符串判定。
-{
-  const ws = mkdtempSync(join(tmpdir(), 'flowgate-node-check-'))
-  try {
-    const cx = makeHost(ws, 'node-check-probe')
-    await cx.tool('flowgate_start', { title: 'Node parse preload 边界' })
-    const flow = currentService().get('node-check-probe')
-    const safe = ['node --check a.js', 'node --check "语法 检查.cjs"', "node --check '语法 检查.cjs'"]
-    const unsafe = [
-      'node --check --require ./preload.cjs "语法 检查.cjs"',
-      'node --check --require=./preload.cjs a.js',
-      'node --check --import ./preload.mjs a.js', 'node --check --loader ./loader.mjs a.js',
-      'node --check a.js --require ./preload.cjs', 'node --check a.js --import ./preload.mjs',
-      'node --check a.js --loader ./loader.mjs', 'node --check a.js --trace-warnings',
-      'node --check a.js b.js', 'node --check',
-      'bash -n +n deploy.sh', 'bash -n -c "touch changed"', 'bash -n deploy.sh +n',
-      'php -l -r "unlink(1);"', 'php -l index.php -r "unlink(1);"',
-      'tsc --noEmit -p tsconfig.json', 'deno check source.ts',
-      'node --version --require ./preload.cjs',
-    ]
-    for (const stage of ['S1', 'S3']) {
-      flow.stage = stage
-      for (const command of safe) assert.equal((await cx.guard('ops_bash', { command })).kind, 'allow', stage + ': ' + command)
-      for (const command of unsafe) assert.equal((await cx.guard('ops_bash', { command })).kind, 'deny', stage + ': ' + command)
-    }
-    await cx.tool('flowgate_cancel', {})
-  } finally { rmSync(ws, { recursive: true, force: true }) }
-}
 
 // python -E 忽略环境变量，不是内联执行；清单提交与实际 S2/S4 判定必须一致。
 {
@@ -5703,35 +5440,10 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     const approved = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
     assert.equal(approved.status, 200, JSON.stringify(approved.body))
     await pending
-    const flow = currentService().get(sid)
     check('normalizePendingScope 保留合法 python -E 清单', () => {
       assert.deepEqual(approved.body.scope.data.in_scope.commands, scope.commands)
     })
-    for (const stage of ['S1', 'S2', 'S3', 'S4']) {
-      flow.stage = stage
-      check(stage + ' python -E 清单按阶段放行，perl -E 内联仍拒绝', () => {
-        const denial = shellDenial(flow, { command: scope.commands[0] })
-        if (stage === 'S2' || stage === 'S4') assert.equal(denial, null)
-        else assert.ok(denial)
-        const fileModeDenial = shellDenial(flow, { command: scope.commands[1] })
-        if (stage === 'S2' || stage === 'S4') assert.equal(fileModeDenial, null)
-        else assert.ok(fileModeDenial)
-        assert.ok(shellDenial({ ...flow, scope: { frozen: true, data: { in_scope: { commands: [] } } } }, { command: scope.commands[1] }))
-        for (const command of ['perl -E "say 1"', 'php -E "echo 1;"', 'php -nE1']) {
-          assert.ok(shellDenial({ ...flow, scope: { frozen: true, data: { in_scope: { commands: [command] } } } }, { command }))
-        }
-        const unapproved = { ...flow, scope: { frozen: true, data: { in_scope: { commands: [] } } } }
-        for (const command of wrappers) {
-          assert.ok(shellDenial(unapproved, { command }), command)
-          const wrapperDenial = shellDenial(flow, { command })
-          if (stage === 'S2' || stage === 'S4') assert.equal(wrapperDenial, null, command)
-          else assert.ok(wrapperDenial, command)
-        }
-        for (const command of ['node --version', 'npm -v', 'python --version', 'perl --version', 'mvn --version', 'gradle -v']) {
-          assert.equal(shellDenial(flow, { command }), null, command)
-        }
-      })
-    }
+
     await cx.tool('flowgate_cancel', {})
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }

@@ -1,0 +1,1571 @@
+{
+  "tools": [
+    {
+      "name": "flowgate_ask",
+      "descriptionHead": "在工作台里提出一个决策问题，等用户在卡片上点选后返回答案。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "options",
+          "question"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "allowCustom": {
+            "type": "boolean"
+          },
+          "context": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "label",
+                "tradeoff"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "tradeoff": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "question": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "number"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "answered",
+          "choice",
+          "custom",
+          "reason",
+          "waitReason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "choice": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "waitReason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_cancel",
+      "descriptionHead": "放弃当前会话里正在进行的四阶段流程。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "cancelled",
+          "flowId",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "type": "boolean"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_doc",
+      "descriptionHead": "提交 S1 的产出：自包含单文件 HTML 需求文档 + scope.json 等价内容 + 推荐档位。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "assumptions",
+          "decisions",
+          "html",
+          "open_questions",
+          "scope"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "assumptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "answer",
+                "question"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "answer": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "html": {
+            "type": "string"
+          },
+          "open_questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recommendedPreset": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "object",
+            "required": [
+              "acceptance_criteria",
+              "capabilities",
+              "commands",
+              "files_expected_to_change",
+              "out_of_scope_explicitly"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "acceptance_criteria": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "then",
+                    "when"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "then": {
+                      "type": "string"
+                    },
+                    "verification": {
+                      "type": "object",
+                      "required": [
+                        "method",
+                        "procedure"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "commands": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "procedure": {
+                          "type": "string"
+                        },
+                        "tolerancePx": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "when": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "command_sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "command",
+                    "from"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "commands": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "files_expected_to_change": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "out_of_scope_explicitly": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "shared_contracts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "decision",
+          "frozen",
+          "message",
+          "preset"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "scopeRisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_gate",
+      "descriptionHead": "提交 S2 开发摘要：交件立即返回（decision=submitted），门禁随之打开。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "decision",
+          "message",
+          "next",
+          "stage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_review",
+      "descriptionHead": "提交 S3 评审报告：交件立即返回（decision=submitted），门禁随之打开；交完调用 flowgate_wait 等用户点「通过评审」或「退回开发修复」。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "angles"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ac",
+                "method",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ac": {
+                  "type": "string"
+                },
+                "artifact": {
+                  "type": "string"
+                },
+                "citations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "anchor",
+                      "file",
+                      "line"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "anchor": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "command": {
+                  "type": "string"
+                },
+                "evidenceId": {
+                  "type": "string"
+                },
+                "excludeReason": {
+                  "type": "string"
+                },
+                "exitCode": {
+                  "type": "integer"
+                },
+                "measurements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "element",
+                      "left",
+                      "reference",
+                      "referenceLeft",
+                      "referenceRight",
+                      "right"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "element": {
+                        "type": "string"
+                      },
+                      "left": {
+                        "type": "number"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "referenceLeft": {
+                        "type": "number"
+                      },
+                      "referenceRight": {
+                        "type": "number"
+                      },
+                      "right": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "method": {
+                  "type": "string"
+                },
+                "probe": {
+                  "type": "object",
+                  "required": [
+                    "command",
+                    "exitCode",
+                    "failure"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer"
+                    },
+                    "failure": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "runtime": {
+                  "type": "object",
+                  "required": [
+                    "clientRevision",
+                    "hostRevision",
+                    "viewport"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "clientRevision": {
+                      "type": "string"
+                    },
+                    "hostRevision": {
+                      "type": "string"
+                    },
+                    "pageId": {
+                      "type": "string"
+                    },
+                    "viewport": {
+                      "type": "object",
+                      "required": [
+                        "height",
+                        "width"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "type": "number"
+                        },
+                        "width": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "angles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "findings",
+                "id",
+                "name",
+                "verdict"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "ac": {
+                        "type": "string"
+                      },
+                      "basis": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "conflict": {
+                            "type": "string"
+                          },
+                          "quote": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "counter": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "attempt": {
+                            "type": "string"
+                          },
+                          "survived": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "evidence": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "number"
+                      },
+                      "repro": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "actual": {
+                            "type": "string"
+                          },
+                          "expected": {
+                            "type": "string"
+                          },
+                          "when": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "severity": {
+                        "type": "string"
+                      },
+                      "summary": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "suggestUpgrade": {
+                  "type": "boolean"
+                },
+                "verdict": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "blocking",
+          "decision",
+          "message",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_review_run",
+      "descriptionHead": "S3 评审的宿主驱动版本：宿主为每个启用的评审角度 spawn 一个只读子代理，收集结构化报告后聚合，落盘后在同一次调用里挂起等签收（与 flowgate_review + flowgate_wait 分两步不同）；等待被中断时返回 decision: halt 与 submitted 回执——产物已经保存，不要重新提交这份报告。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "angles",
+          "blocking",
+          "decision",
+          "message",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "angles": {
+            "type": "number"
+          },
+          "blocking": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_start",
+      "descriptionHead": "启动四阶段流程约束工作台：需求分析 → 开发 → 评审 → 测试。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "flowId",
+          "message",
+          "preset",
+          "stage"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "flowId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_status",
+      "descriptionHead": "读取当前会话的四阶段流程状态：阶段、门禁、预设档位、冻结的 scope、评审/测试进度。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "active",
+          "auditFailures",
+          "clientRevision",
+          "clientStatus",
+          "diskModuleRevision",
+          "finished",
+          "loadProblems",
+          "moduleRevision",
+          "preset",
+          "rollbacks",
+          "runtimeStatus",
+          "scopeFrozen",
+          "skippedCount",
+          "stage",
+          "stageLabel",
+          "staleDrafts",
+          "staleModules",
+          "summary",
+          "version",
+          "waiting"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "auditFailures": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "count": {
+                "type": "number"
+              },
+              "lastAt": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "clientRevision": {
+            "type": "string"
+          },
+          "clientStatus": {
+            "type": "string"
+          },
+          "diskModuleRevision": {
+            "type": "string"
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "loadProblems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "file",
+                "message",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "type": "number"
+                },
+                "file": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "number"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "moduleRevision": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "rollbacks": {
+            "type": "object",
+            "required": [
+              "byReason",
+              "byTrigger",
+              "last",
+              "log",
+              "skipped",
+              "total"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "byReason": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "byTrigger": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "last": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "from": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "redirected": {
+                    "type": "boolean"
+                  },
+                  "requestedTo": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "trigger": {
+                    "type": "string"
+                  }
+                }
+              },
+              "log": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "skipped": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            }
+          },
+          "runtimeStatus": {
+            "type": "string"
+          },
+          "scopeFrozen": {
+            "type": "boolean"
+          },
+          "skippedCount": {
+            "type": "number"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stageLabel": {
+            "type": "string"
+          },
+          "staleDrafts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "count": {
+                "type": "number"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "staleModules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "gateId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "since": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_test",
+      "descriptionHead": "提交 S4 测试报告：交件立即返回（decision=submitted），门禁随之打开；交完调用 flowgate_wait 等用户点「验收通过」或「退回开发修复」。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "directions"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ac",
+                "method",
+                "status"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ac": {
+                  "type": "string"
+                },
+                "artifact": {
+                  "type": "string"
+                },
+                "citations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "anchor",
+                      "file",
+                      "line"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "anchor": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string"
+                      },
+                      "line": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                },
+                "command": {
+                  "type": "string"
+                },
+                "evidenceId": {
+                  "type": "string"
+                },
+                "excludeReason": {
+                  "type": "string"
+                },
+                "exitCode": {
+                  "type": "integer"
+                },
+                "measurements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "element",
+                      "left",
+                      "reference",
+                      "referenceLeft",
+                      "referenceRight",
+                      "right"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "element": {
+                        "type": "string"
+                      },
+                      "left": {
+                        "type": "number"
+                      },
+                      "reference": {
+                        "type": "string"
+                      },
+                      "referenceLeft": {
+                        "type": "number"
+                      },
+                      "referenceRight": {
+                        "type": "number"
+                      },
+                      "right": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "method": {
+                  "type": "string"
+                },
+                "probe": {
+                  "type": "object",
+                  "required": [
+                    "command",
+                    "exitCode",
+                    "failure"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer"
+                    },
+                    "failure": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "runtime": {
+                  "type": "object",
+                  "required": [
+                    "clientRevision",
+                    "hostRevision",
+                    "viewport"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "clientRevision": {
+                      "type": "string"
+                    },
+                    "hostRevision": {
+                      "type": "string"
+                    },
+                    "pageId": {
+                      "type": "string"
+                    },
+                    "viewport": {
+                      "type": "object",
+                      "required": [
+                        "height",
+                        "width"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "type": "number"
+                        },
+                        "width": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "status": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "points"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "point",
+                      "result"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "detail": {
+                        "type": "string"
+                      },
+                      "excludeReason": {
+                        "type": "string"
+                      },
+                      "point": {
+                        "type": "string"
+                      },
+                      "result": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "decision",
+          "failed",
+          "message",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_test_run",
+      "descriptionHead": "S4 测试的宿主驱动版本：宿主为每个启用的测试方向 spawn 一个只读子代理，收集「方向 × 要点」的结构化结果后聚合，落盘后在同一次调用里挂起等签收（与 flowgate_test + flowgate_wait 分两步不同）；等待被中断时返回 decision: halt 与 submitted 回执——产物已经保存，不要重新提交这份报告。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "decision",
+          "directions",
+          "failed",
+          "message",
+          "next"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "directions": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_wait",
+      "descriptionHead": "等用户在当前阶段的门禁上点按钮，并把决定带回来。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gateId": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "decision",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "blocking": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "frozen": {
+            "type": "boolean"
+          },
+          "gateId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "scopeRisks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stage": {
+            "type": "string"
+          },
+          "submitted": {
+            "type": "object",
+            "required": [
+              "detail",
+              "id",
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          },
+          "waitReason": {
+            "type": "string"
+          },
+          "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  ],
+  "routes": [
+    {
+      "path": "/api/flowgate/action",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/add",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/flows",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/members",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/prepare",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/remove",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/hub/rules",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
+      "path": "/api/flowgate/state",
+      "methods": [
+        "GET"
+      ]
+    }
+  ]
+}

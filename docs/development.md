@@ -383,7 +383,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 插件在运行时算两套指纹，`flowgate_status` 每次调用都把它们念出来，Agent 不必相信「已经重启过了」。
 
-- **宿主侧**：`moduleRevisions()` 读出十一个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
+- **宿主侧**：`moduleRevisions()` 读出 `HOST_MODULES` 里每个模块已加载的 `name:revision` 拼起来再取 sha256，同时按磁盘源码独立算一遍 `diskHostRevision`。`hostState()` 只按这两者判定——相等且 `stale` 为空是 `verified`，不等或有模块没重新盖章是 `mismatch`，读不到完整指纹或模块未登记是 `unverified`。
 - **页面侧**：`client.js` 里 `flowgate-factory` 起止标记之间的源码算出的指纹是页面实际执行的那一份，页面上报后宿主按 30 秒 TTL 验收。`clientState()` 分四态：`verified`、`mismatch`、`absent`（没有上报，含上报过期）、`unverified`（期望指纹读不到，或页面参与了轮询却没有指纹可报，或上报被拒）。三种 unverified 的文案各不相同：标记缺失念「页面源码标记缺失」，页面上报被拒念「上报被拒」。
 - **过期判定排在所有记录形态之前**：TTL 检查必须早于 `rejected` 与 `reported` 两支。排在后面时，页面关掉之后那条旧记录会一直把 `clientStatus` 钉在 `unverified`——`absent` 与 `unverified` 的分界变成「历史上报过垃圾」而不是「现在有没有在跑」，Agent 会去查一个根本没在跑的页面。过期后一律返回 `absent`，原记录的原因降为结构化字段 `rejectedReason` / `reportedWithoutRevision` 留着排查，由 `describeRuntime` 的 `expiredNote()` 在文案末尾补一句；不再往 `reason` 里拼「；另：上报被拒（…）」，也不再从 `reason` 里正则捞。`clientState` 返回的 `expired` 同样是结构化标记——改文案就断的判定不算判定，一半结构化一半拼串同样算断。
 - **TTL 只在一处判定**：`clientState()` 判过期，`runtimeOf()` 不再用 `Date.now() - page.reportedAt <= CLIENT_REPORT_TTL` 判第二遍。两处各比一次时，阈值一旦漂移，页面层与合并层就会对「过期」给出不同结论，而 G38 的全部价值就在这两层结论可互相核对。合并层因此只看 `client.status`：`verified` 即没过期，`verified` 却缺 pageId / 视口时按「页面实例不全」念，不借用「已核对」的文案。
@@ -391,7 +391,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **保留合并态**：`runtimeState()` 仍然返回合并后的 `status`，`lib/index.js` 的 `runtimeOf`、`lib/client.js` 的视觉采集前置核对、`lib/acceptance.js` 的 `visualResult` 三处继续读它。新代码优先用 `hostState` / `clientState`，需要一句话文案时用 `describeRuntime`。
 - **上报被拒与没参与不是一件事**：`/state` 收到不合法上报时写入 `{ rejected: true, reason, clientRevision, reportedAt }` 而不是删记录，也不保留旧的可信记录。删记录会让「上报了垃圾」与「根本没参与」在输出里同值，而这两件事的排查方向完全相反。只有参数存在且格式非法时才记 rejected。`clientRevision` 落内存前截到 64 字符；`pageId` 干脆不记——这张表的 `pageId` 只在可信上报分支被 `view()` 读（且要求 `status` 为 `verified`），rejected 记录永远读不到，哪个参数不合法已经写在 `reasons` 里。
 - **「没有指纹」与「指纹非法」也要分开**：factory 标记损坏时 client.js 压根没有指纹可报，但它仍会带着 pageId 和视口来轮询。这种情况写入 reported 标记，clientState() 念成「页面参与了轮询但没有可上报的指纹，页面源码标记缺失」——念成「上报被拒」会把 Agent 引去查上报参数，而真正要查的是构建期标记。当期望指纹本身读不到时，「标记缺失」是主因，被拒原因留在结构化的 `rejectedReason` 里，不进 `reason` 拼串。
-- **版本字段只有一处产出**：`runtimeFields(version, host, client)` 统一算七个字段，`flowgate_status` 的两个分支、`summary` 首行、`view()` 的 `runtime` 都从它取；`STATUS_RUNTIME_KEYS` 定名单，`pickRuntime` 按名单挑字段返回。`describeRuntime` 只认对外名 `moduleRevision` / `diskModuleRevision`，删掉了 `diskModuleRevision ?? diskHostRevision` 的兜底。`hostRevision` / `diskHostRevision` 只作内部别名，留给 scope 外仍读旧名的布局证据链路（`lib/acceptance.js`、`lib/client.js`），不进 `status` 输出。加第八个版本字段仍要动三处：`runtimeFields` 的返回值、`STATUS_RUNTIME_KEYS`、以及 `output.schema` 的 `properties` 与 `required`——`properties` 是手写的，`additionalProperties` 为 `false` 时漏写就被宿主直接拒掉。`test/host.test.mjs` 有一组独立断言证明内部字段（`clientReason`、`clientExpired`、`hostRevision` 等十二个）既不进 `properties` 也不进返回值，`pickRuntime` 的剔除名单才不是自证。
+- **版本字段只有一处产出**：`runtimeFields(version, host, client)` 统一算七个字段，`flowgate_status` 的两个分支、`summary` 首行、`view()` 的 `runtime` 都从它取；`STATUS_RUNTIME_KEYS` 定名单，`pickRuntime` 按名单挑字段返回。`describeRuntime` 只认对外名 `moduleRevision` / `diskModuleRevision`，删掉了 `diskModuleRevision ?? diskHostRevision` 的兜底。`hostRevision` / `diskHostRevision` 只作内部别名，留给 scope 外仍读旧名的布局证据链路（`lib/acceptance.js`、`lib/client.js`），不进 `status` 输出。加第八个版本字段要动三处：`STATUS_RUNTIME_KEYS`（名单）、`runtimeFields` 的返回值（取值）、以及 `output.schema` 的 `properties`（`required` 由名单展开，不用手改）——`properties` 是手写的，`additionalProperties` 为 `false` 时漏写就被宿主直接拒掉。三处漏一处的代价一样：前两处漏了，字段算出来却挑不出去；`properties` 漏了，宿主直接拒绝整条结果。`test/runtime.test.mjs` 的「status 的版本字段名单与 output.schema 一致」把这三处对起来——名单里的每一项都必须在 `runtimeFields` 的返回值、`required` 与 `properties` 里同时存在，反过来 `properties` 里也不许有名单外的版本字段，所以这条不变式不再靠注释提醒。`test/host.test.mjs` 有一组独立断言证明内部字段（`clientReason`、`clientExpired`、`hostRevision` 等十二个）既不进 `properties` 也不进返回值，`pickRuntime` 的剔除名单才不是自证。
 - **status 的七个版本字段**：`version`、`moduleRevision`、`diskModuleRevision`、`runtimeStatus`、`clientRevision`、`clientStatus`、`staleModules`，全部在 `required` 里，`additionalProperties` 仍是 `false`。没有流程时也带齐（此时 `clientStatus` 为 `absent`）。`summary` 首行固定是 `运行版本：<version> / host <前 8 位>（…） / client <前 8 位>（…）`；宿主 `mismatch` 时第二行逐个念出没重新盖章的模块名，并明写验证结论不可用。
 - **两个前提仍要人做**：改完 `lib/*.js` 必须跑盖章命令，重新加载插件才会生效。`status` 能证明的是「加载的这一份与磁盘是不是同一份」，不能代替重新加载。
 
@@ -472,6 +472,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **审计降级记账**：`appendEvent` 写 `flows.jsonl` 失败时不再空着 `catch`，而是走 `noteAuditFailure(flow, error)`：把 `{ count, lastAt, message }` 累加进 `flow.auditFailures`，**只在第一次**往内存里补一条 `audit.degraded` 事件，随后随快照落盘。之所以不重试、也不把这次失败写进 `flows.jsonl`——前者在磁盘满、权限错这类故障上只会重演，后者正是失败的那个动作，会自己套自己。计数只增不减：恢复写盘之后数字仍在，说明「这段时间的流水有断口」，`flowgate_status` 的摘要与工作台横幅会把它念成人话，而不是只留一个数字。
 - **按字素截断**：`lib/text.js` 提供 `graphemes(value)`、`graphemeLength(value)`、`clipGraphemes(value, limit)`（返回 `{ text, truncated, kept, total }`），底层是 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。用字素而不是码点，是因为家庭 emoji（`👨‍👩‍👧‍👦`）由七个码点、四个表情加连接符组成，`Array.from` 会把它切成十片；用码元（`String.prototype.slice`）则可能切在代理对中间，产出半个字符。截断的单位是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 都走这条路；机器标识符（`randomUUID().slice(0, 8)`）不在此列，它只需要稳定唯一，不需要好看。
 - **上限单一来源**：`lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），宿主与 `lib/requirements.js` 从这里取；报错文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」），改上限不会再出现文案与判定打架。工作台是独立产物、不能 import 宿主模块，所以 `lib/client.js` 各自留一份常量——这是唯一允许的重复，`test/text.test.mjs` 会读两份源码比对，改一边忘另一边当场红。超限判定也按字素算：一个家庭 emoji 记 1 个字符，不记 11 个。
+- **「超限就拒绝」这句话也只有一处**：`assertBriefSize(text)` 同时定上限、定计数口径、定文案，路由的 prepare 前置检查与 `createFlow` 都调它。原来两处各写一个 `if`，而且流程创建那处按 UTF-16 码元算——两万个 emoji 会被当成四万个拒掉，而同一个请求走路由却能过。同一份 `test/text.test.mjs` 还会扫 `lib/` 全部源码：除 `lib/client.js` 的界面常量之外，宿主模块里再出现一个裸 `20000` 就红。
 
 ## 状态同步：请求序号、超时、两个抽屉
 
@@ -516,6 +517,24 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 **这一节最容易写错的地方**：把「缓存」和「用户输入」当成一回事。淘汰是「内存不够了，先忘掉视图」，用户还能重新拉回来；草稿与提交锁忘掉就是数据丢失。两者分开清，是这两道闸能同时成立的前提。
 
+## 客户端产物：单文件、单闭包，整理靠分区不靠拆文件
+
+`lib/client.js` 不能被拆成多个文件，这不是风格偏好而是加载契约：宿主从 `flowgate-factory` 起止标记之间取出**那一个函数**的源码算指纹（`lib/runtime.js` 的 `clientFactoryRevision`），页面再用 `window.__ModuleLoader__.load` 直接执行它。没有打包步骤，也没有第二个文件可被加载——多出来的 `import` 在页面里根本解析不了。测试同时钉住两头：标记各只出现一次，且标记之间的内容 sha256 必须等于 `clientFactory.toString()` 的 sha256。
+
+所以这个文件的「结构」只有一种整理方式：**调顺序、划边界、加标题，不拆文件**。文件开头有一段导览，列出七个分区与各自放什么；每个分区前有一行横线标题，与 `lib/index.js` 的写法一致。分区是：
+
+| 分区 | 放什么 |
+| :--- | :--- |
+| 样式 | `CSS_TEXT`、注入、根节点、视口测量。内联的理由与单文件约束同源——页面没有资源目录可放 `.css` |
+| 数据层 | 拉取、发号、退避、订阅、会话缓存与退休 |
+| 原子组件 | `Icon` / `Badge` / `Btn` / `Card` / `Empty` 这类没有业务含义的零件 |
+| 阶段卡片 | S1 追问与需求文档、S2 开发、S3 评审、S4 测试 |
+| 工作台外壳 | 左侧阶段导航、右侧阶段设置与门禁、设置弹窗 |
+| 详情视图 | `FlowDetail` 与其内部快捷栏、开始表单、进度条 |
+| 全局面板 | 左侧栏的工作区与流程列表，以及插件入口 `service` / `apply` |
+
+搬动函数时只改位置、不改函数体，这样 diff 里只剩位置变化，可用「`clientFactory` 指纹变了但 280 项客户端用例全过」判断搬动是否干净。两个约束不能破：`CSS_TEXT` 仍在最前（它在 `ensureStyles` 之前被引用），两条 factory 标记之间仍然是整份 factory（标记不能落进任何函数体内）。
+
 ## 工具索引
 
 普通使用只需操作工作台，以下供 Agent 集成和开发时查阅：
@@ -535,6 +554,57 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_cancel` | 放弃流程、解冻 scope、记录事件并通知当前等待门禁 |
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
+
+## 代码结构与分层
+
+`lib/index.js` 原本是九千多行的单文件，里面用「分区注释」划出持久化、流程模型、门禁决策、scope 守卫等区域。注释不是边界：任何一处代码都能随手调用隔壁分区的函数，改一个门禁判定要在同一个文件里跳两千行。现在这些分区各自成了真实模块，`lib/index.js` 只剩装配——它认识所有人，没有人认识它。
+
+### 模块地图
+
+依赖方向自上而下，箭头表示「A 用 B」：
+
+| 层 | 模块 | 职责 |
+| :--- | :--- | :--- |
+| 地基 | `revisions.js` `text.js` `limits.js` `events.js` `ecosystems.js` `service.js` `session.js` `gate-hub.js` | 修订戳、字素计量、上限常量、事件登记表、生态白名单、当前服务句柄、会话解析、门禁等待表。互不依赖（`limits` 用 `text`） |
+| 结构 | `shellchain.js` `ledger.js` `provenance.js` `acceptance.js` `scope.js` `stages.js` `store.js` `workspace.js` `snapshot.js` `rollback.js` | 命令链解析、发现账本、内容指纹、验收判据、scope 口径、阶段常量、落盘、工作区配置、快照代数、退回单 |
+| 判定与写入 | `guard.js` `write.js` | 一次调用能不能碰项目外（三条通道共用一份实现）、一次状态变化的唯一出口 |
+| 领域 | `flow.js` `progress.js` `notes.js` `profile.js` `findings.js` `subagents.js` | 流程是什么、坏了怎么修、进度怎么算、文案怎么说、体检报告、只读子代理 |
+| 编排 | `decisions.js` `hub.js` `routes.js` | 用户点下去之后流程变成什么、左侧栏面板怎么读盘、9 条 HTTP 路由 |
+| 装配 | `index.js` | 注册 11 个工具、9 条路由、插件生命周期。唯一的「认识所有人」的模块 |
+| 页面产物 | `client.js` | 单文件单闭包，不在 `HOST_MODULES` 里，独立用 factory 指纹核对 |
+
+### 分层由检查守住，不靠自觉
+
+`node scripts/verify-layers.mjs` 已接进 `pnpm run check`，守四件事：
+
+1. **清单一致**：`lib/` 里每个 `.js` 都在 `lib/runtime.js` 的 `HOST_MODULES` 里，反之亦然。加模块忘了登记、删文件忘了除名，都会红。
+2. **不许反向依赖**：除 `index.js` 外没有模块可以 `import './index.js'`。装配层只能被外部引用。
+3. **每人都有戳**：每个模块导出并登记 `FLOWGATE_MODULE_REVISION`。漏了就是「这个模块改了但页面看不出」。
+4. **底层不许往上长**：地基、结构、判定与写入这三层的依赖是白名单制——`store.js` 只能依赖 `events` / `revisions` / `scope`，`guard.js` 只能依赖 `events` / `revisions` / `scope` / `shellchain` / `stages` / `store`，诸如此类。上层（`flow` / `decisions` / `routes` / `hub` / `index`）不设白名单，它们是编排，本来就要横向调动很多东西。
+
+白名单是这次整理的一个具体产物，也是它最容易被绕过的地方——加一行 `import` 就能跨回去，而运行、测试全都照常绿。所以这条检查必须留在 `check` 里，而不是写在文档里当口号。
+
+**为什么写入层不认识面板层**：`persist()` 落盘成功后要刷新左侧栏的读盘缓存。最初 `lib/write.js` 直接 `import { rememberPersistedFlow } from './hub.js'`——落盘层反过来依赖了展示层，于是任何想复用 `persist` 的地方都得先把面板拖进来。现在反过来：`lib/store.js` 提供一个观察者登记表，`hub.js` 在模块加载时把自己的回调登记进去，`write.js` 只调 `notePersisted(flow, file)`，它不知道有谁在听。观察者抛错一律吞掉——缓存坏掉不能让一次落盘失败。
+
+### 加一个新模块的顺序
+
+1. 在 `lib/` 建文件，头部写清「这个模块回答什么问题、不回答什么」，导出 `FLOWGATE_MODULE_REVISION` 并调用 `registerModuleRevision`；
+2. 把文件名加进 `lib/runtime.js` 的 `HOST_MODULES`（模块清单只有这一处出处）；
+3. 如果是地基/结构/判定与写入层的模块，在 `scripts/verify-layers.mjs` 的 `ALLOWED_EDGES` 里声明它允许依赖谁；
+4. `node scripts/stamp-revisions.mjs` 盖章，再 `pnpm run check` 全绿；
+5. 对外形状变了才需要动 `test/fixtures/contract-baseline.json`——工具与路由的契约由那一套独立守着。
+
+### 不变量编号：索引在 `docs/invariants.md`
+
+代码注释里的 `（G34）`、用例名里的 `G10：…`、提交说明里的编号，指的都是 [docs/invariants.md](invariants.md) 表里的一行。这张表是编号的唯一出处，每个编号一行：不变量本身、落点模块、守它的检查。
+
+编号只写在注释里有两个失效方向，而且都不会自己报错：新加一条不变量、代码里引用了 `G43`，索引里没有——半年后没人知道 G43 是什么；删掉一段实现、引用它的注释与用例一起没了，索引里那一行变成没有所指的符号。所以 `scripts/verify-invariants.mjs` 做双向核对：`lib/` 与 `test/` 里出现的编号必须在表里（缺了报 `unlisted`），表里的编号也必须在代码里还出现（缺了报 `unused`）。它同时核对两列事实还成立——落点模块在不在 `lib/`、检查文件在不在仓库里。
+
+三条写表规矩：
+
+1. **落点写模块名，不写函数名**。函数会被搬（这个仓库刚搬过一轮），模块名有 `verify-layers` 守着改名；写函数名的话，表会在下一次搬迁后静默失效。
+2. **退役的编号不删行**，在「不变量」那一格开头写「（已退役）」，并从代码里删掉引用。`docs/verification.md` 按编号记录每次修复的来龙去脉，删了行就断了链。
+3. **先加行再引用**。顺序反了会被 `unlisted` 拦下——这条检查的意义就是让「先写代码后补文档」变成一次失败。
 
 ### 宿主子代理协议
 
@@ -612,7 +682,7 @@ node scripts/publish.mjs --force        # 确需重发同一版本时放行
 
 运行信息包含 `hostRevision`、`diskHostRevision`、`expectedClientRevision`、`clientRevision`，以及 `status: verified | mismatch | unverified` 和 `reason`。只有运行宿主等于磁盘宿主、执行工厂等于磁盘工厂且所有版本均已核对，才是 `verified`；不匹配与未核对都不能报告运行生效。
 
-宿主已加载模块不是通过当前磁盘扫描来冒充：十一个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`（`index.js`、`runtime.js`、`provenance.js`、`acceptance.js`、`ecosystems.js`、`requirements.js`、`revisions.js`、`shellchain.js`、`events.js`、`limits.js`、`text.js`），改这个常量即可，别在文档或脚本里再抄一份。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
+宿主已加载模块不是通过当前磁盘扫描来冒充：每个宿主模块各自导出 `FLOWGATE_MODULE_REVISION` 的 64hex 字面量，加载时登记该字面量；内容摘要统一 LF 并排除标记自身。模块清单只有一处定义——`lib/runtime.js:10` 的 `HOST_MODULES`，改这个常量即可，别在文档或脚本里再抄一份（抄一份的下场是每次拆模块都要回来改这段，改漏了这里就变成假清单）。修改其中任何一个后，在项目根先运行 `node scripts/stamp-revisions.mjs` 更新指纹，再运行 `node scripts/stamp-revisions.mjs --check` 只读核验，之后才按宿主方式重载插件并由当前页上报实际工厂指纹。未 stamp、旧 ESM 缓存或运行/磁盘不一致时不可报告 `verified`。维护工具的 `--root` 仅用于隔离 fixture 核验。
 
 ### 真实桌面端布局取证
 
@@ -696,10 +766,13 @@ README 的界面图使用真实插件组件与示例数据；[预览页](ui-prev
 
 ```bash
 pnpm install --frozen-lockfile
-npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描
-npm test                  # 顺序执行默认链路（全量二十套；checks、identity、rollback、events、text、publish 与 runner 按测试文件是否存在接入）
+npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 分层校验 + 不变量索引
+npm test                  # 顺序执行默认链路（全量二十四套；contract、checks、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
+npm run test:snapshot      # 快照代数与迁移链：旧快照怎么升、未来版本为什么不能读
+npm run test:guard         # scope 守卫的纯函数面：三条通道（shell、run_code 的 Node IO、只读子代理）必须给出同一个答案
+npm run test:shellchain    # 命令行语义矩阵：node --check 尾参、解释器隔离选项、清单覆盖
 npm run test:acceptance    # 验收标准与证据判定
 npm run test:text          # 字素计量、截断不切半个字符、上限单一来源
 npm run test:identity      # 命令身份归一与清单覆盖判定（执行侧与验收体检同一口径）
@@ -712,6 +785,8 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
+npm run test:layers        # 分层校验：模块清单一致、无反向依赖、每人有修订戳、底层依赖不出白名单、依赖无环
+npm run test:invariants    # 不变量索引：lib/ 与 test/ 里出现的 G 编号、docs/invariants.md 里登记的，双向对账
 npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上
 npm run test:install       # 检查真实 profile 的安装就绪度
 npm run test:runner        # 聚合器元测试（经 scripts/node-test.mjs 入口）

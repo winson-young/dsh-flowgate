@@ -316,7 +316,7 @@ function scanSilentTruncation(source, file = '') {
     violations.push({ file, line, reason })
   }
   // 只有宿主主体才该定义这三个函数；别的模块不该被要求有它们。
-  const ownsNormalizers = !file || /index\.js$/.test(file)
+  const ownsNormalizers = !file || /findings\.js$/.test(file)
   if (ownsNormalizers) {
     for (const name of NORMALIZER_NAMES) {
       const found = functionBody(source, name)
@@ -352,7 +352,7 @@ const TRUNCATION_SELF_TESTS = (() => {
 function truncationSelfTest() {
   const failures = []
   for (const [name, source, expected] of TRUNCATION_SELF_TESTS) {
-    const found = scanSilentTruncation(source, 'index.js').length
+    const found = scanSilentTruncation(source, 'findings.js').length
     if (found !== expected) failures.push(name + '：期望 ' + expected + ' 处，实际 ' + found + ' 处')
   }
   if (failures.length) {
