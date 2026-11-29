@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-**为什么是 0.2.0 而不是 0.1.51**：对外契约一字未变（11 个工具、9 条路由的形状与首句描述由 `test/fixtures/contract-baseline.json` 逐字节比对），变的是内部结构与盘上数据的代数——`lib/index.js` 从 9350 行拆成 32 个模块、快照新增 `schemaVersion` 字段、新增五套测试与四项自动检查。按 semver 这属于「内部结构与数据格式有实质变化」，所以升 minor 而不是 patch。升级无需迁移动作：旧快照经 `migrateSnapshot` 自动打标，工具与路由的调用方不受影响。
+**为什么是 0.2.0 而不是 0.1.51**：对外契约一字未变（11 个工具、9 条路由的形状与首句描述由 `test/fixtures/contract-baseline.json` 逐字节比对），变的是内部结构与盘上数据的代数——`lib/index.js` 从 9350 行拆成 32 个模块、快照新增 `schemaVersion` 字段、新增四套测试（契约基线、快照迁移、scope 守卫、命令行语义）与两项自动检查（分层校验、不变量索引）。按 semver 这属于「内部结构与数据格式有实质变化」，所以升 minor 而不是 patch。升级无需迁移动作：旧快照经 `migrateSnapshot` 自动打标，工具与路由的调用方不受影响。
 
 - **架构整理：把 9350 行的单文件拆成按层归位的模块，行为一字未改**。`lib/index.js` 原来一个文件装下持久化、流程模型、门禁决策、scope 守卫、工具、路由、工作台七件事，改动任何一处都要在 500KB 里找位置。这次按「只搬不改」拆成三十二个模块，`lib/index.js` 只剩装配与工具层。判定标准是三条自动检查，不是人眼：契约基线（11 个工具 + 9 条路由的形状与首句描述）逐字节比对、全量测试二十四套、分层校验。
   - ① **先钉契约再搬代码**。新增 `test/contract-baseline.test.mjs` 与 `scripts/collect-contract.mjs`：用假宿主跑一遍注册，只取工具的 name/首句描述/参数形状与路由的方法/路径，存成 `test/fixtures/contract-baseline.json`。之后每搬一块，`contract=PASS` 就是「对外没变」的证明。
