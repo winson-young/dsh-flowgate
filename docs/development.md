@@ -473,6 +473,17 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 - **按字素截断**：`lib/text.js` 提供 `graphemes(value)`、`graphemeLength(value)`、`clipGraphemes(value, limit)`（返回 `{ text, truncated, kept, total }`），底层是 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。用字素而不是码点，是因为家庭 emoji（`👨‍👩‍👧‍👦`）由七个码点、四个表情加连接符组成，`Array.from` 会把它切成十片；用码元（`String.prototype.slice`）则可能切在代理对中间，产出半个字符。截断的单位是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 都走这条路；机器标识符（`randomUUID().slice(0, 8)`）不在此列，它只需要稳定唯一，不需要好看。
 - **上限单一来源**：`lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），宿主与 `lib/requirements.js` 从这里取；报错文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」），改上限不会再出现文案与判定打架。工作台是独立产物、不能 import 宿主模块，所以 `lib/client.js` 各自留一份常量——这是唯一允许的重复，`test/text.test.mjs` 会读两份源码比对，改一边忘另一边当场红。超限判定也按字素算：一个家庭 emoji 记 1 个字符，不记 11 个。
 
+## 状态同步：请求序号、超时、两个抽屉
+
+工作台每隔 1.5 秒向宿主端拉一次状态。原来这套「拉」没有任何防抖：回包按到达顺序直接覆盖，谁最后到谁赢；请求没有超时，一个卡住的连接可以一直挂着；失败提示和成功刷新共用一个 `error` 字段，操作刚报的错会被下一次拉取的成功结果立刻清掉——用户看到错误一闪而过，然后界面看起来一切正常。更糟的是拉取失败时那个提示只活 1.5 秒：下一轮成功就把它清了，于是「网络刚才抖了一下」这件事永远没人知道。
+
+这一节记的是现在怎么处理。四条改动各自解决一类「看得见但说不清」的问题。
+
+- **每个请求发号，只接受更新的**：`pull` 与 `act` 共用一个自增计数器 `seqCounter`，每次请求出发前领一个号；回包到手时 `applyUpdate(sessionId, seq, patch)` 先比对 `seq < appliedSeq`，是旧的就直接丢弃、返回 `false`。这样迟到的旧快照不会盖掉刚操作完的新状态。**序号只用来挡迟到的回包，不用来暂停轮询**——操作在飞时如果停掉拉取，Agent 那边换了问题、界面就看不到，这是实测踩过的坑。`act` 也**不沿用发出时的号**：操作结果代表「宿主处理完之后」的状态，一定比任何在飞的轮询快照新，所以等结果到手再领一个新号，免得被路上那个更新的号挡掉。
+- **每请求带超时**：`fetchWithTimeout` 用 `AbortController` 加定时器，拉取 8 秒（`POLL_TIMEOUT_MS`）、操作 15 秒（`ACTION_TIMEOUT_MS`）收口，`AbortError` 转成「宿主端 N 秒没有响应」。定时器统一走 `after` / `cancel` 两个小函数，因为工作台在测试里跑在没有 `setTimeout` 的 vm 沙箱里，直接调用会抛 `ReferenceError`。
+- **错误拆两个抽屉**：`connError`（连不上宿主端）与 `actionError`（操作被拒）分开存，对外快照里的 `error` 取 `actionError ?? connError`。拉取成功只清 `connError`，不碰 `actionError`——上一次操作失败说明状态是拿到了的，不该反过来禁止提交，也不该被下一轮刷新冲掉。门禁按钮的禁用判据同样只认 `connError`。
+- **退避与可点的重试**：拉取失败按 `BACKOFF_MS` = 1.5 / 3 / 6 / 12 / 30 秒退避，`retryInMs` 变化时发布快照，界面据此显示「已自动重试 N 次，M 秒后再试。」。连接页原来只有一句「正在连接宿主端…」，那块**没有**重试按钮（不是灰的，是没有），现在给一个可点的「立即重试」，`retryPull` 清掉退避并立刻强制拉一次。请求在飞时点「刷新」或「立即重试」不会被吞掉：记一笔 `forcePending`，当前那次一结束立刻补一次——否则卡住的请求还要等好几秒，点下去毫无反应会被当成坏掉。
+
 ## 工具索引
 
 普通使用只需操作工作台，以下供 Agent 集成和开发时查阅：

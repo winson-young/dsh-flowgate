@@ -8,6 +8,31 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 状态同步：请求序号、超时、两个抽屉（2026-11-29）
+
+需求：用户原文「状态同步没有序号也没有超时，失败提示会被紧接着的刷新冲掉……」，随后授权「修吧，开发和测试能并发改就并发改」。
+
+复核结论：两条都成立，且报告点名的第三处与事实不符。`pull`（[lib/client.js](../lib/client.js)）成功后 `setEntry({ view, error: null })`、失败 `setEntry({ view: prev.view, error })`，一律无条件覆盖，没有任何序号判断；`act` 同样直接覆盖，`catch` 里先写错误再 `void pull(sessionId)`，于是刚设的错误会被这次拉取的成功结果冲掉。全文件唯一带超时的是需求整理（`PREPARE_TIMEOUT_MS` = 9000），状态同步沿用的是裸 `fetch`。报告称「永远停在正在连接宿主端…，重试按钮是灰的」——连接页（`view` 为空且 `error` 为空的分支）其实只渲染那一行文字，**没有重试按钮**，不是灰的，是没有。另外复核发现一处报告没提的：拉取失败写的 `error` 下一轮成功即被清空，网络抖动的提示只活 1.5 秒。
+
+方案：一句话——让每个请求带号带表，让「连不上」与「操作失败」各住一个抽屉，让每次请求都有收口时间。
+
+- **请求序号**：`pull` 与 `act` 共用自增的 `seqCounter`，`applyUpdate(sessionId, seq, patch)` 遇 `seq < appliedSeq` 直接返回 `false`。序号只挡迟到回包，**不用于暂停轮询**（初版曾在 `pull` 里按 `state.actions > 0` 直接跳过拉取，导致操作在飞时 Agent 换了问题界面看不到，被用例「换问题不继承上一条的提交态与回包」当场抓住）；`act` 在结果到手时领新号，不沿用发出时的号。
+- **两个抽屉**：内部态拆 `connError` / `actionError`，`publish` 合成 `error = actionError ?? connError` 并同时暴露两者与 `retryCount` / `retryInMs`；拉取成功只清 `connError`。门禁禁用判据与布局诊断守卫都改为只认 `connError`。
+- **超时**：`fetchWithTimeout(url, init, timeoutMs)` 用 `AbortController` + `after` 定时器，`POLL_TIMEOUT_MS` = 8000、`ACTION_TIMEOUT_MS` = 15000，`AbortError` 转成「宿主端 N 秒没有响应」。`after` / `cancel` 兼容层让代码在无定时器的 vm 沙箱里也不崩。
+- **退避与重试**：`BACKOFF_MS` = `[POLL_MS, 3000, 6000, 12000, 30000]`，`backoffOf(retryCount)` 取第 N 档；`schedulePull` 无订阅者不排期、`retryInMs` 变化才发布；连接页新增可点的「立即重试」（`retryPull` 清退避 + 强制拉取）。请求在飞时点强制刷新记进 `forcePending`，当前请求结束立刻补拉，不再被 `pulling` 守卫吞掉。
+
+| 验收项 | 状态 | 证据与限制 |
+| --- | --- | --- |
+| 连不上时说出原因、次数、倒计时，且能手动重试 | 通过 | 「G10：连不上宿主端时说出原因、重试次数与倒计时，并给一个真能点的立即重试」：`fetch` 对 `/state` 抛「连接被拒绝」，断言文案含「连不上宿主端：连接被拒绝」与「已自动重试 1 次，2 秒后再试。」；恢复后点「立即重试」，流程标题出现、按钮消失 |
+| 迟到的旧快照不覆盖新状态 | 通过 | 「G10：迟到的旧快照不会盖掉刚操作完的新状态」：挂住一次 `/state` 并固定其响应为「旧标题」，`/action` 返回「新标题」；放行旧回包后界面仍是「新标题」 |
+| 操作失败提示不被拉取冲掉 | 通过 | 「G10：操作失败的提示不会被紧接着的拉取成功冲掉」：`/action` 返回 503，`/state` 正常；错误横幅仍在，门禁按钮仍可见 |
+| 超时与退避档位 | 通过 | 「G10：拉取 8 秒收口，重试间隔依次为 1.5 / 3 / 6 / 12 / 30 秒」：断言 `constants.pollTimeoutMs`、`actionTimeoutMs`、`backoffMs` |
+| 在飞时的强制刷新不被吞 | 通过 | 「G10：请求在飞时点「立即重试」不会被吞掉，回包一到立刻补拉一次」：按 `sessionId` 限定拦截，点重试后请求数仍为 1，放行后变 2 |
+
+限制：序号只解决「同一会话内的乱序」，不解决多标签页同时操作——两个标签页各发各的号，最终仍以宿主端状态为准。退避封顶 30 秒，不是指数无限增长；连不上时界面每 30 秒才试一次，属有意为之。`forcePending` 只保留「要不要补一次」这一位，连点多次也只补一次，因为补拉拿到的是最新快照，补两次没有额外信息。
+
+改动范围：[lib/client.js](../lib/client.js)（数据层重写：`states` / `publish` / `nextSeq` / `applyUpdate` / `fetchWithTimeout` / `backoffOf` / `schedulePull` / `retryPull` / `forcePending`，连接页与门禁判据，`exports.constants`）、[test/client.test.mjs](../test/client.test.mjs)（G10 五条）、[docs/development.md](development.md)（新增「状态同步」节）、`CHANGELOG.md`、`docs/verification.md`。
+
 ## 落盘与审计的收尾：草稿箱、降级记账、按字素截断（2026-11-29）
 
 需求：用户原文「G26 存储与审计的收尾细节：临时文件、静默失败的流水、切在半个字符上的截断……这个问题还存在吗？如果存在，不考虑兼容旧数据的情况，只考虑用户体验、架构设计的话，你建议的修复方案是什么，尽量通俗易懂」，随后授权「全做，开发和测试的时候能并发就并发」。

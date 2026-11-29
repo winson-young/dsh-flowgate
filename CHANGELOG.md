@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.45
+
+- **G10 状态同步：没有序号、没有超时，失败提示被下一次刷新冲掉**。工作台每 1.5 秒向宿主端拉一次状态，回包按到达顺序直接覆盖，谁最后到谁赢；请求没有超时，卡住的连接可以一直挂着；「连不上」与「操作失败」共用一个 `error` 字段，操作刚报的错被紧接着的拉取成功清掉。复核时两条都成立，报告第三处与事实不符：连接页（`view` 为空且 `error` 为空的分支）只渲染一句「正在连接宿主端…」，**那块没有重试按钮**，不是灰的，是没有。另发现报告没提的一处：拉取失败的提示只活 1.5 秒，下一轮成功即清空。
+  - ① **每个请求发号，只接受更新的**：`pull` 与 `act` 共用自增的 `seqCounter`，回包到手走 `applyUpdate(sessionId, seq, patch)`，遇 `seq < appliedSeq` 直接丢弃。**序号只挡迟到的回包，不用来暂停轮询**——初版曾在 `pull` 里按 `state.actions > 0` 跳过拉取，导致操作在飞时 Agent 换了问题、界面看不到，被用例「换问题不继承上一条的提交态与回包」当场抓住。`act` 也**不沿用发出时的号**：操作结果代表「宿主处理完之后」的状态，一定比任何在飞的轮询快照新，等结果到手再领一个新号，免得被路上那个更新的号挡掉。
+  - ② **错误拆两个抽屉**：内部态拆 `connError`（连不上宿主端）与 `actionError`（操作被拒），对外快照的 `error` 取 `actionError ?? connError`，并同时暴露两者与 `retryCount` / `retryInMs`。拉取成功只清 `connError`，不碰 `actionError`——上一次操作失败说明状态是拿到了的，不该反过来禁止提交，也不该被下一轮刷新冲掉。门禁按钮的禁用判据与布局诊断守卫都改为只认 `connError`（否则「延迟失败后重试」那条用例的按钮会被锁死）。
+  - ③ **每请求带超时**：`fetchWithTimeout` 用 `AbortController` 加定时器，拉取 8 秒（`POLL_TIMEOUT_MS`）、操作 15 秒（`ACTION_TIMEOUT_MS`）收口，`AbortError` 转成「宿主端 N 秒没有响应」。定时器统一走 `after` / `cancel` 两个小函数，因为工作台在测试里跑在没有 `setTimeout` 的 vm 沙箱里，直接调用会抛 `ReferenceError`；全文件裸调 `setTimeout` / `clearTimeout` / `setInterval` 已清零。
+  - ④ **退避与可点的重试**：拉取失败按 `BACKOFF_MS` = 1.5 / 3 / 6 / 12 / 30 秒退避（`backoffOf(retryCount)`），`retryInMs` 变化才发布快照，界面显示「已自动重试 N 次，M 秒后再试。」；连接页新增可点的「立即重试」，`retryPull` 清退避并立刻强制拉一次。请求在飞时点「刷新」或「立即重试」不再被 `pulling` 守卫吞掉：记一位 `forcePending`，当前请求一结束立刻补拉——卡住的请求还要等好几秒，点下去毫无反应会被当成坏掉，这正是 G10 要消灭的现象。
+  - ⑤ **去重与暂停**：在飞的拉取不叠加第二个请求（结束时负责排下一轮）；`subscribe` 首个订阅者立即拉一次，退订清掉定时器；无订阅者不排期。
+
+  验证：`test/client.test.mjs` 新增五条 G10 用例并 264 项全通过——「连不上宿主端时说出原因、重试次数与倒计时，并给一个真能点的立即重试」（`fetch` 对 `/state` 抛「连接被拒绝」，断言「已自动重试 1 次，2 秒后再试。」，恢复后点重试流程标题出现）、「迟到的旧快照不会盖掉刚操作完的新状态」（挂住一次 `/state` 固定返回「旧标题」，`/action` 返回「新标题」，放行后仍是新标题）、「操作失败的提示不会被紧接着的拉取成功冲掉」（`/action` 返回 503，错误横幅与门禁按钮都在）、「拉取 8 秒收口，重试间隔依次为 1.5 / 3 / 6 / 12 / 30 秒」、「请求在飞时点「立即重试」不会被吞掉，回包一到立刻补拉一次」（按 `sessionId` 限定拦截，点重试后请求数仍为 1，放行后变 2）。全量 `node scripts/run-tests.mjs` 二十套 PASS（revisions / provenance / acceptance / identity / ledger / rollback / events / text / runtime / host / gatemode / subagents / integration / client / install / layout / checks / spawn / publish / runner）；`npm run check` 全绿（模块指纹 11 个、语法 45 文件、布局 25 项、事件名自检 5 例 + 49 个 active 事件、事件表 52 个、check 契约 756 处调用 17 文件、frozen 不变量 14 文件）。本次只改 `lib/client.js`（工作台产物，不在 `HOST_MODULES` 指纹范围内）与测试、文档，宿主模块指纹未变。版本 0.1.45。
+
 ## 0.1.44
 
 - **G26 落盘与审计的三处沉默：草稿没人清、流水断了不吭声、截断切在半个字符上**。三处都不会当场报错，各自留下一类「事后查不出来」的残留：崩溃后目录里越积越多的临时文件；`flows.jsonl` 写失败时审计链路断行而状态看起来正常；按 UTF-16 码元截断会把一个 emoji 切成半个，日志里出现替换符，按字符边界做的搜索随之漏命中。复核时报告四条里三条仍成立，`.tmp-ui/` 一条已消解（那是 Chrome profile 噪声，且 `.gitignore` 早有 `.tmp-*`）；第四条「文案硬编码」的真实问题不是文案，而是同一个上限散在四处。

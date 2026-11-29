@@ -5312,6 +5312,141 @@ await check('评审卡：只有一轮时不画趋势，改道次数为 0 时不�
   assert.ok(!text.includes('已改道'), '没改道过就不提改道：' + text)
 })
 // ---------------------------------------------------------------------------
+// G10：状态同步的序号、两个错误抽屉、超时与退避
+// ---------------------------------------------------------------------------
+
+await check('G10：连不上宿主端时说出原因、重试次数与倒计时，并给一个真能点的立即重试', async () => {
+  currentView = baseView('S1')
+  const originalFetch = globalThis.fetch
+  let failing = true
+  globalThis.fetch = async (url, init) => {
+    if (failing && String(url).includes('/state')) throw new Error('连接被拒绝')
+    return originalFetch(url, init)
+  }
+  try {
+    const renderer = await render(FlowDetail, {})
+    const tree = renderer.toJSON()
+    const text = flat(tree)
+    // 只写「正在连接」会让人一直等：原因、已经试了几次、下一次什么时候来，都要写在脸上。
+    assert.match(text, /连不上宿主端：连接被拒绝/)
+    assert.match(text, /已自动重试 1 次，2 秒后再试。/)
+    assert.ok(buttonByText(tree, '立即重试'), '连不上时必须给一个能点的出口')
+    failing = false
+    await click(buttonByText(renderer.toJSON(), '立即重试'))
+    const healed = renderer.toJSON()
+    assert.match(flat(healed), /会话过期检测/, '点了重试就该拿到状态，而不是继续等退避')
+    assert.equal(buttons(healed).some((node) => flat(node).includes('立即重试')), false, '连上之后不该再挂着重试按钮')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('G10：迟到的旧快照不会盖掉刚操作完的新状态', async () => {
+  posted = []
+  currentView = baseView('S1', {
+    title: '旧标题',
+    doc: { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
+    waiting: true,
+    waitingKind: 'doc',
+  })
+  const originalFetch = globalThis.fetch
+  let release = null
+  let hangNextState = false
+  const gate = new Promise((resolve) => { release = resolve })
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/action')) {
+      posted.push(JSON.parse(init.body))
+      // 操作成功后宿主给出的是「处理完之后」的视图。
+      return { ok: true, status: 200, json: async () => baseView('S1', { title: '新标题' }) }
+    }
+    if (String(url).includes('/state') && hangNextState) {
+      hangNextState = false
+      // 先把响应内容固定成此刻的旧快照，再挂住：模拟「请求早发出去、回包晚到」。
+      const snapshot = await (await originalFetch(url, init)).json()
+      await gate
+      return { ok: true, status: 200, json: async () => snapshot }
+    }
+    return originalFetch(url, init)
+  }
+  try {
+    const renderer = await render(FlowDetail, {})
+    assert.match(flat(renderer.toJSON()), /旧标题/)
+    // 让下一次拉取挂住，同时把「旧状态」的响应定住。
+    hangNextState = true
+    await click(buttonByText(renderer.toJSON(), '刷新'))
+    await click(buttonByText(renderer.toJSON(), '批准并冻结 scope'))
+    assert.match(flat(renderer.toJSON()), /新标题/, '操作回包应当立刻生效')
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 60)) })
+    const text = flat(renderer.toJSON())
+    assert.match(text, /新标题/, '旧回包迟到不能把界面退回旧状态')
+    assert.doesNotMatch(text, /旧标题/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('G10：操作失败的提示不会被紧接着的拉取成功冲掉', async () => {
+  posted = []
+  currentView = baseView('S1', {
+    doc: { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
+    waiting: true,
+    waitingKind: 'doc',
+  })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => String(url).includes('/action')
+    ? { ok: false, status: 503, json: async () => ({ ok: false, error: '宿主拒绝了这次操作' }) }
+    : originalFetch(url, init)
+  try {
+    const renderer = await render(FlowDetail, {})
+    await click(buttonByText(renderer.toJSON(), '批准并冻结 scope'))
+    const text = flat(renderer.toJSON())
+    // 失败之后客户端会立刻补拉一次；那次拉取成功只说明「连得上」，不代表操作成功了。
+    assert.match(text, /宿主拒绝了这次操作/, '操作失败要留在界面上，直到下一次操作成功')
+    assert.ok(buttonByText(renderer.toJSON(), '批准并冻结 scope'), '状态还在，门禁按钮不该消失')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('G10：拉取 8 秒收口，重试间隔依次为 1.5 / 3 / 6 / 12 / 30 秒', async () => {
+  assert.equal(plugin.constants.pollTimeoutMs, 8000)
+  assert.equal(plugin.constants.actionTimeoutMs, 15000)
+  assert.deepEqual(plugin.constants.backoffMs, [1500, 3000, 6000, 12000, 30000])
+})
+
+await check('G10：请求在飞时点「立即重试」不会被吞掉，回包一到立刻补拉一次', async () => {
+  // 前面用例留下的面板还在轮询：只统计这条会话自己的请求，否则计数会被别人的轮次灌满。
+  const sessionId = 'g10-force-' + (++seq)
+  currentView = baseView('S1')
+  const originalFetch = globalThis.fetch
+  let stateCalls = 0
+  let release = null
+  let hold = true
+  const gate = new Promise((resolve) => { release = resolve })
+  globalThis.fetch = async (url, init) => {
+    const target = String(url)
+    if (target.includes('/state') && target.includes('sessionId=' + encodeURIComponent(sessionId))) {
+      stateCalls += 1
+      const snapshot = await (await originalFetch(url, init)).json()
+      if (hold) { hold = false; await gate }
+      return { ok: true, status: 200, json: async () => snapshot }
+    }
+    return originalFetch(url, init)
+  }
+  try {
+    const renderer = await render(FlowDetail, { sessionId }, false)
+    // 第一次拉取还挂着，界面上只有连接页与「立即重试」。
+    assert.match(flat(renderer.toJSON()), /正在连接宿主端…/)
+    await click(buttonByText(renderer.toJSON(), '立即重试'))
+    assert.equal(stateCalls, 1, '在飞时不该叠第二个请求')
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 60)) })
+    assert.equal(stateCalls, 2, '点了重试就一定要再拉一次，不能等退避')
+    assert.match(flat(renderer.toJSON()), /会话过期检测/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+// ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------
 
