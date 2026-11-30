@@ -8,6 +8,36 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 引文少写行首缩进就判「这行不存在」：整条评审角度作废（2026-11-30）
+
+需求：用户提交审计发现 N13——基线 0.2.3 / 工作区未提交，`lib/findings.js:76` 用整行逐字节相等核对 `basis.quote`，去掉行首缩进即判未核实，进而触发 N10/N11 的死锁：交件时不跑门禁校验、签收时才硬拒，而未核实角度又没有「重提评审」出口。
+
+复核结论：缺陷真实存在，而且是**测试明文锁定的规格**，不是漏写。`lib/findings.js:76` 原文是 `if (typeof quote === 'string' && !source.lines.includes(quote))`，`source.lines` 由 `lib/flow.js:687` 生成，只去 `\r`、不做空白归一；`test/host.test.mjs` 里同时钉着「带缩进通过」与「去缩进必须判未核实」两条断言。
+
+复现（`checkFinding` 纯内存输入，文件里那行是 `  const indented = response`）：
+
+```json
+{"label":"带行首缩进的原文","unverified":[]}
+{"label":"去掉行首缩进","unverified":["basis.quote 不是 src/session.mjs 中真实存在的一行"]}
+{"label":"制表符 / 行尾空格 / 行内空白不同 / 不存在的行","unverified":["…"]}
+```
+
+同一角度两条 design 发现都只丢缩进时，整角度全部未核实，`gateValidation` 抛「这些评审角度的发现全部未核实（位置与描述对不上）」。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 新增 `quoteMatchesLine(quote, line)`：两侧去空白后逐字相等，含换行或空串直接 false | `lib/findings.js` | `test/quote-match.test.mjs` 三条纯函数用例 |
+| `checkFinding` 的 design 分支改用它，失败文案带上口径原文 | `lib/findings.js` | 报错里出现 `QUOTE_RULE` |
+| 口径文案只有一处 `QUOTE_RULE`，工具 schema 与评审提示都从它取 | `lib/index.js`、`lib/subagents.js` | 三处文案同源，改一处即三处一致 |
+| 改掉锁定旧行为的断言，补「行内多一个空格仍判未核实」 | `test/host.test.mjs` | 五条发现里第三条（去缩进）已核实、第四条（行内多空格）未核实 |
+| 新套件接入 `scripts/run-tests.mjs` 与 `npm run test:quote` | `scripts/run-tests.mjs`、`package.json` | 套数断言 27 → 28 |
+
+**为什么之前查不出来**：旧用例把「去缩进必须判未核实」当成正确行为写进了断言，于是任何少写空格的输入都被这套规格固定为失败；而这条规格本身来自一次有意的收紧（防「整行代码当锚点蒙混」），收紧时没区分「排版差异」与「内容差异」。
+
+限制：只忽略行首行尾空白，行内空白仍逐字比；同一段代码的不同缩进不再可区分（定位靠 `file` 与 `evidence`，不靠缩进）；已经落盘的报告不会重判——`unverified` 在归一阶段就写进快照，判据改了也不会回头重算，卡住的流程仍需重提一轮评审。本次核查基于磁盘源码与自建夹具，真实 GUI 与运行宿主未与本次提交同版验证。
+
 ## 评审的必读清单与校验清单不是同一份：多文件 scope 只改其一时整角度判未覆盖（2026-11-30）
 
 需求：用户提交审计发现 N05——基线 0.2.2，scope 声明了两个文件 A、B，本轮 hunk 只触及 A；子代理为 A 给出了完整有效读取证据，B 按轮转审计规则处理，预期两侧按同一个 `reviewTargetPlan` 校验，实际整角度判 `uncovered`，报错「目标文件未完成读取或缺少有效内容证据：…b.txt」。

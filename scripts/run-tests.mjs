@@ -52,6 +52,8 @@ const testSuites = [
   // 评审目标集合：提示列出的必读文件与校验要求的集合必须是同一份，
   // 多文件 scope 只改其一时才暴露（G45）。纯函数套，不搭宿主。
   ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),
+  // 引文口径：行首行尾空白不参与比较、其余逐字、只写一行（G46）。纯函数套，不搭宿主。
+  ...conditional('test/quote-match.test.mjs', ['quote', 'test:quote', tap]),
   // subagents 用例是顶层 `await test(...)` 顺序执行的：Node 26 的 --experimental-test-isolation=none
   // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑，完成标记用直跑的汇总行。
   ['subagents', 'test:subagents', /^ℹ tests [1-9]\d*\s*$/m],

@@ -4964,7 +4964,9 @@ async function provenanceFixture(label) {
         ignored: 'z'.repeat(512 * 1024) },
       { ...design, evidence: 'longQuote', basis: { ...design.basis, quote: longQuote } },
       design,
+      // 少写行首缩进不再判未核实：模型交 JSON 最常丢的就是缩进（G46）。
       { ...design, basis: { ...design.basis, quote: 'const indented = response' } },
+      { ...design, basis: { ...design.basis, quote: 'const  indented = response' } },
       { ...base, file: undefined }, { ...base, summary: undefined }, { ...base, kind: undefined },
       { ...base, evidence: undefined }, { ...base, line: undefined },
       { ...base, repro: { ...base.repro, when: undefined } },
@@ -4985,15 +4987,17 @@ async function provenanceFixture(label) {
       assert.deepEqual(angle.verdictConflict, { declared: 'pass', derived: 'blocking' })
     })
     check('按原文判定超长差异和逐字引文，且只保存合同字段', () => {
-      assert.equal(angle.findings.length, 4)
+      assert.equal(angle.findings.length, 5)
       assert.equal(angle.findings[0].unverified, undefined)
       assert.notEqual(angle.findings[0].repro.expected, angle.findings[0].repro.actual)
       assert.match(angle.findings[0].repro.expected, /SHA-256/)
       assert.equal(angle.findings[1].unverified, undefined)
       assert.match(angle.findings[1].basis.quote, /SHA-256/)
       assert.equal(angle.findings[2].unverified, undefined)
-      assert.equal(angle.findings[3].unverified, true)
-      assert.match(angle.findings[3].unverifiedReason, /basis.quote 不是/)
+      // 去掉行首缩进与原文是同一行；行内多一个空格就不是了。
+      assert.equal(angle.findings[3].unverified, undefined)
+      assert.equal(angle.findings[4].unverified, true)
+      assert.match(angle.findings[4].unverifiedReason, /basis.quote 不是/)
       assert.equal(Object.hasOwn(angle.findings[0], 'ignored'), false)
       // 嵌套位置上的非合同字段同样不许落盘：子代理入口不过 schema，
       // 原样保留一个 512KB 的嵌套对象就能把快照顶过冷恢复上限。
@@ -5002,12 +5006,13 @@ async function provenanceFixture(label) {
     })
     check('必填字段逐个拒绝，非法严重度不以原文写入快照', () => {
       const rejected = new Map(angle.rejectedFindings.map((item) => [item.index, item]))
-      for (const [index, field] of [[4, 'file'], [5, 'summary'], [6, 'kind'], [7, 'evidence'],
-        [8, 'line'], [9, 'repro.when'], [10, 'repro.expected'], [11, 'repro.actual'],
-        [12, 'basis.quote'], [13, 'basis.conflict'], [14, 'counter.attempt'], [15, 'counter.survived'], [16, 'severity']]) {
+      // 前五条是落盘的五条发现，缺口从第 6 条（index 5）起。
+      for (const [index, field] of [[5, 'file'], [6, 'summary'], [7, 'kind'], [8, 'evidence'],
+        [9, 'line'], [10, 'repro.when'], [11, 'repro.expected'], [12, 'repro.actual'],
+        [13, 'basis.quote'], [14, 'basis.conflict'], [15, 'counter.attempt'], [16, 'counter.survived'], [17, 'severity']]) {
         assert.ok(rejected.get(index)?.missing.includes(field), field)
       }
-      assert.equal(rejected.get(16).severity, 'INVALID')
+      assert.equal(rejected.get(17).severity, 'INVALID')
       assert.ok(JSON.stringify(view.review).length < 16000)
     })
     assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)

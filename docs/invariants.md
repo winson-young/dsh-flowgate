@@ -60,4 +60,5 @@
 | G42 | 增量枚举只报 hunk 触及的函数，且单轮有硬上限，不整仓重采样 | subagents.js | test/subagents.test.mjs |
 | G44 | 「这条命令被授权执行」与「这条命令能证明这条 AC」是两件事：验收证据与探测命令都必须由该 AC 的 verification.commands 声明，只读白名单不算授权 | acceptance.js、shellchain.js | test/acceptance.test.mjs、test/command-identity.test.mjs |
 | G45 | 同一轮评审里「该读哪些文件」只产生一次：提示列出的必读集合必须恒等于校验要求的集合；轮转审计文件的最低条件（读到过即可）也必须与提示一致 | subagents.js、index.js | test/review-plan.test.mjs |
+| G46 | 引文与源码行的比较只忽略行首行尾空白，行内字符必须逐字一致且只写一行——把排版当内容会让整条评审角度作废、门禁点不动（N13） | findings.js、index.js、subagents.js | test/quote-match.test.mjs、test/host.test.mjs |
 | G43 | 工具 schema 只能落在宿主接受的子集内：`additionalProperties` 只收布尔，写了对象形式会让注册抛错、把同一次注入里已注册的路由一起回滚 | index.js | scripts/verify-tool-schema.mjs、test/contract-baseline.test.mjs |
