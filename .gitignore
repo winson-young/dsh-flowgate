@@ -6,3 +6,5 @@ node_modules/
 !.dsh-flowgate/config.json
 *.log
 .acl-reports/
+# 编辑器与 IDE 的本机配置，不进仓库。
+.idea/

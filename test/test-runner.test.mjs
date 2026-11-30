@@ -34,13 +34,13 @@ function run(args, env = process.env) {
 
 // capture 把两条输出通道分开：汇总行仍走 console.log，子进程 stdout 走 sink。
 // 不分开的话，node --test 下子进程输出会混进测试运行器要解析的 TAP 流。
-function capture(callback) {
+async function capture(callback) {
   const messages = []
   const child = []
   const original = console.log
   try {
     console.log = (message) => messages.push(message)
-    const status = callback({ write: (chunk) => child.push(String(chunk)) })
+    const status = await callback({ write: (chunk) => child.push(String(chunk)) })
     return { status, output: messages.join(String.fromCharCode(10)), child: child.join('') }
   } finally {
     console.log = original
@@ -127,7 +127,7 @@ test('默认测试汇总过期指纹，继续运行其余十套且不改写模�
   verifyClean()
 })
 
-test('失败后继续，汇总四种状态并返回真实退出码', (t) => {
+test('失败后继续，汇总四种状态并返回真实退出码', async (t) => {
   const cwd = temp(t)
   const fixture = (name, lines, code = 0) => {
     const source = 'for (const line of ' + JSON.stringify(lines) + ') console.log(line); process.exitCode = ' + code
@@ -139,30 +139,30 @@ test('失败后继续，汇总四种状态并返回真实退出码', (t) => {
   const skip = fixture('skip', ['FLOWGATE_TEST_SKIP ' + JSON.stringify({ reason: 'Git missing' }), 'complete'])
   const later = fixture('later', ['complete'])
   const missing = { name: 'missing', script: 'test:missing' }
-  const mixed = capture((sink) => runSuites([failure, early, skip, missing, later], { cwd, env: childEnv(), ...sink }))
+  const mixed = await capture(async (sink) => runSuites([failure, early, skip, missing, later], { cwd, env: childEnv(), ...sink }))
   assert.equal(mixed.status, 1)
   assert.match(mixed.output, /first=FAIL .*退出码 7/)
   assert.match(mixed.output, /early=NOT_RUN .*缺少完成记录/)
   assert.match(mixed.output, /skip=SKIP .*Git missing/)
   assert.match(mixed.output, /missing=NOT_RUN .*test:missing/)
   assert.match(mixed.output, /later=PASS/)
-  assert.equal(capture((sink) => runSuites([skip, later], { cwd, env: childEnv(), ...sink })).status, 0)
-  assert.equal(capture((sink) => runSuites([early], { cwd, env: childEnv(), ...sink })).status, 1)
+  assert.equal((await capture(async (sink) => runSuites([skip, later], { cwd, env: childEnv(), ...sink }))).status, 0)
+  assert.equal((await capture(async (sink) => runSuites([early], { cwd, env: childEnv(), ...sink }))).status, 1)
 })
 
-test('缺少有效跳过原因时判为失败', (t) => {
+test('缺少有效跳过原因时判为失败', async (t) => {
   const cwd = temp(t)
   const command = 'node invalid.mjs'
   for (const payload of ['', '{', '{}', 'null', '{"reason":" "}', '{"reason":1}']) {
     const marker = 'FLOWGATE_TEST_SKIP' + (payload ? ' ' + payload : '')
     writeFileSync(join(cwd, 'invalid.mjs'), 'console.log(' + JSON.stringify(marker) + '); console.log("complete")')
-    const result = capture((sink) => runSuites([{ name: 'invalid', command, completion: /^complete$/m }], { cwd, env: childEnv(), ...sink }))
+    const result = await capture(async (sink) => runSuites([{ name: 'invalid', command, completion: /^complete$/m }], { cwd, env: childEnv(), ...sink }))
     assert.equal(result.status, 1, payload)
     assert.match(result.output, /invalid=FAIL .*跳过记录格式无效/)
   }
 })
 
-test('真实 TAP 子进程的嵌套跳过计入套件汇总', (t) => {
+test('真实 TAP 子进程的嵌套跳过计入套件汇总', async (t) => {
   const cwd = temp(t)
   writeFileSync(join(cwd, 'nested.mjs'), `
     import { test } from 'node:test'
@@ -175,7 +175,7 @@ test('真实 TAP 子进程的嵌套跳过计入套件汇总', (t) => {
   // 走 node-test.mjs 包装：受限沙箱里 `node --test` 自己派生子进程会用管道，直接 EPERM。
   const wrapper = join(root, 'scripts', 'node-test.mjs').split('\\').join('/')
   const suite = { ...suiteFor('provenance'), name: 'nested', command: 'node ' + wrapper + ' nested.mjs' }
-  const result = capture((sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
+  const result = await capture(async (sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
   assert.equal(result.status, 0)
   assert.match(result.output, /nested=SKIP .*fixture unavailable/)
 })
@@ -229,13 +229,13 @@ function pathWithoutGit(t) {
   return kept.join(separator)
 }
 
-test('没有 Git 时宿主退出 0，汇总标记 SKIP 并显示原因', (t) => {
+test('没有 Git 时宿主退出 0，汇总标记 SKIP 并显示原因', async (t) => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'path'))
   env.PATH = pathWithoutGit(t)
   // 先证明构造真的生效：构造失败时要报「PATH 上还有 git」，而不是让下面的断言红得没头没脑。
   const probe = captureSync('git', ['--version'], { env: childEnv(env), windowsHide: true, timeout: 5000 })
   assert.equal(probe.error?.code, 'ENOENT', 'PATH 上仍然找得到 git，这条用例证明不了「Git 不可用」')
-  const result = capture((sink) => runSuites([suiteFor('host')], { env: childEnv(env), ...sink }))
+  const result = await capture(async (sink) => runSuites([suiteFor('host')], { env: childEnv(env), ...sink }))
   assert.equal(result.status, 0)
   assert.match(result.output, /host=SKIP .*Git 不可用（ENOENT）/)
 })
@@ -271,18 +271,18 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   assert.equal(suites.length, 28 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
-test('接上输出通道时子进程输出不进汇总通道', (t) => {
+test('接上输出通道时子进程输出不进汇总通道', async (t) => {
   const cwd = temp(t)
   writeFileSync(join(cwd, 'echo.mjs'), 'console.log("child stdout line")')
   const suite = { name: 'echo', command: 'node echo.mjs', completion: /^child stdout line$/m }
-  const result = capture((sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
+  const result = await capture(async (sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
   assert.equal(result.status, 0)
   assert.match(result.child, /child stdout line/)
   assert.match(result.output, /echo=PASS/)
   assert.ok(!result.output.includes('child stdout line'), result.output)
 })
 
-test('测试运行器上下文下子进程不继承测试协议', (t) => {
+test('测试运行器上下文下子进程不继承测试协议', async (t) => {
   // 先直接钉住清洗本身：直跑时父进程本来就没有 NODE_TEST_CONTEXT，
   // 只靠下面那条子进程观察对「清洗被删掉」没有区分力（直跑仍绿）。
   const polluted = childEnv({ ...process.env, NODE_TEST_CONTEXT: 'child' })
@@ -290,11 +290,11 @@ test('测试运行器上下文下子进程不继承测试协议', (t) => {
   const cwd = temp(t)
   writeFileSync(join(cwd, 'context.mjs'), 'console.log("context=" + String(process.env.NODE_TEST_CONTEXT === undefined))')
   const suite = { name: 'context', command: 'node context.mjs', completion: /^context=true$/m }
-  const result = capture((sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
+  const result = await capture(async (sink) => runSuites([suite], { cwd, env: childEnv(), ...sink }))
   assert.equal(result.status, 0, result.output)
 })
 
-test('不接管输出通道时子进程输出仍写进程 stdout', (t) => {
+test('不接管输出通道时子进程输出仍写进程 stdout', async (t) => {
   const cwd = temp(t)
   writeFileSync(join(cwd, 'plain.mjs'), 'console.log("default channel line")')
   const suite = { name: 'plain', command: 'node plain.mjs', completion: /^default channel line$/m }
@@ -307,7 +307,7 @@ test('不接管输出通道时子进程输出仍写进程 stdout', (t) => {
       events.push({ from: 'child', text: String(chunk) })
       return true
     }
-    assert.equal(runSuites([suite], { cwd, env: childEnv() }), 0)
+    assert.equal(await runSuites([suite], { cwd, env: childEnv() }), 0)
   } finally {
     process.stdout.write = originalWrite
     console.log = originalLog

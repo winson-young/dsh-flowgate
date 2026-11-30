@@ -791,7 +791,7 @@ README 的界面图来自真实插件组件与示例数据；[预览页](ui-prev
 ```bash
 pnpm install --frozen-lockfile
 npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 工具 schema 体检 + 分层校验 + 不变量索引
-npm test                  # 顺序执行默认链路（全量二十五套；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
+npm test                  # 并发执行默认链路（默认按核数取 2–4 路，FLOWGATE_TEST_CONCURRENCY 可调，设 1 回退串行；全量二十九套；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:snapshot      # 快照代数与迁移链：旧快照怎么升、未来版本为什么不能读
@@ -821,6 +821,8 @@ node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上�
 `npm test` 会在单套失败后继续执行，并汇总 `PASS`、`FAIL`、`SKIP` 和 `NOT_RUN`。子进程无法启动或在退出 0 时缺少完成记录会报 `NOT_RUN`。任何 `FAIL` 或 `NOT_RUN` 都使总退出码为 1。只有通过或显式跳过时返回 0，跳过会附上原因，例如宿主测试找不到 Git。
 
 聚合器的元测试自己也在链路里（`runner` 套件，排在最后）：`scripts/run-tests.mjs` 的 `suites` 按 `test/test-runner.test.mjs` 是否存在决定接入，与 `publish` 同款判断——元测试第一个用例的临时夹具只复制 `scripts/` 与 `lib/`，那里仍是 `revisions` 加十套，所以这条接入不会自己套自己。`npm run test:runner` 与 `node test/test-runner.test.mjs` 跑的是同一套断言、对同一缺陷给同一个结论；元测试自己建输出通道接子进程 stdout（`runSuites` 的 `options.write`，缺省仍是 `process.stdout.write`），并给所有子进程清洗 `NODE_TEST_CONTEXT`，因此在 `node --test` 下不会把子进程输出混进 TAP 流。这条套件内部会把约十一个子套件再跑一遍，`npm test` 的总耗时因此明显上升；首次接入后请人工跑一次确认 `runner=PASS`，它超时时原因会写成 `ETIMEDOUT`。
+
+默认并发跑，输出仍按清单顺序整块吐出：先跑完的套件不抢跑，等它前面的几套都写完再一起打印，元测试对「`=== 标题 ===`」与子进程输出的逐行交替比对因此不受影响——并发只改变「什么时候拿到结果」，不改变结果与顺序。并发度默认按 CPU 核数取 2–4 路，`FLOWGATE_TEST_CONCURRENCY` 可显式指定，设 `1` 就回到原来的串行行为（排障时想看「现在卡在哪一套」用它）。判定逻辑抽在 `judge(suite, child)` 一处，串行与并发两条路径共用，不会出现「并发下判定变松」。实测四件大活（`subagents` / `host` / `client` / `integration`）四路并发总耗时 94.7 s → 40.9 s，单套耗时几乎不变（client 41.1 s → 40.9 s），再多路数收益递减、争抢反而明显。全量二十九套同一台机器上 145.4 s → 44.0 s，`FLOWGATE_TEST_CONCURRENCY=1` 跑回串行仍是 145 s 上下、结论一致。
 
 受限沙箱里子进程的捕获走 [scripts/capture-child.mjs](../scripts/capture-child.mjs)：沙箱拒绝的是「用管道 stdio 派生进程」（`spawn EPERM`），不是派生本身，所以捕获先把子进程输出指向临时文件描述符、读回、再删，临时文件打不开才回落管道。`test/subagents.test.mjs` 是顶层 `await test(...)` 顺序执行的，配上 `--experimental-test-isolation=none` 在 Node 26 下会挂死，因此这一套直跑而不是经 `scripts/node-test.mjs`。
 

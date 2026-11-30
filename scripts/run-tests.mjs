@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { resolve } from 'node:path'
-import { captureSync } from './capture-child.mjs'
+import { capture as captureAsync, captureSync } from './capture-child.mjs'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -94,27 +95,31 @@ export const suites = [
 ]
 
 // 捕获走 captureSync：受限沙箱里管道 stdio 会 EPERM，文件描述符不会。
+// 并发跑全量时走异步版：spawnSync 会把整个进程按住，一条也并发不起来。
 function runCaptured(args, { cwd, env }) {
   return captureSync(process.execPath, args, { cwd, env, timeout: 180_000, killSignal: 'SIGKILL' })
 }
 
-function resultFor(suite, options) {
-  const { command, completion } = suite
-  // Suite commands are simple Node invocations. Run them without a shell or npm.cmd.
-  if (!/^node(?: [\w./:=\-]+)+$/.test(command ?? '')) {
-    return { status: 'NOT_RUN', reason: `缺少有效的 ${suite.script} Node 入口` }
-  }
-  const child = runCaptured(command.split(' ').slice(1), {
-    cwd: options.cwd ?? root,
-    env: options.env ?? process.env,
-  })
-  // 子进程输出默认直接写进程 stdout；需要接管这条通道的调用方传 options.write。
-  // 元测试要在 node --test 下跑，那里 stdout 会被测试运行器当 TAP 解析，
-  // 所以接管是显式参数，缺省路径保持逐字节不变。
-  const writeStdout = typeof options.write === 'function' ? options.write : (chunk) => process.stdout.write(chunk)
-  if (child.stdout) writeStdout(child.stdout)
-  if (child.stderr) process.stderr.write(child.stderr)
+function runCapturedAsync(args, { cwd, env }) {
+  return captureAsync(process.execPath, args, { cwd, env, timeout: 180_000, killSignal: 'SIGKILL' })
+}
 
+// Suite commands are simple Node invocations. Run them without a shell or npm.cmd.
+const SUITE_COMMAND = /^node(?: [\w./:=\-]+)+$/
+
+function suiteArgs(suite) {
+  return SUITE_COMMAND.test(suite.command ?? '') ? suite.command.split(' ').slice(1) : null
+}
+
+function missingEntry(suite) {
+  return { status: 'NOT_RUN', reason: `缺少有效的 ${suite.script} Node 入口`, child: null }
+}
+
+// 判定只写一份：串行与并发只是「怎么拿到子进程结果」不同，PASS / FAIL / NOT_RUN / SKIP
+// 怎么算必须完全一致，否则同一套件会在两种并发度下给出不同结论。
+// 这里不写输出——输出由调用方按清单顺序整块吐出（见 runSuites 的 title / emit）。
+function judge(suite, child) {
+  const { completion } = suite
   const reasons = []
   const skipMarker = 'FLOWGATE_TEST_SKIP'
   let invalidSkip = false
@@ -147,12 +152,75 @@ function resultFor(suite, options) {
   return { status: 'PASS' }
 }
 
-export function runSuites(entries = suites, options = {}) {
-  const results = []
-  for (const suite of entries) {
-    console.log(`\n=== ${suite.name} ===`)
-    results.push({ name: suite.name, ...resultFor(suite, options) })
+function resultFor(suite, options) {
+  const args = suiteArgs(suite)
+  if (!args) return missingEntry(suite)
+  const child = runCaptured(args, { cwd: options.cwd ?? root, env: options.env ?? process.env })
+  return { ...judge(suite, child), child }
+}
+
+async function resultForAsync(suite, options) {
+  const args = suiteArgs(suite)
+  if (!args) return missingEntry(suite)
+  const child = await runCapturedAsync(args, { cwd: options.cwd ?? root, env: options.env ?? process.env })
+  return { ...judge(suite, child), child }
+}
+
+// 并发度：默认按核数取 2–4 路。实测四件大活（subagents / host / client / integration）
+// 四路并发总耗时 94.7 s → 40.9 s，单套耗时几乎不变（client 41.1 s → 40.9 s）；
+// 再多路数收益递减、争抢反而明显。FLOWGATE_TEST_CONCURRENCY 可显式指定，设 1 就是串行。
+function concurrencyFor(entries, options) {
+  const requested = Number(options.concurrency ?? process.env.FLOWGATE_TEST_CONCURRENCY ?? '')
+  if (Number.isSafeInteger(requested) && requested > 0) return Math.min(requested, entries.length)
+  if (entries.length < 2) return 1
+  return Math.max(1, Math.min(entries.length, Math.min(4, availableParallelism())))
+}
+
+export async function runSuites(entries = suites, options = {}) {
+  // 子进程输出默认直接写进程 stdout；需要接管这条通道的调用方传 options.write。
+  // 元测试要在 node --test 下跑，那里 stdout 会被测试运行器当 TAP 解析，
+  // 所以接管是显式参数，缺省路径保持逐字节不变。
+  const writeStdout = typeof options.write === 'function' ? options.write : (chunk) => process.stdout.write(chunk)
+  const writeStderr = typeof options.stderr === 'function' ? options.stderr : (chunk) => process.stderr.write(chunk)
+  const results = new Array(entries.length)
+  const title = (index) => console.log(`\n=== ${entries[index].name} ===`)
+  const emit = (index, outcome) => {
+    if (outcome.child?.stdout) writeStdout(outcome.child.stdout)
+    if (outcome.child?.stderr) writeStderr(outcome.child.stderr)
+    results[index] = { name: entries[index].name, status: outcome.status, reason: outcome.reason }
   }
+
+  const limit = concurrencyFor(entries, options)
+  if (limit <= 1) {
+    for (let index = 0; index < entries.length; index += 1) {
+      // 串行时先把标题打出去：跑得慢的套件要让人看见「现在卡在哪一套」。
+      title(index)
+      emit(index, resultFor(entries[index], options))
+    }
+  } else {
+    // 并发时输出顺序恒等于清单顺序：先跑完的套件不抢跑，等前面几套都写完再整块吐出。
+    // 元测试对「=== 标题 ===」与子进程输出逐行交替做比对，顺序一乱就红。
+    const slots = new Array(entries.length)
+    let flushed = 0
+    const flush = () => {
+      while (flushed < entries.length && slots[flushed]) {
+        title(flushed)
+        emit(flushed, slots[flushed])
+        flushed += 1
+      }
+    }
+    let next = 0
+    const worker = async () => {
+      while (next < entries.length) {
+        const index = next
+        next += 1
+        slots[index] = await resultForAsync(entries[index], options)
+        flush()
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, entries.length) }, worker))
+  }
+
   if (notWired.length) console.log('本环境未接入：' + notWired.join('、') + '（对应测试文件不存在）')
   console.log('\n=== 测试汇总 ===')
   for (const { name, status, reason } of results) {
@@ -162,5 +230,9 @@ export function runSuites(entries = suites, options = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = runSuites()
+  // 不用顶层 await：这个模块也会被测试以 import 方式加载，模块级 await 在
+  // --experimental-test-isolation=none 下会挂死（node-test.mjs 顶部有记录）。
+  runSuites().then((code) => {
+    process.exitCode = code
+  })
 }
