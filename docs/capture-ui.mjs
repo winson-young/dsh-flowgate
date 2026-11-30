@@ -2,13 +2,11 @@
  * Verify plugin components with file: fixtures; this does not verify deployed DSH.
  * Node 22+ and existing React dev dependencies are required. Connect Chrome CDP
  * with file access enabled, then run: node docs/capture-ui.mjs [--verify-only]
- * FLOWGATE_CDP overrides http://127.0.0.1:9229. Workspace and rules images are written.
- * A dedicated tab is created and closed without navigating existing tabs when the
- * browser supports PUT /json/new. Electron-based DSH desktop does not (it answers
- * HTTP 500 / "Not supported"), so the script then reuses one existing page target,
- * navigates it to the fixtures and navigates it back to its original URL afterwards.
- * That reuse mode discards unsaved input in that window: point it at a throwaway
- * instance started by scripts/start-cdp.mjs rather than your daily window.
+ * FLOWGATE_CDP overrides http://127.0.0.1:9229. The workspace, rules, gate
+ * mode, acceptance and closure images are written only during capture mode.
+ * A dedicated tab is created and closed without navigating existing tabs. Browsers
+ * that cannot create a tab through PUT /json/new are rejected: navigating an existing
+ * page would discard unsaved user input even if its URL were restored afterwards.
  */
 import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,18 +20,10 @@ const json = async (path, options) => {
   return response.json()
 }
 const originalPages = (await json('/json/list')).filter(page => page.type === 'page')
-// Electron 不支持 PUT /json/new（返回 HTTP 500 / Not supported），此时复用已有页面。
-let target = null, createdTab = false, reusedUrl = null
-try {
-  target = await json('/json/new?about:blank', { method: 'PUT' })
-  createdTab = true
-} catch (error) {
-  const reusable = originalPages.find(page => page.webSocketDebuggerUrl)
-  if (!reusable) throw Error('CDP 既不能新建标签，也没有可复用的页面：请先在目标实例里打开一个页面。原始错误：' + error.message)
-  target = reusable
-  reusedUrl = reusable.url
-  console.error('CDP 不支持新建标签（' + error.message + '），改用复用模式：' + reusable.url + '，结束时导航回该地址。')
-}
+// Never navigate an existing target: restoring its URL cannot restore unsaved state.
+const target = await json('/json/new?about:blank', { method: 'PUT' }).catch(error => {
+  throw Error('CDP 无法新建专用标签；为保护现有页面，截图已取消：' + error.message)
+})
 let ws = null, nextId = 0, currentCase = null
 const pending = new Map(), events = new Map(), errors = [], cases = [], layoutIssues = [], checks = [], screenshots = []
 const onMessage = event => {
@@ -68,13 +58,6 @@ const key = async (name, modifiers = 0) => {
   const text = !modifiers && (name === 'Enter' || name === ' ') ? (name === 'Enter' ? String.fromCharCode(13) : ' ') : undefined
   await send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, ...(text ? { text, unmodifiedText: text } : {}) })
   await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params })
-}
-let restored = false
-const restoreOriginalPage = async () => {
-  if (createdTab || restored || !reusedUrl) return
-  restored = true
-  await send('Page.navigate', { url: reusedUrl })
-  await new Promise(resolve => setTimeout(resolve, 800))
 }
 const check = (name, pass, detail) => {
   checks.push({ case: currentCase, name, pass, ...(detail === undefined ? {} : { detail }) })
@@ -248,7 +231,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const scenarios = [
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
-    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'doc'].map(stage => ({ stage }))
+    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc'].map(stage => ({ stage }))
   ]
   const widths = [1280, 768, 390, 320, 264]
   const themes = ['light', 'dark']
@@ -273,6 +256,9 @@ try {
         await ready('document.querySelector(".fg-nav")')
       }
       await inspectLayout('initial')
+      if (scenario.stage === 'S2') await saveScreenshot('gate-mode')
+      if (scenario.stage === 'S4') await saveScreenshot('acceptance')
+      if (scenario.stage === 'closed') await saveScreenshot('closure')
       if (scenario.stage === 'workspace') {
         await inspectWorkspace(scenario.state)
         await historyAndKeyboard(scenario.state)
@@ -300,20 +286,14 @@ try {
       errors.push({ case: currentCase, error: error.message })
     }
   }
-  await restoreOriginalPage()
   const after = await json('/json/list')
   const result = { preview: 'file fixtures, not deployed DSH', scenarios: scenarios.length * widths.length * themes.length, layoutSnapshots: cases.length, checks: checks.length, failedChecks: checks.filter(item => !item.pass), errors, overflows: cases.filter(item => item.overflow.length), layoutIssues, screenshots, originalTabsPreserved: originalPages.every(page => after.some(item => item.id === page.id && item.url === page.url)) }
   console.log(JSON.stringify(result, null, 2))
   if (errors.length || result.overflows.length || layoutIssues.length) process.exitCode = 1
 } finally {
-  try {
-    await restoreOriginalPage()
-  } catch (error) {
-    console.error('恢复原页面失败：' + error.message)
-  }
   ws?.close()
   for (const item of pending.values()) { clearTimeout(item.timer); item.reject(Error('Preview connection closed')) }
-  if (createdTab && target.id) {
+  if (target.id) {
     const closed = await fetch(endpoint + '/json/close/' + target.id, { signal: AbortSignal.timeout(10000) })
     if (!closed.ok) throw Error('Could not close dedicated preview tab: HTTP ' + closed.status)
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- 修复输入框上方快捷栏展开 scope 清单时只占一列的问题；展开面板跨两列占满可用宽度，并补布局回归断言。
+- 重新组织 README 为安装、启动、四阶段操作及常见问题，更新流程示意图以反映命令清单、共享契约、自动门禁与例外结项。
+- 组件预览与截图脚本增加自动门禁、验收账本和例外结项场景；脚本只使用新建专用标签，不再导航已有页面。当前环境无法启动独立 CDP 浏览器，界面截图尚未重拍，旧图已明确标注，不能作为新版验证证据。
+
 ## 0.2.1
 
 **修复「打开工作区报 宿主返回 HTTP 404」**。现象是面板能出现、点开工作区就报 404，重启宿主无效。根因不在安装、不在版本兼容、也不在 bundle 组合：`flowgate_status` 的 `output.schema` 里两处 `additionalProperties` 写成了 `{ type: 'number' }`，宿主的 `assertSupportedJsonSchema` 只接受布尔，`Proxy.register` 抛 `JsonSchemaError`；异常发生在 `ctx.inject(['connection', 'tools'], …)` 的回调里，cordis 把整个 scoped fiber 回滚，同一次注入里已注册的 9 条 `/api/flowgate` 路由一起被撤销，宿主 HTTP 层于是兜底 404。客户端只在这份响应没有 `error` 字段时才显示「宿主返回 HTTP N」，所以看到的是裸 404。

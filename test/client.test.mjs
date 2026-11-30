@@ -920,6 +920,7 @@ await check('阶段提示：左右列自适应、按钮换排且颜色区分（�
   assert.match(css, /\.fg-hint-content\s*\{[^}]*flex-direction:\s*column;[^}]*justify-content:\s*center;/)
   assert.match(css, /\.fg-hint-title\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/)
   assert.match(css, /\.fg-hint-actions\s*\{[^}]*justify-content:\s*flex-end;[^}]*flex-wrap:\s*wrap;/)
+  assert.match(css, /\.fg-quick-panel\s*\{[^}]*grid-column:\s*1 \/ -1;[^}]*width:\s*100%;/, '展开的 scope 清单横跨快捷栏两列')
   assert.match(css, /\.fg-hint-btn-primary:not\(:disabled\)\s*\{[^}]*background:\s*var\(--dsw-alias-brand-primary\);/)
   assert.match(css, /\.fg-hint-btn-danger:not\(:disabled\)\s*\{[^}]*color:\s*var\(--dsw-alias-state-error-primary\);/)
   assert.match(css, /\.fg-hint-start\s*\{[^}]*justify-self:\s*end;[^}]*background:\s*var\(--dsw-alias-brand-primary\);/)
