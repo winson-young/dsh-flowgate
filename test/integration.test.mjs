@@ -727,7 +727,18 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   }), 'flowgate_review')
   await tick()
   const mid = await getState()
-  const eventCount = () => readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').filter(Boolean).length
+  const eventLines = () => readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').filter(Boolean)
+  const eventCount = () => eventLines().length
+  // N11 之后被拒的点击不再「什么都不写」：它会留一条 gate.rejected 说明为什么没过。
+  // 断言因此从「事件数不变」改成「恰好 +1，且那条就是本次拒绝」——它要证明的仍然是「点击不推进阶段」。
+  const assertRejectedOnly = (before, decision) => {
+    assert.equal(eventCount(), before + 1, '被拒的点击只留一条 gate.rejected')
+    const last = JSON.parse(eventLines().pop())
+    assert.equal(last.type, 'gate.rejected')
+    assert.equal(last.stage, 'S3')
+    assert.equal(last.detail.decision, decision)
+    assert.ok(last.detail.reason, '拒绝原因必须落盘，Agent 才知道该补什么')
+  }
   assert.equal(mid.review.blocking, 1)
   assert.equal(mid.review.angles[0].findings[0].file, 'src/auth/session.ts')
   for (const decision of ['pass', 'skip']) {
@@ -738,7 +749,7 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   const beforeOldReport = eventCount()
   const oldReport = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'accept-risk', reviewId: 'old-report', riskReason: 'accept' } })
   assert.equal(oldReport.status, 409)
-  assert.equal(eventCount(), beforeOldReport)
+  assertRejectedOnly(beforeOldReport, 'accept-risk')
   assert.equal((await getState()).stage, 'S3')
   const source = join(CWD, 'src/auth/session.ts')
   const original = readFileSync(source, 'utf8')
@@ -748,7 +759,7 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   assert.equal(stale.status, 409, '失效报告不能复用风险接受')
   assert.match(stale.data.error, /快照已失效/)
   assert.equal((await getState()).stage, 'S3')
-  assert.equal(eventCount(), beforeStale)
+  assertRejectedOnly(beforeStale, 'accept-risk')
   writeFileSync(source, original)
   const replaced = within(call('flowgate_review', {
     angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking',
@@ -765,7 +776,7 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   const replay = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'accept-risk', reviewId: mid.review.id, riskReason: '旧理由' } })
   assert.equal(replay.status, 409, '旧报告 id 不得沿用')
   assert.equal((await getState()).stage, 'S3')
-  assert.equal(eventCount(), beforeReplay)
+  assertRejectedOnly(beforeReplay, 'accept-risk')
   const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'accept-risk', reviewId: fresh.review.id } })
   assert.equal(res.status, 200)
   const value = await replaced

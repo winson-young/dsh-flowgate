@@ -8,6 +8,34 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 产物被拦下之后没有出口：用户照提示想补证据，界面无按钮可点（2026-11-30）
+
+需求：用户提交审计发现 N11——基线 0.2.3 / 工作区未提交，`lib/client.js:3300`、`lib/decisions.js:743`。N10 触发后报错让评审补证据重提，可门禁上只有「通过」「接受建议」「退回开发修复」三个动作；退回会清空评审、重走一整轮 S3。预期门禁上有重提动作，或至少把失败原因写进事件并唤醒 Agent。
+
+复核结论：缺陷真实存在，而且是**N10 只修了一半**留下的空洞。0.2.11 让交件侧也跑一遍 `artifactDefects`，`needs-revision` 正确返回了，但只做了「不再假装成功」这一半：被拦下的产物没有任何界面出口，Agent 收到 `needs-revision` 之后也不会自己再交一次。用户手上唯一能点的「退回开发修复」代价最大——它清空 `flow.review` 并要求重走整轮 S3。另一半是反向的：用户去点别的按钮时，409 只回到浏览器，`decideGate` 抛错前不写任何东西，Agent 那边一直睡着。
+
+复现（假宿主走真实 apply，S3 交一份 `basis.quote` 对不上的 design 发现）：
+
+```json
+交件返回： {"decision":"needs-revision","revisions":["评审角度「正确性」的发现全部未核实（位置与描述对不上）：请补上能对上的证据后重新提交"]}
+点「通过评审」： {"status":409,"error":"这些评审角度的发现全部未核实…"}   // flows.jsonl 无新增，Agent 无消息
+视图按钮： ["退回开发修复"]                                          // 没有重提，退回会清空这份报告
+```
+
+| 落地 | 做法 |
+| --- | --- |
+| 重提出口 | `lib/client.js` 的 `requestRevision`：S3 / S4 门禁与 dock 快捷入口都给出「请评审补证据后重提」，只发消息、只记账，**不动 `flow.review`**——重提的前提就是报告还在 |
+| 拦下时记账 | `submitGate` 被拦下时写 `flow.reviewDefects`（`stage` / `kind` / `items` / `at` / `attempts` / `repeats` / `lastAt` / `lastRequest`），视图投影成 `view.revision`，徽标显示「待补证据」 |
+| 被拦下不算已交 | `gatePending` 加 `!flow.reviewDefects`：以前界面显示「等待确认」并给出可点按钮，点下去才 409——看着能办，实际办不了 |
+| 点不动要留原因 | `decideGate` 校验失败先 `recordGateRejected` 写一条 `gate.rejected`（阶段、决定、原因），再抛错；错误对象带 `flowgate.gateRejected`，路由层据此叫醒 Agent，按钮点击与等待器续体两条路径都覆盖 |
+| 连点不重复叫醒 | `attempts` 数「用户请求了几次」（按钮上写的就是它，连点也加），`repeat` / `lastRequest.ok` 单独记有没有真的投递——两件事混成一个数就再也分不清「用户点了三次」和「Agent 被叫了三次」 |
+
+为什么之前查不出来：N10 的修复被验收成「交件返回 `needs-revision` 且门禁不开」，到此为止；没有一条用例问「那用户现在能点什么」。`requestRevision` 这个动作在服务端与界面两侧都不存在，所以既没有回归可跑，也没有按钮可点——缺的是入口，不是判据。
+
+限制：重提只把「补什么」发给 Agent，报告原样留着；Agent 补完证据要重新交件，新报告才会替换旧报告（旧报告仍在盘上，直到被替换）。10 秒内连点只记账不重复投递，用户看到的次数照常增长。签收侧被拒（例如评审后代码已变）不产生重提出口——那不是补证据能解决的问题，它写 `gate.rejected` 并叫醒 Agent，原因留在界面的错误条里。
+
+验证：新增 `test/n11-revision.test.mjs` 7 项（交件被拦下不开闸、`view.revision` 记账、重提不清空报告且 Agent 收到点名角度的消息、10 秒内连点、没有可重提产物时 409、签收被拒回传 Agent、审计写 `gate.artifact_blocked` 与 `gate.revision.requested`）；`test/integration.test.mjs` 里「被拒点击不推进阶段」的断言从「事件数不变」改成「恰好 +1 且那条是 `gate.rejected`」；`npm test` 三十套全 `PASS`，`npm run check` 退出 0。
+
 ## 交件时说成功、点按钮才拒绝：Agent 与用户一起卡在同一个缺口上（2026-11-30）
 
 需求：用户提交审计发现 N10——报告提交时返回 `submitted`、`blocking: 0`，用户点「通过」才抛「这些评审角度的发现全部未核实（位置与描述对不上）：正确性」。预期交件时就告诉 Agent 签收不过。

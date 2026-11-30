@@ -50,6 +50,9 @@ const testSuites = [
   // 等待上限：整条「路由 → 动作分支 → service → 磁盘」链路。N02 的裸函数调用
   // 之所以能躲过所有用例，是因为原来只有直接调 service 的用例，从没走过动作分派。
   ...conditional('test/wait-setting.test.mjs', ['wait', 'test:wait', completed]),
+  // N11：产物被拦下之后的出口。交件侧不登记门禁、视图要说出原因、重提不能清空报告——
+  // 这三件事各自都能静默退化，所以单独一套钉住，别混进 host 那一大套里找不到。
+  ...conditional('test/n11-revision.test.mjs', ['n11', 'test:n11', completed]),
   // 评审目标集合：提示列出的必读文件与校验要求的集合必须是同一份，
   // 多文件 scope 只改其一时才暴露（G45）。纯函数套，不搭宿主。
   ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),
