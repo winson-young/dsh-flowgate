@@ -93,6 +93,14 @@ test('S1 体检：比清单更宽的 AC 仍然被拒', () => {
   assert.ok(codesOf(['npm test'], 'npm test --watch').includes('ac-command-not-authorized'))
 })
 
+test('G44：S1 体检里只读命令没进清单也是越权，不能靠「执行侧放行」混进来', () => {
+  // 执行侧对 git status 这类只读命令从不看清单，但 AC 引用它等于引用一条用户
+  // 批准时没见过的命令：清单是唯一的授权范围，只读通道不是授权。
+  assert.ok(codesOf(['npm test'], 'git status').includes('ac-command-not-authorized'))
+  // 反过来：用户真把它写进清单了，就不再报越权（判据是「谁批准过」，不是「是不是只读」）。
+  assert.deepEqual(codesOf(['git status'], 'git status'), [])
+})
+
 test('补录核对：补进清单的命令换了写法不算被删', () => {
   const result = scopeReadiness(
     normalizeCriteria([{ id: 'AC-1', when: 'w', then: 't', verification: { method: 'unit', procedure: 'p', commands: ['npm test'] } }]),

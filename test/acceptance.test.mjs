@@ -10,7 +10,9 @@ const snapshot = { id: 'a'.repeat(64), complete: true }
 const sourceLines = Array.from({ length: 40 }, (_, index) => `// line ${index + 1}`)
 sourceLines[11] = 'export function render() { return ui }'
 const runtime = { status: 'verified', hostRevision: 'host-v1', clientRevision: 'client-v1', pageId: 'page-1', viewport: { width: 1440, height: 900 }, cwd: 'D:/Projects/demo', scopeFiles: ['src/ui.js'], evidenceSources: [{ file: 'src/ui.js', lineCount: sourceLines.length, lines: sourceLines }] }
-const unit = { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行请求断言' } }
+// AC 必须自己声明用哪条命令证明它：S4 的覆盖判定只认这一处（commandProves）。
+// 不写 commands 的 unit / integration 验收标准，任何命令都证明不了它。
+const unit = { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行请求断言', commands: ['node test/ui.test.mjs'] } }
 const layout = { id: 'AC-2', when: '打开桌面界面', then: '输入框与表格左右对齐，宽度相同', verification: { method: 'visual', procedure: '用 inspectLayout 实测输入框与表格的左右边界' } }
 const visual = { id: 'AC-3', when: '打开界面', then: '按钮颜色符合设计', verification: { method: 'visual', procedure: '核对截图' } }
 const flowOf = (criteria = [unit]) => ({ cwd: 'D:/Projects/demo', scope: { data: { acceptance_criteria: criteria, in_scope: { files_expected_to_change: ['src/ui.js'], commands: ['node test/ui.test.mjs'] } } } })
@@ -735,6 +737,8 @@ test('执行摘要保留具体阶段文案，流程或执行取消时固定取�
 const excludedFlow = (overrides = {}) => {
   const flow = flowOf()
   flow.scope.data.in_scope.commands = ['npx playwright test']
+  // 探测命令也要归属这条 AC：环境受限不是绕过覆盖关系的后门。
+  flow.scope.data.acceptance_criteria = [{ ...unit, verification: { ...unit.verification, commands: ['npx playwright test'] } }]
   flow.test = report([{
     ac: 'AC-1', status: 'excluded', method: 'unit',
     excludeReason: '本机没有 Playwright 浏览器',
@@ -770,18 +774,32 @@ test('环境受限不是写句理由就免检：探测命令、退出码、失�
   reviewOnly.review = report([{ ac: 'AC-1', status: 'excluded', method: 'unit', excludeReason: '没有浏览器', summary: '探测失败', probe: { command: 'npx playwright test', exitCode: 1, failure: 'ENOENT' }, version: snapshot.id }])
   assert.match(acceptanceLedger(reviewOnly, snapshot).items[0].reason, /评审阶段不能把验收标准标记为环境受限/)
 })
-test('只读命令不写进清单也能记账，与执行侧的只读通道同源', () => {
-  // 执行侧对只读白名单命令（git status / ls / pwd…）不看清单；记账若只比清单，
-  // 就会把「确实放行过、也确实跑了」的命令记成 uncovered，S4 永远过不去。
+test('G44：能执行不等于能证明，清单里授权过的别的命令与只读命令都不能给这条 AC 当证据', () => {
+  // 权限与证明是两件事。commandAuthorized 回答「这条命令用户批准过没有」，
+  // 只读白名单命令（git status / ls / pwd…）执行侧从来不看清单就放行，于是它永远「被授权」。
+  // 拿权限当证明，一条 git status 就能给任意验收标准背书——只读、永远被授权、于是永远通过。
   const flow = flowOf()
-  flow.test = report([evidence('AC-1', { command: 'git status && git log --oneline -3' })])
-  assert.equal(statusOf(flow), 'pass')
-  // 清单里没有、又不是只读：仍然 uncovered，只读通道不是万能放行。
-  flow.test = report([evidence('AC-1', { command: 'rm -rf src' })])
+  flow.scope.data.in_scope.commands = ['node test/ui.test.mjs', 'node test/other.test.mjs', 'git status && git log --oneline -3']
+  // ① 声明 A、证据 B（B 也在清单里被授权）：uncovered。
+  flow.test = report([evidence('AC-1', { command: 'node test/other.test.mjs' })])
   assert.equal(statusOf(flow), 'uncovered')
-  // 探测命令走同一条判定：只读命令不需要先进清单。
+  assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /不是这条验收标准声明的命令：node test\/other\.test\.mjs/)
+  // ② 声明 A、证据 A：pass（判据里确实有 AC 这一维，不是「一律拒」）。
+  flow.test = report([evidence()])
+  assert.equal(statusOf(flow), 'pass')
+  // ③ 只读命令就算写进了清单，也证明不了这条 AC。
+  flow.test = report([evidence('AC-1', { command: 'git status && git log --oneline -3' })])
+  assert.equal(statusOf(flow), 'uncovered')
+  assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /AC 声明的命令：node test\/ui\.test\.mjs/)
+  // ④ 完全没声明命令的 AC，任何命令都证明不了它——清单里有也白搭。
+  const noCommand = flowOf([{ ...unit, verification: { method: 'unit', procedure: '运行请求断言' } }])
+  noCommand.test = report([evidence()])
+  assert.equal(statusOf(noCommand), 'uncovered')
+  assert.match(acceptanceLedger(noCommand, snapshot, runtime).items[0].reason, /AC 声明的命令：（没写）/)
+  // ⑤ 探测命令走同一条判定：环境受限不能拿一条无关命令的失败来结项。
   const probeFlow = excludedFlow({ probe: { command: 'git status', exitCode: 1, failure: 'not a git repository' } })
-  assert.equal(statusOf(probeFlow), 'excluded')
+  assert.equal(statusOf(probeFlow), 'uncovered')
+  assert.match(acceptanceLedger(probeFlow, snapshot, runtime).items[0].reason, /探测命令不是这条验收标准声明的命令/)
 })
 
 test('任务 ID 不代表完成，开发提交与流程取消也不能变成执行成功', () => {

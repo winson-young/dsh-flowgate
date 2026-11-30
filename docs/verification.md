@@ -8,6 +8,48 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 验收证据的覆盖关系缺了一维：AC 没声明过的命令也能给这条 AC 背书（2026-11-30）
+
+需求：用户提交审计发现 N06——基线 0.2.2，AC-1 在 `verification.commands` 里只声明了命令 A，全局清单里有 A 与 B，提交 B 的执行证据仍被判 `pass`；并追问「这个问题呢」，随后授权「都改，命令也改」。
+
+复核结论：缺陷真实存在，而且比报告描述的更广——不是「检查写错了」，是**这一维根本没进判定函数**。`lib/acceptance.js` 的 `evaluate` 作用域里有 `criterion`，但调用 `evidenceProof(entry, runtime, allowedCommands)` 时没传；`evidenceProof` 只问 `commandAuthorized(command, allowedCommands)`，即「这条命令在不在全局清单里」。清单回答的是「能不能跑」，而 AC 的 `verification.commands` 回答的是「能证明什么」，两件事被合成了一件。
+
+同一份源码里，S1 已经在用正确的口径：体检时 `attested` 收集的就是 `executable` 的 `verification.commands`，`unattested = supplemented.filter((command) => commandCoveredBy(commandList, command) && !commandCoveredBy(attested, command))`。也就是说 **S1 接上了 AC 这一维、S4 没接**，于是「S1 判它没出处、S4 判它通过」的分叉一直存在。
+
+用纯内存 `acceptanceLedger` 输入实测四个洞：
+
+| 输入 | 实际 | 应该 |
+| :--- | :--- | :--- |
+| AC 声明 `node test/a.mjs`，证据 `node test/b.mjs`（B 也在清单里） | `pass` | `uncovered` |
+| AC 完全没写 `commands`，证据 `node test/b.mjs` | `pass` | `uncovered` |
+| AC 声明 `a.mjs`，证据 `git status`（只读命令） | `pass` | `uncovered` |
+| 镜像对照：AC 声明 `b.mjs`、证据 `a.mjs` | `pass` | `uncovered` |
+
+第四行是关键：换过来也通过，说明判据里真的没有 AC 这一维，不是「某条命令恰好在清单里」。
+
+只读命令这一支是同一个病根的另一面。`commandAuthorized` 对只读命令直接放行（`readonlyCommandOk`，只读链永远被授权），这对「能不能执行」是对的——只读命令不需要批准；但对「能证明什么」是错的，而且错得稳定：**只读命令永远被授权，于是永远能给任意 AC 背书**。所以一条 `git status` 就能把任意一条验收标准记成通过。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 新增 `commandProves(command, criterion, allowedCommands)`：先过权限、再过「这条 AC 声明了它没有」 | `lib/acceptance.js` | 声明 A 证据 B → `uncovered`；声明 A 证据 A → `pass` |
+| `evidenceProof` 收 `criterion`，`evaluate` 的调用点补传 | `lib/acceptance.js` | 同上 |
+| 拒绝时念清是哪一条：`notDeclaredReason` 带上 AC 声明的命令清单，没写就写「（没写）」 | `lib/acceptance.js` | 断言 reason 里出现「不是这条验收标准声明的命令」与声明清单 |
+| `excluded` 分支的 `probe.command` 同样要归属当前 AC | `lib/acceptance.js` | 探测命令改成 `git status` → `uncovered` |
+| S1 体检的 unauthorized 检查从 `commandAuthorized` 改成 `commandCoveredBy(commandList, command)` | `lib/acceptance.js` | `codesOf(['npm test'], 'git status')` 含 `ac-command-not-authorized` |
+| 目录后缀沿用「只比命令、不比目录」的既有口径，不扩契约 | 文档 | 边界写进本节限制 |
+
+为什么 S1 也要改：只改 S4 会造出新的分叉——S1 放行一条只读命令、S4 又拒它，同一份 scope 在两边得到不同结论。两边必须用同一个口径，即「AC 声明过」。
+
+**为什么之前查不出来**：既有用例 `只读命令不写进清单也能记账，与执行侧的只读通道同源` 把「只读命令能被授权」写成了正确行为，而它当时测的是执行通道，被顺手当成了证明通道的规格。夹具里的 `unit` 常量不带 `verification.commands`，于是所有用例都跑在「AC 没声明命令」这条路上——而这恰好是判据最宽松的情形，怎么测都绿。
+
+限制：只比命令、不比目录——执行目录（`workdir`）是执行时才知道的，验收证据里没有这个字段，所以「同一条命令在不同目录跑」在当前契约下无法区分。要区分就得给证据加 `workdir` 字段，那是扩契约，不在本次范围。只读命令现在不能再给任何 AC 背书，如果某条验收标准确实要靠只读命令证明（例如「仓库里没有未跟踪文件」），它必须把这条命令写进自己的 `verification.commands`——写进去就同时进了清单，用户批准时看得见。本次核查基于磁盘源码与自建夹具，真实 GUI、真实网络故障及运行宿主未与本次提交同版验证。
+
+改动范围：`lib/acceptance.js`、`test/acceptance.test.mjs`、`test/command-identity.test.mjs`、`docs/invariants.md`（新增 G44）、`docs/development.md`、`docs/verification.md`、`CHANGELOG.md`、`package.json`。
+
+验证：`node test/acceptance.test.mjs` 49 项全部通过；`node test/command-identity.test.mjs` 25 项全部通过；`node test/host.test.mjs` 469 项全部通过；`node test/integration.test.mjs` 45 项全部通过；`npm run check` 退出 0。
+
 ## 并发操作时晚到的旧结果会退回旧状态：判新旧改由宿主修订号决定（2026-11-30）
 
 需求：用户提交审计发现 N04——两个动作并发时，新响应先到、旧响应后到，晚到的旧响应重新领号后覆盖了更新的状态；并追问「这个问题呢」，随后授权「改吧」。
