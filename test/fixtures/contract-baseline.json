@@ -297,6 +297,12 @@
           "preset": {
             "type": "string"
           },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "scopeRisks": {
             "type": "array",
             "items": {
@@ -369,6 +375,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "stage": {
             "type": "string"
@@ -697,6 +709,12 @@
           "next": {
             "type": "string"
           },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "submitted": {
             "type": "object",
             "required": [
@@ -766,6 +784,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "submitted": {
             "type": "object",
@@ -1318,6 +1342,12 @@
           "next": {
             "type": "string"
           },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "submitted": {
             "type": "object",
             "required": [
@@ -1387,6 +1417,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "submitted": {
             "type": "object",
@@ -1464,6 +1500,12 @@
           },
           "preset": {
             "type": "string"
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "scopeRisks": {
             "type": "array",

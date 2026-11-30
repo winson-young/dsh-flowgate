@@ -450,7 +450,9 @@ for (const count of [201, 200]) {
         assert.match(boundary.executionError, /正确性.*201.*条/)
         assert.deepEqual(boundary.findings, [])
         assert.equal(state.stage, 'S3')
-        assert.equal(state.waitingKind, 'gate')
+        // 这个角度一条发现都没读成：产物自己没站住，_run 当场返回 needs-revision，
+        // 门禁不开，所以这里没有等待器（N10）。
+        assert.equal(state.waitingKind, null)
         assert.equal(state.autoPassed?.S3, undefined)
         const blocked = await host.act('gate', { decision: 'pass' })
         assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
@@ -474,8 +476,9 @@ for (const count of [201, 200]) {
         assert.equal(state.stage, 'S4')
       }
       const result = await review
-      assert.equal(result.decision, count === 201 ? 'skip' : 'pass')
-      assert.equal(result.next, 'S4')
+      // 201 条那个角度未覆盖：产物没站住，_run 不挂起，也不会因为用户点了跳过而改口。
+      assert.equal(result.decision, count === 201 ? 'needs-revision' : 'pass')
+      assert.equal(result.next, count === 201 ? 'S3' : 'S4')
       if (count === 201) {
         const after = await host.state()
         assert.equal(after.stages.find((stage) => stage.id === 'S3').status, 'skipped_by_user')

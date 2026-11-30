@@ -5046,8 +5046,28 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
         assert.equal(before.review.counts.advisories, findings.length)
         assert.equal(before.review.counts.unverifiedSevere, 1)
         assert.deepEqual(before.reviewOutsideScope, expectedOutside)
-        assert.ok(waiter)
+        // 整条角度的发现全未核实：产物自己没站住，交件侧当场就拒绝开闸（N10）。
+        // 混合证据里有一条已核实，角度站得住，门禁照常打开。
+        if (mixed) assert.ok(waiter)
+        else assert.equal(waiter, undefined)
       })
+      if (!mixed) {
+        const refused = await pending
+        check('AC1 ' + severity + ' 仅未核实：交件当场返回 needs-revision，门禁不开', () => {
+          assert.equal(refused.decision, 'needs-revision')
+          assert.match(String(refused.revisions), /全部未核实/)
+          assert.equal(before.gate.request, null)
+        })
+        // 交件已经说过一遍，flowgate_wait 不能换个说法重开一次等待：那样 Agent 会
+        // 为一个永远不会来的签名挂住（N10）。它只把同一份缺口复述一遍就返回。
+        const impatient = await fx.px.tool('flowgate_wait', {})
+        check('AC1 ' + severity + ' 仅未核实：flowgate_wait 不挂起，只复述同一份缺口', () => {
+          assert.equal(impatient.decision, 'needs-revision')
+          assert.equal(impatient.stage, 'S3')
+          assert.match(String(impatient.revisions), /全部未核实/)
+          assert.match(String(impatient.message), /门禁没有打开/)
+        })
+      }
       const upgraded = await fx.act('upgrade', { preset: 'strict' })
       check('AC1 ' + severity + (mixed ? ' 混合证据升档回 S1' : ' 仅未核实升档留 S3'), () => {
         assert.equal(upgraded.status, 200)
@@ -5057,7 +5077,8 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
         if (!mixed) {
           assert.deepEqual(upgraded.body.review, before.review)
           assert.deepEqual(upgraded.body.gate, before.gate)
-          assert.equal(currentService().gates.waiters.get(fx.sid), waiter)
+          // 门禁从来没开过，所以升档之后也没有等待器可保留。
+          assert.equal(currentService().gates.waiters.get(fx.sid), undefined)
         } else {
           assert.equal(upgraded.body.scope.frozen, false)
           assert.equal(upgraded.body.review, null)
@@ -5111,9 +5132,11 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.ok(stored.findings.some((item) => item.severity === 'CRITICAL' && /missingResponse/.test(item.unverifiedReason)))
       assert.ok(stored.findings.some((item) => /line 999 超出/.test(item.unverifiedReason)))
       assert.equal(Object.hasOwn(stored, 'omittedCounts'), false)
-      assert.ok(waiter)
-      assert.equal(before.waiting, true)
-      assert.equal(before.waitingKind, 'gate')
+      // 第 200 条是 MAJOR 却缺 evidence：它被丢弃，于是这份产物自己没站住，
+      // 交件当场判 needs-revision、门禁不开（N10）。上限与逐条校验照常跑完，
+      // 下面的「状态原样保留」断言依赖的正是这个「没开闸」的基准状态。
+      assert.equal(waiter, undefined)
+      assert.equal(before.waiting, false)
       assert.deepEqual(JSON.parse(disk).review, before.review)
     })
     const overflow = (count) => Array.from({ length: count }, () => ({ ...base }))

@@ -317,10 +317,9 @@ function makeHost(options = {}) {
     // 跳过与通过走同一套校验，所以缺口要显式接受，否则这些夹具都会被 409 拦住。
     async complete(kind, promise, payload = kind === 'test' ? { decision: 'skip', acceptUncovered: true } : { decision: 'pass' }) {
       const field = kind === 'review' ? 'review' : 'test'
-      await eventually(async () => {
-        const state = await host.state()
-        return state[field] && state.waitingKind === 'gate'
-      }, field + '报告与门禁')
+      // 等的是「报告落盘」，不是「门正在等」：报告自己没站住时交件侧判
+      // needs-revision、门禁不开（N10），而「跳过评审」对这样一份报告仍然合法。
+      await eventually(async () => Boolean((await host.state())[field]), field + '报告落盘')
       const before = await host.state()
       await host.action('gate', payload)
       const value = await within(promise, field + '运行返回')
@@ -528,7 +527,7 @@ await test('并行读取没碰到目标文件时仍判未覆盖', async () => {
   }, async (host) => {
     await host.advance()
     const pending = host.call('flowgate_review_run')
-    await eventually(async () => Boolean((await host.state()).review) && (await host.state()).waitingKind === 'gate', '待处理评审报告')
+    await eventually(async () => Boolean((await host.state()).review), '待处理评审报告')
     const report = (await host.state()).review
     assert.ok(report.angles.every((angle) => angle.coverage === 'uncovered' && angle.verdict !== 'pass'), JSON.stringify(report.angles))
     const rejected = await host.requestAction('gate', { decision: 'pass' })
@@ -566,7 +565,8 @@ for (const [name, options] of [
     await fixture(options, async (host) => {
       await host.advance()
       const pending = host.call('flowgate_review_run')
-      await eventually(async () => Boolean((await host.state()).review) && (await host.state()).waitingKind === 'gate', '待处理评审报告')
+      // 报告自己没站住时 _run 当场返回 needs-revision、门禁不开（N10）；这里只等报告落盘。
+      await eventually(async () => Boolean((await host.state()).review), '待处理评审报告')
       const report = (await host.state()).review
       assert.ok(report.angles.every((angle) => angle.coverage === 'uncovered' && angle.verdict !== 'pass'))
       const rejected = await host.requestAction('gate', { decision: 'pass' })
@@ -1081,7 +1081,11 @@ await test('AC-3 子代理仅隔离超过发现上限的角度，恰好 200 条�
     assert.equal(counts.blocking, 1)
     assert.equal(blocking, 1)
     assert.equal(value.blocking, 1)
-    assert.equal(value.next, 'S2')
+    // 正确性那个角度一条都没读成：产物自己没站住，_run 当场返回 needs-revision（N10）。
+    // 退回 S2 是用户动作，照常生效——它不依赖门禁开没开。
+    assert.equal(value.decision, 'needs-revision')
+    assert.equal(value.next, 'S3')
+    assert.equal((await host.state()).stage, 'S2')
   })
 })
 
