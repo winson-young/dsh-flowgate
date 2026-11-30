@@ -5849,6 +5849,187 @@ await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按�
   })
 }
 
+
+// ---------------------------------------------------------------------------
+// N03 一次请求的期限要覆盖正文：响应头到了不等于请求结束了。
+//
+// Response 在响应头到达时就 resolve，正文是之后才读的。只给 fetch 挂计时器，
+// 正文停滞时计时器已经在 finally 里取消，请求永久挂着：轮询不再排下一轮，
+// 按钮停在忙碌态。下面四条分别盯住「正文停滞 / 正文截断 / 合法慢响应 / 调用方取消」。
+// ---------------------------------------------------------------------------
+
+await check('N03：响应头到了、正文停滞，轮询在 8 秒期限收口并能重试', async () => {
+  // 期限写成字面量：拿生产常量当基准再断言它自己被用过，改坏两边一起变，断言永远不会红。
+  assert.equal(plugin.constants.pollTimeoutMs, 8000, '轮询的期限是 8 秒')
+  currentView = baseView('S1')
+  const sessionId = 'n03-poll-body-' + (++seq)
+  const originalFetch = globalThis.fetch
+  let stalled = true
+  let stateCalls = 0
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/state')) {
+      stateCalls += 1
+      // 响应头先到、正文永远不来：这正是只包住 fetch 时计时器早已取消的那种卡法。
+      if (stalled) return { ok: true, status: 200, json: () => new Promise(() => {}) }
+    }
+    return originalFetch(url, init)
+  }
+  const realSetTimeout = globalThis.setTimeout
+  globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms === 8000 ? 0 : ms, ...args)
+  try {
+    const renderer = await render(FlowDetail, { sessionId }, false)
+    const tree = renderer.toJSON()
+    assert.match(flat(tree), /宿主端 8 秒没有响应/, '正文停滞也要按期限说出来：' + flat(tree))
+    assert.ok(buttonByText(tree, '立即重试'), '收口之后必须给一个能点的出口，而不是继续转圈')
+    stalled = false
+    const before = stateCalls
+    await click(buttonByText(renderer.toJSON(), '立即重试'))
+    assert.ok(stateCalls > before, '点了重试就一定要再发一次请求')
+    assert.match(flat(renderer.toJSON()), /会话过期检测/, '重试拿到正文后界面必须恢复')
+    await act(async () => { renderer.unmount() })
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('N03：写动作的正文停滞时按钮复位并说明，不假装成功', async () => {
+  assert.equal(plugin.constants.actionTimeoutMs, 15000, '写动作的期限是 15 秒')
+  const sessionId = 'n03-action-body-' + (++seq)
+  currentView = baseView('S1', {
+    waiting: true,
+    waitingKind: 'answer',
+    grill: {
+      pending: { id: 'q_n03_body', question: '选哪个方案？', options: [{ label: '方案A' }, { label: '方案B' }], recommended: 0, allowCustom: false, at: '2026-11-21T10:00:00Z' },
+      answeredCount: 0,
+      awaiting: true,
+    },
+  })
+  const renderer = await render(FlowDetail, { sessionId }, false)
+  const originalFetch = globalThis.fetch
+  const realSetTimeout = globalThis.setTimeout
+  posted = []
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/action')) {
+        posted.push(JSON.parse(init.body))
+        return { ok: true, status: 200, json: () => new Promise(() => {}) }
+      }
+      return originalFetch(url, init)
+    }
+    globalThis.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms === 15000 ? 0 : ms, ...args)
+    await click(buttonByText(renderer.toJSON(), '方案A'))
+    const tree = renderer.toJSON()
+    assert.match(flat(tree), /宿主端 15 秒没有响应/, '写动作的正文停滞要按期限说出来：' + flat(tree))
+    assert.equal(buttonByText(tree, '方案A').props.disabled, false, '按钮必须复位，不能停在处理中')
+    assert.equal(posted.length, 1, '正文没到就不能当成功再补一次提交')
+    await act(async () => { renderer.unmount() })
+  } finally {
+    globalThis.setTimeout = realSetTimeout
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('N03：正文被截断时说成解析失败，不拿空数据糊过去', async () => {
+  currentView = baseView('S1')
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/state')) {
+        return { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input') } }
+      }
+      return originalFetch(url, init)
+    }
+    const renderer = await render(FlowDetail, { sessionId: 'n03-truncated-' + (++seq) }, false)
+    assert.match(flat(renderer.toJSON()), /宿主返回的正文无法解析/, '截断的正文必须说成解析失败，不能显示成空列表')
+    await act(async () => { renderer.unmount() })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('N03：写动作的正文被截断时不能按成功收尾', async () => {
+  const sessionId = 'n03-truncated-action-' + (++seq)
+  currentView = baseView('S1', {
+    waiting: true,
+    waitingKind: 'answer',
+    grill: {
+      pending: { id: 'q_n03_cut', question: '选哪个方案？', options: [{ label: '方案A' }, { label: '方案B' }], recommended: 0, allowCustom: false, at: '2026-11-21T10:00:00Z' },
+      answeredCount: 0,
+      awaiting: true,
+    },
+  })
+  const renderer = await render(FlowDetail, { sessionId }, false)
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, init) => String(url).includes('/action')
+      ? { ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected end of JSON input') } }
+      : originalFetch(url, init)
+    await click(buttonByText(renderer.toJSON(), '方案A'))
+    const tree = renderer.toJSON()
+    assert.match(flat(tree), /宿主返回的正文无法解析/, '写动作读不到正文也要说出来')
+    assert.equal(buttonByText(tree, '方案A').props.disabled, false, '按钮必须复位')
+    await act(async () => { renderer.unmount() })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('N03：合法的慢响应不会被误判超时', async () => {
+  assert.equal(plugin.constants.flowTimeoutMs, 15000, '历史详情的期限是 15 秒')
+  currentView = baseView('S1')
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/state')) {
+        const snapshot = await (await originalFetch(url, init)).json()
+        // 正文晚 80ms 才到：比 8 秒短得多，不该被当成失败。
+        return { ok: true, status: 200, json: async () => { await new Promise((resolve) => setTimeout(resolve, 80)); return snapshot } }
+      }
+      return originalFetch(url, init)
+    }
+    const renderer = await render(FlowDetail, { sessionId: 'n03-slow-' + (++seq) }, false)
+    await settle()
+    const text = flat(renderer.toJSON())
+    assert.match(text, /会话过期检测/, '慢一点的正文也要正常渲染：' + text)
+    assert.doesNotMatch(text, /没有响应/, '正文慢不等于超时')
+    await act(async () => { renderer.unmount() })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('N03：调用方取消与真超时分开说话', async () => {
+  resetHub([emptyMember('n03-cancel')]); posted = []
+  const warns = []
+  const realWarn = console.warn
+  let missingSignal = false
+  prepareHandler = (body, init) => {
+    const signal = init && init.signal
+    // 生产代码一旦不再传 signal，这里如实记下，最后由明确的断言失败收场。
+    if (!signal || typeof signal.addEventListener !== 'function') { missingSignal = true; return response({ title: '兜底' }) }
+    // 响应头已到、正文还挂着：取消到达时必须能把它打断，且被记成「取消」而不是「超时」。
+    return { ok: true, status: 200, json: () => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true })
+    }) }
+  }
+  const renderer = await renderHub({ sessionForWorkspace: async () => '' })
+  console.warn = (...args) => { warns.push(args.join(' ')) }
+  try {
+    await click(buttonByText(renderer.toJSON(), 'n03-cancel'))
+    await changeValue(fieldByAria(renderer.toJSON(), '需求原文'), '取消路径')
+    await click(buttonByText(renderer.toJSON(), '开始需求分析'))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
+    assert.equal(missingSignal, false, '标题请求必须带可中止的 signal')
+    assert.match(flat(renderer.toJSON()), /宿主没有可用的会话/, '换不到会话要说出来')
+    assert.equal(warns.some((line) => line.includes('timeout')), false, '取消不能被记成超时：' + warns.join(' | '))
+  } finally {
+    console.warn = realWarn
+    prepareHandler = null
+    await act(async () => { renderer.unmount() })
+  }
+})
+
 // ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------

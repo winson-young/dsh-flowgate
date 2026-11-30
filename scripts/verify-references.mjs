@@ -658,6 +658,83 @@ export function scanSource(source, file = '<source>') {
   return { calls, problems }
 }
 
+/**
+ * 「同一个动作只能有一个出口」的检查。
+ *
+ * 一次请求原来有三个出口（轮询、写动作、面板），每个出口各自决定要不要设期限、
+ * 要不要读正文、读不到正文算什么。改一个漏两个，缺陷就藏在漏掉的那条路径里。
+ * 收敛成 fetchJson 之后，唯一还会被写回裸调用的地方就是「新加一条请求时顺手 fetch」——
+ * 那正是这类缺陷的复发点，所以用静态检查把它堵住：这个文件里对 fetch 的调用
+ * 只能出现在指定的那个函数体内。
+ *
+ * 只查裸调用：`globalThis.fetch(...)` 这种属性访问不查——那是另一个名字，一眼能看出来。
+ */
+const EXIT_GUARDS = {
+  'client.js': [
+    {
+      callee: 'fetch',
+      owner: 'fetchJson',
+      hint: '一次请求只能走 fetchJson：它把发起、读正文、解析圈在同一次截止时间里',
+    },
+  ],
+}
+
+/** 找到 `function name(...) { ... }` 的函数体区间（含大括号）。text 必须已经词法剥离。 */
+function functionBodyRange(text, name) {
+  const pattern = new RegExp('\\bfunction\\s+\\*?\\s*' + name + '\\s*\\(', 'g')
+  const matched = pattern.exec(text)
+  if (!matched) return null
+  const open = text.indexOf('{', matched.index + matched[0].length - 1)
+  if (open < 0) return null
+  let depth = 0
+  for (let i = open; i < text.length; i += 1) {
+    if (text[i] === '{') depth += 1
+    else if (text[i] === '}') {
+      depth -= 1
+      if (depth === 0) return { start: open, end: i }
+    }
+  }
+  return null
+}
+
+/**
+ * 扫描一个文件里的受限调用：返回查到的调用点数量，以及落在允许范围之外的调用。
+ * 与 scanSource 一样，自检与真实扫描走同一条路径。
+ */
+export function scanExits(source, file, guards) {
+  const mask = lex(source)
+  const text = strip(source, mask)
+  const problems = []
+  let checked = 0
+  for (const guard of guards || []) {
+    const body = functionBodyRange(text, guard.owner)
+    const pattern = new RegExp('\\b' + guard.callee + '\\s*\\(', 'g')
+    let matched
+    while ((matched = pattern.exec(text)) !== null) {
+      const start = matched.index
+      // 属性访问（`obj.fetch(...)`）不查：那不是这个函数名。
+      if (previousNonSpace(text, start - 1) === '.') continue
+      checked += 1
+      if (body && start > body.start && start < body.end) continue
+      problems.push({ file: 'lib/' + file, line: lineOf(source, start), callee: guard.callee, hint: guard.hint })
+    }
+  }
+  return { checked, problems }
+}
+
+const EXIT_SELF_TESTS = [
+  ['出口函数体内的调用放行', 'async function fetchJson(u) {\n  const res = await fetch(u)\n  return res\n}', []],
+  ['出口函数体外的裸调用被抓到', 'async function fetchJson(u) {\n  return fetch(u)\n}\nawait fetch(u)', ['fetch']],
+  ['没有出口函数时全部算违规', 'await fetch(u)', ['fetch']],
+  ['属性访问不算裸调用', 'async function fetchJson(u) {\n  return globalThis.fetch(u)\n}', []],
+  ['可选链属性不算裸调用', 'const a = globalThis?.fetch(u)', []],
+  ['注释里的调用不查', '// await fetch(u)\nasync function fetchJson(u) { return 1 }', []],
+  ['字符串里的调用不查', "const s = 'await fetch(u)'\nasync function fetchJson(u) { return 1 }", []],
+  ['嵌套函数里的调用仍在范围内', 'async function fetchJson(u) {\n  const run = () => fetch(u)\n  return run\n}', []],
+  ['嵌套函数在出口之外照报', 'async function fetchJson(u) { return 1 }\nconst run = () => fetch(u)', ['fetch']],
+  ['不 await 的裸调用也算', 'async function fetchJson(u) { return 1 }\nvoid fetch(u)', ['fetch']],
+]
+
 const SELF_TESTS = [
   ['裸调用被抓到', 'fooBarBaz()', ['fooBarBaz']],
   ['属性访问不查', 'service.fooBarBaz()', []],
@@ -718,7 +795,14 @@ function selfTest() {
   if (lineProbe.problems.length !== 1 || lineProbe.problems[0].line !== 3) {
     failures.push('行号：期望第 3 行 1 处，实际 ' + lineProbe.problems.map((problem) => problem.line).join(', '))
   }
-  const total = SELF_TESTS.length + 1
+  for (const [title, source, expected] of EXIT_SELF_TESTS) {
+    const { problems } = scanExits(source, '<self-test>', EXIT_GUARDS['client.js'])
+    const names = problems.map((problem) => problem.callee)
+    if (names.length !== expected.length || names.some((name, index) => name !== expected[index])) {
+      failures.push('出口检查 · ' + title + '：期望 [' + expected.join(', ') + ']，实际 [' + names.join(', ') + ']')
+    }
+  }
+  const total = SELF_TESTS.length + EXIT_SELF_TESTS.length + 1
   if (failures.length) {
     for (const failure of failures) console.error('  FAIL ' + failure)
     console.error('references self-test failed (' + failures.length + ' / ' + total + ' cases).')
@@ -780,6 +864,31 @@ function main(argv) {
   }
   if (!calls) {
     console.error('扫了 ' + scanned + ' 个模块却没有找到任何调用点，判定不可信。')
+    return 1
+  }
+  const exitProblems = []
+  let exitChecked = 0
+  for (const [file, guards] of Object.entries(EXIT_GUARDS)) {
+    let source
+    try {
+      source = readFileSync(join(root, LIB_DIR, file), 'utf8')
+    } catch {
+      console.error('出口检查读不到 ' + LIB_DIR + '/' + file + '。')
+      return 1
+    }
+    const result = scanExits(source, file, guards)
+    exitChecked += result.checked
+    for (const problem of result.problems) exitProblems.push(problem)
+  }
+  if (!exitChecked) {
+    console.error('出口检查一个调用点都没找到，判定不可信（检查本身可能已经失效）。')
+    return 1
+  }
+  if (exitProblems.length) {
+    for (const problem of exitProblems) {
+      console.error('  FAIL ' + problem.file + ':' + problem.line + ' ' + problem.callee + ' 绕过了唯一出口——' + problem.hint)
+    }
+    console.error('request exits failed: ' + exitProblems.length + ' bypass(es).')
     return 1
   }
   if (problems.length) {

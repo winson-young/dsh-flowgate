@@ -8,6 +8,34 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 请求超时只包住响应头，正文停滞时界面永久转圈（2026-11-30）
+
+需求：用户提交审计发现 N03——宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新与按钮复位也等不到；并追问「这问题呢？」。
+
+复核结论：缺陷真实存在，且比报告描述的更严重。报告说的核心机制成立：`Response` 在响应头到达时就 resolve，旧 `fetchWithTimeout` 在 `fetch` 返回后的 `finally` 里立刻 `cancel(timer)`，调用方随后 `await res.json()` 的等待没有任何期限兜底。用 `vm` 跑生产客户端复现，得到与报告一致的指纹：轮询 `{"pollSettled":false,"remainingTimers":0,"signalAborted":false,"pulling":true}`，写动作 `{"actSettled":false,"remainingTimers":0,"actions":1}`，放行正文后两条路径都能收尾——证明卡点就是正文本身。真实网络实验（`node:http` 先 `writeHead` + `res.write` 后不 `end`，400ms 后 abort）显示 `AbortError` 确实能打断正文读取，缺的只是计时器的存活时间。
+
+另外查明了报告没提的两处缺口：① `pullFlow`（历史详情）与 `inspectLayout` 的布局回执保存连超时都没有，是裸 `fetch`；② `act` 与 `postJson` 都用 `await res.json().catch(() => null)`，正文读不到被吞成 `null`，`act` 拿到 `null` 时 HTTP 仍是 2xx，于是补拉一次就按成功收尾、按钮复位——用户看到「办好了」，实际什么都没确认。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 一次请求收敛成唯一出口 `fetchJson(url, init, timeoutMs)`，返回 `{ ok, status, data }`，非 2xx 不抛；发起、读正文、解析全在同一次截止时间内，`finally` 只在最后取消计时器 | `lib/client.js` 的 `fetchJson` | 正文停滞时按 8 秒 / 15 秒期限收口；合法慢响应不被误判 |
+| 到点用 `Promise.race` 给结论，abort 只尽力停传输；给仍在跑的 promise 挂吞掉的处理器 | 同上 | 宿主 fetch 不认 abort 时界面照样恢复，且不产生 unhandled rejection |
+| 调用方 signal 与超时合并：把调用方的 abort 转发给 `controller`，不再依赖 `AbortSignal.any` | 同上 | 「调用方取消与真超时分开说话」用例：取消记成 `cancelled` 而不是 `timeout` |
+| 补上两处没有期限的请求：历史详情用新增的 `FLOW_TIMEOUT_MS`（15 秒），布局回执用 `POST_TIMEOUT_MS` | `lib/client.js` 的 `pullFlow` / `inspectLayout`，`plugin.constants.flowTimeoutMs` | `assert.equal(plugin.constants.flowTimeoutMs, 15000)` |
+| 去掉 `.catch(() => null)`：HTTP 非 2xx 报状态码，正文读不到报「宿主没有返回操作结果，无法确认是否成功」，解析失败报「宿主返回的正文无法解析」 | `lib/client.js` 的 `act` / `postJson` / `fetchJson` | 「正文被截断时说成解析失败，不拿空数据糊过去」与写动作版本两条用例 |
+| 静态守卫：`lib/client.js` 里对 `fetch` 的裸调用只能出现在 `fetchJson` 函数体内 | `scripts/verify-references.mjs` 的 `EXIT_GUARDS` / `scanExits` | 自检 10 例；注入裸 `fetch` 后按 `lib/client.js:5226` 报出并退出 1，还原后 sha256 与注入前一致 |
+| 补回归：正文停滞（轮询 / 写动作）、正文截断（轮询 / 写动作）、合法慢响应、调用方取消 | `test/client.test.mjs` 的六条 N03 用例 | 客户端套件 288 项全部通过 |
+
+**为什么之前查不出来**：现有超时用例（「G16：宿主 API 15 秒没有响应时收口」等）都是「宿主一直不回」，也就是 `fetch` 本身不 resolve 的那种卡法；没有一条覆盖「响应头已经到了、正文不来」。报告给出的 `remainingTimers: 0 / signalAborted: false / pulling: true` 正是这个缺口的指纹——计时器已经取消、请求没有被中止、轮询还标记着在飞。
+
+限制：本次核查基于当前磁盘源码与自建夹具（`vm` 内跑生产客户端、`node:http` 起本地服务）；真实 GUI、真实网络故障与运行宿主未与本次提交同版验证。出口守卫只查裸调用，`globalThis.fetch(...)` 这类属性访问不查——那是另一个名字，一眼能看出来。
+
+改动范围：`lib/client.js`、`scripts/verify-references.mjs`、`test/client.test.mjs`、`docs/development.md`、`CHANGELOG.md`、`package.json`。
+
+验证：`node test/client.test.mjs` 288 项全部通过；`npm run check` 退出 0（含 `references self-test passed (55 cases).` 与 `references verified (32 files, 1538 calls).`）；把 `lib/client.js` 换回 0.2.4 的版本重跑客户端套件，6 条 N03 用例中 5 条按预期失败（`5 / 288 项失败`），说明这些用例确实盯着这条缺陷而不是陪跑。
+
 ## 设置门禁等待上限必定报错：动作分支调了一个不存在的函数（2026-11-30）
 
 需求：用户提交审计发现 N02——在已有流程的会话里保存门禁等待时长，无论填什么合法值都回 `setWorkspaceGateWaitMinutes is not defined`，设置存不下来；并追问「不考虑旧数据兼容，全局眼光该用什么方案彻底解决」。
