@@ -36,7 +36,7 @@
 | G07 | 流程身份来自会话，不能从目录反推：同一目录下可以同时存在多条互不相干的流程 | index.js | test/host.test.mjs |
 | G08 | 追问答案必须自带题号；缺题号、题号对不上、下标越界、选项与自定义并存，四种都拒 | index.js | test/host.test.mjs |
 | G09 | 按目录列流程只给界面提示用、返回数组；一旦「挑一条」当当前流程，就是 G07 的误伤 | index.js | test/host.test.mjs |
-| G10 | 状态同步三条硬规矩：旧快照不覆盖新状态、失败提示不被拉取冲掉、超时与退避有定值 | client.js | test/client.test.mjs |
+| G10 | 状态同步三条硬规矩：旧快照不覆盖新状态（按宿主修订号判新旧，不按回包到达顺序）、旧视图不连坐本机事实（连接状态与失败提示照常更新）、超时与退避有定值 | client.js、index.js | test/client.test.mjs |
 | G11 | 事件名清单不手工抄，由 lib/events.js 的表生成文档——手工维护的清单一定会漂移 | events.js | scripts/verify-events.mjs、scripts/gen-events-doc.mjs |
 | G13 | 断言必须写进 check 回调：写在回调外时失败不带用例名，用例计数照旧算通过 | — | scripts/verify-checks.mjs |
 | G15 | 破坏性操作失败要说出原因，且不收起确认态——收起确认态等于告诉用户「办好了」 | client.js | test/client.test.mjs |

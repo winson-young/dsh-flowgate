@@ -5463,6 +5463,133 @@ await check('G10：操作失败的提示不会被紧接着的拉取成功冲掉'
   }
 })
 
+await check('G10：两个操作并发时，先处理但迟到的结果不会盖掉后处理的新状态', async () => {
+  posted = []
+  // 两个面板看同一个会话（同一份 state），各自点一个动作：这是「动作 vs 动作」并发。
+  // 修复前 act 在回包到手才领本机号，晚到的旧结果反而号更大，界面会退回旧状态。
+  const sessionId = 'g10-race-' + (++seq)
+  const doc = { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
+  const shared = { doc, waiting: true, waitingKind: 'doc', revision: 10, instanceId: 'host-a' }
+  currentView = baseView('S1', shared)
+  const originalFetch = globalThis.fetch
+  let release = null
+  const gate = new Promise((resolve) => { release = resolve })
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/action')) {
+      const body = JSON.parse(init.body)
+      posted.push(body)
+      // 宿主先处理「批准」（revision 11），再处理「跳过」（revision 12）；
+      // 但批准的回包被网络压住，晚于跳过才到。
+      if (body.payload?.decision === 'approve') {
+        await gate
+        return response(baseView('S1', { ...shared, title: '批准后的状态', revision: 11 }))
+      }
+      return response(baseView('S1', { ...shared, title: '跳过后的状态', revision: 12 }))
+    }
+    if (String(url).includes('/state')) return response(currentView)
+    return originalFetch(url, init)
+  }
+  try {
+    const first = await render(FlowDetail, { sessionId }, false)
+    const second = await render(FlowDetail, { sessionId }, false)
+    await click(buttonByText(first.toJSON(), '批准并冻结 scope'))
+    await click(buttonByText(second.toJSON(), '跳过评审，直接开发'))
+    assert.match(flat(first.toJSON()), /跳过后的状态/, '后处理的「跳过」应当先落地')
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 60)) })
+    const text = flat(first.toJSON())
+    assert.match(text, /跳过后的状态/, '先处理但迟到的回包不能把界面退回旧状态')
+    assert.doesNotMatch(text, /批准后的状态/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('G10：宿主换实例后修订号从 0 重数，客户端不能卡在旧视图上', async () => {
+  currentView = baseView('S1', { title: '重启前的状态', revision: 50, instanceId: 'host-a' })
+  const renderer = await render(FlowDetail, {})
+  assert.match(flat(renderer.toJSON()), /重启前的状态/)
+  // 宿主重启 / 插件重载：实例换了，号从 0 重新数。新号即使更小也必须接受，
+  // 否则客户端会永远停在最后一次成功的那份视图上。
+  currentView = baseView('S1', { title: '重启后的状态', revision: 3, instanceId: 'host-b' })
+  await click(buttonByText(renderer.toJSON(), '刷新'))
+  assert.match(flat(renderer.toJSON()), /重启后的状态/, '换实例后新号即使更小也必须接受')
+  // 同一个实例内号仍然单调：更小的号照样要拒。
+  currentView = baseView('S1', { title: '迟到的旧状态', revision: 2, instanceId: 'host-b' })
+  await click(buttonByText(renderer.toJSON(), '刷新'))
+  const text = flat(renderer.toJSON())
+  assert.match(text, /重启后的状态/)
+  assert.doesNotMatch(text, /迟到的旧状态/)
+})
+
+await check('G10：视图被判旧时，连不上与操作失败的提示仍按本机事实更新', async () => {
+  // 本机事实（连接状态、错误文案）与「这份视图有多新」是两件事：
+  // 一起丢掉会留下「明明连上了还写着连不上」这种假象。
+  const originalFetch = globalThis.fetch
+  let failing = false
+  let stateCalls = 0
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/state')) {
+      stateCalls += 1
+      if (failing) throw new Error('连接被拒绝')
+      // 第一份是当前状态；之后连上了，但送来的快照比客户端手上的更旧（并发时完全可能）。
+      return response(stateCalls === 1
+        ? baseView('S1', { title: '当前状态', revision: 100, instanceId: 'host-a' })
+        : baseView('S1', { title: '更旧的快照', revision: 50, instanceId: 'host-a' }))
+    }
+    return originalFetch(url, init)
+  }
+  try {
+    const renderer = await render(FlowDetail, {})
+    assert.match(flat(renderer.toJSON()), /当前状态/)
+    failing = true
+    await click(buttonByText(renderer.toJSON(), '刷新'))
+    assert.match(flat(renderer.toJSON()), /连接被拒绝/, '连不上时要说原因')
+    failing = false
+    // 「立即重试」只在完全没有视图时出现；这里视图还在，用工具栏的「刷新」再拉一次。
+    await click(buttonByText(renderer.toJSON(), '刷新'))
+    const text = flat(renderer.toJSON())
+    assert.doesNotMatch(text, /连接被拒绝/, '连上了就要把「连不上」收起来，哪怕这份视图更旧')
+    assert.match(text, /当前状态/, '更旧的视图仍然不能覆盖界面')
+    assert.doesNotMatch(text, /更旧的快照/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('G10：操作成功但回包的视图更旧时，上一次的失败提示照样收起', async () => {
+  // 动作成功返回的视图可能比手上的更旧（并发时「先处理」的回包后到）。
+  // 视图要拒，但「这次操作成功了」是本机事实，必须落地；否则失败提示永远挂着。
+  const sessionId = 'g10-old-view-fact-' + (++seq)
+  const doc = { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
+  const shared = { doc, waiting: true, waitingKind: 'doc', title: '当前状态', revision: 100, instanceId: 'host-a' }
+  currentView = baseView('S1', shared)
+  const originalFetch = globalThis.fetch
+  let actionCalls = 0
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/action')) {
+      actionCalls += 1
+      if (actionCalls === 1) return response({ error: '体检未通过，不能冻结 scope' }, 409)
+      return response(baseView('S1', { ...shared, title: '更旧的快照', revision: 50 }))
+    }
+    if (String(url).includes('/state')) return response(currentView)
+    return originalFetch(url, init)
+  }
+  try {
+    const renderer = await render(FlowDetail, { sessionId }, false)
+    await click(buttonByText(renderer.toJSON(), '批准并冻结 scope'))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
+    assert.match(flat(renderer.toJSON()), /体检未通过/, '操作失败要说出原因')
+    await click(buttonByText(renderer.toJSON(), '批准并冻结 scope'))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)) })
+    const text = flat(renderer.toJSON())
+    assert.doesNotMatch(text, /体检未通过/, '操作成功了，过时的失败提示要收起，哪怕回包的视图更旧')
+    assert.match(text, /当前状态/)
+    assert.doesNotMatch(text, /更旧的快照/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 await check('G10：拉取 8 秒收口，重试间隔依次为 1.5 / 3 / 6 / 12 / 30 秒', async () => {
   assert.equal(plugin.constants.pollTimeoutMs, 8000)
   assert.equal(plugin.constants.actionTimeoutMs, 15000)
