@@ -64,3 +64,4 @@
 | G47 | 「这份产物能不能签收」只判一次：交件侧拒开闸的理由必须与签收侧硬拒的理由同源（同一份 artifactDefects），交件时不判的只能是外部条件（评审后代码已变）与需要用户拍板的验收缺口 | flow.js、decisions.js、index.js | test/host.test.mjs、test/gatemode.test.mjs、test/subagents.test.mjs |
 | G48 | 门禁点不动时必须留下原因并叫醒 Agent；被拦下的产物要有一个「只补证据、不清空已有结果」的重提出口 | decisions.js、routes.js、client.js | test/n11-revision.test.mjs、test/integration.test.mjs |
 | G43 | 工具 schema 只能落在宿主接受的子集内：`additionalProperties` 只收布尔，写了对象形式会让注册抛错、把同一次注入里已注册的路由一起回滚 | index.js | scripts/verify-tool-schema.mjs、test/contract-baseline.test.mjs |
+| G49 | 「带风险继续」能不能点只判一次（`riskOverrideOf` 复用 `gateValidation`，不另写一套规则）；越过之后被越过的角度必须逐个留名；「被拦下的产物」与「还开着的门禁」互斥 | decisions.js、flow.js、client.js | test/n12-accept-risk.test.mjs、test/integration.test.mjs |

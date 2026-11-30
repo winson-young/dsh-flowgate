@@ -53,6 +53,9 @@ const testSuites = [
   // N11：产物被拦下之后的出口。交件侧不登记门禁、视图要说出原因、重提不能清空报告——
   // 这三件事各自都能静默退化，所以单独一套钉住，别混进 host 那一大套里找不到。
   ...conditional('test/n11-revision.test.mjs', ['n11', 'test:n11', completed]),
+  // N12：被拦下的产物要有一条「带风险继续」的出口。判定只有一份、越过要留名、
+  // 被拦下与门禁开着互斥——三件事都能静默退化，所以与 n11 分开钉。
+  ...conditional('test/n12-accept-risk.test.mjs', ['n12', 'test:n12', completed]),
   // 评审目标集合：提示列出的必读文件与校验要求的集合必须是同一份，
   // 多文件 scope 只改其一时才暴露（G45）。纯函数套，不搭宿主。
   ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),

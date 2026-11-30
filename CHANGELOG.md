@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.13
+
+本版补上「产物被拦下之后，另一条能走下去的路」：除了补证据重提，还可以带风险越过，越过了什么逐条留名。
+
+**以前被拦下只剩「重提」一条路。** 0.2.12 给了重提出口，但用户手上的报告如果就是这么一份（某个角度确实核不动），界面只催他补证据；想继续只能「退回开发修复」，那会清空整份报告、重走一整轮 S3（N12）。带风险继续本来就有（`accept-risk`），只是被同一套校验顺手拦掉了——「要不要拦」和「能不能越过」被写成了同一句话。
+
+- ① **语义归位**：`gateValidation` 只在 `pass` 时拦「未核实 / 丢弃 / 覆盖不全」这三条；`accept-risk` 本身就是出口，不再连带被拦（`lib/decisions.js`）。
+- ② **判定只留一份**：新增 `riskOverrideOf(flow)`，直接复用 `gateValidation` 判「这份被拦下的产物还能不能越过」，不另写规则——「按钮能点、点下去才报错」正是两套判据分叉的产物（N10 与 N12 都出在这个缝里）。视图投影成 `view.revision.override`（`allowed` / `reason`）。
+- ③ **界面给出第二条路**：被拦下时主按钮是「带风险进入测试」，旁边保留「请评审补证据后重提」，并写明越过的哪几项会写进流程记录；门禁面板与 dock 快捷栏两处同步（`lib/client.js`）。
+- ④ **越过要留名**：`accept-risk` 之后写 `flow.review.riskAcceptedUnverified`（被越过的角度 id）与 `riskAcceptance.overriddenUnverified / overriddenDropped / overriddenCoverage`，与 `skip` 的 `skippedUnverified` 对称。否则「带着未核实角度进了测试」和「评审真的通过了」在事后读起来一样干净。
+- ⑤ **被拦下与门禁开着互斥**：新产物被拦下时，先把上一份产物留下的门禁请求收尾（`endGateRequest(flow, 'blocked')`，写 `gate.interrupted`）。以前两件事能同时成立：界面说「被拦下」，记录说「还在等」。
+- ⑥ **越过之后不再催重提**：`passGate` 收尾时清掉 `reviewDefects`，进入 S4 后界面不会继续显示上一阶段的「待补证据」。
+- ⑦ **回归**：新增 `test/n12-accept-risk.test.mjs`（6 项：越出口判定、越过进 S4 且留名、审计 `gate.risk_accepted`、旧闸收尾、站得住时没有越出口、`riskOverrideOf` 边界）。
+- ⑧ **不变量**：新增 G49「带风险继续能不能点只判一次；越过的角度必须逐个留名；被拦下的产物与开着的门禁互斥」。
+
+    验证：`npm test` 三十一套全 `PASS`；`npm run check` 退出 0。
+
 ## 0.2.12
 
 本版补上「产物被拦下之后，谁来把它推回去」：门禁上多一个重提出口，点不动的失败也要说清原因。
