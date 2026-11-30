@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.8
+
+本版修复「多文件 scope 只改其中一个文件时，评审角度整片判未覆盖」：评审该读哪些文件只算一次，提示与校验共用同一份。
+
+**修复「按提示做对了仍被判没做完」**。现象是 scope 声明了两个文件，本轮 hunk 只触及其中一个；评审子代理按提示只读了这个文件、给出了首尾证据，另一个文件按轮转审计规则报了 0 条，整角度却仍是 `uncovered`，执行错误写着「目标文件未完成读取或缺少有效内容证据：…b.txt」。根因不是检查写错了，而是提示与校验各自推导了一份目标集合：`anglePrompt` 用 `reviewTargetPlan(flow).targets`（hunk 触及的文件）当必读、用 `plan.audit` 当「读到即可」的审计文件；`runAngle` 却用 `reviewTargets(flow)`（整个 scope）当必读，把审计文件一并要求 `checkedFiles`、读取记录和恰好一条首尾内容证据。只要 scope 文件数大于 1 且 hunk 只涉及其中一部分，这个角度必然过不去，而且理由是错的。
+
+- ① **目标集合只在评审入口算一次**：`lib/index.js` 的评审入口调用 `reviewTargetPlan(flow)`，作为参数经 `collectChildReports` 透传给每个角度；`anglePrompt(flow, angle, workspace, plan)` 不再自己重算，`runAngle(..., plan)` 直接消费同一份。
+- ② **校验抽出纯函数**：新增 `reviewReadGaps(flow, plan, report, readAttempts)`，必读按 `plan.targets` 判四项齐全（进 `checkedFiles`、有读取记录、恰好一条 `readEvidence`、首尾内容匹配），审计按 `plan.audit` 只判「读到过」。判据一处写清，注释点名旧实现的分叉。
+- ③ **审计没读单独报错**：`auditMissed` 不再混进必读的报错文案，改成「轮转审计文件没有读取记录：…（本轮保底覆盖未完成）」，让人一眼看出该补的是审计读取，不是证据。
+- ④ **审计池只收存在的文件**：`auditPool` 过滤 `existsSync`。声明了但磁盘上没有的文件排进轮转，这一轮就永远「没读完」，而提示里还写着「没有就报 0 条」。
+- ⑤ **越界改动单独标注**：hunk 触及 scope 外的文件时放进 `plan.outOfScope`，提示里说明「同样要读，但发现要写进 findings 而不是当作 scope 内缺陷」——既不静默忽略，也不把越界改动算成 scope 内缺陷。
+- ⑥ **为什么之前查不出来**：`test/subagents.test.mjs` 的 `advance()` 把 `scope.files_expected_to_change` 硬编码成单文件 `['src/auth/session.ts']`。单文件 scope 下两份集合天然重合，这个洞在夹具里根本不可能暴露——不是断言写松了，是夹具的形状比被测逻辑窄。
+- ⑦ **补上回归**：新建 `test/review-plan.test.mjs`（七条纯函数用例：必读只剩触及文件、按提示做完算完成、审计只要读到过、必读四项缺一即未完成、无 hunk 回退全 scope、审计池只收存在的文件、越界文件单独标注），接入 `scripts/run-tests.mjs` 与 `npm run test:plan`，套数断言 26 → 27。红检把校验改回全 scope 后，恰好是「多文件 scope 只改其一」的两条失败。`docs/invariants.md` 新增 G45。
+
+    验证：评审目标集合套件 7 项、宿主套件 469 项、子代理套件全部通过；`npm run check` 退出 0。
+
 ## 0.2.7
 
 本版修复「验收证据的覆盖关系缺了一维」：一条命令能不能跑、与它能证明哪条验收标准，是两件事。

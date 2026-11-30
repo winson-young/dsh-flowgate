@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -57,6 +57,7 @@
     "test:spawn": "node test/spawn.test.mjs",
     "test:gatemode": "node test/gatemode.test.mjs",
     "test:wait": "node test/wait-setting.test.mjs",
+    "test:plan": "node scripts/node-test.mjs test/review-plan.test.mjs",
     "test:subagents": "node test/subagents.test.mjs",
     "test:client": "node test/client.test.mjs",
     "test:integration": "node test/integration.test.mjs",

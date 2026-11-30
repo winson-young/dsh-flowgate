@@ -49,6 +49,9 @@ const testSuites = [
   // 等待上限：整条「路由 → 动作分支 → service → 磁盘」链路。N02 的裸函数调用
   // 之所以能躲过所有用例，是因为原来只有直接调 service 的用例，从没走过动作分派。
   ...conditional('test/wait-setting.test.mjs', ['wait', 'test:wait', completed]),
+  // 评审目标集合：提示列出的必读文件与校验要求的集合必须是同一份，
+  // 多文件 scope 只改其一时才暴露（G45）。纯函数套，不搭宿主。
+  ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),
   // subagents 用例是顶层 `await test(...)` 顺序执行的：Node 26 的 --experimental-test-isolation=none
   // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑，完成标记用直跑的汇总行。
   ['subagents', 'test:subagents', /^ℹ tests [1-9]\d*\s*$/m],

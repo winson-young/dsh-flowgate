@@ -8,6 +8,44 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 评审的必读清单与校验清单不是同一份：多文件 scope 只改其一时整角度判未覆盖（2026-11-30）
+
+需求：用户提交审计发现 N05——基线 0.2.2，scope 声明了两个文件 A、B，本轮 hunk 只触及 A；子代理为 A 给出了完整有效读取证据，B 按轮转审计规则处理，预期两侧按同一个 `reviewTargetPlan` 校验，实际整角度判 `uncovered`，报错「目标文件未完成读取或缺少有效内容证据：…b.txt」。
+
+复核结论：缺陷真实存在，而且**校验比提示更严**——轮转审计文件 B 连「报 0 条老问题」都不算完成，必须读出首尾内容证据。问题不在「检查写错了」，而在提示与校验各自推导了一份目标集合：
+
+| | 提示（`anglePrompt`） | 校验（`runAngle`） |
+| :--- | :--- | :--- |
+| 必读 | `plan.targets` = hunk 触及的文件 | `reviewTargets(flow)` = 整个 scope |
+| 轮转审计文件 | `plan.audit`，明写「不要求 readEvidence」 | 被并进必读集合，要求 `checkedFiles` + `readAttempts` + 恰好一条首尾证据 |
+
+于是只要 scope 文件数大于 1 且本轮 hunk 只触及其中一部分，这个角度必然被判未覆盖，报错还会指向提示里从没要求读的文件——**用户按提示做对了，仍然被判没做完**。这不是放过问题，而是让评审门禁永远过不去，且给出的理由是错的。
+
+复现（`reviewTargetPlan` + `reviewReadGaps` 纯函数输入，scope 声明 `a.txt`/`b.txt`，hunk 只改 `a.txt`，报告只给 `a.txt` 的证据）：
+
+```json
+{"case":"hunk 只涉及 A，子代理按提示只读 A 并给出有效证据",
+ "提示要求必读":["a.txt"],"轮转审计":["b.txt"],"校验用的目标集合":["a.txt","b.txt"],
+ "coverage":"uncovered","executionError":"目标文件未完成读取或缺少有效内容证据：b.txt"}
+{"case":"没有 hunks：退回全 scope","提示要求必读":["a.txt","b.txt"],"fallback":true,"coverage":"covered"}
+```
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 目标集合只在评审入口算一次，随这一轮透传给每个角度；提示与校验共用同一份 `plan` | `lib/index.js`、`lib/subagents.js` | `anglePrompt` 的必读清单恒等于 `plan.targets` |
+| 新增 `reviewReadGaps(flow, plan, report, readAttempts)`：必读按 `plan.targets` 判四项齐全，审计按 `plan.audit` 只判「读到过」 | `lib/subagents.js` | 只读审计文件不写 `checkedFiles`/不给证据 → 仍算完成 |
+| 审计文件没读到时报一条单独的错，不与必读混在一起 | `lib/subagents.js` | 无读取记录 → 「轮转审计文件没有读取记录」 |
+| 审计池只收磁盘上真实存在的文件 | `lib/subagents.js` | 声明了但不存在的文件不进 `plan.audit` |
+| hunk 触及 scope 外的文件单独标 `outOfScope`，提示里说明「不是 scope 内缺陷」 | `lib/subagents.js` | `plan.outOfScope` 含该文件且提示里出现说明 |
+
+**为什么之前查不出来**：`test/subagents.test.mjs` 的 `advance()` 把 `scope.files_expected_to_change` 硬编码成单文件 `['src/auth/session.ts']`。单文件 scope 下 `plan.targets` 恰好等于 `reviewTargets(flow)`，两份集合天然重合，这个洞在夹具里根本不可能暴露——不是断言写松了，是夹具的形状比被测逻辑窄。
+
+限制：目录后缀沿用「只比命令、不比目录」的既有口径，本节不扩契约；`fallback`（采集不到 hunk）时全 scope 都要完整读取，这是降级路径的代价，提示里已明说「未拿到 diff」。多文件 scope 下审计文件每轮只轮一个，n 轮才覆盖整个 scope，这一点未变。
+
+验证：`test/review-plan.test.mjs` 七条（必读只剩触及文件、按提示做完算完成、审计只要读到过、必读四项缺一即未完成、无 hunk 回退、审计池只收存在的文件、越界文件单独标注）；红检把校验改回全 scope 后恰好是其中两条失败（多文件 scope 只改其一的两种形态），还原后全绿。`docs/invariants.md` 新增 G45。
+
 ## 验收证据的覆盖关系缺了一维：AC 没声明过的命令也能给这条 AC 背书（2026-11-30）
 
 需求：用户提交审计发现 N06——基线 0.2.2，AC-1 在 `verification.commands` 里只声明了命令 A，全局清单里有 A 与 B，提交 B 的执行证据仍被判 `pass`；并追问「这个问题呢」，随后授权「都改，命令也改」。

@@ -123,6 +123,8 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 评审侧另有一本跨轮的发现账本 `flow.findings[]`：每条有稳定 id（文件 + 函数名 + 归一化摘要的哈希，不含行号）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（`open` / `persisting` / `fixed` / `waived` / `refuted`）。回退只清这一轮的报告 `flow.review` 与可复用结论，账本与 `flow.waivers[]` 不跟着退。下一轮评审先按本轮 `devChanges.hunks` 对账：hunk 覆盖到的旧条目判 `fixed`，仍被上报的判 `persisting` 且 `rounds` 加一；报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。id 不含行号，所以「同一处问题换一个行号再来一次」在结构上不会发生。`blocking === 0` 时用户可一次性接受建议：服务端把本轮可见条目标 `waived` 并写 `flow.waivers[]`，此后同一 id 不再上报；同一批阻塞发现持续 `STALL_LIMIT`（3）轮触发 `flow.rollback.redirected` 改道回 S1（判据与测试侧共用 `lib/ledger.js` 的 `observeStall`，见[打回预算](#打回预算)）。轮转审计每轮额外交给评审一个非改动文件（`reviewAuditCursor` 递增），n 轮覆盖整个 scope。
 
+**「该读哪些文件」只能算一次。** 评审的必读清单与校验清单必须来自同一份 `reviewTargetPlan`：提示里写「必须全读」的文件，就是校验时逐项核对 `checkedFiles`、读取记录与首尾证据的那批；提示里写「读到即可」的轮转审计文件，校验时就不能要求它写进 `checkedFiles` 或给证据。这不是洁癖——只要校验在子代理跑完之后自己重新推导一次「应该读什么」，两份清单就会各自漂移，而漂移的方向几乎总是更严：`runAngle` 曾经用整个 scope 当必读集合，于是多文件 scope 只改了其中一个文件时，用户按提示做对了，角度仍被判未覆盖，报错还指向提示里从没要求读的文件（G45）。所以 `reviewTargetPlan(flow)` 在评审入口调用一次，随 `collectChildReports` 透传给每个角度，`anglePrompt` 与 `reviewReadGaps` 都只消费这一份；审计池也只收磁盘上真实存在的文件，否则排进一个不存在的文件会让这一轮永远「没读完」。hunk 触及 scope 外的文件单独标 `outOfScope`，提示里明说「不是 scope 内缺陷」，既不静默放过也不当成 scope 内的错。
+
 工作台会记住上次停留的位置：切到别的会话再点侧栏进入时，面板按 `localStorage` 里的 `dsh-flowgate.hub.memory.v1` 恢复到上次的工作区目录、展开的流程详情与流程记录分页。
 恢复顺序是先按目录进工作区页，再在列表里按 `sessionId` 找回那条流程；记忆里的目录已经从名单移除时回首页，避免停在「目录不可用」；主动点「工作区列表」时记忆一并清到首页。
 存储不可用（隐私模式、被策略禁用、配额已满）时读写都静默失效，面板照常显示，只是不再记忆。
