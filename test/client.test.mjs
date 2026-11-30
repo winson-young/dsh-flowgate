@@ -4716,6 +4716,23 @@ await check('退回开发不再要求用户写说明，原因由宿主按未通�
   }
 })
 
+await check('N01 空回退账 last 为 {} 时不冒充退回单', async () => {
+  // last 永远是对象，空记录是 {}（N01）。渲染层必须看单据自己的字段，不能只看对象真假——
+  // 否则没有回退记录时，界面会凭空多出一条「退回 · 原因」的空说明。
+  const remediation = { reason: 'test-rejected', note: '', items: [{ ac: 'AC-1', summary: '补空账断言', source: 'test', severity: 'MAJOR', status: 'pending' }], advisories: [] }
+  const emptyRollbacks = { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: {}, log: [] }
+  currentView = baseView('S2', { remediation, rollbacks: emptyRollbacks })
+  const emptyText = flat((await render(FlowDetail, {})).toJSON())
+  assert.ok(emptyText.includes('测试未通过'), emptyText)
+  assert.equal(emptyText.includes('退回 · 测试未通过'), false, 'last 为 {} 时不能拼出触发方')
+  assert.equal(emptyText.includes('（RB-'), false, 'last 为 {} 时不能拼出退回单号')
+  // 反例：真有一张单据时这些字段必须照常显示，不能把判空写成永远不显示。
+  const last = { id: 'RB-1', at: '2026-11-17T09:20:00Z', from: 'S4', to: 'S2', trigger: 'test', reason: 'test-rejected', note: '补空账断言', evidence: ['AC-1 未覆盖'], redirected: false }
+  currentView = baseView('S2', { remediation, rollbacks: { ...emptyRollbacks, total: 1, last, log: [last] } })
+  const filledText = flat((await render(FlowDetail, {})).toJSON())
+  assert.ok(filledText.includes('测试退回 · 测试未通过（RB-1）'), filledText)
+  assert.ok(filledText.includes('依据：AC-1 未覆盖'), filledText)
+})
 await check('S2展示自动修复清单与建议数量', async () => {
   currentView = baseView('S2', { remediation: { reason: '验收未覆盖', note: '补真实测量', items: [{ ac: 'AC-1', summary: '修正对齐边界', source: 'test', severity: 'MAJOR', status: 'pending' }], advisories: [{}] } })
   const text = flat((await render(FlowDetail, {})).toJSON())

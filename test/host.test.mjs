@@ -6,6 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '../lib/index.js'
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
+import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
+
+/**
+ * 与真实宿主同形的输出校验：先按线上形态做一次 JSON 往返（undefined 字段本就不会上线），
+ * 再按 output.schema 校验；不合法时抛的文案与宿主一致，用例能照着 grep。
+ */
+function assertToolOutput(name, definition, value) {
+  const wire = value === undefined ? value : JSON.parse(JSON.stringify(value))
+  const violations = checkToolOutput(definition, wire)
+  if (violations.length) throw new Error('tool "' + name + '" returned invalid output: ' + violations[0])
+  return value
+}
 
 // ---------------------------------------------------------------------------
 // 宿主端 mock：只实现插件实际用到的 ctx 成员。
@@ -86,7 +98,14 @@ function makeHost(cwd, sessionId, options = {}) {
     },
     tools: {
       register(definition) {
-        tools.set(definition.name, definition)
+        // 真实宿主会在工具返回后按 output.schema 校验；mock 以前只存定义、从不校验，
+        // 于是 0.2.2 的 last: null 一路漏过整份用例。这里补上同一道闸：假宿主也拒收坏值。
+        const execute = definition.execute
+        // AC-5：包装后的 execute 打上标记，用例才能遍历证明「11 个工具一个没漏」都套了这道闸，
+        // 而不是只抽查到 status 一个。
+        const guarded = async (args, exec) => assertToolOutput(definition.name, definition, await execute.call(definition, args, exec))
+        guarded.schemaGuarded = true
+        tools.set(definition.name, { ...definition, execute: guarded })
         return () => {}
       },
     },
@@ -302,6 +321,42 @@ check('G38 无流程时 status 也带齐七个版本字段', () => {
   assert.match(status0.summary.split('\n')[0], /host [a-f0-9]{8}（与磁盘一致）/)
   assert.match(status0.summary, /当前会话还没有流程/)
 })
+// N01 AC-1：没有流程时 last 也必须是对象（空记录 {}），不能是 null。
+check('N01 无流程时 rollbacks.last 是空对象', () => {
+  assert.equal(typeof status0.rollbacks.last, 'object')
+  assert.deepEqual(status0.rollbacks.last, {})
+})
+// N01：mock 宿主现在按 output.schema 校验返回值，坏值必须与真实宿主一样被拒。
+check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
+  const definition = host.tools.get('flowgate_status')
+  const bad = { ...status0, rollbacks: { ...status0.rollbacks, last: null } }
+  assert.throws(
+    () => assertToolOutput('flowgate_status', definition, bad),
+    /tool "flowgate_status" returned invalid output: "value\.rollbacks\.last" must be an object/,
+  )
+})
+// AC-5：11 个工具一个不落都要套 output.schema 校验——只抽查 status 时，
+// review_run / test_run 这类长尾工具漏装校验也发现不了（0.2.2 就是这么漏的）。
+check('AC-5 全部 11 个注册工具都套了 output.schema 校验', () => {
+  const names = [...host.tools.keys()].sort()
+  assert.deepEqual(names, [
+    'flowgate_ask', 'flowgate_cancel', 'flowgate_doc', 'flowgate_gate', 'flowgate_review',
+    'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_test',
+    'flowgate_test_run', 'flowgate_wait',
+  ])
+  assert.equal(names.length, 11)
+  for (const name of names) {
+    const definition = host.tools.get(name)
+    assert.ok(definition.output?.schema, name + ' 没声明 output.schema')
+    assert.equal(definition.execute.schemaGuarded, true, name + ' 没套 output.schema 校验')
+    assert.throws(
+      () => assertToolOutput(name, definition, 'not-an-object'),
+      new RegExp('tool "' + name + '" returned invalid output'),
+      name + ' 的坏返回值没被拒收',
+    )
+  }
+})
+
 // AC-1：schema 与返回值必须同时增字段——additionalProperties 为 false，漏写 required 时宿主侧会拒收。
 check('G38 status 的 output.schema 把七个版本字段都列为 required', () => {
   const schema = host.tools.get('flowgate_status').output.schema
@@ -323,6 +378,13 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
 
 const started = await runTool('flowgate_start', { title: '会话过期检测', preset: 'fast' })
 check('start 进入 S1', () => assert.equal(started.stage, 'S1'))
+// N01 AC-2：新流程零回退时同样必须是空对象，不能因为换了一条分支就退回 null。
+const freshStatus = await runTool('flowgate_status')
+check('N01 新流程零回退时 rollbacks.last 是空对象', () => {
+  assert.equal(freshStatus.active, true)
+  assert.equal(freshStatus.rollbacks.total, 0)
+  assert.deepEqual(freshStatus.rollbacks.last, {})
+})
 // AC-3：S1 只是起点，文案必须说清文档获批后继续 S2，否则模型会把 S1 当终点。
 check('start 返回说明 S1 之后继续推进', () => {
   assert.match(started.message, /S1 只是这条流程的起点/)

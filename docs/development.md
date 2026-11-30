@@ -288,7 +288,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 发起方由**界面声明**，服务端不再从阶段差反推：同一个「退回」按钮在不同阶段是不同的事，只有点它的人知道自己是「改范围」「补命令」还是「退回修复」。`lib/client.js` 里工作台与快捷面板各 4 处退回按钮全部显式声明 `trigger`（`gate(decision, to, extra)` 的 `extra` 原样并入 payload——早先工作台那版只声明两个形参，`extra` 会被静默丢掉，声明了等于没声明）；scope 面板的「重做文档（回 S1）」在有 `pendingCommands` 时带 `trigger: 'command-denied'` 与命令原文，那条路径正是「命令被拒 → 退回」的出口。未声明 `trigger` 的老客户端由 `fallbackTrigger(stage, to)` 兜底（S4→非 S1 为 test、S3→非 S1 为 review、其余 user）。**声明了但取值不合法**与非法 `reason` 一样在入口抛错——同一张单不能一个兜底一个报错，否则「记错了」会被兜底悄悄藏起来。
 
-`flow.rollbacks` 记「这条流程一共被退回几次」：`{ total, byTrigger, byReason, skipped, last, log }`。与 `testStall` 分工不同——`testStall` 判「是不是在原地打转」，会重置也会清零；`rollbacks` 只增不减，跨回退累积，回到 S1 清 scope、清产物也不清零，因为「被退回几次」是流程级事实。`log` 只留最近 20 张退回单（`ROLLBACK_LOG_LIMIT`），复盘要看的是「这次为什么退」，不是全部历史。
+`flow.rollbacks` 记「这条流程一共被退回几次」：`{ total, byTrigger, byReason, skipped, last, log }`。与 `testStall` 分工不同——`testStall` 判「是不是在原地打转」，会重置也会清零；`rollbacks` 只增不减，跨回退累积，回到 S1 清 scope、清产物也不清零，因为「被退回几次」是流程级事实。`log` 只留最近 20 张退回单（`ROLLBACK_LOG_LIMIT`），复盘要看的是「这次为什么退」，不是全部历史。`last` 永远是对象，空记录是 `{}`（N01）：`output.schema` 把 `last` 声明为 `object`，`null` 会被宿主按 `value.rollbacks.last must be an object` 拒收；构造（`emptyRollbacks`）、修复（`repairRollbacks`）、状态工具与全局清单（都走 `rollbacksView`）、客户端读同一套约定，判「有没有单据」只能看单据自己的字段（`id` / `trigger`），不能只看对象真假。
 
 `byTrigger` 与 `byReason` 同时维护：前者回答「评审侧退回占几次」，后者回答「测试没过占几次」，任何一档都不再混着两种事。被幂等拦下的重复退回（已经在目标阶段、10 秒内又一次退向同一目标）不计入 `total`，只累加 `skipped`——状态没动，算进去会虚增次数。判据刻意**不比原因**：连点两下、或门禁工具被中断后补发的排队消息，reason 往往与第一次不同，按原因判会漏拦，而漏拦的代价是刚重做的产物被清掉。
 

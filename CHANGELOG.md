@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.3
+
+**修复「查询状态报 value.rollbacks.last must be an object」**。现象是刚接手一个尚未启动流程的会话，调一次 `flowgate_status` 就被宿主拒收（`tool flowgate_status returned invalid output: 'value.rollbacks.last' must be an object`），状态读不到，连「有没有流程」都问不出来。根因是空回退记录与工具输出 schema 没有共享同一套可空约定：`emptyRollbacks()` 返回 `last: null`，而 `output.schema` 把 `last` 声明为 `object`；`rollbackSummary()` 的无记录分支也返回 `null`，所以只修无流程那条分支不够。
+
+- ① **统一空记录契约：`last` 永远是对象，空记录是 `{}`**。`lib/rollback.js` 的 `emptyRollbacks()` 与 `repairRollbacks()` 的脏值分支都改成 `{}`，新增 `rollbacksView(value)` 作唯一入口：非对象、数组、`last` 缺失或不是对象一律归成空账。`flowgate_status` 的 `viewOf` 与有流程分支、以及全局清单 `hubFlowSummary` 都改走它——清单只念退回次数，但老快照的 `last: null` 不该在那里留一个形状不同的值。选 `{}` 而不是 `null`，是因为 schema 与 `required` 一字不改、契约基线 diff 为空、注册风险为零；代价是判「有没有单据」只能看单据自己的字段。
+
+- ② **客户端跟着改判据**。`lib/client.js` 的修复卡原来只判 `last` 真假，`{}` 会被当成一张没有字段的退回单，凭空多出一条「退回 · …」的空说明。现在要求 `id` 是非空字符串或 `trigger` 是字符串，才认作有一张单子。
+
+- ③ **为什么之前查不出来**。`test/host.test.mjs` 的假 `tools.register` 只把定义塞进 Map，`runTool` 把返回值直接交给调用方，从不按 `output.schema` 校验；返回值违反 schema 时套件全绿，只有真实宿主会拒收（与 0.2.1 那次 404 是同一条缝）。
+
+- ④ **补上按真实返回值校验的防线**。`scripts/verify-tool-schema.mjs` 新增 `checkValue` / `checkToolOutput` 与 `collectToolDefinitions`，校验规则与 schema 体检共用同一份实现；假宿主注册时包一层，所有工具的返回值都过一遍 `output.schema`，违规报成与宿主同形的错误。
+
+- ⑤ **回归覆盖五种空账来源**。无流程（`rollbacksView(null)`，与有流程的零回退不是同一个来源）、新流程零回退、已有回退、缺阶段字段的退回单、坏快照修复后空账，用同一份 `flowgate_status` 的 `rollbacks` schema 逐份校验，并显式断言零回退的 `log` 是空数组；客户端另有「`{}` 不冒充退回单」与「真单据照常显示」两条断言。
+
+  验证：`node scripts/run-tests.mjs` 全部套件 PASS；`npm run check` 退出 0；客户端套件 281 项全部通过。
+
 ## 0.2.2
 
 - 修复输入框上方快捷栏展开 scope 清单时只占一列的问题；展开面板跨两列占满可用宽度，并补布局回归断言。

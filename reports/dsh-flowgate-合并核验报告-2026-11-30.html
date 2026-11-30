@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>dsh-flowgate · 当前代码问题合并核验报告 · 2026-11-30</title><style>:root{color-scheme:light;--bg:#f3f5f8;--card:#fff;--ink:#18253b;--muted:#617087;--line:#dce3ed;--accent:#2258cb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 system-ui,"Microsoft YaHei",sans-serif}button,input,select{font:inherit}button,a,select{touch-action:manipulation}button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:9px}button:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,a:focus-visible{outline:3px solid #82aaff;outline-offset:3px}.primary{background:var(--accent);border-color:var(--accent);color:white;white-space:nowrap}.primary:hover{background:#1945a7;color:white}.cardacts{display:flex;gap:8px;align-items:center;flex-shrink:0;margin-left:auto}.cardacts button{height:32px;padding:0 14px;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}.ghost{background:transparent;color:var(--accent);border-color:currentColor;white-space:nowrap}.ghost:hover{background:var(--accent);color:#fff;border-color:var(--accent)}header{background:#142442;color:#fff;padding:30px max(24px,calc((100vw - 1440px)/2));}header h1{font-size:27px;margin:0 0 8px}header p{margin:4px 0;color:#cbd6ea}.badge{display:inline-block;border-radius:6px;padding:2px 9px;font-size:12px;font-weight:650;background:#edf2fc;color:#345b9b}.p0{background:#ffeded;color:#b62230}.p1{background:#fff1dd;color:#96520b}.p2{background:#eef2f8;color:#465a76}.p3{background:#f0f4ef;color:#4d6350}.p4{background:#f2eefb;color:#5a3fa0}.fixed{background:#e8f6ec;color:#267044}.toolbar{position:sticky;top:0;z-index:5;padding:14px 24px;background:#f3f5f8f5;border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}.controls{max-width:1392px;margin:auto;display:flex;gap:9px;flex-wrap:wrap}.controls input{flex:1;min-width:220px}.controls input,.controls select{border:1px solid var(--line);background:white;border-radius:9px;padding:9px 12px;color:var(--ink)}.layout{max-width:1440px;margin:auto;display:grid;grid-template-columns:245px minmax(0,1fr);gap:24px;padding:24px}aside{position:sticky;top:150px;align-self:start;max-height:calc(100vh - 170px);overflow:auto}aside h2{font-size:14px;margin:0 0 10px}.navgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.navgrid a{display:block;text-decoration:none;text-align:center;padding:7px 0;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:white;font-size:13px}.navgrid a.active{background:var(--accent);color:white}.navgrid a.dim{opacity:.35}.helper{font-size:13px;color:var(--muted);margin-top:18px}.tabs{display:flex;gap:8px;margin-bottom:15px}.tabs button[aria-pressed=true]{background:#dfE9ff;border-color:#96b2e9;color:#164aa8}.count{color:var(--muted);margin:10px 0 16px;font-size:14px}.issue{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:16px;padding:22px;scroll-margin-top:165px;box-shadow:0 3px 14px #20385c05}.issue:target{border-color:var(--accent);box-shadow:0 0 0 2px #2258cb22}.cardhead{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}.issue>h2{font-size:19px;line-height:1.65;margin:10px 0 12px}.meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.id{font-weight:750;font-size:18px;letter-spacing:.3px}.summary{margin:4px 0 12px;color:#43526b}.source{font-size:12px;color:var(--muted)}details summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}.body{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;overflow-wrap:anywhere}.body p{margin:10px 0}.body h2,.body h3,.body h4{margin-top:24px;scroll-margin-top:155px}.body pre{background:#13243d;color:#deE8fc;padding:16px;border-radius:9px;overflow:auto;font:13px/1.7 Consolas,monospace;white-space:pre}.body code{font-family:Consolas,monospace;font-size:.91em;background:#edf1f7;padding:2px 5px;border-radius:4px}.body pre code{background:none;padding:0;color:inherit}.body blockquote{margin:12px 0;border-left:3px solid #86a6de;padding:5px 15px;background:#f3f7fe}.body ul,.body ol{padding-left:25px}.body li{margin:5px 0}.tablewrap{overflow:auto}.body table{border-collapse:collapse;font-size:13px;width:100%;margin:14px 0}.body th,.body td{border:1px solid var(--line);padding:9px 12px;text-align:left;min-width:70px}.body th{background:#edf2fa}.body hr{border:0;border-top:1px solid var(--line);margin:24px 0}.body a{color:var(--accent)}[hidden]{display:none!important}#full{padding:24px;background:white;border:1px solid var(--line);border-radius:14px}.empty{padding:40px;text-align:center;background:white;border-radius:12px}.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:20;background:#142442;color:#fff;border-radius:10px;padding:12px 22px;box-shadow:0 6px 30px #0002}dialog{border:1px solid var(--line);border-radius:14px;max-width:760px;width:90vw;padding:24px}dialog::backdrop{background:#10203b88}dialog textarea{width:100%;height:45vh;resize:vertical;font:14px/1.6 Consolas,monospace}dialog h2{margin-top:0}.dialogactions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}.mobiletip{display:none}@media(max-width:800px){header{padding:22px 18px}header h1{font-size:22px}.toolbar{padding:12px}.layout{display:block;padding:14px}aside{position:static;max-height:none;margin-bottom:16px}.navgrid{grid-template-columns:repeat(8,1fr)}.helper{display:none}.issue{padding:16px}.cardhead{gap:8px}.controls select{flex:1;font-size:13px}.issue>h2{font-size:17px}.issue{scroll-margin-top:220px}}@media(max-width:480px){.cardhead{gap:6px}.cardacts{margin-left:0;width:100%}.cardacts button{flex:1;padding:0 8px;font-size:12px}}@media print{header{background:white;color:black}.toolbar,aside,.tabs,button,.helper,.count{display:none!important}.layout{display:block}.issue{break-inside:avoid;box-shadow:none}.body pre{white-space:pre-wrap;color:black;background:#eee}details::details-content{content-visibility:visible}header p{color:#555}}@media screen{:root{color-scheme:dark;--bg:#0c111b;--card:#151e2c;--ink:#e2e8f2;--muted:#9eacc2;--line:#2c3a50;--accent:#94baff}body{background:var(--bg);color:var(--ink)}header{background:#101a2b;color:#f1f5fc;border-bottom:1px solid var(--line)}header p{color:#aebed7}.toolbar{background:#0c111bf2}.controls input,.controls select{background:#172234;color:var(--ink);border-color:#36465f}.controls input::placeholder{color:#9baac0}.controls input:focus,.controls select:focus{outline:2px solid #749fe9;outline-offset:2px}button{background:#1b293d;color:#e2e8f2}.primary{background:#315eb4;border-color:#537fcf;color:#fff}.primary:hover{background:#3e70ca;color:#fff}.ghost{color:#94baff}.ghost:hover{background:#94baff;color:#0f1724;border-color:#94baff}.navgrid a{background:#151e2c;color:#cfd9e9}.navgrid a:hover{border-color:#94baff;background:#20314c;color:#fff}.navgrid a.active{background:#315eb4;border-color:#648fe0;color:#fff}.navgrid a.dim{opacity:.45}.tabs button[aria-pressed=true]{background:#243d64;border-color:#587fb9;color:#dce9ff}.badge{background:#263751;color:#b8d0fa}.p0{background:#482831;color:#ffb5bf}.p1{background:#443622;color:#f3ce91}.p2{background:#2b3648;color:#aebdd4}.p3{background:#28352e;color:#a9c2b0}.p4{background:#332a4d;color:#c3b0f5}.fixed{background:#203e33;color:#a0dbb5}.summary{color:#bdc9dc}.issue{box-shadow:0 4px 18px #0000001c}.issue:target{box-shadow:0 0 0 2px #94baff33}.body code{background:#24334b;color:#d8e5ff}.body pre{background:#0a1220;color:#d5e3fa;border:1px solid #2a3950}.body pre code{background:none;color:inherit}.body blockquote{background:#1a2a42;border-color:#6e95d1;color:#c3d3eb}.body th{background:#20304a;color:#e2ebfc}.body td{background:#151e2c}.body tbody tr:nth-child(even) td{background:#182335}#full,.empty{background:var(--card)}.toast{background:#243856;color:#f0f5ff;border:1px solid #52729f;box-shadow:0 8px 32px #0006}dialog{background:#151e2c;color:var(--ink)}dialog::backdrop{background:#030811bb}dialog textarea{background:#0c1422;color:#dce7f7;border:1px solid #364961;border-radius:8px;padding:12px}::selection{background:#3d5f98;color:#fff}html{scrollbar-color:#455774 #111b2a}}
+.source a{color:var(--accent)}.body p{white-space:pre-wrap}.overview{padding:18px 22px;margin-bottom:16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.overview strong{color:var(--accent)}#order{padding:24px;background:var(--card);border:1px solid var(--line);border-radius:14px}#full .fullissue{padding-top:22px;border-top:1px solid var(--line);margin-top:28px}main{min-width:0}.body a,.source a{overflow-wrap:anywhere}noscript{display:block;padding:20px}@media print{.cardacts{display:none!important}.issue{break-inside:auto}.overview{background:white}#order{background:white;color:black}}</style></head><body>
+<header><h1>dsh-flowgate · 当前代码问题合并核验报告</h1><p>9 项确认问题 / N01–N09 · P1 4 / P2 4 / P3 1 · 2026-11-30<br>＋ 补录 6 项流程门禁问题 / N10–N15 · P1 2 / P2 4（同日修复流程实测）</p><p>源码基线 0.2.2 · HEAD 37a2fecc9574 · 已完成核查，尚未实施修复</p><p>按旧版合并核验报告格式重新编制，每条可独立复制，包含触发、证据、反证及修复验收要求。</p></header>
+<div class="toolbar"><div class="controls"><input id="search" type="search" placeholder="搜索编号或关键词，例如 N05、超时、验收" aria-label="搜索编号和正文"><select id="priority" aria-label="严重度"><option value="">全部严重度</option><option>P1</option><option>P2</option><option>P3</option></select><select id="family" aria-label="根因族"><option value="">全部根因族</option><option value="A">A · 工具与路由契约</option><option value="B">B · 客户端请求生命周期与时序</option><option value="C">C · 评审和验收的输入输出契约</option><option value="D">D · 账本与持久化状态一致性</option><option value="E">E · 路径边界分类</option></select><select id="state" aria-label="修复状态"><option value="">全部修复状态</option><option value="open">已确认 · 待修复</option><option value="fixed">已修复（本次暂无）</option></select><button id="reset">重置筛选</button></div></div>
+<div class="layout"><aside><h2>问题编号 · 点击直达</h2><nav class="navgrid" aria-label="问题编号"><a data-nav="N01" href="#N01">N01</a><a data-nav="N02" href="#N02">N02</a><a data-nav="N03" href="#N03">N03</a><a data-nav="N04" href="#N04">N04</a><a data-nav="N05" href="#N05">N05</a><a data-nav="N06" href="#N06">N06</a><a data-nav="N07" href="#N07">N07</a><a data-nav="N08" href="#N08">N08</a><a data-nav="N09" href="#N09">N09</a><a data-nav="N10" href="#N10">N10</a><a data-nav="N11" href="#N11">N11</a><a data-nav="N12" href="#N12">N12</a><a data-nav="N13" href="#N13">N13</a><a data-nav="N14" href="#N14">N14</a><a data-nav="N15" href="#N15">N15</a></nav><div class="helper">新编号 N01–N15，与历史 G 编号分开；N10–N15 为同日修复流程实测补录。<br><br>多个搜索词须全部匹配；编号跳转会清除筛选并展开正文。<br><br>复制正文带齐本条证据与修复要求；需求稿另附范围建议。<br><br>自包含离线页面。源码链接按本页所在 reports 目录定位；临时脚本命令用于本次复核。<br><br>未验证真实 GUI、真实网络故障或运行宿主同版。</div></aside><main><div class="tabs"><button id="issuesTab" aria-pressed="true">问题库 · 查找复制</button><button id="fullTab" aria-pressed="false">完整报告 · 全文阅读</button><button id="orderTab" aria-pressed="false">修复顺序 · 先修哪条</button><button id="expand">展开结果</button><button id="collapse">收起正文</button></div><p id="count" class="count" aria-live="polite">9 项确认问题</p><section id="cards"><div class="overview"><strong>核查结果：</strong>9 项均有执行或受控模拟证据。<br><strong>现有检查：</strong>check 通过；test 25 个套件全部 PASS。<br><strong>主要缺口：</strong>跨模块契约、响应生命周期和同轮状态组合。</div><article class="issue" id="N01" data-id="N01" data-priority="P1" data-family="A" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N01</span><span class="badge p1">P1</span><span class="badge">A · 工具与路由契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N01">复制正文</button><button class="primary" data-draft="N01">复制修复需求稿</button></div></div><h2>无回退记录时，状态工具返回值违反输出 schema</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。</p><p class="source">当前源码：<a href="../lib/index.js#L892">lib/index.js:892</a> · <a href="../lib/index.js#L1002">lib/index.js:1002</a> · <a href="../lib/rollback.js#L253">lib/rollback.js:253</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/index.js#L892">lib/index.js:892</a> · <a href="../lib/index.js#L1002">lib/index.js:1002</a> · <a href="../lib/rollback.js#L253">lib/rollback.js:253</a></p><h3>触发条件</h3><p>当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。</p><h3>预期行为</h3><p>状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。</p><h3>实际行为</h3><p>emptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。</p><h3>根因与当前代码链路</h3><p>空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。</p><pre><code>// lib/index.js:892
+last: { type: &#39;object&#39;, ... }
+// lib/rollback.js:253
+return { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }</code></pre><h3>影响与边界</h3><p>接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。</p><h3>反证检查</h3><p>已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。</p><h3>执行验证</h3><p>主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。</p><pre><code>{&quot;actualLast&quot;:null,&quot;schemaLastType&quot;:&quot;object&quot;}
+真实错误：tool &quot;flowgate_status&quot; returned invalid output: &quot;value.rollbacks.last&quot; must be an object</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。</p><h3>修复验收与回归要求</h3><p>无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N02" data-id="N02" data-priority="P2" data-family="A" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N02</span><span class="badge p2">P2</span><span class="badge">A · 工具与路由契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N02">复制正文</button><button class="primary" data-draft="N02">复制修复需求稿</button></div></div><h2>设置门禁等待上限的路由调用了不存在的函数</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>用户修改等待时长时会收到错误，合法设置也无法保存。</p><p class="source">当前源码：<a href="../lib/routes.js#L543">lib/routes.js:543</a> · <a href="../lib/index.js#L542">lib/index.js:542</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/routes.js#L543">lib/routes.js:543</a> · <a href="../lib/index.js#L542">lib/index.js:542</a></p><h3>触发条件</h3><p>在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。</p><h3>预期行为</h3><p>调用服务实例的工作区设置方法，保存等待上限并记录变更事件。</p><h3>实际行为</h3><p>路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。</p><h3>根因与当前代码链路</h3><p>配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。</p><pre><code>// lib/routes.js:543
+const result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)</code></pre><h3>影响与边界</h3><p>等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。</p><h3>反证检查</h3><p>模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。</p><h3>执行验证</h3><p>注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。</p><pre><code>{&quot;status&quot;:409,&quot;error&quot;:&quot;setWorkspaceGateWaitMinutes is not defined&quot;,&quot;serviceMethodCalls&quot;:0}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。</p><h3>修复验收与回归要求</h3><p>合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N03" data-id="N03" data-priority="P1" data-family="B" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N03</span><span class="badge p1">P1</span><span class="badge">B · 客户端请求生命周期与时序</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N03">复制正文</button><button class="primary" data-draft="N03">复制修复需求稿</button></div></div><h2>请求超时在响应头到达时提前结束，正文读取仍可永久挂起</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。</p><p class="source">当前源码：<a href="../lib/client.js#L1040">lib/client.js:1040</a> · <a href="../lib/client.js#L1052">lib/client.js:1052</a> · <a href="../lib/client.js#L1065">lib/client.js:1065</a> · <a href="../lib/client.js#L1194">lib/client.js:1194</a> · <a href="../lib/client.js#L1456">lib/client.js:1456</a> · <a href="../lib/client.js#L1499">lib/client.js:1499</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/client.js#L1040">lib/client.js:1040</a> · <a href="../lib/client.js#L1052">lib/client.js:1052</a> · <a href="../lib/client.js#L1065">lib/client.js:1065</a> · <a href="../lib/client.js#L1194">lib/client.js:1194</a> · <a href="../lib/client.js#L1456">lib/client.js:1456</a> · <a href="../lib/client.js#L1499">lib/client.js:1499</a></p><h3>触发条件</h3><p>fetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。</p><h3>预期行为</h3><p>超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。</p><h3>实际行为</h3><p>fetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。</p><h3>根因与当前代码链路</h3><p>Response 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。</p><pre><code>return await fetch(url, request)
+// finally
+cancel(timer)
+// 调用方之后才读取
+const view = await res.json()</code></pre><h3>影响与边界</h3><p>轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。</p><h3>反证检查</h3><p>夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。</p><h3>执行验证</h3><p>VM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。</p><pre><code>{&quot;remainingTimers&quot;:0,&quot;signalAborted&quot;:false,&quot;pulling&quot;:true}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。</p><h3>修复验收与回归要求</h3><p>响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N04" data-id="N04" data-priority="P2" data-family="B" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N04</span><span class="badge p2">P2</span><span class="badge">B · 客户端请求生命周期与时序</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N04">复制正文</button><button class="primary" data-draft="N04">复制修复需求稿</button></div></div><h2>操作响应到达后重新领序号，迟到旧快照会覆盖新状态</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。</p><p class="source">当前源码：<a href="../lib/client.js#L1444">lib/client.js:1444</a> · <a href="../lib/client.js#L1446">lib/client.js:1446</a> · <a href="../lib/client.js#L1460">lib/client.js:1460</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/client.js#L1444">lib/client.js:1444</a> · <a href="../lib/client.js#L1446">lib/client.js:1446</a> · <a href="../lib/client.js#L1460">lib/client.js:1460</a></p><h3>触发条件</h3><p>同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。</p><h3>预期行为</h3><p>已经接受的新服务状态不被较旧快照覆盖。</p><h3>实际行为</h3><p>两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。</p><h3>根因与当前代码链路</h3><p>本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。</p><pre><code>applyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })</code></pre><h3>影响与边界</h3><p>可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。</p><h3>反证检查</h3><p>验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。</p><h3>执行验证</h3><p>VM 内双动作受控乱序；client/repro.mjs exit 0。</p><pre><code>先接收：newer-state
+后接收：older-state
+最终界面：older-state</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。</p><h3>修复验收与回归要求</h3><p>旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N05" data-id="N05" data-priority="P1" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N05</span><span class="badge p1">P1</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N05">复制正文</button><button class="primary" data-draft="N05">复制修复需求稿</button></div></div><h2>增量评审提示与覆盖校验使用了不同的目标文件集合</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。</p><p class="source">当前源码：<a href="../lib/subagents.js#L272">lib/subagents.js:272</a> · <a href="../lib/subagents.js#L329">lib/subagents.js:329</a> · <a href="../lib/subagents.js#L333">lib/subagents.js:333</a> · <a href="../lib/subagents.js#L404">lib/subagents.js:404</a> · <a href="../lib/subagents.js#L413">lib/subagents.js:413</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/subagents.js#L272">lib/subagents.js:272</a> · <a href="../lib/subagents.js#L329">lib/subagents.js:329</a> · <a href="../lib/subagents.js#L333">lib/subagents.js:333</a> · <a href="../lib/subagents.js#L404">lib/subagents.js:404</a> · <a href="../lib/subagents.js#L413">lib/subagents.js:413</a></p><h3>触发条件</h3><p>scope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。</p><h3>预期行为</h3><p>按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。</p><h3>实际行为</h3><p>runAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。</p><h3>根因与当前代码链路</h3><p>输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。</p><pre><code>// 提示
+&#39;必须逐一读取的目标文件…&#39; + JSON.stringify(plan.targets)
+&#39;轮转审计文件…不要求 readEvidence&#39;
+// 校验
+const targets = reviewTargets(flow)</code></pre><h3>影响与边界</h3><p>多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。</p><h3>反证检查</h3><p>夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。</p><h3>执行验证</h3><p>生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。</p><pre><code>coverage: uncovered
+目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。</p><h3>修复验收与回归要求</h3><p>两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N06" data-id="N06" data-priority="P1" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N06</span><span class="badge p1">P1</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N06">复制正文</button><button class="primary" data-draft="N06">复制修复需求稿</button></div></div><h2>运行验收未核对实际命令与当前 AC 声明的覆盖关系</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。</p><p class="source">当前源码：<a href="../lib/acceptance.js#L270">lib/acceptance.js:270</a> · <a href="../lib/acceptance.js#L556">lib/acceptance.js:556</a> · <a href="../lib/acceptance.js#L607">lib/acceptance.js:607</a> · <a href="../lib/acceptance.js#L621">lib/acceptance.js:621</a> · <a href="../lib/acceptance.js#L634">lib/acceptance.js:634</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/acceptance.js#L270">lib/acceptance.js:270</a> · <a href="../lib/acceptance.js#L556">lib/acceptance.js:556</a> · <a href="../lib/acceptance.js#L607">lib/acceptance.js:607</a> · <a href="../lib/acceptance.js#L621">lib/acceptance.js:621</a> · <a href="../lib/acceptance.js#L634">lib/acceptance.js:634</a></p><h3>触发条件</h3><p>AC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。</p><h3>预期行为</h3><p>当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。</p><h3>实际行为</h3><p>evidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。</p><h3>根因与当前代码链路</h3><p>S1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。</p><pre><code>if (!commandAuthorized(command, allowedCommands)) return { status: &#39;uncovered&#39;, ... }
+const proof = evidenceProof(entry, runtime, allowedCommands)
+return result(&#39;pass&#39;, &#39;当前代码版本的执行证据已核验&#39;)</code></pre><h3>影响与边界</h3><p>验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。</p><h3>反证检查</h3><p>B 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。</p><h3>执行验证</h3><p>生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。</p><pre><code>声明：AC-1.commands = [&quot;node test/a.mjs&quot;]
+全局：[&quot;node test/a.mjs&quot;, &quot;node test/b.mjs&quot;]
+结果：{&quot;id&quot;:&quot;AC-1&quot;,&quot;status&quot;:&quot;pass&quot;,&quot;command&quot;:&quot;node test/b.mjs&quot;}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。</p><h3>修复验收与回归要求</h3><p>全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N07" data-id="N07" data-priority="P2" data-family="D" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N07</span><span class="badge p2">P2</span><span class="badge">D · 账本与持久化状态一致性</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N07">复制正文</button><button class="primary" data-draft="N07">复制修复需求稿</button></div></div><h2>同轮既改动又重报同一发现时，持续轮数被重置</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。</p><p class="source">当前源码：<a href="../lib/ledger.js#L89">lib/ledger.js:89</a> · <a href="../lib/ledger.js#L106">lib/ledger.js:106</a> · <a href="../lib/ledger.js#L129">lib/ledger.js:129</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/ledger.js#L89">lib/ledger.js:89</a> · <a href="../lib/ledger.js#L106">lib/ledger.js:106</a> · <a href="../lib/ledger.js#L129">lib/ledger.js:129</a></p><h3>触发条件</h3><p>同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。</p><h3>预期行为</h3><p>保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。</p><h3>实际行为</h3><p>同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。</p><h3>根因与当前代码链路</h3><p>注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。</p><pre><code>const hit = touchedByHunk(ranges, entry.file, entry.line)
+// hit → state: fixed
+if (existing &amp;&amp; existing.state !== &#39;refuted&#39; &amp;&amp; existing.state !== &#39;fixed&#39;) { /* persisting */ }
+// else → firstSeenRound: round, rounds: 1, state: open</code></pre><h3>影响与边界</h3><p>持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。</p><h3>反证检查</h3><p>真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。</p><h3>执行验证</h3><p>生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。</p><pre><code>before: firstSeenRound=1, rounds=2, state=persisting
+after: firstSeenRound=3, rounds=1, state=open
+added=[同一ID], persisting=[]</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。</p><h3>修复验收与回归要求</h3><p>同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N08" data-id="N08" data-priority="P2" data-family="D" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N08</span><span class="badge p2">P2</span><span class="badge">D · 账本与持久化状态一致性</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N08">复制正文</button><button class="primary" data-draft="N08">复制修复需求稿</button></div></div><h2>快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。</p><p class="source">当前源码：<a href="../lib/write.js#L83">lib/write.js:83</a> · <a href="../lib/write.js#L91">lib/write.js:91</a> · <a href="../lib/hub.js#L55">lib/hub.js:55</a> · <a href="../lib/hub.js#L130">lib/hub.js:130</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/write.js#L83">lib/write.js:83</a> · <a href="../lib/write.js#L91">lib/write.js:91</a> · <a href="../lib/hub.js#L55">lib/hub.js:55</a> · <a href="../lib/hub.js#L130">lib/hub.js:130</a></p><h3>触发条件</h3><p>已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。</p><h3>预期行为</h3><p>活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。</p><h3>实际行为</h3><p>写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。</p><h3>根因与当前代码链路</h3><p>成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。</p><pre><code>try { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }
+notePersisted(flow, file)
+// Hub
+cached.set(flow.id + &#39;.json&#39;, { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })</code></pre><h3>影响与边界</h3><p>同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。</p><h3>反证检查</h3><p>验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。</p><h3>执行验证</h3><p>隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。</p><pre><code>{&quot;persistError&quot;:&quot;EIO: isolated snapshot fault&quot;,&quot;diskFinished&quot;:false,&quot;hubFinished&quot;:true,&quot;repeatedHubFinished&quot;:true}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/state/cache-check.mjs</code></pre><h3>建议修复方向</h3><p>只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。</p><h3>修复验收与回归要求</h3><p>成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article>
+<article class="issue" id="N09" data-id="N09" data-priority="P3" data-family="E" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N09</span><span class="badge p3">P3</span><span class="badge">E · 路径边界分类</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N09">复制正文</button><button class="primary" data-draft="N09">复制修复需求稿</button></div></div><h2>合法的双点前缀文件名被当成项目外路径</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。</p><p class="source">当前源码：<a href="../lib/scope.js#L299">lib/scope.js:299</a> · <a href="../lib/scope.js#L304">lib/scope.js:304</a> · <a href="../lib/guard.js#L122">lib/guard.js:122</a> · <a href="../lib/guard.js#L125">lib/guard.js:125</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/scope.js#L299">lib/scope.js:299</a> · <a href="../lib/scope.js#L304">lib/scope.js:304</a> · <a href="../lib/guard.js#L122">lib/guard.js:122</a> · <a href="../lib/guard.js#L125">lib/guard.js:125</a></p><h3>触发条件</h3><p>项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。</p><h3>预期行为</h3><p>返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。</p><h3>实际行为</h3><p>normalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。</p><h3>根因与当前代码链路</h3><p>rel.startsWith(&#39;..&#39;) 将字符前缀误当路径段边界，没有区分 &#39;..&#39;、&#39;../&#39; 与 &#39;..notes.txt&#39;。</p><pre><code>if (!rel || rel.startsWith(&#39;..&#39;) || isAbsolute(rel)) return null
+if (rel.startsWith(&#39;..&#39;)) return absolute.replaceAll(sep, &#39;/&#39;)</code></pre><h3>影响与边界</h3><p>特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。</p><h3>反证检查</h3><p>对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。</p><h3>执行验证</h3><p>主会话执行纯路径规范化验证 path-prefix.mjs exit 0。</p><pre><code>src/a.js → scope=&quot;src/a.js&quot;
+..notes.txt → scope=null
+..缓存/说明.txt → scope=null</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/path-prefix.mjs</code></pre><h3>建议修复方向</h3><p>按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。</p><h3>修复验收与回归要求</h3><p>..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></div></details></article></section><article class="issue" id="N10" data-id="N10" data-priority="P1" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N10</span><span class="badge p1">P1</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N10">复制正文</button><button class="primary" data-draft="N10">复制修复需求稿</button></div></div><h2>评审交件不跑门禁校验，签收时才硬拒</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>评审报告提交时一切正常、按钮也出现了，用户点「通过」才报错；同一份报告在交件侧和签收侧得到相反结论。</p><p class="source">当前源码：<a href="../lib/index.js#L2341">lib/index.js:2341</a> · <a href="../lib/flow.js#L536">lib/flow.js:536</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/index.js#L2341">lib/index.js:2341</a> · <a href="../lib/flow.js#L536">lib/flow.js:536</a></p><h3>触发条件</h3><p>评审报告里的 basis.quote 与源码行不完全一致（例如去掉了行首缩进），Agent 提交 flowgate_review。</p><h3>预期行为</h3><p>交件时就告诉 Agent「这份报告签收不过，因为 X」，不让用户看到一个点不动的按钮。</p><h3>实际行为</h3><p>flowgate_review 返回 submitted、blocking=0、门禁按钮出现；用户点「通过」或「接受建议」时抛错：这些评审角度的发现全部未核实（位置与描述对不上）：正确性；请让评审补上能对上的证据后重新提交。</p><h3>根因与当前代码链路</h3><p>flowgate_review 的 execute 落盘后直接 submitGate，全程不调 gateValidation；未核实判定只在签收路径 lib/flow.js:536 的 passGate 里执行。两份判定入口，只有一份在交件时跑。</p><pre><code>// lib/index.js:2341-2374  flowgate_review.execute
+await saveFlow(...)
+return submitGate(flow, &#39;review&#39;, outcome)   // 没有 gateValidation
+
+// lib/flow.js:536-541
+if (flow.stage === &#39;S3&#39; &amp;&amp; decision !== &#39;skip&#39;) {
+  if (unverifiedAngles.length) throw new Error(...)
+}</code></pre><h3>影响与边界</h3><p>用户点不动门禁、Agent 不知道原因、流程卡死。2026-11-30 的 N01 修复流程就是这样被放弃的（快照 gateBlockers 记录原文）。</p><h3>反证检查</h3><p>同一份报告在交件侧返回 blocking=0，在签收侧抛错，两者不可能同时正确；快照 .dsh-flowgate/flows/f_73428fb9-393.json:14499 有 gateBlockers 原文，排除「只是文案问题」。</p><h3>执行验证</h3><p>本次流程真实发生：flowgate_review 返回 submitted/blocking=0，随后用户点接受建议收到上述错误。</p><pre><code>submitted / blocking=0 / gateId gate_550f598f
+点按钮 → 这些评审角度的发现全部未核实（位置与描述对不上）：正确性；…</code></pre><p>本次复核命令：</p><pre><code>读 .dsh-flowgate/flows/f_73428fb9-393.json 的 gateBlockers 与 lib/index.js:2341-2374</code></pre><h3>建议修复方向</h3><p>交件时也跑一次 gateValidation，blocking&gt;0 时不 submitGate，把原因写进工具返回值让 Agent 当场改。</p><h3>修复验收与回归要求</h3><p>构造一份含未核实角度的评审报告，flowgate_review 必须返回可读的拒绝原因且不出现门禁按钮；合格报告仍能正常提交。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><article class="issue" id="N11" data-id="N11" data-priority="P1" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N11</span><span class="badge p1">P1</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N11">复制正文</button><button class="primary" data-draft="N11">复制修复需求稿</button></div></div><h2>未核实角度没有「重提评审」出口，错误也不回传 Agent</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>报错让评审补证据重提，可界面上没有这个按钮；错误只回到浏览器，正在等待的 Agent 一直睡着。</p><p class="source">当前源码：<a href="../lib/client.js#L3300">lib/client.js:3300</a> · <a href="../lib/decisions.js#L743">lib/decisions.js:743</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/client.js#L3300">lib/client.js:3300</a> · <a href="../lib/decisions.js#L743">lib/decisions.js:743</a></p><h3>触发条件</h3><p>N10 触发之后，用户想按报错提示「让评审补上证据重新提交」。</p><h3>预期行为</h3><p>门禁上有一个「让评审重提」的动作，或至少把失败原因写进流程事件并唤醒等待中的 Agent。</p><h3>实际行为</h3><p>S3 门禁只有通过 / 接受建议 / 退回开发修复三个按钮；退回开发会清空评审报告（flow.review = null），必须重走一整轮 S3。错误只回浏览器，卡在 flowgate_wait 的 Agent 收不到。</p><h3>根因与当前代码链路</h3><p>门禁动作集合与失败原因没有闭环：判定在服务端，动作在客户端，失败文案建议的动作不在动作集合里。</p><pre><code>// lib/client.js:3300-3309  S3 门禁按钮
+gate(&#39;pass&#39;) / gate(&#39;accept-risk&#39;) / gate(&#39;back&#39;, &#39;S2&#39;)
+
+// lib/decisions.js:743  退回清空评审
+flow.review = null</code></pre><h3>影响与边界</h3><p>形成死锁：用户点不动、Agent 叫不醒、唯一出路要重做一整轮评审。本次流程的结局就是用户放弃。</p><h3>反证检查</h3><p>已核对 S3 门禁渲染分支与快捷面板（lib/client.js:3887-3890），两处都没有重提评审的动作；gateBlockers 只被渲染成文案，没有对应按钮。</p><h3>执行验证</h3><p>本次流程真实发生：点接受建议被拒后无可用动作，14:33 用户放弃流程。</p><pre><code>S3 门禁动作：pass / accept-risk / back(S2)
+gateBlockers：这些评审角度的发现全部未核实…请让评审补上能对上的证据后重新提交。</code></pre><p>本次复核命令：</p><pre><code>读 lib/client.js:3300-3309 与 lib/decisions.js:743</code></pre><h3>建议修复方向</h3><p>补「让评审重提」动作；门禁失败写 flow 事件并唤醒等待中的 Agent。</p><h3>修复验收与回归要求</h3><p>存在未核实角度时，门禁上出现重提动作；点它后评审可重新提交且不清空已有报告。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><article class="issue" id="N12" data-id="N12" data-priority="P2" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N12</span><span class="badge p2">P2</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N12">复制正文</button><button class="primary" data-draft="N12">复制修复需求稿</button></div></div><h2>accept-risk 被「未核实角度」检查误伤</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>用户明确表示「这些建议我接受，带风险进测试」，系统仍然用「证据不够」把他挡回去。</p><p class="source">当前源码：<a href="../lib/flow.js#L536">lib/flow.js:536</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/flow.js#L536">lib/flow.js:536</a></p><h3>触发条件</h3><p>S3 门禁上用户点「接受 N 条建议并进入测试」（decision=accept-risk）。</p><h3>预期行为</h3><p>接受建议即放行进入 S4，并把被接受的建议记进流程。</p><h3>实际行为</h3><p>与 pass 一样被未核实检查拦下，抛同一句错误。</p><h3>根因与当前代码链路</h3><p>条件是 decision !== &#39;skip&#39;，accept-risk 不在豁免名单里；而 accept-risk 的语义本身就是「带着风险通过」。</p><pre><code>// lib/flow.js:536
+if (flow.stage === &#39;S3&#39; &amp;&amp; decision !== &#39;skip&#39;) {
+  if (unverifiedAngles.length) throw new Error(...)
+}</code></pre><h3>影响与边界</h3><p>用户在「接受风险」这条路上没有出口，只能退回开发重做；与 N10/N11 一起构成完整死锁。</p><h3>反证检查</h3><p>accept-risk 与 skip 都是「带风险推进」的语义，前者被拦后者放行，判定不一致；本次流程点接受建议确实收到同一句未核实错误。</p><h3>执行验证</h3><p>本次流程真实发生：点「接受 4 条建议并进入测试」返回未核实错误。</p><pre><code>decision=accept-risk → 这些评审角度的发现全部未核实…</code></pre><p>本次复核命令：</p><pre><code>读 lib/flow.js:536 与 lib/decisions.js:397</code></pre><h3>建议修复方向</h3><p>accept-risk 与 skip 一样豁免未核实检查；接受行为写进事件与账本。</p><h3>修复验收与回归要求</h3><p>存在未核实角度时 accept-risk 能推进到 S4，且账本记录被接受的建议条数。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><article class="issue" id="N13" data-id="N13" data-priority="P2" data-family="C" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N13</span><span class="badge p2">P2</span><span class="badge">C · 评审和验收的输入输出契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N13">复制正文</button><button class="primary" data-draft="N13">复制修复需求稿</button></div></div><h2>basis.quote 要求逐字符整行（含缩进），提示与 schema 都没说</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>评审引用源码时少写了行首几个空格，整条角度的发现就被判成「位置与描述对不上」。</p><p class="source">当前源码：<a href="../lib/findings.js#L76">lib/findings.js:76</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/findings.js#L76">lib/findings.js:76</a></p><h3>触发条件</h3><p>Agent 在评审发现里写 basis.quote，引用源码行时去掉了行首缩进（很自然的写法）。</p><h3>预期行为</h3><p>引用能对上就行；或至少在工具 schema 与评审提示里写清「必须与源码行逐字符一致，含缩进」。</p><h3>实际行为</h3><p>source.lines.includes(quote) 为 false，整个角度的发现全部标为未核实，进而触发 N10/N11 的死锁。</p><h3>根因与当前代码链路</h3><p>判定用整行精确包含，没有任何归一化（trim、缩进容忍）；要求也没有写进 schema 描述，Agent 只能靠踩坑学会。</p><pre><code>// lib/findings.js:76
+if (typeof quote === &#39;string&#39; &amp;&amp; !source.lines.includes(quote)) {
+  unverified.push(&#39;basis.quote 不是 &#39; + file + &#39; 中真实存在的一行&#39;)
+}</code></pre><h3>影响与边界</h3><p>每个 Agent 都会踩一次，代价是重走一整轮 S3；本次流程的「正确性」角度 4 条发现全部因此未核实。</p><h3>反证检查</h3><p>同一条发现的 file 与 line 是对的，只有缩进不同；说明是匹配严格度问题，不是引用错误。</p><h3>执行验证</h3><p>本次流程真实发生：lib/hub.js:164 的行首有 5 个空格，引文去掉了缩进，4 条发现全部 unverified。</p><pre><code>quote: rollbacks: flow.rollbacks ?? emptyRollbacks(),
+source.lines[163]:      rollbacks: flow.rollbacks ?? emptyRollbacks(),
+→ unverified: true</code></pre><p>本次复核命令：</p><pre><code>读 lib/findings.js:70-80 与快照第 377 行 unverifiedReason</code></pre><h3>建议修复方向</h3><p>匹配时忽略首尾空白（或按 trim 后比较），同时把要求写进 schema 描述。</p><h3>修复验收与回归要求</h3><p>引文带/不带缩进都能匹配到同一行；确实不存在的引文仍判未核实。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><article class="issue" id="N14" data-id="N14" data-priority="P2" data-family="B" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N14</span><span class="badge p2">P2</span><span class="badge">B · 客户端请求生命周期与时序</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N14">复制正文</button><button class="primary" data-draft="N14">复制修复需求稿</button></div></div><h2>门禁按钮不看 gateBlockers，永远可点，原因藏在别处</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>门禁明明过不了，按钮还是亮的；用户点下去才知道不行，原因写在另一张卡片里。</p><p class="source">当前源码：<a href="../lib/client.js#L3153">lib/client.js:3153</a> · <a href="../lib/client.js#L2315">lib/client.js:2315</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/client.js#L3153">lib/client.js:3153</a> · <a href="../lib/client.js#L2315">lib/client.js:2315</a></p><h3>触发条件</h3><p>流程存在 gateBlockers（例如未核实角度）时打开工作台。</p><h3>预期行为</h3><p>有 blocker 时按钮禁用，原因直接写在按钮旁。</p><h3>实际行为</h3><p>ready = waiting || gatePending，与 blocker 无关；按钮高亮可点，拦截原因渲染在「门禁模式」卡片里。</p><h3>根因与当前代码链路</h3><p>可用性判断只看「门禁在等」，不看「门禁能不能过」；两处状态没有共享同一份判据。</p><pre><code>// lib/client.js:3153
+const ready = waiting || gatePending
+
+// lib/client.js:2315-2318  原因渲染在门禁模式卡片
+这一关没有自动通过，因为：…</code></pre><h3>影响与边界</h3><p>用户必须点一次才知道不行；与 N10/N11 叠加时，用户会反复点击、反复报错。</p><h3>反证检查</h3><p>同一次渲染里 ready 与 gateBlockers 都拿到了，代码却没有把它们连起来，属于实现遗漏而非信息缺失。</p><h3>执行验证</h3><p>本次流程真实发生：门禁有 blocker 时按钮仍高亮，点击后才报错。</p><pre><code>ready=true；gateBlockers.items=[&quot;这些评审角度的发现全部未核实…&quot;]</code></pre><p>本次复核命令：</p><pre><code>读 lib/client.js:3153 与 2315-2318</code></pre><h3>建议修复方向</h3><p>ready 并入 blocker 判据；blocker 存在时禁用按钮并把原因移到按钮旁。</p><h3>修复验收与回归要求</h3><p>有 blocker 时按钮为禁用态且原因可见；无 blocker 时行为不变。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><article class="issue" id="N15" data-id="N15" data-priority="P2" data-family="A" data-state="open"><div class="cardhead"><div class="meta"><span class="id">N15</span><span class="badge p2">P2</span><span class="badge">A · 工具与路由契约</span><span class="badge">已确认 · 待修复</span></div><div class="cardacts"><button class="ghost" data-copy="N15">复制正文</button><button class="primary" data-draft="N15">复制修复需求稿</button></div></div><h2>S3 只读 shell 与「AC 必须给出可执行命令」冲突</h2><p class="summary"><strong>不用懂代码也能看懂：</strong>评审阶段被禁止跑任何命令，可验收标准又要求每条都有命令证据；评审只能引用开发阶段的结果。</p><p class="source">当前源码：<a href="../lib/shellchain.js#L296">lib/shellchain.js:296</a> · <a href="../lib/index.js#L2449">lib/index.js:2449</a></p><details><summary>查看触发、证据、反证与修复建议</summary><div class="body"><p><strong>源码：</strong><a href="../lib/shellchain.js#L296">lib/shellchain.js:296</a> · <a href="../lib/index.js#L2449">lib/index.js:2449</a></p><h3>触发条件</h3><p>S3 阶段在 shell 里执行 node scripts/node-test.mjs test/rollback.test.mjs（scope.commands 里已列出的验证命令）。</p><h3>预期行为</h3><p>评审能复跑 scope 里声明的只读验证命令，独立核对证据。</p><h3>实际行为</h3><p>被拒：当前处于 S3（评审）阶段，只允许只读 shell 命令：…。评审只能引用 S2 阶段的执行结果，或大量读源码取证。</p><h3>根因与当前代码链路</h3><p>SHELL_READONLY 白名单按「命令形态」判只读，不认 scope.commands 的授权；阶段守卫与验收方案没有共享同一份命令清单。</p><pre><code>// lib/shellchain.js:296
+const SHELL_READONLY = /^(pwd|ls|cat|head|tail|wc|echo|git (status|diff|log|show|rev-parse|ls-files))\b/</code></pre><h3>影响与边界</h3><p>评审证据只能二手引用；同时迫使评审大量读源码，token 成本显著上升。本次流程 S3 未跑成任何一条验证命令。</p><h3>反证检查</h3><p>同一条命令在 S2 放行、在 S3 被拒，而 scope.commands 在冻结后不变；说明差别来自阶段白名单而非命令本身。</p><h3>执行验证</h3><p>本次流程真实发生：S3 执行 node scripts/node-test.mjs test/rollback.test.mjs 被阶段守卫拒绝。</p><pre><code>当前处于 S3（评审）阶段，只允许只读 shell 命令：…变更性命令只有一条通道：在需求文档的 scope.commands 里列出它</code></pre><p>本次复核命令：</p><pre><code>读 lib/shellchain.js:290-310</code></pre><h3>建议修复方向</h3><p>S3/S4 放行 scope.commands 中已声明的命令（或单独维护评审复跑白名单）。</p><h3>修复验收与回归要求</h3><p>scope.commands 里的命令在 S3 可执行；未声明的变更性命令仍被拒。</p><p class="source">状态：已确认，待修复。本次为流程实测复核，非静态推测。</p></div></details></article><div id="empty" class="empty" hidden>没有匹配的问题，请重置筛选或更换关键词。</div><section id="full" class="body" hidden><button id="copyAll" class="primary">复制全部问题正文</button><h2>1. 本次结论</h2><p>以当前代码为基准，确认 9 项独立问题：<strong>P1 4 项、P2 4 项、P3 1 项</strong>，无 P0。全部待修复。编号采用 N01–N09，与旧报告 G01–G42 分开；历史缺陷没有直接沿用为当前问题。</p><div class="tablewrap"><table><thead><tr><th>编号</th><th>级别</th><th>当前问题</th><th>根因族</th></tr></thead><tbody><tr><td><a href="#N01">N01</a></td><td>P1</td><td>无回退记录时，状态工具返回值违反输出 schema</td><td>A · 工具与路由契约</td></tr><tr><td><a href="#N02">N02</a></td><td>P2</td><td>设置门禁等待上限的路由调用了不存在的函数</td><td>A · 工具与路由契约</td></tr><tr><td><a href="#N03">N03</a></td><td>P1</td><td>请求超时在响应头到达时提前结束，正文读取仍可永久挂起</td><td>B · 客户端请求生命周期与时序</td></tr><tr><td><a href="#N04">N04</a></td><td>P2</td><td>操作响应到达后重新领序号，迟到旧快照会覆盖新状态</td><td>B · 客户端请求生命周期与时序</td></tr><tr><td><a href="#N05">N05</a></td><td>P1</td><td>增量评审提示与覆盖校验使用了不同的目标文件集合</td><td>C · 评审和验收的输入输出契约</td></tr><tr><td><a href="#N06">N06</a></td><td>P1</td><td>运行验收未核对实际命令与当前 AC 声明的覆盖关系</td><td>C · 评审和验收的输入输出契约</td></tr><tr><td><a href="#N07">N07</a></td><td>P2</td><td>同轮既改动又重报同一发现时，持续轮数被重置</td><td>D · 账本与持久化状态一致性</td></tr><tr><td><a href="#N08">N08</a></td><td>P2</td><td>快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要</td><td>D · 账本与持久化状态一致性</td></tr><tr><td><a href="#N09">N09</a></td><td>P3</td><td>合法的双点前缀文件名被当成项目外路径</td><td>E · 路径边界分类</td></tr></tbody></table></div><h2>2. 基线与核查方法</h2><p>日期 2026-11-30（Asia/Shanghai）；项目版本 0.2.2；HEAD <code>37a2fecc9574ccd289faa00575bebf7b26b433b2</code>。Node v24.22.3，npm 11.19.1。核查期间已跟踪源码无改动，用户已有报告未覆盖。</p><p>实际实现位于 <code>lib/</code>，当前共 33 个 JS 模块，运行指纹登记覆盖 32 个模块。沿工具注册 → service → scope/状态 → 写入通知 → Hub，和子代理提示 → 报告规范化 → 验收账本，以及客户端请求 → 快照合并三组链路并行核查，主会话交叉复核关键落点。</p><p>状态组完整阅读 flow、stages、scope、snapshot、store、rollback、decisions、gate-hub、hub、service、session、workspace；证据组完整阅读 ledger、provenance、progress、notes，并读取 acceptance 1–774 行。客户端、入口、路由和其他模块按重点片段、调用链与相关测试核查。不宣称全仓逐行无遗漏；findings 261–279 行和部分 requirements 的早期截断片段未计入完整细读。</p><p>旧版桌面报告只作为格式参考：复用其深色样式、双栏编号导航、筛选、问题卡片、全文、修复顺序、复制及手动复制回退；旧报告的统计、状态和历史修复结论均未继承。</p><h2>3. 已执行验证与覆盖边界</h2><div class="tablewrap"><table><thead><tr><th>验证</th><th>结果</th><th>证据与边界</th></tr></thead><tbody><tr><td>npm run check</td><td>exit 0</td><td>32 模块指纹、73 文件语法，以及事件、busy、工具 schema、分层、不变量等静态检查通过。</td></tr><tr><td>npm test</td><td>exit 0；25/25 套件 PASS</td><td>最终汇总没有 FAIL、SKIP 或 NOT_RUN。install 使用聚合器隔离夹具，layout 是脚本自检。</td></tr><tr><td>九项独立验证</td><td>全部确认</td><td>生产导出函数、工具/路由注册夹具、VM 请求时序、纯路径输入与隔离快照故障注入。N01 另有真实工具输出校验错误。</td></tr><tr><td>真实 GUI 与部署同版</td><td>未覆盖</td><td>没有真实 DOM/布局矩形、实际网络故障和运行宿主 revision 同一性证据；不能把源码结论直接当成已部署版本结论。</td></tr></tbody></table></div><pre><code>revisions=PASS
+contract=PASS
+provenance=PASS
+acceptance=PASS
+identity=PASS
+ledger=PASS
+rollback=PASS
+events=PASS
+snapshot=PASS
+guard=PASS
+shellchain=PASS
+text=PASS
+runtime=PASS
+host=PASS
+gatemode=PASS
+subagents=PASS
+integration=PASS
+client=PASS
+install=PASS
+layout=PASS
+checks=PASS
+schema=PASS
+spawn=PASS
+publish=PASS
+runner=PASS</code></pre><p>四份本次临时脚本均已执行并退出 0：client/repro.mjs（N01–N04）、evidence/evidence-review.mjs（N05–N07）、state/cache-check.mjs（N08）、path-prefix.mjs（N09），具体完整命令随各条列出。临时脚本断言缺陷行为，用于定位；修复后回归应断言正确预期。</p><p>最初测试任务因宿主恢复失去句柄，结果记为 unknown；上面的通过结论来自恢复后重新执行并收集最终汇总的一轮。现有测试通过不代表九项组合场景已经覆盖。</p><h2>4. 未列入正式缺陷的观察</h2><p>同一 AC 跨方向重复提交 pass 与 uncovered，会被重复证据规则判为 uncovered；现有测试明确如此要求，跨方向去重责任尚未确定，未列为缺陷。Hub 对未来版本快照的列表/详情迁移一致性尚无隔离确认，也未计入九项。</p><h2>5. 严重度与状态口径</h2><p>P1：主要流程或验证可信性受损；P2：局部功能失败、过期状态展示或历史一致性错误；P3：触发面较窄的合法输入误拒。等级为本次建议，不继承旧报告特殊 P4 含义。未实施修复，全部条目统一为“已确认，待修复”。</p><h2>6. 逐项核验正文</h2><article class="fullissue"><h2>N01 · P1 · 无回退记录时，状态工具返回值违反输出 schema</h2><p><strong>不用懂代码也能看懂：</strong>刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。</p><p><strong>源码：</strong><a href="../lib/index.js#L892">lib/index.js:892</a> · <a href="../lib/index.js#L1002">lib/index.js:1002</a> · <a href="../lib/rollback.js#L253">lib/rollback.js:253</a></p><h3>触发条件</h3><p>当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。</p><h3>预期行为</h3><p>状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。</p><h3>实际行为</h3><p>emptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。</p><h3>根因与当前代码链路</h3><p>空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。</p><pre><code>// lib/index.js:892
+last: { type: &#39;object&#39;, ... }
+// lib/rollback.js:253
+return { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }</code></pre><h3>影响与边界</h3><p>接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。</p><h3>反证检查</h3><p>已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。</p><h3>执行验证</h3><p>主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。</p><pre><code>{&quot;actualLast&quot;:null,&quot;schemaLastType&quot;:&quot;object&quot;}
+真实错误：tool &quot;flowgate_status&quot; returned invalid output: &quot;value.rollbacks.last&quot; must be an object</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。</p><h3>修复验收与回归要求</h3><p>无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N02 · P2 · 设置门禁等待上限的路由调用了不存在的函数</h2><p><strong>不用懂代码也能看懂：</strong>用户修改等待时长时会收到错误，合法设置也无法保存。</p><p><strong>源码：</strong><a href="../lib/routes.js#L543">lib/routes.js:543</a> · <a href="../lib/index.js#L542">lib/index.js:542</a></p><h3>触发条件</h3><p>在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。</p><h3>预期行为</h3><p>调用服务实例的工作区设置方法，保存等待上限并记录变更事件。</p><h3>实际行为</h3><p>路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。</p><h3>根因与当前代码链路</h3><p>配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。</p><pre><code>// lib/routes.js:543
+const result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)</code></pre><h3>影响与边界</h3><p>等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。</p><h3>反证检查</h3><p>模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。</p><h3>执行验证</h3><p>注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。</p><pre><code>{&quot;status&quot;:409,&quot;error&quot;:&quot;setWorkspaceGateWaitMinutes is not defined&quot;,&quot;serviceMethodCalls&quot;:0}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。</p><h3>修复验收与回归要求</h3><p>合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N03 · P1 · 请求超时在响应头到达时提前结束，正文读取仍可永久挂起</h2><p><strong>不用懂代码也能看懂：</strong>宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。</p><p><strong>源码：</strong><a href="../lib/client.js#L1040">lib/client.js:1040</a> · <a href="../lib/client.js#L1052">lib/client.js:1052</a> · <a href="../lib/client.js#L1065">lib/client.js:1065</a> · <a href="../lib/client.js#L1194">lib/client.js:1194</a> · <a href="../lib/client.js#L1456">lib/client.js:1456</a> · <a href="../lib/client.js#L1499">lib/client.js:1499</a></p><h3>触发条件</h3><p>fetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。</p><h3>预期行为</h3><p>超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。</p><h3>实际行为</h3><p>fetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。</p><h3>根因与当前代码链路</h3><p>Response 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。</p><pre><code>return await fetch(url, request)
+// finally
+cancel(timer)
+// 调用方之后才读取
+const view = await res.json()</code></pre><h3>影响与边界</h3><p>轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。</p><h3>反证检查</h3><p>夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。</p><h3>执行验证</h3><p>VM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。</p><pre><code>{&quot;remainingTimers&quot;:0,&quot;signalAborted&quot;:false,&quot;pulling&quot;:true}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。</p><h3>修复验收与回归要求</h3><p>响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N04 · P2 · 操作响应到达后重新领序号，迟到旧快照会覆盖新状态</h2><p><strong>不用懂代码也能看懂：</strong>连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。</p><p><strong>源码：</strong><a href="../lib/client.js#L1444">lib/client.js:1444</a> · <a href="../lib/client.js#L1446">lib/client.js:1446</a> · <a href="../lib/client.js#L1460">lib/client.js:1460</a></p><h3>触发条件</h3><p>同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。</p><h3>预期行为</h3><p>已经接受的新服务状态不被较旧快照覆盖。</p><h3>实际行为</h3><p>两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。</p><h3>根因与当前代码链路</h3><p>本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。</p><pre><code>applyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })</code></pre><h3>影响与边界</h3><p>可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。</p><h3>反证检查</h3><p>验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。</p><h3>执行验证</h3><p>VM 内双动作受控乱序；client/repro.mjs exit 0。</p><pre><code>先接收：newer-state
+后接收：older-state
+最终界面：older-state</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/client/repro.mjs</code></pre><h3>建议修复方向</h3><p>采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。</p><h3>修复验收与回归要求</h3><p>旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N05 · P1 · 增量评审提示与覆盖校验使用了不同的目标文件集合</h2><p><strong>不用懂代码也能看懂：</strong>评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。</p><p><strong>源码：</strong><a href="../lib/subagents.js#L272">lib/subagents.js:272</a> · <a href="../lib/subagents.js#L329">lib/subagents.js:329</a> · <a href="../lib/subagents.js#L333">lib/subagents.js:333</a> · <a href="../lib/subagents.js#L404">lib/subagents.js:404</a> · <a href="../lib/subagents.js#L413">lib/subagents.js:413</a></p><h3>触发条件</h3><p>scope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。</p><h3>预期行为</h3><p>按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。</p><h3>实际行为</h3><p>runAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。</p><h3>根因与当前代码链路</h3><p>输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。</p><pre><code>// 提示
+&#39;必须逐一读取的目标文件…&#39; + JSON.stringify(plan.targets)
+&#39;轮转审计文件…不要求 readEvidence&#39;
+// 校验
+const targets = reviewTargets(flow)</code></pre><h3>影响与边界</h3><p>多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。</p><h3>反证检查</h3><p>夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。</p><h3>执行验证</h3><p>生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。</p><pre><code>coverage: uncovered
+目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。</p><h3>修复验收与回归要求</h3><p>两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N06 · P1 · 运行验收未核对实际命令与当前 AC 声明的覆盖关系</h2><p><strong>不用懂代码也能看懂：</strong>一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。</p><p><strong>源码：</strong><a href="../lib/acceptance.js#L270">lib/acceptance.js:270</a> · <a href="../lib/acceptance.js#L556">lib/acceptance.js:556</a> · <a href="../lib/acceptance.js#L607">lib/acceptance.js:607</a> · <a href="../lib/acceptance.js#L621">lib/acceptance.js:621</a> · <a href="../lib/acceptance.js#L634">lib/acceptance.js:634</a></p><h3>触发条件</h3><p>AC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。</p><h3>预期行为</h3><p>当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。</p><h3>实际行为</h3><p>evidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。</p><h3>根因与当前代码链路</h3><p>S1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。</p><pre><code>if (!commandAuthorized(command, allowedCommands)) return { status: &#39;uncovered&#39;, ... }
+const proof = evidenceProof(entry, runtime, allowedCommands)
+return result(&#39;pass&#39;, &#39;当前代码版本的执行证据已核验&#39;)</code></pre><h3>影响与边界</h3><p>验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。</p><h3>反证检查</h3><p>B 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。</p><h3>执行验证</h3><p>生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。</p><pre><code>声明：AC-1.commands = [&quot;node test/a.mjs&quot;]
+全局：[&quot;node test/a.mjs&quot;, &quot;node test/b.mjs&quot;]
+结果：{&quot;id&quot;:&quot;AC-1&quot;,&quot;status&quot;:&quot;pass&quot;,&quot;command&quot;:&quot;node test/b.mjs&quot;}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。</p><h3>修复验收与回归要求</h3><p>全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N07 · P2 · 同轮既改动又重报同一发现时，持续轮数被重置</h2><p><strong>不用懂代码也能看懂：</strong>一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。</p><p><strong>源码：</strong><a href="../lib/ledger.js#L89">lib/ledger.js:89</a> · <a href="../lib/ledger.js#L106">lib/ledger.js:106</a> · <a href="../lib/ledger.js#L129">lib/ledger.js:129</a></p><h3>触发条件</h3><p>同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。</p><h3>预期行为</h3><p>保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。</p><h3>实际行为</h3><p>同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。</p><h3>根因与当前代码链路</h3><p>注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。</p><pre><code>const hit = touchedByHunk(ranges, entry.file, entry.line)
+// hit → state: fixed
+if (existing &amp;&amp; existing.state !== &#39;refuted&#39; &amp;&amp; existing.state !== &#39;fixed&#39;) { /* persisting */ }
+// else → firstSeenRound: round, rounds: 1, state: open</code></pre><h3>影响与边界</h3><p>持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。</p><h3>反证检查</h3><p>真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。</p><h3>执行验证</h3><p>生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。</p><pre><code>before: firstSeenRound=1, rounds=2, state=persisting
+after: firstSeenRound=3, rounds=1, state=open
+added=[同一ID], persisting=[]</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/evidence/evidence-review.mjs</code></pre><h3>建议修复方向</h3><p>以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。</p><h3>修复验收与回归要求</h3><p>同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N08 · P2 · 快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要</h2><p><strong>不用懂代码也能看懂：</strong>保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。</p><p><strong>源码：</strong><a href="../lib/write.js#L83">lib/write.js:83</a> · <a href="../lib/write.js#L91">lib/write.js:91</a> · <a href="../lib/hub.js#L55">lib/hub.js:55</a> · <a href="../lib/hub.js#L130">lib/hub.js:130</a></p><h3>触发条件</h3><p>已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。</p><h3>预期行为</h3><p>活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。</p><h3>实际行为</h3><p>写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。</p><h3>根因与当前代码链路</h3><p>成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。</p><pre><code>try { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }
+notePersisted(flow, file)
+// Hub
+cached.set(flow.id + &#39;.json&#39;, { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })</code></pre><h3>影响与边界</h3><p>同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。</p><h3>反证检查</h3><p>验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。</p><h3>执行验证</h3><p>隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。</p><pre><code>{&quot;persistError&quot;:&quot;EIO: isolated snapshot fault&quot;,&quot;diskFinished&quot;:false,&quot;hubFinished&quot;:true,&quot;repeatedHubFinished&quot;:true}</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/state/cache-check.mjs</code></pre><h3>建议修复方向</h3><p>只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。</p><h3>修复验收与回归要求</h3><p>成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><article class="fullissue"><h2>N09 · P3 · 合法的双点前缀文件名被当成项目外路径</h2><p><strong>不用懂代码也能看懂：</strong>项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。</p><p><strong>源码：</strong><a href="../lib/scope.js#L299">lib/scope.js:299</a> · <a href="../lib/scope.js#L304">lib/scope.js:304</a> · <a href="../lib/guard.js#L122">lib/guard.js:122</a> · <a href="../lib/guard.js#L125">lib/guard.js:125</a></p><h3>触发条件</h3><p>项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。</p><h3>预期行为</h3><p>返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。</p><h3>实际行为</h3><p>normalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。</p><h3>根因与当前代码链路</h3><p>rel.startsWith(&#39;..&#39;) 将字符前缀误当路径段边界，没有区分 &#39;..&#39;、&#39;../&#39; 与 &#39;..notes.txt&#39;。</p><pre><code>if (!rel || rel.startsWith(&#39;..&#39;) || isAbsolute(rel)) return null
+if (rel.startsWith(&#39;..&#39;)) return absolute.replaceAll(sep, &#39;/&#39;)</code></pre><h3>影响与边界</h3><p>特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。</p><h3>反证检查</h3><p>对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。</p><h3>执行验证</h3><p>主会话执行纯路径规范化验证 path-prefix.mjs exit 0。</p><pre><code>src/a.js → scope=&quot;src/a.js&quot;
+..notes.txt → scope=null
+..缓存/说明.txt → scope=null</code></pre><p>本次临时复核命令：</p><pre><code>node .tmp-audit-2026-11-30/path-prefix.mjs</code></pre><h3>建议修复方向</h3><p>按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。</p><h3>修复验收与回归要求</h3><p>..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。</p><p class="source">状态：已确认，待修复。代码示意含省略，不是可直接应用的补丁。</p></article><p>报告为 2026-11-30 / 37a2fecc9574ccd289faa00575bebf7b26b433b2 的独立快照，后续修复不会自动更新。</p><h2>7. 补录：2026-11-30 修复流程暴露的门禁问题（N10–N15）</h2><p>本节条目不是静态审读出来的，而是同一天执行 N01 修复时真实踩到的：用户点「接受 4 条建议并进入测试」被拒，随后放弃流程。它们与 N01 无关，但决定了 N01 能不能被交付。</p><p><strong>时间线：</strong>02:58 流程启动 → 03:25 S1 通过 → 03:48–04:13 S2 三条命令被拒 → S2 首次提交后门禁两次各 10 分钟无人点击被中断（空转 20 分钟）→ 06:03 RB-1 退回 S1（命令清单缺 stamp-revisions 与 npm run check）→ 06:12 RB-2 从 S3 退回 S2 → 06:27 第二轮评审 → 14:33 用户放弃。</p><p><strong>关键证据：</strong><a href="../.dsh-flowgate/flows/f_73428fb9-393.json#L14499">快照 gateBlockers</a> 记录「这些评审角度的发现全部未核实（位置与描述对不上）：正确性；请让评审补上能对上的证据后重新提交。」——而同一份报告交件时返回 blocking=0。</p><h2>8. N01 修复核验（0.2.3 工作区，2026-11-30 复核）</h2><p>结论：<strong>修复正确且完整</strong>。空记录契约统一为「last 永远是对象，空记录是 {}」，schema 未改，契约基线无 diff。</p><div class="tablewrap"><table><thead><tr><th>核验点</th><th>位置</th><th>结论</th></tr></thead><tbody><tr><td>空账构造</td><td>lib/rollback.js:270-272</td><td>emptyRollbacks 返回 last: {}，形状唯一</td></tr><tr><td>坏快照修复</td><td>lib/rollback.js:253、260、264</td><td>last 脏值归一为 {}；total 下界把 last 的序号也算进去，避免撞号</td></tr><tr><td>读侧兜底</td><td>lib/rollback.js:280-285</td><td>rollbacksView 把 null/非对象 last 归一为 {}，已有单据原样保留</td></tr><tr><td>状态工具三条分支</td><td>lib/index.js:616、1133、1002</td><td>有流程两处改走 rollbacksView，无流程分支用 emptyRollbacks，三者形状一致</td></tr><tr><td>工具 schema</td><td>lib/index.js:877-914</td><td>未改动：last 为 object、required 为空、additionalProperties false，{} 合法</td></tr><tr><td>客户端判空</td><td>lib/client.js:2124-2132</td><td>改看 id / trigger，{} 不再被当成一张空单据</td></tr><tr><td>回归防线</td><td>test/host.test.mjs:100-111、340-358</td><td>mock 宿主按 output.schema 校验真实返回值；11 个工具逐个遍历</td></tr><tr><td>四情形同 schema</td><td>test/rollback.test.mjs:177-205</td><td>无流程 / 新流程零回退 / 已有回退 / 坏快照修复（另加缺阶段字段）全部过 checkValue</td></tr><tr><td>全量验证</td><td>node scripts/run-tests.mjs；node test/host.test.mjs</td><td>25 套件全 PASS；host 469 项通过</td></tr></tbody></table></div><p><strong>残留问题（不影响 N01 验收，建议随下批处理）：</strong>① <a href="../lib/hub.js#L164">lib/hub.js:164</a> 仍用 flow.rollbacks ?? emptyRollbacks()，老快照的 last:null 会原样进全局清单（不经过工具 schema，故不报错）；② <a href="../lib/client.js#L2019">lib/client.js:2019-2030</a> rollbackLastLine 以 last.to 为前提，缺阶段字段的真实单据不会渲染这一行；③ 四情形里「无流程」与「新流程零回退」喂的是同一份 emptyRollbacks()，log 为 [] 缺显式断言；④ review_run / test_run 的 execute 从未被真实调用，其返回值只被 schema 存在性覆盖。</p><p class="source">本节为 2026-11-30 修复后的复核记录；上文 N01 正文仍保留 0.2.2 基线快照，未回改。</p></section><section id="order" class="body" hidden><h2>修复顺序 · 建议分四批交付</h2><p>结合阻断程度、改动面和验证依赖排序，同批仍需逐条保留验收证据。</p><ol><li><strong><a href="#N01">N01 状态输出契约</a> → <a href="#N02">N02 设置路由</a></strong>：恢复接手读取与基础设置入口，建立真实返回值和路由动作回归。</li><li><strong><a href="#N05">N05 增量评审目标</a> → <a href="#N06">N06 AC 命令覆盖</a></strong>：统一声明与判据，分别避免误阻断和误通过。</li><li><strong><a href="#N03">N03 完整请求超时</a> → <a href="#N04">N04 状态时序</a></strong>：先保证请求能结束，再统一快照先后判据。</li><li><strong><a href="#N08">N08 磁盘缓存</a> → <a href="#N07">N07 持续轮数</a> → <a href="#N09">N09 路径边界</a></strong>：收敛落盘通知、持续历史和合法输入分类。</li></ol><h3>共用契约建议</h3><p>工具 schema 与运行输出共享空值约定；评审提示和校验使用同一 targets/audit 计划；AC 运行验收复用声明阶段的命令规范化语义；超时覆盖完整正文；快照先后使用可比较修订；成功落盘通知只对应成功磁盘写入。</p><h3>每批验收</h3><p>先补当前基线能暴露问题的回归，再实施修复并运行相关测试、check 与 test。客户端展示和宿主部署另需真实版本与浏览器证据，不能用静态 CSS 断言或 VM 模拟替代。</p><div class="tablewrap"><table><thead><tr><th>编号</th><th>级别</th><th>当前问题</th><th>根因族</th></tr></thead><tbody><tr><td><a href="#N01">N01</a></td><td>P1</td><td>无回退记录时，状态工具返回值违反输出 schema</td><td>A · 工具与路由契约</td></tr><tr><td><a href="#N02">N02</a></td><td>P2</td><td>设置门禁等待上限的路由调用了不存在的函数</td><td>A · 工具与路由契约</td></tr><tr><td><a href="#N03">N03</a></td><td>P1</td><td>请求超时在响应头到达时提前结束，正文读取仍可永久挂起</td><td>B · 客户端请求生命周期与时序</td></tr><tr><td><a href="#N04">N04</a></td><td>P2</td><td>操作响应到达后重新领序号，迟到旧快照会覆盖新状态</td><td>B · 客户端请求生命周期与时序</td></tr><tr><td><a href="#N05">N05</a></td><td>P1</td><td>增量评审提示与覆盖校验使用了不同的目标文件集合</td><td>C · 评审和验收的输入输出契约</td></tr><tr><td><a href="#N06">N06</a></td><td>P1</td><td>运行验收未核对实际命令与当前 AC 声明的覆盖关系</td><td>C · 评审和验收的输入输出契约</td></tr><tr><td><a href="#N07">N07</a></td><td>P2</td><td>同轮既改动又重报同一发现时，持续轮数被重置</td><td>D · 账本与持久化状态一致性</td></tr><tr><td><a href="#N08">N08</a></td><td>P2</td><td>快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要</td><td>D · 账本与持久化状态一致性</td></tr><tr><td><a href="#N09">N09</a></td><td>P3</td><td>合法的双点前缀文件名被当成项目外路径</td><td>E · 路径边界分类</td></tr></tbody></table></div></section></main></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div><dialog id="manualDialog"><h2>手动复制完整内容</h2><p>浏览器未允许自动复制。内容已选中，请按 Ctrl+C（Mac 使用 ⌘C）。</p><textarea id="manualText" readonly aria-label="待复制的完整正文"></textarea><div class="dialogactions"><button id="selectText">全选正文</button><button id="closeDialog">关闭</button></div></dialog><noscript>正文已内嵌，可展开阅读；筛选与一键复制需要 JavaScript。</noscript>
+<script type="application/json" id="report-data">
+{
+  "title": "dsh-flowgate · 当前代码问题合并核验报告",
+  "date": "2026-11-30",
+  "commit": "37a2fecc9574ccd289faa00575bebf7b26b433b2",
+  "version": "0.2.2",
+  "issues": [
+    {
+      "id": "N01",
+      "priority": "P1",
+      "family": "A",
+      "title": "无回退记录时，状态工具返回值违反输出 schema",
+      "plain": "刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。",
+      "locations": [
+        [
+          "lib/index.js",
+          892
+        ],
+        [
+          "lib/index.js",
+          1002
+        ],
+        [
+          "lib/rollback.js",
+          253
+        ]
+      ],
+      "trigger": "当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。",
+      "expected": "状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。",
+      "actual": "emptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。",
+      "mechanism": "空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。",
+      "code": "// lib/index.js:892\nlast: { type: 'object', ... }\n// lib/rollback.js:253\nreturn { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }",
+      "impact": "接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。",
+      "counter": "已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。",
+      "validation": "主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。",
+      "output": "{\"actualLast\":null,\"schemaLastType\":\"object\"}\n真实错误：tool \"flowgate_status\" returned invalid output: \"value.rollbacks.last\" must be an object",
+      "fix": "统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。",
+      "regression": "无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。",
+      "command": "node .tmp-audit-2026-11-30/client/repro.mjs",
+      "copy": "# N01 无回退记录时，状态工具返回值违反输出 schema\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。\n\n源码：lib/index.js:892、lib/index.js:1002、lib/rollback.js:253\n\n触发条件：\n当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。\n\n预期行为：\n状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。\n\n实际行为：\nemptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。\n\n根因与当前代码链路：\n空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。\n\n代码示意：\n// lib/index.js:892\nlast: { type: 'object', ... }\n// lib/rollback.js:253\nreturn { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }\n\n影响与边界：\n接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。\n\n反证检查：\n已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。\n\n执行验证：\n主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。\n\n验证输出：\n{\"actualLast\":null,\"schemaLastType\":\"object\"}\n真实错误：tool \"flowgate_status\" returned invalid output: \"value.rollbacks.last\" must be an object\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。\n\n修复验收与回归要求：\n无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N01 无回退记录时，状态工具返回值违反输出 schema\n\n# N01 无回退记录时，状态工具返回值违反输出 schema\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。\n\n源码：lib/index.js:892、lib/index.js:1002、lib/rollback.js:253\n\n触发条件：\n当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。\n\n预期行为：\n状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。\n\n实际行为：\nemptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。\n\n根因与当前代码链路：\n空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。\n\n代码示意：\n// lib/index.js:892\nlast: { type: 'object', ... }\n// lib/rollback.js:253\nreturn { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }\n\n影响与边界：\n接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。\n\n反证检查：\n已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。\n\n执行验证：\n主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。\n\n验证输出：\n{\"actualLast\":null,\"schemaLastType\":\"object\"}\n真实错误：tool \"flowgate_status\" returned invalid output: \"value.rollbacks.last\" must be an object\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。\n\n修复验收与回归要求：\n无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/index.js、lib/rollback.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N02",
+      "priority": "P2",
+      "family": "A",
+      "title": "设置门禁等待上限的路由调用了不存在的函数",
+      "plain": "用户修改等待时长时会收到错误，合法设置也无法保存。",
+      "locations": [
+        [
+          "lib/routes.js",
+          543
+        ],
+        [
+          "lib/index.js",
+          542
+        ]
+      ],
+      "trigger": "在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。",
+      "expected": "调用服务实例的工作区设置方法，保存等待上限并记录变更事件。",
+      "actual": "路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。",
+      "mechanism": "配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。",
+      "code": "// lib/routes.js:543\nconst result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)",
+      "impact": "等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。",
+      "counter": "模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。",
+      "validation": "注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。",
+      "output": "{\"status\":409,\"error\":\"setWorkspaceGateWaitMinutes is not defined\",\"serviceMethodCalls\":0}",
+      "fix": "动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。",
+      "regression": "合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。",
+      "command": "node .tmp-audit-2026-11-30/client/repro.mjs",
+      "copy": "# N02 设置门禁等待上限的路由调用了不存在的函数\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：用户修改等待时长时会收到错误，合法设置也无法保存。\n\n源码：lib/routes.js:543、lib/index.js:542\n\n触发条件：\n在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。\n\n预期行为：\n调用服务实例的工作区设置方法，保存等待上限并记录变更事件。\n\n实际行为：\n路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。\n\n根因与当前代码链路：\n配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。\n\n代码示意：\n// lib/routes.js:543\nconst result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)\n\n影响与边界：\n等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。\n\n反证检查：\n模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。\n\n执行验证：\n注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。\n\n验证输出：\n{\"status\":409,\"error\":\"setWorkspaceGateWaitMinutes is not defined\",\"serviceMethodCalls\":0}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。\n\n修复验收与回归要求：\n合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N02 设置门禁等待上限的路由调用了不存在的函数\n\n# N02 设置门禁等待上限的路由调用了不存在的函数\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：用户修改等待时长时会收到错误，合法设置也无法保存。\n\n源码：lib/routes.js:543、lib/index.js:542\n\n触发条件：\n在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。\n\n预期行为：\n调用服务实例的工作区设置方法，保存等待上限并记录变更事件。\n\n实际行为：\n路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。\n\n根因与当前代码链路：\n配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。\n\n代码示意：\n// lib/routes.js:543\nconst result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)\n\n影响与边界：\n等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。\n\n反证检查：\n模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。\n\n执行验证：\n注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。\n\n验证输出：\n{\"status\":409,\"error\":\"setWorkspaceGateWaitMinutes is not defined\",\"serviceMethodCalls\":0}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。\n\n修复验收与回归要求：\n合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/routes.js、lib/index.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N03",
+      "priority": "P1",
+      "family": "B",
+      "title": "请求超时在响应头到达时提前结束，正文读取仍可永久挂起",
+      "plain": "宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。",
+      "locations": [
+        [
+          "lib/client.js",
+          1040
+        ],
+        [
+          "lib/client.js",
+          1052
+        ],
+        [
+          "lib/client.js",
+          1065
+        ],
+        [
+          "lib/client.js",
+          1194
+        ],
+        [
+          "lib/client.js",
+          1456
+        ],
+        [
+          "lib/client.js",
+          1499
+        ]
+      ],
+      "trigger": "fetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。",
+      "expected": "超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。",
+      "actual": "fetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。",
+      "mechanism": "Response 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。",
+      "code": "return await fetch(url, request)\n// finally\ncancel(timer)\n// 调用方之后才读取\nconst view = await res.json()",
+      "impact": "轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。",
+      "counter": "夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。",
+      "validation": "VM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。",
+      "output": "{\"remainingTimers\":0,\"signalAborted\":false,\"pulling\":true}",
+      "fix": "将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。",
+      "regression": "响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。",
+      "command": "node .tmp-audit-2026-11-30/client/repro.mjs",
+      "copy": "# N03 请求超时在响应头到达时提前结束，正文读取仍可永久挂起\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。\n\n源码：lib/client.js:1040、lib/client.js:1052、lib/client.js:1065、lib/client.js:1194、lib/client.js:1456、lib/client.js:1499\n\n触发条件：\nfetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。\n\n预期行为：\n超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。\n\n实际行为：\nfetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。\n\n根因与当前代码链路：\nResponse 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。\n\n代码示意：\nreturn await fetch(url, request)\n// finally\ncancel(timer)\n// 调用方之后才读取\nconst view = await res.json()\n\n影响与边界：\n轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。\n\n反证检查：\n夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。\n\n执行验证：\nVM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。\n\n验证输出：\n{\"remainingTimers\":0,\"signalAborted\":false,\"pulling\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。\n\n修复验收与回归要求：\n响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N03 请求超时在响应头到达时提前结束，正文读取仍可永久挂起\n\n# N03 请求超时在响应头到达时提前结束，正文读取仍可永久挂起\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。\n\n源码：lib/client.js:1040、lib/client.js:1052、lib/client.js:1065、lib/client.js:1194、lib/client.js:1456、lib/client.js:1499\n\n触发条件：\nfetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。\n\n预期行为：\n超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。\n\n实际行为：\nfetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。\n\n根因与当前代码链路：\nResponse 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。\n\n代码示意：\nreturn await fetch(url, request)\n// finally\ncancel(timer)\n// 调用方之后才读取\nconst view = await res.json()\n\n影响与边界：\n轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。\n\n反证检查：\n夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。\n\n执行验证：\nVM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。\n\n验证输出：\n{\"remainingTimers\":0,\"signalAborted\":false,\"pulling\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。\n\n修复验收与回归要求：\n响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/client.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N04",
+      "priority": "P2",
+      "family": "B",
+      "title": "操作响应到达后重新领序号，迟到旧快照会覆盖新状态",
+      "plain": "连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。",
+      "locations": [
+        [
+          "lib/client.js",
+          1444
+        ],
+        [
+          "lib/client.js",
+          1446
+        ],
+        [
+          "lib/client.js",
+          1460
+        ]
+      ],
+      "trigger": "同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。",
+      "expected": "已经接受的新服务状态不被较旧快照覆盖。",
+      "actual": "两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。",
+      "mechanism": "本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。",
+      "code": "applyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })",
+      "impact": "可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。",
+      "counter": "验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。",
+      "validation": "VM 内双动作受控乱序；client/repro.mjs exit 0。",
+      "output": "先接收：newer-state\n后接收：older-state\n最终界面：older-state",
+      "fix": "采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。",
+      "regression": "旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。",
+      "command": "node .tmp-audit-2026-11-30/client/repro.mjs",
+      "copy": "# N04 操作响应到达后重新领序号，迟到旧快照会覆盖新状态\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。\n\n源码：lib/client.js:1444、lib/client.js:1446、lib/client.js:1460\n\n触发条件：\n同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。\n\n预期行为：\n已经接受的新服务状态不被较旧快照覆盖。\n\n实际行为：\n两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。\n\n根因与当前代码链路：\n本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。\n\n代码示意：\napplyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })\n\n影响与边界：\n可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。\n\n反证检查：\n验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。\n\n执行验证：\nVM 内双动作受控乱序；client/repro.mjs exit 0。\n\n验证输出：\n先接收：newer-state\n后接收：older-state\n最终界面：older-state\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。\n\n修复验收与回归要求：\n旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N04 操作响应到达后重新领序号，迟到旧快照会覆盖新状态\n\n# N04 操作响应到达后重新领序号，迟到旧快照会覆盖新状态\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。\n\n源码：lib/client.js:1444、lib/client.js:1446、lib/client.js:1460\n\n触发条件：\n同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。\n\n预期行为：\n已经接受的新服务状态不被较旧快照覆盖。\n\n实际行为：\n两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。\n\n根因与当前代码链路：\n本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。\n\n代码示意：\napplyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })\n\n影响与边界：\n可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。\n\n反证检查：\n验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。\n\n执行验证：\nVM 内双动作受控乱序；client/repro.mjs exit 0。\n\n验证输出：\n先接收：newer-state\n后接收：older-state\n最终界面：older-state\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。\n\n修复验收与回归要求：\n旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/client.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N05",
+      "priority": "P1",
+      "family": "C",
+      "title": "增量评审提示与覆盖校验使用了不同的目标文件集合",
+      "plain": "评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。",
+      "locations": [
+        [
+          "lib/subagents.js",
+          272
+        ],
+        [
+          "lib/subagents.js",
+          329
+        ],
+        [
+          "lib/subagents.js",
+          333
+        ],
+        [
+          "lib/subagents.js",
+          404
+        ],
+        [
+          "lib/subagents.js",
+          413
+        ]
+      ],
+      "trigger": "scope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。",
+      "expected": "按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。",
+      "actual": "runAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。",
+      "mechanism": "输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。",
+      "code": "// 提示\n'必须逐一读取的目标文件…' + JSON.stringify(plan.targets)\n'轮转审计文件…不要求 readEvidence'\n// 校验\nconst targets = reviewTargets(flow)",
+      "impact": "多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。",
+      "counter": "夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。",
+      "validation": "生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。",
+      "output": "coverage: uncovered\n目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt",
+      "fix": "在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。",
+      "regression": "两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。",
+      "command": "node .tmp-audit-2026-11-30/evidence/evidence-review.mjs",
+      "copy": "# N05 增量评审提示与覆盖校验使用了不同的目标文件集合\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。\n\n源码：lib/subagents.js:272、lib/subagents.js:329、lib/subagents.js:333、lib/subagents.js:404、lib/subagents.js:413\n\n触发条件：\nscope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。\n\n预期行为：\n按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。\n\n实际行为：\nrunAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。\n\n根因与当前代码链路：\n输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。\n\n代码示意：\n// 提示\n'必须逐一读取的目标文件…' + JSON.stringify(plan.targets)\n'轮转审计文件…不要求 readEvidence'\n// 校验\nconst targets = reviewTargets(flow)\n\n影响与边界：\n多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。\n\n反证检查：\n夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。\n\n执行验证：\n生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。\n\n验证输出：\ncoverage: uncovered\n目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。\n\n修复验收与回归要求：\n两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N05 增量评审提示与覆盖校验使用了不同的目标文件集合\n\n# N05 增量评审提示与覆盖校验使用了不同的目标文件集合\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。\n\n源码：lib/subagents.js:272、lib/subagents.js:329、lib/subagents.js:333、lib/subagents.js:404、lib/subagents.js:413\n\n触发条件：\nscope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。\n\n预期行为：\n按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。\n\n实际行为：\nrunAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。\n\n根因与当前代码链路：\n输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。\n\n代码示意：\n// 提示\n'必须逐一读取的目标文件…' + JSON.stringify(plan.targets)\n'轮转审计文件…不要求 readEvidence'\n// 校验\nconst targets = reviewTargets(flow)\n\n影响与边界：\n多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。\n\n反证检查：\n夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。\n\n执行验证：\n生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。\n\n验证输出：\ncoverage: uncovered\n目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。\n\n修复验收与回归要求：\n两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/subagents.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N06",
+      "priority": "P1",
+      "family": "C",
+      "title": "运行验收未核对实际命令与当前 AC 声明的覆盖关系",
+      "plain": "一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。",
+      "locations": [
+        [
+          "lib/acceptance.js",
+          270
+        ],
+        [
+          "lib/acceptance.js",
+          556
+        ],
+        [
+          "lib/acceptance.js",
+          607
+        ],
+        [
+          "lib/acceptance.js",
+          621
+        ],
+        [
+          "lib/acceptance.js",
+          634
+        ]
+      ],
+      "trigger": "AC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。",
+      "expected": "当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。",
+      "actual": "evidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。",
+      "mechanism": "S1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。",
+      "code": "if (!commandAuthorized(command, allowedCommands)) return { status: 'uncovered', ... }\nconst proof = evidenceProof(entry, runtime, allowedCommands)\nreturn result('pass', '当前代码版本的执行证据已核验')",
+      "impact": "验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。",
+      "counter": "B 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。",
+      "validation": "生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。",
+      "output": "声明：AC-1.commands = [\"node test/a.mjs\"]\n全局：[\"node test/a.mjs\", \"node test/b.mjs\"]\n结果：{\"id\":\"AC-1\",\"status\":\"pass\",\"command\":\"node test/b.mjs\"}",
+      "fix": "以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。",
+      "regression": "全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。",
+      "command": "node .tmp-audit-2026-11-30/evidence/evidence-review.mjs",
+      "copy": "# N06 运行验收未核对实际命令与当前 AC 声明的覆盖关系\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。\n\n源码：lib/acceptance.js:270、lib/acceptance.js:556、lib/acceptance.js:607、lib/acceptance.js:621、lib/acceptance.js:634\n\n触发条件：\nAC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。\n\n预期行为：\n当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。\n\n实际行为：\nevidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。\n\n根因与当前代码链路：\nS1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。\n\n代码示意：\nif (!commandAuthorized(command, allowedCommands)) return { status: 'uncovered', ... }\nconst proof = evidenceProof(entry, runtime, allowedCommands)\nreturn result('pass', '当前代码版本的执行证据已核验')\n\n影响与边界：\n验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。\n\n反证检查：\nB 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。\n\n执行验证：\n生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。\n\n验证输出：\n声明：AC-1.commands = [\"node test/a.mjs\"]\n全局：[\"node test/a.mjs\", \"node test/b.mjs\"]\n结果：{\"id\":\"AC-1\",\"status\":\"pass\",\"command\":\"node test/b.mjs\"}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。\n\n修复验收与回归要求：\n全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N06 运行验收未核对实际命令与当前 AC 声明的覆盖关系\n\n# N06 运行验收未核对实际命令与当前 AC 声明的覆盖关系\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。\n\n源码：lib/acceptance.js:270、lib/acceptance.js:556、lib/acceptance.js:607、lib/acceptance.js:621、lib/acceptance.js:634\n\n触发条件：\nAC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。\n\n预期行为：\n当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。\n\n实际行为：\nevidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。\n\n根因与当前代码链路：\nS1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。\n\n代码示意：\nif (!commandAuthorized(command, allowedCommands)) return { status: 'uncovered', ... }\nconst proof = evidenceProof(entry, runtime, allowedCommands)\nreturn result('pass', '当前代码版本的执行证据已核验')\n\n影响与边界：\n验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。\n\n反证检查：\nB 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。\n\n执行验证：\n生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。\n\n验证输出：\n声明：AC-1.commands = [\"node test/a.mjs\"]\n全局：[\"node test/a.mjs\", \"node test/b.mjs\"]\n结果：{\"id\":\"AC-1\",\"status\":\"pass\",\"command\":\"node test/b.mjs\"}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。\n\n修复验收与回归要求：\n全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/acceptance.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N07",
+      "priority": "P2",
+      "family": "D",
+      "title": "同轮既改动又重报同一发现时，持续轮数被重置",
+      "plain": "一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。",
+      "locations": [
+        [
+          "lib/ledger.js",
+          89
+        ],
+        [
+          "lib/ledger.js",
+          106
+        ],
+        [
+          "lib/ledger.js",
+          129
+        ]
+      ],
+      "trigger": "同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。",
+      "expected": "保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。",
+      "actual": "同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。",
+      "mechanism": "注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。",
+      "code": "const hit = touchedByHunk(ranges, entry.file, entry.line)\n// hit → state: fixed\nif (existing && existing.state !== 'refuted' && existing.state !== 'fixed') { /* persisting */ }\n// else → firstSeenRound: round, rounds: 1, state: open",
+      "impact": "持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。",
+      "counter": "真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。",
+      "validation": "生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。",
+      "output": "before: firstSeenRound=1, rounds=2, state=persisting\nafter: firstSeenRound=3, rounds=1, state=open\nadded=[同一ID], persisting=[]",
+      "fix": "以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。",
+      "regression": "同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。",
+      "command": "node .tmp-audit-2026-11-30/evidence/evidence-review.mjs",
+      "copy": "# N07 同轮既改动又重报同一发现时，持续轮数被重置\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。\n\n源码：lib/ledger.js:89、lib/ledger.js:106、lib/ledger.js:129\n\n触发条件：\n同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。\n\n预期行为：\n保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。\n\n实际行为：\n同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。\n\n根因与当前代码链路：\n注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。\n\n代码示意：\nconst hit = touchedByHunk(ranges, entry.file, entry.line)\n// hit → state: fixed\nif (existing && existing.state !== 'refuted' && existing.state !== 'fixed') { /* persisting */ }\n// else → firstSeenRound: round, rounds: 1, state: open\n\n影响与边界：\n持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。\n\n反证检查：\n真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。\n\n执行验证：\n生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。\n\n验证输出：\nbefore: firstSeenRound=1, rounds=2, state=persisting\nafter: firstSeenRound=3, rounds=1, state=open\nadded=[同一ID], persisting=[]\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。\n\n修复验收与回归要求：\n同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N07 同轮既改动又重报同一发现时，持续轮数被重置\n\n# N07 同轮既改动又重报同一发现时，持续轮数被重置\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。\n\n源码：lib/ledger.js:89、lib/ledger.js:106、lib/ledger.js:129\n\n触发条件：\n同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。\n\n预期行为：\n保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。\n\n实际行为：\n同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。\n\n根因与当前代码链路：\n注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。\n\n代码示意：\nconst hit = touchedByHunk(ranges, entry.file, entry.line)\n// hit → state: fixed\nif (existing && existing.state !== 'refuted' && existing.state !== 'fixed') { /* persisting */ }\n// else → firstSeenRound: round, rounds: 1, state: open\n\n影响与边界：\n持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。\n\n反证检查：\n真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。\n\n执行验证：\n生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。\n\n验证输出：\nbefore: firstSeenRound=1, rounds=2, state=persisting\nafter: firstSeenRound=3, rounds=1, state=open\nadded=[同一ID], persisting=[]\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。\n\n修复验收与回归要求：\n同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/ledger.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N08",
+      "priority": "P2",
+      "family": "D",
+      "title": "快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要",
+      "plain": "保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。",
+      "locations": [
+        [
+          "lib/write.js",
+          83
+        ],
+        [
+          "lib/write.js",
+          91
+        ],
+        [
+          "lib/hub.js",
+          55
+        ],
+        [
+          "lib/hub.js",
+          130
+        ]
+      ],
+      "trigger": "已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。",
+      "expected": "活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。",
+      "actual": "写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。",
+      "mechanism": "成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。",
+      "code": "try { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }\nnotePersisted(flow, file)\n// Hub\ncached.set(flow.id + '.json', { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })",
+      "impact": "同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。",
+      "counter": "验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。",
+      "validation": "隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。",
+      "output": "{\"persistError\":\"EIO: isolated snapshot fault\",\"diskFinished\":false,\"hubFinished\":true,\"repeatedHubFinished\":true}",
+      "fix": "只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。",
+      "regression": "成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。",
+      "command": "node .tmp-audit-2026-11-30/state/cache-check.mjs",
+      "copy": "# N08 快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。\n\n源码：lib/write.js:83、lib/write.js:91、lib/hub.js:55、lib/hub.js:130\n\n触发条件：\n已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。\n\n预期行为：\n活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。\n\n实际行为：\n写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。\n\n根因与当前代码链路：\n成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。\n\n代码示意：\ntry { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }\nnotePersisted(flow, file)\n// Hub\ncached.set(flow.id + '.json', { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })\n\n影响与边界：\n同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。\n\n反证检查：\n验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。\n\n执行验证：\n隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。\n\n验证输出：\n{\"persistError\":\"EIO: isolated snapshot fault\",\"diskFinished\":false,\"hubFinished\":true,\"repeatedHubFinished\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/state/cache-check.mjs\n\n建议修复方向：\n只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。\n\n修复验收与回归要求：\n成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N08 快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要\n\n# N08 快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。\n\n源码：lib/write.js:83、lib/write.js:91、lib/hub.js:55、lib/hub.js:130\n\n触发条件：\n已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。\n\n预期行为：\n活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。\n\n实际行为：\n写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。\n\n根因与当前代码链路：\n成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。\n\n代码示意：\ntry { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }\nnotePersisted(flow, file)\n// Hub\ncached.set(flow.id + '.json', { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })\n\n影响与边界：\n同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。\n\n反证检查：\n验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。\n\n执行验证：\n隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。\n\n验证输出：\n{\"persistError\":\"EIO: isolated snapshot fault\",\"diskFinished\":false,\"hubFinished\":true,\"repeatedHubFinished\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/state/cache-check.mjs\n\n建议修复方向：\n只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。\n\n修复验收与回归要求：\n成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/write.js、lib/hub.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N09",
+      "priority": "P3",
+      "family": "E",
+      "title": "合法的双点前缀文件名被当成项目外路径",
+      "plain": "项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。",
+      "locations": [
+        [
+          "lib/scope.js",
+          299
+        ],
+        [
+          "lib/scope.js",
+          304
+        ],
+        [
+          "lib/guard.js",
+          122
+        ],
+        [
+          "lib/guard.js",
+          125
+        ]
+      ],
+      "trigger": "项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。",
+      "expected": "返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。",
+      "actual": "normalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。",
+      "mechanism": "rel.startsWith('..') 将字符前缀误当路径段边界，没有区分 '..'、'../' 与 '..notes.txt'。",
+      "code": "if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null\nif (rel.startsWith('..')) return absolute.replaceAll(sep, '/')",
+      "impact": "特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。",
+      "counter": "对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。",
+      "validation": "主会话执行纯路径规范化验证 path-prefix.mjs exit 0。",
+      "output": "src/a.js → scope=\"src/a.js\"\n..notes.txt → scope=null\n..缓存/说明.txt → scope=null",
+      "fix": "按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。",
+      "regression": "..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。",
+      "command": "node .tmp-audit-2026-11-30/path-prefix.mjs",
+      "copy": "# N09 合法的双点前缀文件名被当成项目外路径\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P3；根因族：E 路径边界分类；状态：已确认，待修复\n\n不用懂代码也能看懂：项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。\n\n源码：lib/scope.js:299、lib/scope.js:304、lib/guard.js:122、lib/guard.js:125\n\n触发条件：\n项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。\n\n预期行为：\n返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。\n\n实际行为：\nnormalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。\n\n根因与当前代码链路：\nrel.startsWith('..') 将字符前缀误当路径段边界，没有区分 '..'、'../' 与 '..notes.txt'。\n\n代码示意：\nif (!rel || rel.startsWith('..') || isAbsolute(rel)) return null\nif (rel.startsWith('..')) return absolute.replaceAll(sep, '/')\n\n影响与边界：\n特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。\n\n反证检查：\n对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。\n\n执行验证：\n主会话执行纯路径规范化验证 path-prefix.mjs exit 0。\n\n验证输出：\nsrc/a.js → scope=\"src/a.js\"\n..notes.txt → scope=null\n..缓存/说明.txt → scope=null\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/path-prefix.mjs\n\n建议修复方向：\n按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。\n\n修复验收与回归要求：\n..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。",
+      "requirement": "修复需求稿：N09 合法的双点前缀文件名被当成项目外路径\n\n# N09 合法的双点前缀文件名被当成项目外路径\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P3；根因族：E 路径边界分类；状态：已确认，待修复\n\n不用懂代码也能看懂：项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。\n\n源码：lib/scope.js:299、lib/scope.js:304、lib/guard.js:122、lib/guard.js:125\n\n触发条件：\n项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。\n\n预期行为：\n返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。\n\n实际行为：\nnormalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。\n\n根因与当前代码链路：\nrel.startsWith('..') 将字符前缀误当路径段边界，没有区分 '..'、'../' 与 '..notes.txt'。\n\n代码示意：\nif (!rel || rel.startsWith('..') || isAbsolute(rel)) return null\nif (rel.startsWith('..')) return absolute.replaceAll(sep, '/')\n\n影响与边界：\n特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。\n\n反证检查：\n对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。\n\n执行验证：\n主会话执行纯路径规范化验证 path-prefix.mjs exit 0。\n\n验证输出：\nsrc/a.js → scope=\"src/a.js\"\n..notes.txt → scope=null\n..缓存/说明.txt → scope=null\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/path-prefix.mjs\n\n建议修复方向：\n按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。\n\n修复验收与回归要求：\n..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n范围建议：lib/scope.js、lib/guard.js及对应回归测试。实施前收敛精确文件范围，并读取当前项目脚本确定实际验证命令。\n\n验收要求：..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。\n\n这是待评估的修复输入，不是已冻结的 scope。"
+    },
+    {
+      "id": "N10",
+      "priority": "P1",
+      "family": "C",
+      "title": "评审交件不跑门禁校验，签收时才硬拒",
+      "plain": "评审报告提交时一切正常、按钮也出现了，用户点「通过」才报错；同一份报告在交件侧和签收侧得到相反结论。",
+      "locations": [
+        [
+          "lib/index.js",
+          2341
+        ],
+        [
+          "lib/flow.js",
+          536
+        ]
+      ],
+      "trigger": "评审报告里的 basis.quote 与源码行不完全一致（例如去掉了行首缩进），Agent 提交 flowgate_review。",
+      "expected": "交件时就告诉 Agent「这份报告签收不过，因为 X」，不让用户看到一个点不动的按钮。",
+      "actual": "flowgate_review 返回 submitted、blocking=0、门禁按钮出现；用户点「通过」或「接受建议」时抛错：这些评审角度的发现全部未核实（位置与描述对不上）：正确性；请让评审补上能对上的证据后重新提交。",
+      "mechanism": "flowgate_review 的 execute 落盘后直接 submitGate，全程不调 gateValidation；未核实判定只在签收路径 lib/flow.js:536 的 passGate 里执行。两份判定入口，只有一份在交件时跑。",
+      "code": "// lib/index.js:2341-2374  flowgate_review.execute\nawait saveFlow(...)\nreturn submitGate(flow, 'review', outcome)   // 没有 gateValidation\n\n// lib/flow.js:536-541\nif (flow.stage === 'S3' && decision !== 'skip') {\n  if (unverifiedAngles.length) throw new Error(...)\n}",
+      "impact": "用户点不动门禁、Agent 不知道原因、流程卡死。2026-11-30 的 N01 修复流程就是这样被放弃的（快照 gateBlockers 记录原文）。",
+      "counter": "同一份报告在交件侧返回 blocking=0，在签收侧抛错，两者不可能同时正确；快照 .dsh-flowgate/flows/f_73428fb9-393.json:14499 有 gateBlockers 原文，排除「只是文案问题」。",
+      "validation": "本次流程真实发生：flowgate_review 返回 submitted/blocking=0，随后用户点接受建议收到上述错误。",
+      "output": "submitted / blocking=0 / gateId gate_550f598f\n点按钮 → 这些评审角度的发现全部未核实（位置与描述对不上）：正确性；…",
+      "command": "读 .dsh-flowgate/flows/f_73428fb9-393.json 的 gateBlockers 与 lib/index.js:2341-2374",
+      "fix": "交件时也跑一次 gateValidation，blocking>0 时不 submitGate，把原因写进工具返回值让 Agent 当场改。",
+      "regression": "构造一份含未核实角度的评审报告，flowgate_review 必须返回可读的拒绝原因且不出现门禁按钮；合格报告仍能正常提交。",
+      "copy": "# N10 评审交件不跑门禁校验，签收时才硬拒\n\n基线：0.2.3 / 工作区未提交\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审报告提交时一切正常、按钮也出现了，用户点「通过」才报错。\n\n源码：lib/index.js:2341、lib/flow.js:536\n\n触发条件：评审报告里的 basis.quote 与源码行不完全一致，Agent 提交 flowgate_review。\n\n预期行为：交件时就告诉 Agent 这份报告签收不过，不让用户看到点不动的按钮。\n\n实际行为：交件返回 submitted、blocking=0；点按钮抛错「这些评审角度的发现全部未核实（位置与描述对不上）：正确性」。\n\n根因：flowgate_review 落盘后直接 submitGate，不调 gateValidation；未核实判定只在 passGate 里跑。\n\n影响：用户点不动、Agent 不知道、流程卡死。2026-11-30 的 N01 修复流程因此被放弃。\n\n修复方向：交件时也跑 gateValidation，blocking>0 时把原因写进工具返回值。\n\n回归要求：含未核实角度的报告交件即被拒并给出原因；合格报告仍能提交。",
+      "requirement": "修复需求稿：N10 评审交件不跑门禁校验，签收时才硬拒\n\n目标：让评审报告在交件那一刻就得到与签收一致的判定。\n\n范围：lib/index.js 的 flowgate_review 分支、lib/flow.js 的门禁校验入口；不改未核实判定规则本身。\n\n验收：未核实角度存在时 flowgate_review 不返回 submitted，且返回值含可读原因；合格报告仍能提交并出现门禁按钮。"
+    },
+    {
+      "id": "N11",
+      "priority": "P1",
+      "family": "C",
+      "title": "未核实角度没有「重提评审」出口，错误也不回传 Agent",
+      "plain": "报错让评审补证据重提，可界面上没有这个按钮；错误只回到浏览器，正在等待的 Agent 一直睡着。",
+      "locations": [
+        [
+          "lib/client.js",
+          3300
+        ],
+        [
+          "lib/decisions.js",
+          743
+        ]
+      ],
+      "trigger": "N10 触发之后，用户想按报错提示「让评审补上证据重新提交」。",
+      "expected": "门禁上有一个「让评审重提」的动作，或至少把失败原因写进流程事件并唤醒等待中的 Agent。",
+      "actual": "S3 门禁只有通过 / 接受建议 / 退回开发修复三个按钮；退回开发会清空评审报告（flow.review = null），必须重走一整轮 S3。错误只回浏览器，卡在 flowgate_wait 的 Agent 收不到。",
+      "mechanism": "门禁动作集合与失败原因没有闭环：判定在服务端，动作在客户端，失败文案建议的动作不在动作集合里。",
+      "code": "// lib/client.js:3300-3309  S3 门禁按钮\ngate('pass') / gate('accept-risk') / gate('back', 'S2')\n\n// lib/decisions.js:743  退回清空评审\nflow.review = null",
+      "impact": "形成死锁：用户点不动、Agent 叫不醒、唯一出路要重做一整轮评审。本次流程的结局就是用户放弃。",
+      "counter": "已核对 S3 门禁渲染分支与快捷面板（lib/client.js:3887-3890），两处都没有重提评审的动作；gateBlockers 只被渲染成文案，没有对应按钮。",
+      "validation": "本次流程真实发生：点接受建议被拒后无可用动作，14:33 用户放弃流程。",
+      "output": "S3 门禁动作：pass / accept-risk / back(S2)\ngateBlockers：这些评审角度的发现全部未核实…请让评审补上能对上的证据后重新提交。",
+      "command": "读 lib/client.js:3300-3309 与 lib/decisions.js:743",
+      "fix": "补「让评审重提」动作；门禁失败写 flow 事件并唤醒等待中的 Agent。",
+      "regression": "存在未核实角度时，门禁上出现重提动作；点它后评审可重新提交且不清空已有报告。",
+      "copy": "# N11 未核实角度没有「重提评审」出口，错误也不回传 Agent\n\n基线：0.2.3 / 工作区未提交\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：报错让评审补证据重提，可界面上没有这个按钮；错误只回到浏览器，Agent 一直睡着。\n\n源码：lib/client.js:3300、lib/decisions.js:743\n\n触发条件：N10 触发之后，用户按提示想让评审重提。\n\n预期行为：门禁上有重提动作，或至少把失败原因写进事件并唤醒 Agent。\n\n实际行为：只有通过/接受建议/退回开发修复；退回会清空评审，要重走一整轮 S3。\n\n影响：死锁。本次流程的结局就是用户放弃。\n\n修复方向：补重提动作；门禁失败写事件并唤醒 Agent。\n\n回归要求：未核实角度存在时门禁出现重提动作，点后不清空已有报告。",
+      "requirement": "修复需求稿：N11 未核实角度没有「重提评审」出口，错误也不回传 Agent\n\n目标：让失败原因有对应动作，并让等待中的 Agent 收到。\n\n范围：lib/client.js 的 S3 门禁动作渲染、lib/decisions.js 的门禁失败分支、等待器唤醒。\n\n验收：存在未核实角度时门禁出现「让评审重提」；点击后流程不停在死锁态，Agent 收到失败原因。"
+    },
+    {
+      "id": "N12",
+      "priority": "P2",
+      "family": "C",
+      "title": "accept-risk 被「未核实角度」检查误伤",
+      "plain": "用户明确表示「这些建议我接受，带风险进测试」，系统仍然用「证据不够」把他挡回去。",
+      "locations": [
+        [
+          "lib/flow.js",
+          536
+        ]
+      ],
+      "trigger": "S3 门禁上用户点「接受 N 条建议并进入测试」（decision=accept-risk）。",
+      "expected": "接受建议即放行进入 S4，并把被接受的建议记进流程。",
+      "actual": "与 pass 一样被未核实检查拦下，抛同一句错误。",
+      "mechanism": "条件是 decision !== 'skip'，accept-risk 不在豁免名单里；而 accept-risk 的语义本身就是「带着风险通过」。",
+      "code": "// lib/flow.js:536\nif (flow.stage === 'S3' && decision !== 'skip') {\n  if (unverifiedAngles.length) throw new Error(...)\n}",
+      "impact": "用户在「接受风险」这条路上没有出口，只能退回开发重做；与 N10/N11 一起构成完整死锁。",
+      "counter": "accept-risk 与 skip 都是「带风险推进」的语义，前者被拦后者放行，判定不一致；本次流程点接受建议确实收到同一句未核实错误。",
+      "validation": "本次流程真实发生：点「接受 4 条建议并进入测试」返回未核实错误。",
+      "output": "decision=accept-risk → 这些评审角度的发现全部未核实…",
+      "command": "读 lib/flow.js:536 与 lib/decisions.js:397",
+      "fix": "accept-risk 与 skip 一样豁免未核实检查；接受行为写进事件与账本。",
+      "regression": "存在未核实角度时 accept-risk 能推进到 S4，且账本记录被接受的建议条数。",
+      "copy": "# N12 accept-risk 被「未核实角度」检查误伤\n\n基线：0.2.3 / 工作区未提交\n严重度：P2；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：用户明确说「接受建议带风险进测试」，系统仍用「证据不够」挡回去。\n\n源码：lib/flow.js:536\n\n触发条件：S3 点「接受 N 条建议并进入测试」。\n\n预期行为：放行进 S4 并记录被接受的建议。\n\n实际行为：与 pass 一样被拦，抛未核实错误。\n\n根因：条件只豁免 skip，没豁免 accept-risk。\n\n修复方向：accept-risk 与 skip 一起豁免；接受行为写事件。\n\n回归要求：存在未核实角度时 accept-risk 能进 S4 且账本记录条数。",
+      "requirement": "修复需求稿：N12 accept-risk 被「未核实角度」检查误伤\n\n目标：让「接受风险」这条路径真的能推进。\n\n范围：lib/flow.js 的门禁校验条件、lib/decisions.js 的 accept-risk 分支。\n\n验收：未核实角度存在时 accept-risk 推进到 S4，账本记录被接受条数。"
+    },
+    {
+      "id": "N13",
+      "priority": "P2",
+      "family": "C",
+      "title": "basis.quote 要求逐字符整行（含缩进），提示与 schema 都没说",
+      "plain": "评审引用源码时少写了行首几个空格，整条角度的发现就被判成「位置与描述对不上」。",
+      "locations": [
+        [
+          "lib/findings.js",
+          76
+        ]
+      ],
+      "trigger": "Agent 在评审发现里写 basis.quote，引用源码行时去掉了行首缩进（很自然的写法）。",
+      "expected": "引用能对上就行；或至少在工具 schema 与评审提示里写清「必须与源码行逐字符一致，含缩进」。",
+      "actual": "source.lines.includes(quote) 为 false，整个角度的发现全部标为未核实，进而触发 N10/N11 的死锁。",
+      "mechanism": "判定用整行精确包含，没有任何归一化（trim、缩进容忍）；要求也没有写进 schema 描述，Agent 只能靠踩坑学会。",
+      "code": "// lib/findings.js:76\nif (typeof quote === 'string' && !source.lines.includes(quote)) {\n  unverified.push('basis.quote 不是 ' + file + ' 中真实存在的一行')\n}",
+      "impact": "每个 Agent 都会踩一次，代价是重走一整轮 S3；本次流程的「正确性」角度 4 条发现全部因此未核实。",
+      "counter": "同一条发现的 file 与 line 是对的，只有缩进不同；说明是匹配严格度问题，不是引用错误。",
+      "validation": "本次流程真实发生：lib/hub.js:164 的行首有 5 个空格，引文去掉了缩进，4 条发现全部 unverified。",
+      "output": "quote: rollbacks: flow.rollbacks ?? emptyRollbacks(),\nsource.lines[163]:      rollbacks: flow.rollbacks ?? emptyRollbacks(),\n→ unverified: true",
+      "command": "读 lib/findings.js:70-80 与快照第 377 行 unverifiedReason",
+      "fix": "匹配时忽略首尾空白（或按 trim 后比较），同时把要求写进 schema 描述。",
+      "regression": "引文带/不带缩进都能匹配到同一行；确实不存在的引文仍判未核实。",
+      "copy": "# N13 basis.quote 要求逐字符整行（含缩进），提示与 schema 都没说\n\n基线：0.2.3 / 工作区未提交\n严重度：P2；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审引用源码时少写行首空格，整条角度的发现就被判成对不上。\n\n源码：lib/findings.js:76\n\n触发条件：basis.quote 去掉了行首缩进。\n\n预期行为：引用能对上即可，或在 schema 里写清要求。\n\n实际行为：整个角度全部未核实，触发 N10/N11 死锁。\n\n修复方向：匹配忽略首尾空白；要求写进 schema 描述。\n\n回归要求：带/不带缩进都能匹配，不存在的引文仍判未核实。",
+      "requirement": "修复需求稿：N13 basis.quote 要求逐字符整行（含缩进），提示与 schema 都没说\n\n目标：让引用匹配对缩进不敏感，并让要求可被 Agent 读到。\n\n范围：lib/findings.js 的引文匹配、lib/index.js 里评审工具的 schema 描述。\n\n验收：带缩进与不带缩进都能匹配同一行；不存在的引文仍判未核实并给出原因。"
+    },
+    {
+      "id": "N14",
+      "priority": "P2",
+      "family": "B",
+      "title": "门禁按钮不看 gateBlockers，永远可点，原因藏在别处",
+      "plain": "门禁明明过不了，按钮还是亮的；用户点下去才知道不行，原因写在另一张卡片里。",
+      "locations": [
+        [
+          "lib/client.js",
+          3153
+        ],
+        [
+          "lib/client.js",
+          2315
+        ]
+      ],
+      "trigger": "流程存在 gateBlockers（例如未核实角度）时打开工作台。",
+      "expected": "有 blocker 时按钮禁用，原因直接写在按钮旁。",
+      "actual": "ready = waiting || gatePending，与 blocker 无关；按钮高亮可点，拦截原因渲染在「门禁模式」卡片里。",
+      "mechanism": "可用性判断只看「门禁在等」，不看「门禁能不能过」；两处状态没有共享同一份判据。",
+      "code": "// lib/client.js:3153\nconst ready = waiting || gatePending\n\n// lib/client.js:2315-2318  原因渲染在门禁模式卡片\n这一关没有自动通过，因为：…",
+      "impact": "用户必须点一次才知道不行；与 N10/N11 叠加时，用户会反复点击、反复报错。",
+      "counter": "同一次渲染里 ready 与 gateBlockers 都拿到了，代码却没有把它们连起来，属于实现遗漏而非信息缺失。",
+      "validation": "本次流程真实发生：门禁有 blocker 时按钮仍高亮，点击后才报错。",
+      "output": "ready=true；gateBlockers.items=[\"这些评审角度的发现全部未核实…\"]",
+      "command": "读 lib/client.js:3153 与 2315-2318",
+      "fix": "ready 并入 blocker 判据；blocker 存在时禁用按钮并把原因移到按钮旁。",
+      "regression": "有 blocker 时按钮为禁用态且原因可见；无 blocker 时行为不变。",
+      "copy": "# N14 门禁按钮不看 gateBlockers，永远可点，原因藏在别处\n\n基线：0.2.3 / 工作区未提交\n严重度：P2；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：门禁过不了按钮还是亮的，点下去才知道不行。\n\n源码：lib/client.js:3153、lib/client.js:2315\n\n触发条件：存在 gateBlockers 时打开工作台。\n\n预期行为：按钮禁用，原因写在按钮旁。\n\n实际行为：ready 只看 waiting，按钮可点，原因在门禁模式卡片里。\n\n修复方向：ready 并入 blocker 判据。\n\n回归要求：有 blocker 时禁用且原因可见，无 blocker 行为不变。",
+      "requirement": "修复需求稿：N14 门禁按钮不看 gateBlockers，永远可点，原因藏在别处\n\n目标：让按钮可用性与门禁可通过性一致。\n\n范围：lib/client.js 的门禁渲染与 ready 计算。\n\n验收：有 blocker 时按钮禁用且原因可见；无 blocker 时按钮行为不变。"
+    },
+    {
+      "id": "N15",
+      "priority": "P2",
+      "family": "A",
+      "title": "S3 只读 shell 与「AC 必须给出可执行命令」冲突",
+      "plain": "评审阶段被禁止跑任何命令，可验收标准又要求每条都有命令证据；评审只能引用开发阶段的结果。",
+      "locations": [
+        [
+          "lib/shellchain.js",
+          296
+        ],
+        [
+          "lib/index.js",
+          2449
+        ]
+      ],
+      "trigger": "S3 阶段在 shell 里执行 node scripts/node-test.mjs test/rollback.test.mjs（scope.commands 里已列出的验证命令）。",
+      "expected": "评审能复跑 scope 里声明的只读验证命令，独立核对证据。",
+      "actual": "被拒：当前处于 S3（评审）阶段，只允许只读 shell 命令：…。评审只能引用 S2 阶段的执行结果，或大量读源码取证。",
+      "mechanism": "SHELL_READONLY 白名单按「命令形态」判只读，不认 scope.commands 的授权；阶段守卫与验收方案没有共享同一份命令清单。",
+      "code": "// lib/shellchain.js:296\nconst SHELL_READONLY = /^(pwd|ls|cat|head|tail|wc|echo|git (status|diff|log|show|rev-parse|ls-files))\\b/",
+      "impact": "评审证据只能二手引用；同时迫使评审大量读源码，token 成本显著上升。本次流程 S3 未跑成任何一条验证命令。",
+      "counter": "同一条命令在 S2 放行、在 S3 被拒，而 scope.commands 在冻结后不变；说明差别来自阶段白名单而非命令本身。",
+      "validation": "本次流程真实发生：S3 执行 node scripts/node-test.mjs test/rollback.test.mjs 被阶段守卫拒绝。",
+      "output": "当前处于 S3（评审）阶段，只允许只读 shell 命令：…变更性命令只有一条通道：在需求文档的 scope.commands 里列出它",
+      "command": "读 lib/shellchain.js:290-310",
+      "fix": "S3/S4 放行 scope.commands 中已声明的命令（或单独维护评审复跑白名单）。",
+      "regression": "scope.commands 里的命令在 S3 可执行；未声明的变更性命令仍被拒。",
+      "copy": "# N15 S3 只读 shell 与「AC 必须给出可执行命令」冲突\n\n基线：0.2.3 / 工作区未提交\n严重度：P2；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审阶段禁止跑命令，可验收标准又要求命令证据。\n\n源码：lib/shellchain.js:296、lib/index.js:2449\n\n触发条件：S3 执行 scope.commands 里已声明的验证命令。\n\n预期行为：评审能复跑只读验证命令。\n\n实际行为：被阶段守卫拒绝，评审只能引用 S2 结果或大量读源码。\n\n修复方向：S3/S4 放行 scope.commands 里已声明的命令。\n\n回归要求：声明过的命令在 S3 可执行，未声明的变更性命令仍被拒。",
+      "requirement": "修复需求稿：N15 S3 只读 shell 与「AC 必须给出可执行命令」冲突\n\n目标：让评审能独立复跑已授权的验证命令。\n\n范围：lib/shellchain.js 的阶段白名单，与 scope.commands 的授权打通。\n\n验收：scope.commands 中的命令在 S3 可执行；未声明的变更性命令仍被拒。"
+    }
+  ],
+  "families": {
+    "A": "工具与路由契约",
+    "B": "客户端请求生命周期与时序",
+    "C": "评审和验收的输入输出契约",
+    "D": "账本与持久化状态一致性",
+    "E": "路径边界分类"
+  },
+  "fullText": "dsh-flowgate · 当前代码问题合并核验报告\n日期：2026-11-30\n版本：0.2.2\nHEAD：37a2fecc9574ccd289faa00575bebf7b26b433b2\n确认9项：P1 4 / P2 4 / P3 1，全部待修复。\ncheck exit0；test exit0，25套件全部PASS。\n真实GUI与运行宿主同版未覆盖。\n\n# N01 无回退记录时，状态工具返回值违反输出 schema\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：刚接手一个尚未启动流程的会话，查询状态就可能报错，无法正常获知是否已有流程。\n\n源码：lib/index.js:892、lib/index.js:1002、lib/rollback.js:253\n\n触发条件：\n当前会话没有流程，或流程尚无回退记录，调用 flowgate_status。\n\n预期行为：\n状态查询成功返回未启动或当前流程状态；空回退记录符合工具输出契约。\n\n实际行为：\nemptyRollbacks() 返回 last: null，而注册 schema 将 last 声明为 object。主会话真实调用被宿主拒绝：value.rollbacks.last must be an object。\n\n根因与当前代码链路：\n空账构造函数与工具输出 schema 没有共享同一套可空约定；无流程分支直接返回空账。rollbackSummary() 的无记录分支也返回 null，不能只修无流程分支。\n\n代码示意：\n// lib/index.js:892\nlast: { type: 'object', ... }\n// lib/rollback.js:253\nreturn { total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: null, log: [] }\n\n影响与边界：\n接手会话时的必要状态读取失败；调用方收到的是工具校验错误。没有证据表明已发生回退且 last 为对象时也会失败。\n\n反证检查：\n已直接注册当前磁盘源码的工具并读取实际返回值，排除了仅由旧宿主版本造成的解释；现有 schema 静态结构检查仍通过，不能证明返回值一致。\n\n执行验证：\n主会话真实工具错误 + 当前源码注册夹具；client/repro.mjs exit 0。\n\n验证输出：\n{\"actualLast\":null,\"schemaLastType\":\"object\"}\n真实错误：tool \"flowgate_status\" returned invalid output: \"value.rollbacks.last\" must be an object\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n统一空记录契约：选定 last 可空或空对象，并同步构造、汇总、工具 schema、客户端和文档；用真实返回值跑输出校验。\n\n修复验收与回归要求：\n无流程、新流程零回退、已有回退、坏快照空账修复四种情况均应通过相同输出 schema。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N02 设置门禁等待上限的路由调用了不存在的函数\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：A 工具与路由契约；状态：已确认，待修复\n\n不用懂代码也能看懂：用户修改等待时长时会收到错误，合法设置也无法保存。\n\n源码：lib/routes.js:543、lib/index.js:542\n\n触发条件：\n在已有流程的会话中提交 setGateWaitMinutes，提供合法分钟数。\n\n预期行为：\n调用服务实例的工作区设置方法，保存等待上限并记录变更事件。\n\n实际行为：\n路由直接调用 setWorkspaceGateWaitMinutes(...)，当前模块没有该函数定义或导入。夹具返回 HTTP 409，错误为 setWorkspaceGateWaitMinutes is not defined；服务实例方法调用次数为 0。\n\n根因与当前代码链路：\n配置能力迁移到 service 后，按钮动作分支仍保留裸函数调用；try/catch 将 ReferenceError 包装为路由冲突响应。\n\n代码示意：\n// lib/routes.js:543\nconst result = setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)\n\n影响与边界：\n等待时长设置功能失效；默认等待机制是否正常属于另一条路径，本发现不声称所有门禁等待失效。\n\n反证检查：\n模拟服务显式提供正确实例方法，合法输入仍在调用它之前失败，排除参数越界和缺少服务依赖。\n\n执行验证：\n注册当前生产路由，以正常动作请求验证；client/repro.mjs exit 0。\n\n验证输出：\n{\"status\":409,\"error\":\"setWorkspaceGateWaitMinutes is not defined\",\"serviceMethodCalls\":0}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n动作分支通过 service.setWorkspaceGateWaitMinutes 调用统一配置入口，核对错误分支与事件内容。\n\n修复验收与回归要求：\n合法值保存成功、上下限有效、非法值按契约处理；检查真实服务方法调用和下一次等待读取新值。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N03 请求超时在响应头到达时提前结束，正文读取仍可永久挂起\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：宿主先返回响应头、正文迟迟不到时，页面可能一直转圈，后续刷新和按钮复位也等不到。\n\n源码：lib/client.js:1040、lib/client.js:1052、lib/client.js:1065、lib/client.js:1194、lib/client.js:1456、lib/client.js:1499\n\n触发条件：\nfetch 已收到响应头并 resolve，但随后 res.json() 的正文读取持续等待。\n\n预期行为：\n超时覆盖一次请求的完整读取和解析过程，届满后释放 pulling、actions 及忙碌状态，并允许重试。\n\n实际行为：\nfetchWithTimeout 在 fetch 返回 Response 后的 finally 中立即取消计时器，JSON 在调用方继续等待。受控正文挂起时 remainingTimers 为 0、signalAborted 为 false、pulling 为 true。\n\n根因与当前代码链路：\nResponse 可在正文读完前返回。当前计时器的生命周期只覆盖获取 Response，不覆盖调用方 res.json() 的 await。\n\n代码示意：\nreturn await fetch(url, request)\n// finally\ncancel(timer)\n// 调用方之后才读取\nconst view = await res.json()\n\n影响与边界：\n轮询停止安排下一次请求；动作及 postJson 路径也存在相同生命周期缺口。仅在响应正文持续不结束时触发，常规完整响应不会出现。\n\n反证检查：\n夹具先让响应头成功，再控制正文 Promise；计时器已取消且请求未中止，放行正文后正常结束，排除 fetch 本身超时或 JSON 直接抛错。\n\n执行验证：\nVM 内受控 fetch/timer 验证生产客户端逻辑；client/repro.mjs exit 0。未在真实浏览器中制造网络故障。\n\n验证输出：\n{\"remainingTimers\":0,\"signalAborted\":false,\"pulling\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n将正文读取纳入同一超时作用域，完整读取后再取消计时器；合并调用方取消与超时，并保证所有异常路径释放状态。\n\n修复验收与回归要求：\n响应头及时但正文停滞、正文截断、合法慢响应、调用方取消四种情况；轮询和写动作均需验证可恢复。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N04 操作响应到达后重新领序号，迟到旧快照会覆盖新状态\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：B 客户端请求生命周期与时序；状态：已确认，待修复\n\n不用懂代码也能看懂：连续操作或多个入口并发时，界面刚显示新状态，又可能被先前操作的迟到响应改回旧状态。\n\n源码：lib/client.js:1444、lib/client.js:1446、lib/client.js:1460\n\n触发条件：\n同一会话两个动作并发；服务先产生旧快照再产生新快照，但新响应先到客户端，旧响应后到。\n\n预期行为：\n已经接受的新服务状态不被较旧快照覆盖。\n\n实际行为：\n两个响应都在到达后调用 nextSeq(sessionId)，旧响应因晚到获得更大的序号，顺利覆盖 newer-state 为 older-state。\n\n根因与当前代码链路：\n本地序号表达的是响应到达顺序，而不是服务端状态先后；用于防旧轮询的保护被动作回包重新编号绕开。\n\n代码示意：\napplyUpdate(sessionId, nextSeq(sessionId), { view: data, actionError: null, connError: null, retryCount: 0 })\n\n影响与边界：\n可暂时显示过期阶段、门禁或配置。后续成功轮询可能纠正；不据此宣称磁盘状态已经倒退。\n\n反证检查：\n验证控制两个成功动作回包的顺序，均为同一会话有效响应；问题不依赖轮询失败。单一按钮忙碌保护也不能证明所有动作入口均串行。\n\n执行验证：\nVM 内双动作受控乱序；client/repro.mjs exit 0。\n\n验证输出：\n先接收：newer-state\n后接收：older-state\n最终界面：older-state\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/client/repro.mjs\n\n建议修复方向：\n采用服务端单调修订号，或按会话串行化动作并统一轮询与动作快照的时序判据；不要仅依赖回包时新领序号。\n\n修复验收与回归要求：\n旧动作晚到、新轮询与动作交错、跨会话独立操作、动作失败后的补拉，均不得回退已接受的服务修订。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N05 增量评审提示与覆盖校验使用了不同的目标文件集合\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：评审子代理照着提示完整检查本轮改动，仍可能被系统判定漏读文件，导致正常评审无法通过。\n\n源码：lib/subagents.js:272、lib/subagents.js:329、lib/subagents.js:333、lib/subagents.js:404、lib/subagents.js:413\n\n触发条件：\nscope 有 A、B 两文件，本轮 hunk 只涉及 A。子代理为 A 提供完整有效读取证据，B 按未改动轮转审计规则处理。\n\n预期行为：\n按同一个 reviewTargetPlan 校验 A 的必读证据；轮转审计遵守提示声明的不要求 readEvidence 规则。\n\n实际行为：\nrunAngle 使用 reviewTargets(flow) 获取全 scope，对 B 也要求读取记录、checkedFiles 和唯一首尾内容证据，最终将整角度判为 uncovered。\n\n根因与当前代码链路：\n输入提示已经采用增量 targets 与 audit 分组，结果校验仍沿用全 scope 目标。两个策略没有同步。\n\n代码示意：\n// 提示\n'必须逐一读取的目标文件…' + JSON.stringify(plan.targets)\n'轮转审计文件…不要求 readEvidence'\n// 校验\nconst targets = reviewTargets(flow)\n\n影响与边界：\n多文件 scope 的增量评审被迫全量读取并证明；遵守提示的输出可能持续失败。无 hunks 的全 scope 回退路径本来一致。\n\n反证检查：\n夹具 A 的真实首尾内容证据有效，错误只指向 B；没有 hunks 或自发提供全 scope 证据时可避开，不能扩展为所有评审必失败。\n\n执行验证：\n生产 runAngle + 纯内存只读宿主模拟；evidence-review.mjs exit 0。\n\n验证输出：\ncoverage: uncovered\n目标文件未完成读取或缺少有效内容证据：.tmp-audit-2026-11-30/evidence/b.txt\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n在一次评审中生成并复用同一个目标计划，提示与结果验证共同消费 targets/audit；明确审计文件的最低完成条件。\n\n修复验收与回归要求：\n两文件只改一文件、未改文件轮转、无 hunks 回退、必读文件漏读、证据错误五类组合。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N06 运行验收未核对实际命令与当前 AC 声明的覆盖关系\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P1；根因族：C 评审和验收的输入输出契约；状态：已确认，待修复\n\n不用懂代码也能看懂：一个获准执行、却没有声明用于这条验收标准的测试命令，也可能被计为该验收标准已经验证通过。\n\n源码：lib/acceptance.js:270、lib/acceptance.js:556、lib/acceptance.js:607、lib/acceptance.js:621、lib/acceptance.js:634\n\n触发条件：\nAC-1 的 verification.commands 只声明 A，全局授权清单包含 A、B。给 AC-1 提交当前快照、有效引用、正确方法、退出码 0，但 command 为 B 的模拟证据。\n\n预期行为：\n当前 AC 标为 uncovered，提示实际命令未在该 AC 的声明覆盖关系中。\n\n实际行为：\nevidenceProof 仅验证 commandAuthorized(command, allowedCommands)，B 因全局已授权而通过，AC-1 被标记 pass。\n\n根因与当前代码链路：\nS1 明确要求覆盖关系由 AC.verification.commands 声明，S4 运行判据只消费全局命令清单，未将 criterion.verification.commands 传入命令核验。\n\n代码示意：\nif (!commandAuthorized(command, allowedCommands)) return { status: 'uncovered', ... }\nconst proof = evidenceProof(entry, runtime, allowedCommands)\nreturn result('pass', '当前代码版本的执行证据已核验')\n\n影响与边界：\n验收覆盖可能被夸大，AC 声明的验证命令没有约束实际证据。本项只验证证据判定函数，没有执行 A/B、没有推进门禁。\n\n反证检查：\nB 不在全局授权、引用错误、方法不符、旧版本或非零退出码仍会被拒；问题是缺少 AC 与命令关系检查，而非全部证据检查失效。当前源码第270行明确声明覆盖关系只有 AC 一处来源。\n\n执行验证：\n生产 acceptanceLedger 的纯内存输入对照；evidence-review.mjs exit 0。\n\n验证输出：\n声明：AC-1.commands = [\"node test/a.mjs\"]\n全局：[\"node test/a.mjs\", \"node test/b.mjs\"]\n结果：{\"id\":\"AC-1\",\"status\":\"pass\",\"command\":\"node test/b.mjs\"}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以同一命令规范化规则同时检查全局授权与当前 AC 覆盖关系，包含目录后缀语义；环境受限探测是否也需归属当前 AC 应统一定义。\n\n修复验收与回归要求：\n全局授权但未覆盖当前 AC 必须 uncovered；声明匹配命令可通过；目录不同的同名命令不可混淆。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N07 同轮既改动又重报同一发现时，持续轮数被重置\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：一个问题连续几轮没有真正修好，只要这一轮改到了对应代码，它的历史就可能被当作新问题重新计数。\n\n源码：lib/ledger.js:89、lib/ledger.js:106、lib/ledger.js:129\n\n触发条件：\n同一发现第1、2轮持续存在；第3轮 hunk 覆盖发现所在行，但第3轮评审仍报告相同 finding ID。\n\n预期行为：\n保留 firstSeenRound:1，rounds:3，state:persisting，并进入 persisting 列表。\n\n实际行为：\n同轮预处理先置 fixed，重报分支见 fixed 后创建新案，变为 firstSeenRound:3、rounds:1、state:open，进入 added 列表。\n\n根因与当前代码链路：\n注释想处理的是前一轮已经 fixed 后的重新出现，实际分支无法区分历史 fixed 与本轮仅因 hunk 暂判 fixed。\n\n代码示意：\nconst hit = touchedByHunk(ranges, entry.file, entry.line)\n// hit → state: fixed\nif (existing && existing.state !== 'refuted' && existing.state !== 'fixed') { /* persisting */ }\n// else → firstSeenRound: round, rounds: 1, state: open\n\n影响与边界：\n持续历史、首次发现轮次及新增/持续统计错误。独立 stall 机制另有计数，未证明一定绕过改道上限。\n\n反证检查：\n真正经历前轮 fixed 且未重报后，本轮再出现应允许重开；本例前后 ID 一致，且未经历一个完成的 fixed 轮次。\n\n执行验证：\n生产 reconcileLedger 的三轮纯函数输入；evidence-review.mjs exit 0。\n\n验证输出：\nbefore: firstSeenRound=1, rounds=2, state=persisting\nafter: firstSeenRound=3, rounds=1, state=open\nadded=[同一ID], persisting=[]\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/evidence/evidence-review.mjs\n\n建议修复方向：\n以轮前状态判断是否真正重开；本轮 submitted 同 ID 的明确持续报告应优先于 hunk 的修复推断。\n\n修复验收与回归要求：\n同轮 hunk+重报持续计数、hunk 后不重报判 fixed、前轮已 fixed 后再出现重开，三种语义分别测试。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N08 快照写盘失败后，Hub 缓存把未落盘状态当作磁盘摘要\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P2；根因族：D 账本与持久化状态一致性；状态：已确认，待修复\n\n不用懂代码也能看懂：保存失败后，历史列表可能一直显示“已完成”，实际恢复出来却仍是“未完成”；反复刷新列表也未必纠正。\n\n源码：lib/write.js:83、lib/write.js:91、lib/hub.js:55、lib/hub.js:130\n\n触发条件：\n已有成功快照及 Hub 缓存；一次更新遇到暂时性写盘失败。之后该流程不在当前服务内存表，例如同进程重建服务实例。\n\n预期行为：\n活跃流程可以用内存覆盖，但磁盘摘要缓存只在成功写盘后更新；没有内存覆盖时应反映真实磁盘。\n\n实际行为：\n写失败后 persist 仍调用 notePersisted。rememberPersistedFlow 用旧磁盘签名搭配新内存摘要缓存，后续签名不变就跳过读盘。隔离验证磁盘 finished=false，空内存服务 Hub 连续两次返回 true。\n\n根因与当前代码链路：\n成功落盘通知没有受写盘结果约束，使缓存内容与用于失效判断的磁盘签名不再对应。\n\n代码示意：\ntry { writeJsonAtomic(file, flow) } catch (error) { flow.persistError = ... }\nnotePersisted(flow, file)\n// Hub\ncached.set(flow.id + '.json', { signature: fileSignature(file), summary: hubFlowSummary(null, flow), ... })\n\n影响与边界：\n同进程历史列表与恢复状态不一致，活动计数可能偏离实际。完整退出进程会清除模块缓存，没有证明跨进程重启后仍持续。\n\n反证检查：\n验证使用空 flows Map 的新服务，故障注入已恢复；readSnapshots 直接确认磁盘旧状态；重复两次列表查询均错误，排除了正常活跃内存覆盖。\n\n执行验证：\n隔离夹具仅对本次临时快照原子重命名注入 EIO，随后恢复函数；主会话复核运行 cache-check.mjs exit 0。\n\n验证输出：\n{\"persistError\":\"EIO: isolated snapshot fault\",\"diskFinished\":false,\"hubFinished\":true,\"repeatedHubFinished\":true}\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/state/cache-check.mjs\n\n建议修复方向：\n只有确认快照成功落盘才发出成功通知；失败或超限时使磁盘摘要缓存失效，内存覆盖与磁盘缓存明确分离。\n\n修复验收与回归要求：\n成功写盘、写失败但文件存在、首次写失败、超限不写、当前服务不再持有该流程后的查询与冷读取一致性。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。\n\n---\n\n# N09 合法的双点前缀文件名被当成项目外路径\n\n基线：0.2.2 / 37a2fecc9574ccd289faa00575bebf7b26b433b2\n严重度：P3；根因族：E 路径边界分类；状态：已确认，待修复\n\n不用懂代码也能看懂：项目里名为“..notes.txt”或“..缓存”的合法文件与目录，会被误认为越界，无法正常纳入 scope。\n\n源码：lib/scope.js:299、lib/scope.js:304、lib/guard.js:122、lib/guard.js:125\n\n触发条件：\n项目根内条目为 ..notes.txt 或 ..缓存/说明.txt；它们的名称包含双点前缀，但不是 .. 路径段。\n\n预期行为：\n返回项目内相对路径，仅拒绝真正的父目录路径段或跨盘绝对路径。\n\n实际行为：\nnormalizeScopeEntry 返回 null；normalizeTarget 返回项目内绝对路径，而普通 src/a.js 正常返回相对路径。\n\n根因与当前代码链路：\nrel.startsWith('..') 将字符前缀误当路径段边界，没有区分 '..'、'../' 与 '..notes.txt'。\n\n代码示意：\nif (!rel || rel.startsWith('..') || isAbsolute(rel)) return null\nif (rel.startsWith('..')) return absolute.replaceAll(sep, '/')\n\n影响与边界：\n特定合法文件名被误拒；属于可用性边界问题，没有证明路径访问越界。\n\n反证检查：\n对照组 src/a.js 正常，ASCII 和 Unicode 双点前缀均复现；文件名无需实际存在即可验证当前纯函数的分类结果。\n\n执行验证：\n主会话执行纯路径规范化验证 path-prefix.mjs exit 0。\n\n验证输出：\nsrc/a.js → scope=\"src/a.js\"\n..notes.txt → scope=null\n..缓存/说明.txt → scope=null\n\n本次临时复核命令：\nnode .tmp-audit-2026-11-30/path-prefix.mjs\n\n建议修复方向：\n按路径段检查真正越界，统一两处规范化语义；保留跨盘绝对路径与父目录的拒绝规则。\n\n修复验收与回归要求：\n..foo、..中文/文件、真正 ../父目录、普通文件、根目录、盘符和分隔符组合对照。\n\n边界：当前磁盘源码与夹具核查；真实 GUI、真实网络故障及运行宿主与本提交同版未覆盖。"
+}
+</script>
+<script>'use strict';
+const data=JSON.parse(document.getElementById('report-data').textContent);const $=id=>document.getElementById(id);const issues=data.issues;const cards=[...document.querySelectorAll('#cards .issue')];let tab='issues',timer;const sections={issues:$('cards'),full:$('full'),order:$('order')};function filter(){const words=$('search').value.toLowerCase().trim().split(/\s+/).filter(Boolean);let n=0;cards.forEach((el,idx)=>{const i=issues[idx];const ok=(!$('priority').value||$('priority').value===i.priority)&&(!$('family').value||$('family').value===i.family)&&(!$('state').value||$('state').value==='open')&&words.every(w=>(i.copy+' '+i.plain).toLowerCase().includes(w));el.hidden=!ok;if(ok)n++;document.querySelector('[data-nav="'+i.id+'"]').classList.toggle('dim',!ok)});$('count').textContent=tab==='issues'?'显示 '+n+' / '+issues.length+' 项 · N01–N09 基线 9 项 + N10–N15 补录 6 项 · 全部待修复':tab==='full'?'完整报告 · 基线与全部九项证据':'建议修复顺序';$('empty').hidden=tab!=='issues'||n!==0}
+function show(name){tab=name;Object.entries(sections).forEach(([k,el])=>el.hidden=k!==name);['issues','full','order'].forEach(k=>$(k+'Tab').setAttribute('aria-pressed',String(k===name)));filter()}
+function reset(){['search','priority','family','state'].forEach(id=>$(id).value='');filter()}
+function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2200)}
+async function copy(text){try{if(!navigator.clipboard?.writeText)throw Error('clipboard unavailable');await navigator.clipboard.writeText(text);toast('已复制完整内容')}catch(e){$('manualText').value=text;if(typeof $('manualDialog').showModal==='function')$('manualDialog').showModal();else $('manualDialog').setAttribute('open','');$('manualText').focus();$('manualText').select()}}
+function jump(){const id=decodeURIComponent(location.hash.slice(1));if(!issues.some(i=>i.id===id))return;show('issues');reset();const el=$(id);el.querySelector('details').open=true;document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===id));el.scrollIntoView({block:'start'})}
+['search','priority','family','state'].forEach(id=>$(id).addEventListener('input',filter));$('reset').addEventListener('click',reset);['issues','full','order'].forEach(k=>$(k+'Tab').addEventListener('click',()=>show(k)));$('expand').addEventListener('click',()=>{if(tab!=='issues')show('issues');cards.filter(e=>!e.hidden).forEach(e=>e.querySelector('details').open=true)});$('collapse').addEventListener('click',()=>cards.forEach(e=>e.querySelector('details').open=false));document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(b?.dataset.copy){const i=issues.find(x=>x.id===b.dataset.copy);if(i)void copy(i.copy)}if(b?.dataset.draft){const i=issues.find(x=>x.id===b.dataset.draft);if(i)void copy(i.requirement)}});$('copyAll').addEventListener('click',()=>copy(data.fullText));$('selectText').addEventListener('click',()=>{$('manualText').focus();$('manualText').select()});$('closeDialog').addEventListener('click',()=>{if(typeof $('manualDialog').close==='function')$('manualDialog').close();else $('manualDialog').removeAttribute('open')});window.addEventListener('hashchange',jump);window.addEventListener('beforeprint',()=>cards.forEach(e=>{e.hidden=false;e.querySelector('details').open=true}));window.addEventListener('afterprint',filter);filter();jump();
+</script>
+</body></html>

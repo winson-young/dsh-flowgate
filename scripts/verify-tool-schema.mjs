@@ -136,6 +136,73 @@ export function checkToolSchemas(definitions) {
   return violations
 }
 
+const jsonEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+/** 值的 JSON 类型：integer 是 number 的子集，与宿主一致。 */
+function valueKind(value) {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  if (typeof value === 'number') return Number.isInteger(value) ? 'integer' : 'number'
+  return typeof value
+}
+
+function typeMessage(path, type) {
+  return '"' + path + '" must be ' + (type === 'object' || type === 'array' ? 'an ' : 'a ') + type
+}
+
+/**
+ * 一个真实返回值是否满足 schema 子集：只覆盖插件实际用到的关键字，文案与宿主同形
+ * （"value.rollbacks.last" must be an object），mock 宿主与回归测试都靠它做输出校验。
+ */
+function checkValueNode(node, value, path, violations) {
+  if (!node || typeof node !== 'object' || Array.isArray(node)) return
+  if (node.type !== undefined) {
+    const kind = valueKind(value)
+    if (kind !== node.type && !(node.type === 'number' && kind === 'integer')) {
+      violations.push(typeMessage(path, node.type))
+      return
+    }
+  }
+  if (Array.isArray(node.enum) && node.enum.length && !node.enum.some((item) => jsonEqual(item, value))) {
+    violations.push('"' + path + '" must be one of ' + JSON.stringify(node.enum))
+    return
+  }
+  if (Array.isArray(value)) {
+    if (node.items !== undefined) value.forEach((item, index) => checkValueNode(node.items, item, path + '[' + index + ']', violations))
+    return
+  }
+  if (value && typeof value === 'object') {
+    const properties = node.properties && typeof node.properties === 'object' ? node.properties : {}
+    for (const key of node.required ?? []) {
+      if (!Object.hasOwn(value, key)) violations.push('"' + path + '.' + key + '" is required')
+    }
+    for (const [key, item] of Object.entries(value)) {
+      if (Object.hasOwn(properties, key)) checkValueNode(properties[key], item, path + '.' + key, violations)
+      else if (node.additionalProperties === false) violations.push('"' + path + '.' + key + '" is not allowed')
+      else if (node.additionalProperties && typeof node.additionalProperties === 'object') checkValueNode(node.additionalProperties, item, path + '.' + key, violations)
+    }
+  }
+}
+
+/** 通用入口：任何 schema 节点 + 任意值，返回违规文案（空数组即通过）。 */
+export function checkValue(schema, value, path = 'value') {
+  const violations = []
+  checkValueNode(schema, value, path, violations)
+  return violations
+}
+
+/** 工具返回值校验：没有 output.schema 的工具按「不限制」处理。 */
+export function checkToolOutput(definition, value) {
+  const schema = definition?.output?.schema
+  if (!schema) return []
+  return checkValue(schema, value, 'value')
+}
+
+/** 注册定义表：测试要拿某个工具的 schema 给自己造的值跑校验。 */
+export function collectToolDefinitions() {
+  return collectRegistrations().tools
+}
+
 function main() {
   const { tools, routes } = collectRegistrations()
   const violations = checkToolSchemas(tools)

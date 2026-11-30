@@ -15,8 +15,10 @@ import {
   orderLabel,
   repairRollbacks,
   rollbackId,
+  rollbacksView,
   summaryLine,
 } from '../lib/rollback.js'
+import { checkValue, collectToolDefinitions } from '../scripts/verify-tool-schema.mjs'
 
 test('退回单：trigger 与 reason 是两件事，各自封闭', () => {
   assert.deepEqual([...ROLLBACK_TRIGGERS], ['user', 'review', 'test', 'upgrade', 'command-denied'])
@@ -142,16 +144,68 @@ test('坏快照按「还没退过」处理，工作台不因为一条脏数据�
   assert.deepEqual(repaired.byTrigger, { user: 2 })
   assert.deepEqual(repaired.byReason, {})
   assert.equal(repaired.skipped, 0)
-  assert.equal(repaired.last, null)
+  assert.deepEqual(repaired.last, {})
   assert.deepEqual(repaired.log.map((item) => item.id), ['RB-1'], '没有 trigger 的条目不是退回单')
   // total 丢了但分档合计还在：total 取各下界的最大值（分档合计 2 > log 1 条），
   // 否则下一张单会从 RB-1 重新编号，与账上已有的单撞号。
   assert.equal(repaired.total, 2)
   const next = noteRollback(repaired, makeOrder({ trigger: 'user' }))
   assert.equal(next.last.id, 'RB-3', '编号接着账上已有的单往下走')
-  // 脏字段不顺着工具 schema（additionalProperties: false）漏出去。
-  assert.deepEqual(Object.keys(repaired.log[0]).sort(), ['at', 'evidence', 'from', 'id', 'note', 'reason', 'redirected', 'requestedTo', 'to', 'trigger'])
+  // 脏字段不顺着工具 schema（additionalProperties: false）漏出去；没给阶段的单据也不留 null 阶段字段
+  // （schema 把 from / requestedTo / to 声明成 string，写 null 会被宿主按 must be a string 拒收）。
+  assert.deepEqual(Object.keys(repaired.log[0]).sort(), ['at', 'evidence', 'id', 'note', 'reason', 'redirected', 'trigger'])
   assert.deepEqual(repairRollbacks('nonsense'), emptyRollbacks())
+  // N01 评审发现：log 被截断或清空而 last 还在时，total 必须跟着 last 的序号走，
+  // 否则下一张单会重新从 RB-1 编号，与 last 里那张单撞号。
+  const truncated = repairRollbacks({ total: 0, byTrigger: {}, byReason: {}, skipped: 0, last: { id: 'RB-7', at: '2026-11-30T00:00:00.000Z', trigger: 'user' }, log: [] })
+  assert.equal(truncated.total, 7, 'last 的序号也是 total 的下界')
+  assert.equal(truncated.last.id, 'RB-7')
+  assert.equal(noteRollback(truncated, makeOrder({ trigger: 'test' })).last.id, 'RB-8', '编号接着 last 往下走')
+})
+
+test('N01 空账契约：last 永远是对象，空记录就是 {}', () => {
+  assert.deepEqual(emptyRollbacks().last, {})
+  // 老快照里的 null 由读侧归一，已有单据原样保留。
+  assert.deepEqual(rollbacksView({ ...emptyRollbacks(), last: null }).last, {})
+  assert.deepEqual(rollbacksView(null), emptyRollbacks())
+  const counts = noteRollback(emptyRollbacks(), makeOrder({ trigger: 'test' }))
+  assert.equal(rollbacksView(counts).last.id, 'RB-1')
+  // 阶段字段缺省时省略键：schema 里 from / requestedTo / to 是 string，写 null 会被拒收。
+  assert.equal(Object.prototype.hasOwnProperty.call(counts.last, 'to'), false)
+})
+
+test('N01 无流程、零回退、已有回退、坏快照修复都过同一份 rollbacks 输出 schema', () => {
+  const definition = collectToolDefinitions().find((item) => item.name === 'flowgate_status')
+  assert.ok(definition, 'flowgate_status 未注册')
+  const schema = definition.output.schema.properties.rollbacks
+  // 真实退回（lib/decisions.js 的 rollbackTo）总会带齐阶段字段。
+  const counted = noteRollback(emptyRollbacks(), makeOrder({ trigger: 'review', reason: 'review-rejected' }), {
+    from: 'S3',
+    requestedTo: 'S2',
+    to: 'S2',
+    at: '2026-11-30T00:00:00.000Z',
+    redirected: true,
+  })
+  // 缺阶段字段的单据：省略键而不是写 null，同样要过同一份 schema。
+  const stageless = noteRollback(emptyRollbacks(), makeOrder({ trigger: 'test' }))
+  const repaired = repairRollbacks({ total: -1, last: 'not-an-object', log: [] })
+  const cases = {
+    // 无流程时状态工具拿不到 flow，只能靠 rollbacksView 把 undefined 归一成空账——
+    // 与「新流程零回退」不是同一个来源，必须分开取证。
+    '无流程': rollbacksView(null),
+    '新流程零回退': emptyRollbacks(),
+    '已有回退': counted,
+    '缺阶段字段的退回单': stageless,
+    '坏快照修复后': repaired,
+  }
+  for (const [label, rollbacks] of Object.entries(cases)) {
+    const violations = checkValue(schema, rollbacks, 'value.rollbacks')
+    assert.deepEqual(violations, [], label + ' 不符合 rollbacks schema：' + violations.join('；'))
+  }
+  assert.deepEqual(emptyRollbacks().log, [], '新流程零回退的 log 是空数组')
+  assert.deepEqual(emptyRollbacks().last, {}, '新流程零回退的 last 是空对象')
+  assert.equal(counted.last.from, 'S3', '真实退回仍保留阶段字段')
+  assert.equal(Object.prototype.hasOwnProperty.call(stageless.last, 'from'), false, '缺阶段时省略键，不写 null')
 })
 
 test('空账每次都是新对象，界面兜底不会互相串改', () => {
