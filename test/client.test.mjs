@@ -2429,6 +2429,7 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
     const text = flat(tree)
     assert.ok(text.includes('门禁等待上限'), text)
     assert.ok(text.includes('不能设成 0'), '必须说清 0 不接受：' + text)
+    assert.ok(text.includes('当前生效：10 分钟'), '要写清此刻真正生效的值：' + text)
     const input = findTags(tree, 'input').find((node) => node.props.type === 'number')
     assert.ok(input, '要有分钟输入框：' + text)
     assert.equal(input.props.min, 1)
@@ -2442,6 +2443,30 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
     await settle()
     assert.equal(posted.at(-1).payload.minutes, 10)
     await click(buttonByText(renderer.toJSON(), '关闭'))
+  })
+
+  // 服务端拒绝时输入框不能留着那个非法值：留着它，下一次点保存还是同一条错误。
+  await check('门禁等待上限被拒后输入框回到生效值', async () => {
+    actionHandler = () => response({
+      error: '门禁等待上限必须在 1–60 分钟之间（0 表示不超时，会把永久悬挂的缺陷重新打开，所以不接受）。未保存，当前仍是 10 分钟。',
+      code: 'gate-wait-rejected',
+    }, 409)
+    try {
+      await openSettings(renderer)
+      await switchGroup(renderer, '门禁等待')
+      const input = findTags(renderer.toJSON(), 'input').find((node) => node.props.type === 'number')
+      await changeValue(input, '0')
+      await click(buttonByText(renderer.toJSON(), '保存上限'))
+      await settle()
+      assert.equal(posted.at(-1).payload.minutes, 0)
+      const after = renderer.toJSON()
+      const rejected = findTags(after, 'input').find((node) => node.props.type === 'number')
+      assert.equal(rejected.props.value, '10', '被拒后输入框要回到仍然生效的值')
+      assert.ok(flat(after).includes('未保存，当前仍是 10 分钟'), flat(after))
+      await click(buttonByText(after, '关闭'))
+    } finally {
+      actionHandler = null
+    }
   })
 }
 

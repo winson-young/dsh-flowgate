@@ -265,8 +265,10 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   assert.equal(runner.completion, suiteFor('provenance').completion)
   assert.equal(suites[0].name, 'revisions')
   assert.equal(suites[suites.length - 1].name, 'runner')
-  // 23 是不含 publish 的基础套数，schema 套件接入后为 24。
-  assert.equal(suites.length, 24 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  // 23 是不含 publish 的基础套数；schema 接入后 24，等待上限（wait）与
+  // 裸引用检查（references）接入后 26。这两套都是「按文件存在与否接入」的，
+  // 工作副本里都在，所以基数按它们存在时算。
+  assert.equal(suites.length, 26 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('接上输出通道时子进程输出不进汇总通道', (t) => {

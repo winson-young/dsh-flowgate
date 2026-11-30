@@ -46,6 +46,9 @@ const testSuites = [
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],
+  // 等待上限：整条「路由 → 动作分支 → service → 磁盘」链路。N02 的裸函数调用
+  // 之所以能躲过所有用例，是因为原来只有直接调 service 的用例，从没走过动作分派。
+  ...conditional('test/wait-setting.test.mjs', ['wait', 'test:wait', completed]),
   // subagents 用例是顶层 `await test(...)` 顺序执行的：Node 26 的 --experimental-test-isolation=none
   // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑，完成标记用直跑的汇总行。
   ['subagents', 'test:subagents', /^ℹ tests [1-9]\d*\s*$/m],
@@ -60,6 +63,11 @@ const testSuites = [
   // 违规时注册工具会抛错，异常发生在 ctx.inject 回调里，cordis 连同已注册的路由一起回滚——
   // 插件「装上了、apply 也跑了」，客户端却只拿到宿主兜底的 404。这一套在本地重放那条规则。
   ...conditional('scripts/verify-tool-schema.mjs', ['schema', 'test:schema', /^tool schemas verified \(\d+ tools, \d+ routes\)\.$/m]),
+  // 裸引用静态检查：N02 那处 setWorkspaceGateWaitMinutes(...) 没有导入也没有声明，
+  // 却能一路跑到运行时才抛 ReferenceError。语法检查看不出来，用例也未必覆盖那条分支，
+  // 所以补一层「每个调用点的标识符都得有出处」的静态扫描。夹具只复制三个 scripts 文件，
+  // 这里同样按存在与否接入，不会给元测试的汇总多出一套。
+  ...conditional('scripts/verify-references.mjs', ['references', 'test:references', /^references verified \(\d+ files, \d+ calls\)\.$/m]),
   // 真实 spawn 探针单独一套：受限环境跑不了时它自己报 SKIP，不会连累 host 整套。
   ...conditional('test/spawn.test.mjs', ['spawn', 'test:spawn', /^(?:全部通过：[1-9]\d* 项|未执行：宿主禁止 spawn 子进程（[A-Z]+）)\s*$/m]),
   // 发布脚本与聚合器元测试的用例接在这里。但只有工作副本里真有那个测试文件时才接：

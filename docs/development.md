@@ -586,6 +586,20 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 **为什么写入层不认识面板层**：`persist()` 落盘成功后要刷新左侧栏的读盘缓存。最初 `lib/write.js` 直接 `import { rememberPersistedFlow } from './hub.js'`——落盘层反过来依赖了展示层，于是任何想复用 `persist` 的地方都得先把面板拖进来。现在反过来：`lib/store.js` 提供一个观察者登记表，`hub.js` 在模块加载时把自己的回调登记进去，`write.js` 只调 `notePersisted(flow, file)`，它不知道有谁在听。观察者抛错一律吞掉——缓存坏掉不能让一次落盘失败。
 
+### 调用点由静态扫描守住
+
+`node scripts/verify-references.mjs` 已接进 `pnpm run check`，守的是「每个调用点的名字在本文件里有出处」：名字紧跟左括号，却既没有 `import` 绑定、也没有 `function` / `class` / `const` / 形参 / `catch` / `for-of` 这类声明，也不是语言或平台内置——这就是一个只在运行到那一行时才炸的 `ReferenceError`。
+
+这条检查来自一次真实事故：`setWorkspaceGateWaitMinutes` 从 `lib/index.js` 搬到 service 实例之后，`lib/routes.js` 的 `setGateWaitMinutes` 分支仍写成裸函数调用。语法检查看不出问题，用例全绿（G40 直接调 service，从不走那条分支），用户点保存只拿到 `setWorkspaceGateWaitMinutes is not defined`，还被路由的 `try/catch` 包成 409「路由冲突」。
+
+实现上有三个刻意的选择：
+
+1. **模块清单从 `lib/runtime.js` 的 `HOST_MODULES` 读**，脚本里不另抄一份。抄一份的下场是拆模块时忘了改这里，检查变成假通过。
+2. **先做词法剥离再扫描**：注释、字符串、正则字面量、模板字符串的静态部分换成空格，模板插值里的表达式照常参与。剥离在字符状态机上做，不靠逐行正则——正则字面量里的引号不会把后文吞进字符串态。剥离后行号不漂，报错能直接定位。
+3. **不查属性访问**：`service.foo()` 的方法在不在那个对象上属于运行时契约，静态无从判断。同理不覆盖 `eval` / `new Function` 拼出的代码、`with`、不带括号的裸引用（`typeof foo`）、作用域遮蔽与 TDZ、跨文件 re-export 链。
+
+自检用例在脚本里（`--self-test`），含「裸调用被抓」「注释与字符串里的名字不查」「模板插值表达式里照抓」「正则与除号不吞后文」「行号精确」等 45 例。检查链里它是最后一道，跑在 `verify-invariants` 之后。
+
 ### 加一个新模块的顺序
 
 1. 在 `lib/` 建文件，头部写清「这个模块回答什么问题、不回答什么」，导出 `FLOWGATE_MODULE_REVISION` 并调用 `registerModuleRevision`；

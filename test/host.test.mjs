@@ -5752,7 +5752,7 @@ async function keepAlive(promise) {
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
-// 用例 C：上限的真源是工作区配置（不是测试注入），越界与脏类型一律回落默认。
+// 用例 C：上限的真源是工作区配置（不是测试注入），越界与脏类型一律拒绝且不写盘。
 // 没有这组，把 gateWaitMs 里读配置那行改成固定 60000，上面两组用例仍然全绿。
 {
   const ws = g40Workspace('config')
@@ -5769,7 +5769,7 @@ async function keepAlive(promise) {
       assert.equal(service.gateWaitMs(flow), 10 * 60000)
     })
     check('G40-14 工作区配置的分钟数被真实读到，改了对下一次等待立即生效', () => {
-      assert.deepEqual(service.setWorkspaceGateWaitMinutes(ws, 25), { minutes: 25, rejected: false })
+      assert.deepEqual(service.setWorkspaceGateWaitMinutes(ws, 25), { minutes: 25, rejected: false, saved: true })
       assert.equal(readConfigMinutes(), 25)
       assert.equal(service.gateWaitMs(flow), 25 * 60000)
       service.setWorkspaceGateWaitMinutes(ws, 60)
@@ -5777,25 +5777,32 @@ async function keepAlive(promise) {
       service.setWorkspaceGateWaitMinutes(ws, 1)
       assert.equal(service.gateWaitMs(flow), 1 * 60000)
     })
-    check('G40-15 0 与越界值不会被当成「不超时」，一律回落默认并标 rejected', () => {
+    check('G40-15 0 与越界值不会被当成「不超时」：拒绝且不写盘，当前生效值不变', () => {
+      const before = readConfigMinutes()
       for (const bad of [0, -5, 61, 120]) {
         const result = service.setWorkspaceGateWaitMinutes(ws, bad)
-        assert.equal(result.minutes, 10, '配置 ' + bad + ' 必须回落默认')
         assert.equal(result.rejected, true, '配置 ' + bad + ' 必须标成被拒')
-        assert.equal(service.gateWaitMs(flow), 10 * 60000)
+        assert.equal(result.saved, false, '配置 ' + bad + ' 不能被保存')
+        assert.equal(result.minutes, before, '被拒时回报的是仍然生效的值，不是用户填的那个数')
+        assert.equal(readConfigMinutes(), before, '被拒的配置不许落盘')
+        assert.equal(service.gateWaitMs(flow), before * 60000)
       }
     })
-    check('G40-16 脏类型（布尔 / 空串 / 非数字）回落默认，不把 true 解释成 1 分钟', () => {
+    check('G40-16 脏类型（布尔 / 空串 / 非数字）拒绝且不写盘，不把 true 解释成 1 分钟', () => {
+      const before = readConfigMinutes()
       for (const dirty of [true, false, '', 'abc', null]) {
         const result = service.setWorkspaceGateWaitMinutes(ws, dirty)
-        assert.equal(result.minutes, 10, '配置 ' + String(dirty) + ' 必须回落默认')
         assert.equal(result.rejected, true, '脏类型 ' + String(dirty) + ' 必须标 rejected：写错了要让用户看见，不能静默当成默认值')
-        assert.equal(service.gateWaitMs(flow), 10 * 60000)
+        assert.equal(result.saved, false, '脏类型 ' + String(dirty) + ' 不能被保存')
+        assert.equal(result.minutes, before)
+        assert.equal(readConfigMinutes(), before, '脏类型 ' + String(dirty) + ' 不许落盘')
+        assert.equal(service.gateWaitMs(flow), before * 60000)
       }
     })
     const viewConfig = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
     check('G40-17 界面读得到上限与边界，供设置面板挡住 0', () => {
-      assert.equal(viewConfig.gateWait.minutes, 10)
+      // 上一轮被拒的写入不该改动视图里的生效值：仍然是 G40-14 最后保存的 1 分钟。
+      assert.equal(viewConfig.gateWait.minutes, 1)
       assert.equal(viewConfig.gateWait.min, 1)
       assert.equal(viewConfig.gateWait.max, 60)
       assert.equal(viewConfig.gateWait.fallback, 10)

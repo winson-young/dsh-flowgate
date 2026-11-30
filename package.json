@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -50,11 +50,13 @@
     "test:checks": "node scripts/verify-checks.mjs",
     "test:layers": "node scripts/verify-layers.mjs",
     "test:invariants": "node scripts/verify-invariants.mjs",
+    "test:references": "node scripts/verify-references.mjs",
     "test:busy": "node scripts/verify-busy.mjs",
     "test:schema": "node scripts/verify-tool-schema.mjs",
     "test:host": "node test/host.test.mjs",
     "test:spawn": "node test/spawn.test.mjs",
     "test:gatemode": "node test/gatemode.test.mjs",
+    "test:wait": "node test/wait-setting.test.mjs",
     "test:subagents": "node test/subagents.test.mjs",
     "test:client": "node test/client.test.mjs",
     "test:integration": "node test/integration.test.mjs",
@@ -66,7 +68,7 @@
     "ui": "node docs/capture-ui.mjs",
     "ui:verify": "node docs/capture-ui.mjs --verify-only",
     "docs:events": "node scripts/gen-events-doc.mjs",
-    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-tool-schema.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs"
+    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-tool-schema.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs && node scripts/verify-references.mjs --self-test && node scripts/verify-references.mjs"
   },
   "dsh": {
     "bundle": {

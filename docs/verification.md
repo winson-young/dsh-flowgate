@@ -8,6 +8,32 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 设置门禁等待上限必定报错：动作分支调了一个不存在的函数（2026-11-30）
+
+需求：用户提交审计发现 N02——在已有流程的会话里保存门禁等待时长，无论填什么合法值都回 `setWorkspaceGateWaitMinutes is not defined`，设置存不下来；并追问「不考虑旧数据兼容，全局眼光该用什么方案彻底解决」。
+
+复核结论：缺陷真实存在，且是当前唯一同类点。`lib/routes.js` 的 `setGateWaitMinutes` 分支写成裸函数调用 `setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)`，这个名字既不在该文件的 import 里，文件内也没有定义——真实实现在 `lib/index.js` 的 service 方法上。每次进分支抛 `ReferenceError`，被 `/action` 的 `try/catch` 包成 HTTP 409「路由冲突」。更糟的是分支先 `applyChange` 写盘再抛错，属于「保存了又报错」的部分成功：盘上值变了，界面拿到失败提示，下一次等待读到的却是新值。静态差集扫描（未导入且未在文件内声明的调用标识符）在 `lib/routes.js` 只命中这一处。
+
+方案与落地：
+
+| 改动 | 落在哪 | 怎么验证 |
+| :--- | :--- | :--- |
+| 动作分支改走 service 实例，不再有第二份实现 | `lib/routes.js` 的 `service.setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)` | 假 service 提供同名方法并计数，请求后 `serviceMethodCalls` 为 1 |
+| 配置入口改成「拒绝就不写盘」：越界返回 `{ minutes: 当前生效值, rejected: true, saved: false }`，接受才写回并返回 `saved: true` | `lib/index.js` 的 `setWorkspaceGateWaitMinutes` | 七个非法输入全部 409 且盘上不变；合法值落盘后 `gateWaitMs` 读到 `25 * 60000` |
+| 被拒请求仍写 `gate.wait.changed`，`detail.minutes` 记「仍然生效的那个值」而不是用户填的非法值 | `lib/routes.js` 的分支 | 被拒后读事件流水，`detail` 为 `{ minutes: 25, rejected: true }` |
+| 错误分层：新增 `ActionError`（带 `status` 与 `code`），合法拒绝走它；`ReferenceError` / `TypeError` / `RangeError` / `SyntaxError` 改回 500 + `code: 'internal'` | `lib/routes.js` | 假 service 抛 `ReferenceError` 时回 500 且 `error` 含「内部错误」，不再冒充 409 |
+| 客户端：被拒后输入框回到仍然生效的值，并在输入框上方写出「当前生效：N 分钟」 | `lib/client.js` 的 `saveWaitMinutes` / `effectiveWaitMinutes` | 客户端用例「门禁等待上限被拒后输入框回到生效值」 |
+| 补「路由 → 动作分支 → service → 磁盘」整条链的回归 | `test/wait-setting.test.mjs`（新增五条） | 聚合器里 `wait=PASS` |
+| 补静态检查：调用点的名字必须有出处 | `scripts/verify-references.mjs`（新增），接进 `check` 与聚合器 `references` 套件 | `references verified (32 files, 1538 calls).`；注入一处裸调用后按 `lib/routes.js:905` 报出并退出 1 |
+
+**为什么之前查不出来**：`test/host.test.mjs` 的 G40 用例一直直接调 `service.setWorkspaceGateWaitMinutes`，从没走过 `/action` 那条分支——被测面比真实调用链短了一截，分支里写错什么都测不出来。这与 0.2.1 那次「假宿主不校验 schema」是同一条缝：测试替身替掉了真正会出错的那一段。
+
+限制：本次核查基于当前磁盘源码与自建夹具；真实 GUI、真实网络故障与运行宿主未与本次提交同版验证。静态引用检查不覆盖属性访问（`service.foo()` 的方法在不在对象上属于运行时契约）、`eval` / `new Function` 拼出的代码、`with`、不带括号的裸引用（`typeof foo`）与跨文件 re-export 链；作用域遮蔽与 TDZ 也不判。它只回答「这个名字在本文件里有没有出处」。
+
+改动范围：`lib/routes.js`、`lib/index.js`、`lib/client.js`、`package.json`、`scripts/run-tests.mjs`、`scripts/verify-references.mjs`（新增）、`test/wait-setting.test.mjs`（新增）、`test/host.test.mjs`、`test/client.test.mjs`、`test/test-runner.test.mjs`、`docs/development.md`、`CHANGELOG.md`。
+
+验证：`node scripts/run-tests.mjs` 二十七套全 PASS；`npm run check` 退出 0（含 `references verified (32 files, 1538 calls).`、`check contracts verified (771 calls in 22 files).`）；客户端套件 282 项全部通过。
+
 ## 工具 schema 用了宿主不认的写法，注册抛错把路由一起带走（2026-11-30）
 
 需求：用户报告「打开工作区的时候报错：宿主返回 HTTP 404」(m00001)，且此前已按上一轮建议完全重启过宿主，仍未恢复。

@@ -1,6 +1,28 @@
 # Changelog
 
+## 0.2.4
+
+本版修复「设置门禁等待上限必定报错」（动作分支调用了不存在的函数），并补上一层静态检查守住这类「少接一根线」的缺陷。
+
+**修复「设置门禁等待上限必定报错」**。现象是在设置面板里保存等待时长，无论填什么合法值都回「setWorkspaceGateWaitMinutes is not defined」，设置存不下来。根因是配置能力从 `lib/index.js` 迁到 service 实例之后，`/action` 的 `setGateWaitMinutes` 分支还留着迁移前的裸函数调用——那个名字在当前模块既没有定义也没有导入，每次进分支都抛 `ReferenceError`，被路由的 `try/catch` 包成 HTTP 409 的「路由冲突」。更糟的是分支先写盘再抛错，是「保存了又报错」的部分成功：盘上值变了，界面拿到失败提示，下一次等待读到的却是新值。
+
+- ① **改走 service 实例**：`lib/routes.js` 的分支改成 `service.setWorkspaceGateWaitMinutes(flow.cwd, payload?.minutes)`，与其它配置动作同一个入口，不再有第二份实现。
+
+- ② **配置入口语义改成「拒绝就不写盘」**：`lib/index.js` 的 `setWorkspaceGateWaitMinutes` 先判范围，越界直接返回 `{ minutes: 当前生效值, rejected: true, saved: false }` 且不碰盘；接受才写回并返回 `saved: true`。原实现是先把越界值归一成默认 10 分钟写进盘、再在路由里报错，两个副作用互相打脸。被拒的请求仍写一条 `gate.wait.changed` 事件，`detail.minutes` 记的是「仍然生效的那个值」而不是用户填的非法值——流水要能回答「那一刻生效的是多少」。
+
+- ③ **错误分层：契约拒绝与程序缺陷不再同一个状态码**：新增 `ActionError`（带 `status` 与 `code`），动作分支的合法拒绝走它，响应带 `code: 'gate-wait-rejected'`；`ReferenceError` / `TypeError` / `RangeError` / `SyntaxError` 这类只可能是代码写错的异常改回 HTTP 500 + `code: 'internal'`。以前两者都是 409「路由冲突」，程序缺陷被当成用户输入有问题，这条缺陷正是这么藏了一个版本。
+
+- ④ **为什么之前查不出来**：`test/host.test.mjs` 的 G40 用例一直直接调 `service.setWorkspaceGateWaitMinutes`，从没走过 `/action` 那条分支。被测面比真实调用链短了一截，分支里写错什么都测不出来——与 0.2.1 那次「假宿主不校验 schema」是同一条缝。
+
+- ⑤ **补上按真实路由的回归**：新增 `test/wait-setting.test.mjs`，用 `apply({ inject })` 注册生产路由、再喂一个假 service，验证合法值经路由落盘并能被 `gateWaitMs` 读到、七个非法输入（`0`、负数、超上限、`'abc'`、`null`、`true`）全部被拒且盘上不变、被拒请求的事件内容、`/api/flowgate/state` 的 `gateWait` 视图、以及 service 抛 `ReferenceError` 时回 500 + `internal`。G40 的断言跟着改成 `saved` 字段。
+
+- ⑥ **补上「调用点的名字有没有出处」的静态检查**：新增 `scripts/verify-references.mjs`，扫 `HOST_MODULES` 里每个模块，报出「紧跟左括号、却既没导入也没在本文件声明、也不是内置」的名字，接进 `npm run check` 与聚合器（`references` 套件）。它抓的正是这条缺陷的形状——语法检查看不出、用例未必覆盖、只在运行到那一行才炸。模块清单从 `lib/runtime.js` 读而不另抄一份；扫描前先做词法剥离（注释、字符串、正则字面量、模板静态部分换成空格，插值表达式照常参与），所以正则里的引号不会吞掉后文、行号也不漂。属性访问不查：`service.foo()` 的方法在不在对象上属于运行时契约。当前扫 32 个模块、1538 个调用点，零误报；注入一处裸调用后按 `lib/routes.js:905` 报出并退出 1，还原后文件 sha256 与注入前一致。
+
+    验证：`node scripts/run-tests.mjs` 全部套件 PASS；`npm run check` 退出 0（含 `references verified (32 files, 1538 calls).`）；客户端套件 282 项全部通过。
+
 ## 0.2.3
+
+本版修复：查询状态被宿主拒收（`rollbacks.last` 不是对象）。
 
 **修复「查询状态报 value.rollbacks.last must be an object」**。现象是刚接手一个尚未启动流程的会话，调一次 `flowgate_status` 就被宿主拒收（`tool flowgate_status returned invalid output: 'value.rollbacks.last' must be an object`），状态读不到，连「有没有流程」都问不出来。根因是空回退记录与工具输出 schema 没有共享同一套可空约定：`emptyRollbacks()` 返回 `last: null`，而 `output.schema` 把 `last` 声明为 `object`；`rollbackSummary()` 的无记录分支也返回 `null`，所以只修无流程那条分支不够。
 
@@ -13,8 +35,6 @@
 - ④ **补上按真实返回值校验的防线**。`scripts/verify-tool-schema.mjs` 新增 `checkValue` / `checkToolOutput` 与 `collectToolDefinitions`，校验规则与 schema 体检共用同一份实现；假宿主注册时包一层，所有工具的返回值都过一遍 `output.schema`，违规报成与宿主同形的错误。
 
 - ⑤ **回归覆盖五种空账来源**。无流程（`rollbacksView(null)`，与有流程的零回退不是同一个来源）、新流程零回退、已有回退、缺阶段字段的退回单、坏快照修复后空账，用同一份 `flowgate_status` 的 `rollbacks` schema 逐份校验，并显式断言零回退的 `log` 是空数组；客户端另有「`{}` 不冒充退回单」与「真单据照常显示」两条断言。
-
-  验证：`node scripts/run-tests.mjs` 全部套件 PASS；`npm run check` 退出 0；客户端套件 281 项全部通过。
 
 ## 0.2.2
 
