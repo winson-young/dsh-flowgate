@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
+import { gateBlockers } from '../lib/flow.js'
 
 // ---------------------------------------------------------------------------
 // 门禁模式：auto 没有阻塞项就放行，manual 每一步都等确认。
@@ -60,7 +61,7 @@ function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/a
         aborted: false,
         timeoutMs: spec.timeoutMs ?? 0,
         // 变更摘要必须带 numstat 段，否则插件判「git 没正常返回」，快照不完整、S2 不会自动放行。
-        stdout: { text: gitStatus(), truncated: false },
+        stdout: { text: await gitStatus(), truncated: false },
         stderr: { text: '', truncated: false },
       }
     },
@@ -278,7 +279,10 @@ await check('自动通过模式下 S2 快照完整就直接进入 S3', async () 
   const host = makeHost(freshCwd(), 'sess-auto-s2')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
   await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
-  const gate = await host.tool('flowgate_gate', { summary: '开发完成' })
+  const submitted = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
+  assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
+  assert.equal((await host.state()).stage, 'S2')
+  const gate = await host.tool('flowgate_wait', { gateId: submitted.gateId }, { signal: AbortSignal.timeout(2000) })
   assert.equal(gate.decision, 'pass')
   // 返回里的 stage 是进入门禁时的阶段，next 才是推进后的阶段。
   assert.equal(gate.stage, 'S2')
@@ -542,14 +546,7 @@ for (const count of [201, 200]) {
   })
 }
 
-await check('N07 严格档通过状态与动作路由完成四阶段，并保留持续发现轮次', async () => {
-  const cwd = freshCwd()
-  let value = 1
-  const host = makeHost(cwd, 'sess-n07-manual-lifecycle', undefined, () => [
-    ' M src/app.js', '---numstat---', '1	1	src/app.js', '---patch---',
-    'diff --git a/src/app.js b/src/app.js', '--- a/src/app.js', '+++ b/src/app.js',
-    '@@ -1 +1 @@', '-export const value = 1', '+export const value = ' + value, '',
-  ].join('\n'))
+function strictSignFixture(host) {
   const timeline = []
   const startAt = performance.now()
   let lastRevision = -1
@@ -587,7 +584,8 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
       assert.equal(waiting.waiting, true, stage + ' 的等待器应已注册')
       assert.equal(waiting.waitingKind, action)
       assert.ok(waiting[action].request.id)
-      const gateIdChanged = waiting[action].request.id !== submission.gateId
+      const waitingGateId = waiting[action].request.id
+      const gateIdChanged = waitingGateId !== submission.gateId
       const response = await host.act(action, payload)
       assert.equal(response.status, 200, JSON.stringify(response.body))
       const outcome = await pending
@@ -595,7 +593,7 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
       const after = await state()
       assert.equal(after.waiting, false)
       timeline.push({ stage, action: payload.decision, decision: outcome.decision, next: after.finished ? 'done' : after.stage,
-        stateRetries, gateIdChanged, waitMs: Math.round(performance.now() - waitAt), totalMs: Math.round(performance.now() - startedAt) })
+        stateRetries, gateIdChanged, submissionGateId: submission.gateId, waitingGateId, httpStatus: response.status, waitMs: Math.round(performance.now() - waitAt), totalMs: Math.round(performance.now() - startedAt) })
       return { beforeSign: waiting, after }
     } finally {
       clearTimeout(timeout)
@@ -603,7 +601,18 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
       await pending.catch(() => {})
     }
   }
+  return { state, sign, timeline, startAt }
+}
 
+await check('N07 严格档通过状态与动作路由完成四阶段，并保留持续发现轮次', async () => {
+  const cwd = freshCwd()
+  let value = 1
+  const host = makeHost(cwd, 'sess-n07-manual-lifecycle', undefined, () => [
+    ' M src/app.js', '---numstat---', '1	1	src/app.js', '---patch---',
+    'diff --git a/src/app.js b/src/app.js', '--- a/src/app.js', '+++ b/src/app.js',
+    '@@ -1 +1 @@', '-export const value = 1', '+export const value = ' + value, '',
+  ].join('\n'))
+  const { state, sign, timeline, startAt } = strictSignFixture(host)
   try {
     const started = await host.tool('flowgate_start', { brief: '验证 N07 与门禁状态排序', preset: 'strict' })
     assert.equal((await state()).gateMode, 'manual')
@@ -665,6 +674,238 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
     assert.deepEqual(snapshot.findings.map(({ id, firstSeenRound, lastSeenRound, rounds, state }) => ({ id, firstSeenRound, lastSeenRound, rounds, state })),
       [{ id: findingId, firstSeenRound: 1, lastSeenRound: 3, rounds: 3, state: 'persisting' }])
     console.log('       N07 夹具操作记录 ' + JSON.stringify({ timeline, elapsedMs: Math.round(performance.now() - startAt) }))
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+const n06Doc = () => {
+  const report = readFileSync(new URL('../reports/dsh-flowgate-合并核验报告-2026-12-01.html', import.meta.url), 'utf8')
+  const data = report.match(/<script type="application\/json" id="report-data">([\s\S]*?)<\/script>/)
+  assert.ok(data, '核验报告缺少 report-data')
+  const brief = JSON.parse(data[1]).issues.find(({ id }) => id === 'N06')?.copy
+  assert.match(brief, /^N06 · P1 · B 族 · /)
+  const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  const expectations = [
+    ['AC-1', 'S3 退回 S2 后继续签收', '旧产物失效，S2 必须重新交件'],
+    ['AC-2', 'S2 重新交件并签收', '使用本轮产物推进 S3，随后可完成验收'],
+    ['AC-3', '在同一产物状态下切换签收模式', '手动和自动采用相同的产物就绪判据'],
+  ]
+  const scope = cleanScope({
+    shared_contracts: ['S2 交件快照、状态接口与手动和自动门禁共享同一产物判据'],
+    acceptance_criteria: expectations.map(([id, when, then]) => ({
+      id, when, then,
+      verification: id === 'AC-2'
+        ? { method: 'unit', procedure: '运行夹具测试验证本轮文件内容', commands: ['node --test test/app.test.mjs'] }
+        : { method: 'manual', procedure: '通过宿主动作路由检查退回后签收是否被拒绝' },
+    })),
+  })
+  const rows = expectations.map((cells) => '<tr>' + cells.map((cell) => '<td>' + escape(cell) + '</td>').join('') + '</tr>').join('')
+  const html = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
+    '<title>N06 需求</title><style>:root{color-scheme:light dark}pre{white-space:pre-wrap}</style>' +
+    '<h1>N06 需求</h1><p>目标：退回后必须重新交件，手动与自动共享判据。</p>' +
+    '<p>范围内：S2 产物有效性、退回和重新签收。范围外：桌面渲染与其他报告条目。</p>' +
+    '<table><thead><tr><th>编号</th><th>触发</th><th>预期</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<h2>报告复制正文</h2><pre>' + escape(brief) + '</pre></html>'
+  return { brief, args: { html, scope,
+    decisions: [{ question: '产物过期时如何处理？', answer: '清除上一轮开发产物并要求重新交件。' }],
+    assumptions: ['使用独立临时工作区的宿主路由夹具。'], open_questions: [],
+  } }
+}
+
+await check('N06 严格档逐字提交报告正文，经正式动作路由完成回退、重交和验收', async () => {
+  const cwd = freshCwd()
+  let value = 1
+  let collectionStarted
+  let releaseCollection
+  let lateSubmission
+  const inFlight = new Promise((resolve) => { collectionStarted = resolve })
+  const obsoleteSummary = new Promise((resolve) => { releaseCollection = resolve })
+  let deferNextCollection = true
+  const host = makeHost(cwd, 'sess-n06-strict-lifecycle', undefined, () => {
+    if (deferNextCollection) {
+      deferNextCollection = false
+      collectionStarted()
+      return obsoleteSummary
+    }
+    return [
+      ' M src/app.js', '---numstat---', '1	1	src/app.js', '---patch---',
+      'diff --git a/src/app.js b/src/app.js', '--- a/src/app.js', '+++ b/src/app.js',
+      '@@ -1 +1 @@', '-export const value = 1', '+export const value = ' + value, '',
+    ].join('\n')
+  })
+  const { state, sign, timeline } = strictSignFixture(host)
+  const { brief, args } = n06Doc()
+  try {
+    const started = await host.tool('flowgate_start', { brief, preset: 'strict' })
+    const initial = await state()
+    assert.equal(initial.brief, brief)
+    assert.equal(initial.preset, 'strict')
+    assert.equal(initial.gateMode, 'manual')
+    const { beforeSign, after: approved } = await sign('S1', 'flowgate_doc', args,
+      'doc', { decision: 'approve' }, 'approve')
+    assert.deepEqual(beforeSign.doc.pendingScopeRisks, [])
+    assert.equal(beforeSign.doc.html, args.html)
+    const embedded = beforeSign.doc.html.match(/<pre>([\s\S]*?)<\/pre>/)[1]
+    assert.equal(embedded.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'), brief)
+    assert.equal(approved.stage, 'S2')
+    assert.equal(approved.scope.frozen, true)
+    const persisted = () => JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'flows', started.flowId + '.json'), 'utf8'))
+    assert.equal(persisted().brief, brief)
+    assert.deepEqual(approved.scope.data.acceptance_criteria.map(({ id }) => id), ['AC-1', 'AC-2', 'AC-3'])
+    console.log('       N06 S1 操作记录 ' + JSON.stringify({ briefBytes: Buffer.byteLength(brief), scopeRisks: beforeSign.doc.pendingScopeRisks.length, timeline }))
+
+    value = 2
+    writeFileSync(join(cwd, 'src', 'app.js'), 'export const value = 2\n')
+    // 用受控的宿主采集暂停旧轮交件，让另一份交件、签收、退回先发生。
+    lateSubmission = host.tool('flowgate_gate', { summary: '异步采集的旧交件' }, { wait: false })
+    await Promise.race([inFlight, lateSubmission.then((result) => assert.fail('采集暂停前交件已经结束：' + JSON.stringify(result)))])
+    const first = await sign('S2', 'flowgate_gate', { summary: '第一轮开发' }, 'gate', { decision: 'pass' }, 'pass')
+    assert.equal(first.after.stage, 'S3')
+    const firstSnapshot = persisted().snapshot.id
+    const rejected = await sign('S3', 'flowgate_review', {
+      angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [reviewFinding()] }],
+    }, 'gate', { decision: 'back', to: 'S2', note: '旧开发产物必须失效' }, 'reject')
+    assert.equal(rejected.after.stage, 'S2')
+    assert.equal(rejected.after.gate.pending, false)
+    assert.equal(rejected.after.devChanges, null)
+    const rolledBack = persisted()
+    assert.equal(rolledBack.snapshot.id, firstSnapshot, '保留上一轮快照作为文件覆盖基线')
+    const automaticBlockers = gateBlockers(rolledBack, 'S2')
+    releaseCollection(' M src/app.js\n---numstat---\n1\t0\tsrc/app.js\n')
+    const obsolete = await lateSubmission
+    assert.equal(obsolete.decision, 'stale', JSON.stringify(obsolete))
+    assert.equal((await state()).devChanges, null)
+    const blockers = []
+    for (const mode of ['manual', 'auto']) {
+      const switched = await host.act('setGateMode', { mode })
+      assert.equal(switched.status, 200, JSON.stringify(switched.body))
+      const blocked = await host.act('gate', { decision: 'pass' })
+      assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
+      const wait = await host.tool('flowgate_wait', { gateId: first.beforeSign.gate.request.id },
+        { signal: AbortSignal.timeout(2000) })
+      assert.equal(wait.decision, 'stale', JSON.stringify(wait))
+      assert.equal(wait.stage, 'S2')
+      assert.equal((await state()).stage, 'S2')
+      blockers.push({ mode, status: blocked.status, error: blocked.body.error, wait: wait.decision })
+    }
+    assert.equal(blockers[0].error, blockers[1].error)
+    const manual = await host.act('setGateMode', { mode: 'manual' })
+    assert.equal(manual.status, 200, JSON.stringify(manual.body))
+
+    value = 3
+    writeFileSync(join(cwd, 'src', 'app.js'), 'export const value = 3\n')
+    writeFileSync(join(cwd, 'test', 'app.test.mjs'), [
+      "import assert from 'node:assert/strict'",
+      "import { readFileSync } from 'node:fs'",
+      "assert.equal(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8').trim(), 'export const value = 3')",
+      '',
+    ].join('\n'))
+    const second = await sign('S2', 'flowgate_gate', { summary: '第二轮重新交件' }, 'gate', { decision: 'pass' }, 'pass')
+    assert.equal(second.after.stage, 'S3')
+    assert.notEqual(second.beforeSign.gate.request.id, first.beforeSign.gate.request.id)
+    const secondSnapshot = persisted().snapshot.id
+    assert.notEqual(secondSnapshot, firstSnapshot)
+    assert.deepEqual(second.after.devChanges.hunks[0].lines.at(-1), { kind: 'add', text: 'export const value = 3' })
+    const reviewed = await sign('S3', 'flowgate_review', {
+      angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
+    }, 'gate', { decision: 'pass' }, 'pass')
+    assert.equal(reviewed.after.stage, 'S4')
+    const command = 'node --test test/app.test.mjs'
+    const execution = spawnSync(process.execPath, ['--test', 'test/app.test.mjs'], { cwd, encoding: 'utf8', timeout: 5000 })
+    assert.ifError(execution.error)
+    assert.equal(execution.status, 0, execution.stdout + execution.stderr)
+    const citations = [{ file: 'src/app.js', line: 1, anchor: 'export const value = 3' }]
+    const { after: closed } = await sign('S4', 'flowgate_test', {
+      directions: reviewed.after.directions.map(({ id, name, pointPlan }) => ({
+        id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })),
+      })),
+      acceptance: [
+        { ac: 'AC-1', method: 'manual', status: 'pass', citations, summary: '回退后手动签收返回 409，旧门禁等待返回 stale。' },
+        { ac: 'AC-2', method: 'unit', status: 'pass', citations, command, exitCode: execution.status },
+        { ac: 'AC-3', method: 'manual', status: 'pass', citations, summary: '两种模式拒绝原因相同，后续手动重交正常推进。' },
+      ],
+    }, 'gate', { decision: 'pass' }, 'pass')
+    assert.equal(closed.finished, true)
+    assert.equal(closed.closure.kind, 'passed')
+    assert.equal(closed.skippedCount, 0)
+    assert.equal(closed.rollbacks.byReason['review-rejected'], 1)
+    assert.equal(closed.autoPassed, null)
+    assert.deepEqual(closed.acceptance.items.map(({ status }) => status), ['pass', 'pass', 'pass'])
+    assert.equal(persisted().finished, true)
+    console.log('       N06 生命周期操作记录 ' + JSON.stringify({
+      timeline, blockers, automaticBlockers, obsoleteDecision: obsolete.decision,
+      firstSnapshot, rollbackSnapshot: rolledBack.snapshot.id, secondSnapshot,
+    }))
+    assert.match(automaticBlockers.join('\n'), /当前开发轮次还没有提交开发摘要/, '历史快照不能满足自动门禁')
+  } finally {
+    releaseCollection('')
+    await lateSubmission?.catch(() => {})
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('N06 S2 采集不完整时，手动签收和自动等待返回同一阻塞原因', async () => {
+  const cwd = freshCwd()
+  let summary = ' M src/app.js\n'
+  const host = makeHost(cwd, 'sess-n06-incomplete-dev-summary', undefined, () => summary)
+  try {
+    await host.tool('flowgate_start', { brief: '核对不完整的开发摘要', preset: 'fast' })
+    await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+    const submission = await host.tool('flowgate_gate', { summary: '采集缺少 numstat' }, { wait: false })
+    assert.equal(submission.decision, 'needs-revision', JSON.stringify(submission))
+    assert.match(submission.revisions[0], /开发快照不完整/)
+    const state = await host.state()
+    assert.equal(state.stage, 'S2')
+    assert.equal(state.waiting, false)
+    assert.equal(state.gate.pending, false)
+    const auto = await host.tool('flowgate_wait', {}, { signal: AbortSignal.timeout(2000) })
+    assert.equal(auto.decision, 'needs-revision', JSON.stringify(auto))
+    assert.deepEqual(auto.revisions, submission.revisions)
+    const manual = await host.act('setGateMode', { mode: 'manual' })
+    assert.equal(manual.status, 200, JSON.stringify(manual.body))
+    const blocked = await host.act('gate', { decision: 'pass' })
+    assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
+    assert.equal(blocked.body.error, auto.revisions[0])
+    assert.equal((await host.state()).stage, 'S2')
+
+    summary = ' M src/app.js\n---numstat---\n1\t0\tsrc/app.js\n'
+    const retried = await host.tool('flowgate_gate', { summary: '重新采集' }, { wait: false })
+    assert.equal(retried.decision, 'submitted', JSON.stringify(retried))
+    const response = await host.act('gate', { decision: 'pass' })
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    assert.equal((await host.state()).stage, 'S3')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('N06 先批准 S1 后调用 wait，记录同一交件的实际回执', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-n06-approve-before-wait')
+  const { brief, args } = n06Doc()
+  try {
+    await host.tool('flowgate_start', { brief, preset: 'strict' })
+    const submission = await host.tool('flowgate_doc', args, { wait: false })
+    assert.equal(submission.decision, 'submitted', JSON.stringify(submission))
+    const ready = await host.state()
+    assert.equal(ready.waiting, false)
+    assert.equal(ready.doc.request.id, submission.gateId)
+    const response = await host.act('doc', { decision: 'approve' })
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    const waitAt = performance.now()
+    const outcome = await host.tool('flowgate_wait', { gateId: submission.gateId },
+      { signal: AbortSignal.timeout(2000) })
+    const after = await host.state()
+    const waitMs = Math.round(performance.now() - waitAt)
+    console.log('       N06 先批准后等待 ' + JSON.stringify({
+      approvalHttp: response.status, gateId: submission.gateId, decision: outcome.decision,
+      message: outcome.message, stage: after.stage, waiting: after.waiting, waitMs,
+    }))
+    assert.ok(['stale', 'approve'].includes(outcome.decision), JSON.stringify(outcome))
+    assert.equal(after.stage, 'S2')
+    assert.equal(after.scope.frozen, true)
+    assert.equal(after.waiting, false)
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
