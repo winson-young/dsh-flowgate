@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.2.21",
+  "version": "0.2.23",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -28,7 +28,7 @@
   ],
   "license": "MIT",
   "engines": {
-    "node": ">=20",
+    "node": ">=22.13.0",
     "dsh": ">=0.2.2-rc.3 <0.3.0-0"
   },
   "scripts": {

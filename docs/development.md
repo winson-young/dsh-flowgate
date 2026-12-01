@@ -500,10 +500,10 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 ## 落盘与审计的收尾：草稿箱、降级记账、按字素截断
 
-状态文件一直用「先写临时文件、再改名」的稳妥做法，但只做对了一半：改名之前进程崩掉，临时文件就留在目录里没人管；审计流水写失败时一声不吭；日志里的超长文本按两个字节两个字节切，能把一个表情符号切成半个。三处都不会当场报错，各自留下一类「事后查不出来」的残留。这一节记的是现在怎么处理。
+流程快照与领域审计存入工作区的 `.dsh-flowgate/flowgate.sqlite`。独立产物仍沿用临时文件和原子改名，旧快照与流水保留只读兼容。
 
 - **草稿箱**：临时文件不再与正式文件挤在同一个目录，而是落到 `<目录>/tmp/` 下，名字是 `<文件名>.<pid>-<uuid8>.draft`。`writeJsonAtomic` 用 `try/finally` 包住「写 + 改名」，无论成败都删草稿——正常路径下草稿连一毫秒都活不到。真正需要兜底的是崩溃：`sweepDrafts(dir)` 在加载流程时扫一遍 `.dsh-flowgate/tmp` 与 `.dsh-flowgate/flows/tmp`，删掉 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的草稿，清理结果记进 `draftSweeps` 并出现在 `flowgate_status` 的 `staleDrafts` 与工作台横幅里。留一小时而不是立刻清，是因为目录里可能同时有别的进程正在写的草稿；同盘 rename 仍然原子，换个目录不改变这一点。
-- **审计降级记账**：`appendEvent` 写 `flows.jsonl` 失败时不再空着 `catch`，而是走 `noteAuditFailure(flow, error)`：把 `{ count, lastAt, message }` 累加进 `flow.auditFailures`，**只在第一次**往内存里补一条 `audit.degraded` 事件，随后随快照落盘。之所以不重试、也不把这次失败写进 `flows.jsonl`——前者在磁盘满、权限错这类故障上只会重演，后者正是失败的那个动作，会自己套自己。计数只增不减：恢复写盘之后数字仍在，说明「这段时间的流水有断口」，`flowgate_status` 的摘要与工作台横幅会把它念成人话，而不是只留一个数字。
+- **审计失败处理**：门禁和追问的状态、回执与领域事件在同一事务中提交。写入失败时，事务回滚，调用方收到失败并可重试。独立的观察性审计仍通过 `appendEvent` 追加。后者写入失败时，由 `noteAuditFailure(flow, error)` 记录次数与最近一次失败，供状态摘要和工作台显示。
 - **按字素截断**：`lib/text.js` 提供 `graphemes(value)`、`graphemeLength(value)`、`clipGraphemes(value, limit)`（返回 `{ text, truncated, kept, total }`），底层是 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。用字素而不是码点，是因为家庭 emoji（`👨‍👩‍👧‍👦`）由七个码点、四个表情加连接符组成，`Array.from` 会把它切成十片；用码元（`String.prototype.slice`）则可能切在代理对中间，产出半个字符。截断的单位是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 都走这条路；机器标识符（`randomUUID().slice(0, 8)`）不在此列，它只需要稳定唯一，不需要好看。
 - **上限单一来源**：`lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），宿主与 `lib/requirements.js` 从这里取；报错文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」），改上限不会再出现文案与判定打架。工作台是独立产物、不能 import 宿主模块，所以 `lib/client.js` 各自留一份常量——这是唯一允许的重复，`test/text.test.mjs` 会读两份源码比对，改一边忘另一边当场红。超限判定也按字素算：一个家庭 emoji 记 1 个字符，不记 11 个。
 - **「超限就拒绝」这句话也只有一处**：`assertBriefSize(text)` 同时定上限、定计数口径、定文案，路由的 prepare 前置检查与 `createFlow` 都调它。原来两处各写一个 `if`，而且流程创建那处按 UTF-16 码元算——两万个 emoji 会被当成四万个拒掉，而同一个请求走路由却能过。同一份 `test/text.test.mjs` 还会扫 `lib/` 全部源码：除 `lib/client.js` 的界面常量之外，宿主模块里再出现一个裸 `20000` 就红。
@@ -618,9 +618,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 白名单是这次整理的一个具体产物，也是它最容易被绕过的地方——加一行 `import` 就能跨回去，而运行、测试全都照常绿。所以这条检查必须留在 `check` 里，而不是写在文档里当口号。
 
-**通知必须以写盘成功为前提**：观察者拿的是「磁盘签名 + 内存摘要」这对组合——签名用来判断下次要不要重读，摘要用来显示。写盘失败时磁盘签名还停在上一份快照，把内存状态通知出去就等于让缓存用旧签名认领新内容：此后签名不变，列表永远跳过读盘，显示一份从未落盘的状态，而冷恢复读出来的是另一份（N08）。所以 `persist()` 里 `notePersisted` 只在 `writeJsonAtomic` 真的成功之后才调，超限不写盘那条路径同样不通知。写盘失败不回滚内存状态这条不变——当前服务还持有该流程时列表仍以内存为准（`hubFlows` 末尾那段覆盖），那是「看得见最新进度」，不是「假装落盘成功」（G51）。
+**工作台摘要以持久化存储为源**。数据库、WAL 或旧快照文件的签名变化时重新扫描。当前宿主的内存状态只用于覆盖本次视图，写盘失败时不会污染共享摘要。
 
-**为什么写入层不认识面板层**：`persist()` 落盘成功后要刷新左侧栏的读盘缓存。最初 `lib/write.js` 直接 `import { rememberPersistedFlow } from './hub.js'`——落盘层反过来依赖了展示层，于是任何想复用 `persist` 的地方都得先把面板拖进来。现在反过来：`lib/store.js` 提供一个观察者登记表，`hub.js` 在模块加载时把自己的回调登记进去，`write.js` 只调 `notePersisted(flow, file)`，它不知道有谁在听。观察者抛错一律吞掉——缓存坏掉不能让一次落盘失败。
+**SQLite 事务边界**。`commitFlowChange()` 提交候选快照、回执和领域事件，成功后才更新内存和唤醒等待器。旧 JSON 快照与 JSONL 审计仍可读取，下一次有效提交写入 SQLite。
 
 ### 调用点由静态扫描守住
 
@@ -738,7 +738,7 @@ node scripts/publish.mjs --force        # 确需重发同一版本时放行
 
 ### 真实桌面端布局取证
 
-[布局取证脚本](verify-layout.mjs) 复用[截图脚本](capture-ui.mjs) 的 CDP 连接及异步求值基础，只连接用户明确提供的**已有、已认证 DSH 桌面端页面**。脚本要求 Node >=22 的内置 WebSocket；插件运行要求仍是 Node >=20，无新增依赖。请从该桌面端现有开发者工具取得实际调试地址、完整页面 URL、会话 ID、任务条与目标条的唯一真实选择器，不要求另行启动 `dsh web` 或提供不存在的启动链接。
+[布局取证脚本](verify-layout.mjs) 复用[截图脚本](capture-ui.mjs) 的 CDP 连接及异步求值基础，只连接用户明确提供的**已有、已认证 DSH 桌面端页面**。脚本要求 Node >=22 的内置 WebSocket；插件运行要求 Node >=22.13.0，使用内置 SQLite，无额外依赖。请从该桌面端现有开发者工具取得实际调试地址、完整页面 URL、会话 ID、任务条与目标条的唯一真实选择器，不要求另行启动 `dsh web` 或提供不存在的启动链接。
 
 调试地址通常得自己开。桌面端默认不监听 CDP，用[启动脚本](../scripts/start-cdp.mjs)起一个带调试端口的独立实例（独立用户目录，不影响日常窗口）：
 

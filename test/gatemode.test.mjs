@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { syncBuiltinESMExports } from 'node:module'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
-import { dataRoot, flowFile } from '../lib/store.js'
+import { dataRoot, readEvents } from '../lib/store.js'
+import { readSnapshots } from '../lib/snapshot.js'
 
 // ---------------------------------------------------------------------------
 // 门禁模式：auto 没有阻塞项就放行，manual 每一步都等确认。
@@ -676,7 +677,7 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
     assert.equal(closed.gate.pending, false)
     assert.equal(closed.waitingKind, null)
     assert.equal(closed.autoPassed, null)
-    const snapshot = JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'flows', started.flowId + '.json'), 'utf8'))
+    const snapshot = readSnapshots(cwd).find(({ id }) => id === started.flowId)
     assert.equal(snapshot.finished, true)
     assert.deepEqual(snapshot.findings.map(({ id, firstSeenRound, lastSeenRound, rounds, state }) => ({ id, firstSeenRound, lastSeenRound, rounds, state })),
       [{ id: findingId, firstSeenRound: 1, lastSeenRound: 3, rounds: 3, state: 'persisting' }])
@@ -757,7 +758,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     assert.equal(embedded.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'), brief)
     assert.equal(approved.stage, 'S2')
     assert.equal(approved.scope.frozen, true)
-    const persisted = () => JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'flows', started.flowId + '.json'), 'utf8'))
+    const persisted = () => readSnapshots(cwd).find(({ id }) => id === started.flowId)
     assert.equal(persisted().brief, brief)
     assert.deepEqual(approved.scope.data.acceptance_criteria.map(({ id }) => id), ['AC-1', 'AC-2', 'AC-3'])
     console.log('       N06 S1 操作记录 ' + JSON.stringify({ briefBytes: Buffer.byteLength(brief), scopeRisks: beforeSign.doc.pendingScopeRisks.length, timeline }))
@@ -943,27 +944,20 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
     try {
       for (let i = 0; i < 20 && !(await host.state()).waiting; i++) await tick()
       assert.equal((await host.state()).waiting, true)
-      const snapshot = flowFile(cwd, start.flowId)
-      const before = readFileSync(snapshot, 'utf8')
-      const rename = fs.renameSync
-      let failedWrites = 0
-      fs.renameSync = (from, to) => {
-        if (to === snapshot) {
-          failedWrites++
-          throw Object.assign(new Error('注入快照写入失败'), { code: 'EACCES' })
-        }
-        return rename(from, to)
-      }
-      syncBuiltinESMExports()
+      const snapshot = () => readSnapshots(cwd).find(({ id }) => id === start.flowId)
+      const before = snapshot()
+      const auditBefore = readEvents(cwd).events
+      const db = new DatabaseSync(join(dataRoot(cwd), 'flowgate.sqlite'))
       try {
+        db.exec("CREATE TRIGGER block_gate_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'gate audit blocked'); END")
         const failed = await host.act('doc', { decision: 'approve' })
         assert.equal(failed.status, 409, JSON.stringify(failed.body))
-        assert.ok(failedWrites)
       } finally {
-        fs.renameSync = rename
-        syncBuiltinESMExports()
+        db.exec('DROP TRIGGER IF EXISTS block_gate_audit')
+        db.close()
       }
-      assert.equal(readFileSync(snapshot, 'utf8'), before)
+      assert.deepEqual(snapshot(), before)
+      assert.deepEqual(readEvents(cwd).events, auditBefore)
       assert.equal(existsSync(join(dataRoot(cwd), 'scope.json')), false)
       const current = await host.state()
       assert.equal(current.stage, 'S1')

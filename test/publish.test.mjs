@@ -512,8 +512,6 @@ test('package.json 暴露 test:publish 入口，指向本文件的 TAP 报告', 
   const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   // 包装脚本负责在受限沙箱里换成不派生子进程的隔离模式，命令串因此不是裸 node --test。
   assert.equal(scripts['test:publish'], 'node scripts/node-test.mjs test/publish.test.mjs')
-  // run-tests.mjs 只认以 node 开头的简单命令，新脚本要能被它执行。
-  assert.match(scripts['test:publish'], /^node(?: [\w./:=\-]+)+$/)
 })
 
 // ---- 汇总接入：publish 必须能被 npm test 跑到 ---------------------------

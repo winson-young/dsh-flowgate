@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { awaitGate, decideDoc, gateReceiptOf, rollbackTo } from '../lib/decisions.js'
+import { createFlow, gateRequestOf, isCurrentStageRound, markGateRequested, repairFlow, stageRoundOf } from '../lib/flow.js'
 
 import {
   ROLLBACK_LOG_LIMIT,
@@ -214,4 +219,87 @@ test('空账每次都是新对象，界面兜底不会互相串改', () => {
   assert.notEqual(a, b)
   a.byTrigger.user = 1
   assert.deepEqual(b.byTrigger, {})
+})
+
+function n19Flow() {
+  return createFlow({ sessionId: 'n19', cwd: process.cwd(), preset: 'strict', title: '阶段轮次' })
+}
+
+test('N19 · S3 退回 S2 开新轮，旧诊断只留在历史回执与回退事件', () => {
+  const flow = n19Flow()
+  flow.stage = 'S3'
+  flow.review = { id: 'review-1', blocking: 3 }
+  flow.stages.S3.gateRequested = { id: 'gate-old', kind: 'gate', endKind: 'timeout' }
+  flow.gateWaitReason = 'timeout'
+  flow.gateRecovered = { gateId: 'gate-old', stage: 'S3' }
+  flow.gateBlockers = { stage: 'S3', round: 1, items: ['旧自动放行阻塞'] }
+  flow.reviewDefects = { stage: 'S3', round: 1, items: ['旧交件缺陷'] }
+  const events = []
+  rollbackTo(flow, 'S2', { trigger: 'review', note: '补齐评审证据' }, { record: (event) => events.push(event) })
+  assert.deepEqual(['S1', 'S2', 'S3', 'S4'].map((stage) => stageRoundOf(flow, stage)), [1, 2, 2, 2])
+  assert.equal(flow.stage, 'S2')
+  assert.equal(flow.gateBlockers, null)
+  assert.equal(flow.reviewDefects, null)
+  assert.equal(flow.gateWaitReason, null)
+  assert.equal(flow.gateRecovered, null)
+  assert.equal(flow.stages.S2.gateRequested, null)
+  assert.equal(flow.rollbacks.last.note, '补齐评审证据')
+  assert.equal(events.at(-1).detail.toRound, 2)
+  assert.deepEqual(events.at(-1).detail.diagnostics.blockers, ['旧自动放行阻塞'])
+  const restored = repairFlow(structuredClone(flow))
+  const receipt = gateReceiptOf(restored, 'gate-old')
+  assert.equal(receipt.decision, 'reject')
+  assert.equal(receipt.stage, 'S3')
+  assert.equal(Object.hasOwn(receipt, 'round'), false)
+  assert.equal(Object.hasOwn(receipt, 'diagnostics'), false)
+  const historical = restored.gateReceipts['gate-old']
+  assert.equal(historical.round, 1)
+  assert.equal(historical.diagnostics.waitReason, 'timeout')
+  assert.deepEqual(historical.diagnostics.defects, ['旧交件缺陷'])
+  assert.equal(stageRoundOf(restored, 'S2'), 2)
+})
+
+test('N19 · 返回同名阶段后，旧等待超时不会收尾新门禁', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'flowgate-n19-'))
+  try {
+    const flow = createFlow({ sessionId: 'n19-wait', cwd, preset: 'strict' })
+    flow.stage = 'S2'
+    flow.stages.S2.status = 'active'
+    let resolveWait
+    const service = { gates: { has: () => false, wait: () => new Promise((resolve) => { resolveWait = resolve }) }, gateWaitMs: () => 1000 }
+    const waiting = awaitGate(service, flow, flow.sessionId, 'gate', {}, 'S2')
+    const oldRequest = gateRequestOf(flow.stages.S2)
+    rollbackTo(flow, 'S2', { trigger: 'command-denied' }, { record: () => {} })
+    const current = markGateRequested(flow, 'gate')
+    assert.notEqual(current.id, oldRequest.id)
+    assert.equal(isCurrentStageRound(flow, 'S2', 1), false)
+    resolveWait({ kind: 'timeout' })
+    assert.deepEqual(await waiting, { kind: 'stale', stage: 'S2' })
+    assert.equal(gateRequestOf(flow.stages.S2).id, current.id)
+    assert.equal(gateRequestOf(flow.stages.S2).endKind, null)
+    assert.equal(flow.gateWaitReason, null)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+test('N19 · S1 改需求开启新轮，保留已答追问和旧 gateId 回执', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'flowgate-n19-doc-'))
+  try {
+    const flow = createFlow({ sessionId: 'n19-doc', cwd, preset: 'strict' })
+    flow.grill = { pending: { id: 'pending', round: 1 }, answered: [{ questionId: 'answered', choice: '保留' }] }
+    flow.doc.html = '<p>需求</p>'
+    const old = markGateRequested(flow, 'doc')
+    decideDoc({}, flow, flow.sessionId, 'revise', { revisionNote: '修改范围' })
+    assert.equal(stageRoundOf(flow, 'S1'), 2)
+    assert.equal(flow.grill.pending, null)
+    assert.deepEqual(flow.grill.answered, [{ questionId: 'answered', choice: '保留' }])
+    assert.equal(flow.gateReceipts[old.id].round, 1)
+    assert.match(gateReceiptOf(flow, old.id).message, /修改范围/)
+    const restored = repairFlow({ ...flow, grill: { ...flow.grill, pending: { id: 'pending', round: 1 } }, gateBlockers: { stage: 'S1', round: 1, items: ['旧轮'] } })
+    assert.equal(restored.grill.pending, null)
+    assert.equal(restored.gateBlockers, null)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })

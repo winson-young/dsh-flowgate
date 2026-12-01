@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { apply } from '../lib/index.js'
+import { readEvents } from '../lib/store.js'
 
 // 独立假宿主只暴露新版 subagents 契约；不调用或导出生产内部辅助函数。
 const WAIT_MS = 2500
@@ -423,8 +424,7 @@ await test('AC-8 子代理 shell 与主 Agent 同一套目录规则', async () =
     assert.equal(listedInSubdir.kind, 'allow', '带 workdir 指向被批准的子目录时应该放行')
     const wrongWorkdir = await host.check('ops_bash', { command: 'npm test', workdir: 'packages/web' }, id, true)
     assert.equal(wrongWorkdir.kind, 'deny', '流程根批准的命令带 workdir 换到子目录必须被拒')
-    const auditPath = join(host.cwd, '.dsh-flowgate', 'flows.jsonl')
-    const events = () => readFileSync(auditPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = () => readEvents(host.cwd).events
     const auditStart = events().length
     assert.equal((await host.check('ops_bash', { command: 'npm test', workdir: 'packages/web' }, id)).kind, 'deny')
     assert.equal((await host.check('ops_bash', { command: 'node --test test/host.test.mjs', workdir: 'packages/web' }, id)).kind, 'allow')

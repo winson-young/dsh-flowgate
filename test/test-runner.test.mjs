@@ -68,7 +68,7 @@ test('默认测试汇总过期指纹，继续运行其余十套且不改写模�
     ['host', 'test:host', '通过：1 项'],
     ['gatemode', 'test:gatemode', '全部通过：1 项'],
     // subagents 直跑（顶层 await test 与 --experimental-test-isolation=none 在 Node 26 下会挂死），
-    // 完成标记因此是直跑打印的 `ℹ tests N`，不是 TAP 的 `# tests N`。
+    // 这里用 spec 完成记录，TAP 完成记录由独立元测试覆盖。
     ['subagents', 'test:subagents', 'ℹ tests 1'],
     ['integration', 'test:integration', '全部通过：1 项'],
     ['client', 'test:client', '全部通过：1 项'],
@@ -148,6 +148,25 @@ test('失败后继续，汇总四种状态并返回真实退出码', async (t) =
   assert.match(mixed.output, /later=PASS/)
   assert.equal((await capture(async (sink) => runSuites([skip, later], { cwd, env: childEnv(), ...sink }))).status, 0)
   assert.equal((await capture(async (sink) => runSuites([early], { cwd, env: childEnv(), ...sink }))).status, 1)
+})
+
+test('子代理套件直跑识别 TAP 和 spec 完成记录', async (t) => {
+  const cwd = temp(t)
+  const fixture = (name, lines) => {
+    writeFileSync(join(cwd, name + '.mjs'), 'for (const line of ' + JSON.stringify(lines) + ') console.log(line)')
+    return { ...suiteFor('subagents'), name, command: 'node ' + name + '.mjs' }
+  }
+  const result = await capture(async (sink) => runSuites([
+    fixture('tap', ['TAP version 13', '# tests 1']),
+    fixture('spec', ['ℹ tests 1']),
+    fixture('tap-skip', ['ok 1 - child # SKIP fixture unavailable', '# tests 1']),
+    fixture('empty', ['# tests 0', 'ℹ tests 0']),
+  ], { cwd, env: childEnv(), ...sink }))
+  assert.equal(result.status, 1)
+  assert.match(result.output, /^tap=PASS$/m)
+  assert.match(result.output, /^spec=PASS$/m)
+  assert.match(result.output, /^tap-skip=SKIP .*fixture unavailable/m)
+  assert.match(result.output, /^empty=NOT_RUN .*缺少完成记录/m)
 })
 
 test('缺少有效跳过原因时判为失败', async (t) => {

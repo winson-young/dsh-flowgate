@@ -1,7 +1,7 @@
 /**
  * 在已认证的 DSH 桌面端页面取证；不启动浏览器或服务，不导航或修改样式。
  * CDP 消息关联与 Runtime.evaluate 基础参考 capture-ui.mjs；不复用其预览标签流程。
- * 仅此维护脚本要求 Node >=22（内置 WebSocket），插件仍要求 Node >=20。
+ * 此维护脚本使用 Node >=22 的内置 WebSocket。插件使用内置 SQLite，要求 Node >=22.13.0。
  */
 import { writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -192,7 +192,7 @@ async function inspectPage(request, pageUrl) {
 
 async function collect(options) {
   if (Number(process.versions.node.split('.')[0]) < 22 || typeof WebSocket !== 'function') {
-    return { status: 'uncovered', reason: '此维护脚本需要 Node >=22 的内置 WebSocket；插件最低版本仍为 Node >=20' }
+    return { status: 'uncovered', reason: '此维护脚本需要 Node >=22 的内置 WebSocket；插件最低版本为 Node >=22.13.0' }
   }
   const request = {
     sessionId: options.sessionId, element: options.element,

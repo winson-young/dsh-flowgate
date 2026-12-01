@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { riskOverrideOf } from '../lib/decisions.js'
+import { readEvents as readAudit } from '../lib/store.js'
 
 // ---------------------------------------------------------------------------
 // N12：产物被拦下之后，除了「推回去重提」，还得有一条能走下去的路（G49）。
@@ -198,16 +199,7 @@ const cleanAngle = () => ({
   findings: [reviewFinding()],
 })
 
-function readEvents(cwd) {
-  const file = join(cwd, '.dsh-flowgate', 'flows.jsonl')
-  let text
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch {
-    return []
-  }
-  return text.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
-}
+const readEvents = (cwd) => readAudit(cwd).events
 const hasEvent = (events, type, match = {}) => events.some((event) => {
   if (event?.type !== type) return false
   return Object.entries(match).every(([key, value]) => event?.detail?.[key] === value)

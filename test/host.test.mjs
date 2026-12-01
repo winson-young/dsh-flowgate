@@ -6,7 +6,29 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '../lib/index.js'
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
+import { appendEvent, readEvents } from '../lib/store.js'
+import { readSnapshots } from '../lib/snapshot.js'
+import { DatabaseSync } from 'node:sqlite'
 import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
+
+const databasePath = (cwd) => join(cwd, '.dsh-flowgate', 'flowgate.sqlite')
+const storedSnapshot = (cwd, id) => readSnapshots(cwd).find((flow) => flow.id === id)
+
+function withTestDatabase(cwd, run) {
+  const db = new DatabaseSync(databasePath(cwd))
+  try {
+    return run(db)
+  } finally {
+    db.close()
+  }
+}
+
+function replaceStoredBody(cwd, id, body) {
+  const { storageRevision, ...record } = body
+  withTestDatabase(cwd, (db) => {
+    assert.equal(db.prepare('UPDATE flows SET body = ? WHERE id = ?').run(JSON.stringify(record), id).changes, 1)
+  })
+}
 
 /**
  * 与真实宿主同形的输出校验：先按线上形态做一次 JSON 往返（undefined 字段本就不会上线），
@@ -864,10 +886,8 @@ check('提交的 scope 里越界条目被剔除并回报给界面', () => {
 })
 // 追问结果是文档的一部分，不是提交后即弃的对话记录：批准前就该能从落盘状态里查。
 check('追问结果随文档一起落盘', () => {
-  const dir = join(cwd, '.dsh-flowgate', 'flows')
-  const name = fs.readdirSync(dir).find((item) => item.endsWith('.json'))
-  assert.ok(name, '没有流程落盘文件')
-  const saved = JSON.parse(readFileSync(join(dir, name), 'utf8'))
+  const saved = readSnapshots(cwd).find((snapshot) => snapshot.doc?.grill?.decisions?.length === 1)
+  assert.ok(saved, '没有包含追问结果的流程快照')
   assert.equal(saved.doc.grill.decisions.length, 1)
   assert.equal(saved.doc.grill.decisions[0].question, '这次要改到什么程度？')
   assert.deepEqual(saved.doc.grill.openQuestions, [])
@@ -1255,7 +1275,7 @@ check('零阻塞评审仍按普通通过落状态并写入评审通过事件', (
   assert.match(zeroReviewResult.message, /^评审通过/)
   assert.equal(zeroReportState.body.review.blocking, 0)
   assert.equal(zeroReportState.body.stages.find((stage) => stage.id === 'S3').status, 'passed')
-  const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  const events = readEvents(cwd).events
   assert.ok(events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
 })
 
@@ -1346,7 +1366,7 @@ const testPending = gateRound(
 const testResult = await testPending
 check('S4 显式跳过后流程结束', () => assert.equal(testResult.next, 'done'))
 
-// AC-8：flows.jsonl 完整、跳过计数正确。
+// AC-8：审计流水完整、跳过计数正确。
 const finalState = await getState()
 check('AC-8 流程结束且显式跳过 S4 的计数为 1', () => {
   assert.equal(finalState.body.finished, true)
@@ -1359,10 +1379,8 @@ check('AC6 流程结束后视图不再有授权字段', () => {
   assert.deepEqual(finalState.body.pendingCommands, [])
   assert.deepEqual(finalState.body.declinedCommands, [])
 })
-check('AC-8 flows.jsonl 记录完整阶段事件', () => {
-  const file = join(cwd, '.dsh-flowgate', 'flows.jsonl')
-  assert.ok(existsSync(file), 'flows.jsonl 未生成')
-  const events = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+check('AC-8 SQLite 审计记录完整阶段事件', () => {
+  const events = readEvents(cwd).events
   const types = new Set(events.map((e) => e.type))
   for (const required of ['flow.started', 'scope.frozen', 'gate.passed', 'review.submitted', 'flow.rollback', 'flow.finished']) {
     assert.ok(types.has(required), '缺少事件：' + required)
@@ -1935,10 +1953,11 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.equal(v.body.finished, true)
     assert.equal(v.body.cancelled, true)
   })
-  const log = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
+  const { events } = readEvents(cwd)
   check('放弃写了一条 flow.cancelled 审计事件', () => {
-    assert.match(log, /"type":"flow\.cancelled"/)
-    assert.match(log, /不想做了/)
+    const cancelled = events.filter((event) => event.type === 'flow.cancelled' && event.flowId === v.body.id)
+    assert.equal(cancelled.length, 1)
+    assert.match(JSON.stringify(cancelled[0].detail), /不想做了/)
   })
 
   // AC6：放弃流程时授权必须一起清掉，别把「看似仍有效」的开关留在已结束的流程里。
@@ -2472,10 +2491,7 @@ rmSync(cwd, { recursive: true, force: true })
     assert.ok(after.body.devChanges, '第一轮的开发摘要不该被清掉')
     assert.equal(after.body.devChanges.files.length, 1)
   })
-  const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line))
+  const events = readEvents(cwd).events
   // 同一处的另一种表现：撞车之后已经站在 S3，但评审报告还没交。
   // S3 的门禁按钮要等评审报告才出现，此时挂起就是在等一个不会来的按钮。
   const noArtifact = await cx.tool('flowgate_gate', {})
@@ -2595,7 +2611,7 @@ rmSync(cwd, { recursive: true, force: true })
   const revisedState = await cx.request('/api/flowgate/state?sessionId=sess-revise')
   check('修改意见原文落盘到快照与事件日志', () => {
     assert.equal(revisedState.body.doc.revisionNote, '把 AC-2 的测量方式写清楚，并补上失败分支')
-    const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = readEvents(cwd).events
     const revisedEvent = events.filter((event) => event.type === 'doc.revised').at(-1)
     assert.equal(revisedEvent.detail.note, '把 AC-2 的测量方式写清楚，并补上失败分支')
   })
@@ -2766,7 +2782,7 @@ rmSync(cwd, { recursive: true, force: true })
   const still = await cx.request('/api/flowgate/state?sessionId=' + sid)
   check('无等待器时阻塞报告仍不可普通通过且阶段和事件未变', () => {
     assert.equal(still.body.stage, 'S3')
-    const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = readEvents(cwd).events
     assert.ok(!events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
   })
   const accepted = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate',
@@ -2779,7 +2795,7 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(stage.riskAcceptance.reason, undefined)
     assert.equal(stage.riskAcceptance.reviewId, submitted.body.review.id)
     assert.equal(accepted.body.skippedCount, 0)
-    const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = readEvents(cwd).events
     assert.ok(events.some((event) => event.type === 'gate.risk_accepted' && event.detail.stage === 'S3' && !('reason' in event.detail)))
     assert.ok(!events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
     const text = cx.delivered.at(-1).message.content.map((block) => block.text).join('\n')
@@ -2861,7 +2877,7 @@ for (const [kind, reason, expected] of [
     const stage = accepted.body.stages.find((item) => item.id === 'S3')
     assert.equal(stage.status, 'accepted_with_risk')
     assert.equal(stage.riskAcceptance.reason, expected)
-    const events = readFileSync(join(cwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = readEvents(cwd).events
     assert.ok(events.some((event) => event.type === 'gate.risk_accepted' && event.detail.reason === expected))
   })
 }
@@ -2915,8 +2931,7 @@ for (const [kind, reason, expected] of [
   check('重复退回不会二次重置阶段', () => {
     assert.equal(again.status, 200)
     assert.equal(again.body.stage, 'S2')
-    const file = join(cwd, '.dsh-flowgate', 'flows.jsonl')
-    const events = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const events = readEvents(cwd).events
     assert.ok(events.some((event) => event.type === 'flow.rollback.skipped'))
   })
 }
@@ -3086,23 +3101,32 @@ for (const [kind, reason, expected] of [
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
     stages: Object.fromEntries(['S1', 'S2', 'S3', 'S4'].map((id) => [id, { status: 'done', gate: 'pass' }])),
   })
-  for (let n = 0; n < 25; n++) writeFileSync(join(flowsDir, fixture(n).id + '.json'), JSON.stringify(fixture(n)))
+  const insertFixture = (flow) => withTestDatabase(ws, (db) => {
+    db.prepare('INSERT INTO flows (id, revision, body) VALUES (?, 1, ?)').run(flow.id, JSON.stringify(flow))
+  })
+  withTestDatabase(ws, (db) => db.exec('CREATE TABLE flows (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)'))
+  for (let n = 1; n < 25; n++) insertFixture(fixture(n))
+  writeFileSync(join(flowsDir, 'f_00.json'), JSON.stringify(fixture(0)))
+  const legacyShadow = join(flowsDir, 'f_24.json')
+  writeFileSync(legacyShadow, JSON.stringify({ ...fixture(24), title: '不应采用旧快照' }))
   const originals = { readFileSync: fs.readFileSync, writeFileSync: fs.writeFileSync, unlinkSync: fs.unlinkSync }
   let snapshotReads = 0
+  let shadowReads = 0
   fs.readFileSync = function (file, ...args) {
     if (String(file).startsWith(flowsDir)) snapshotReads++
+    if (String(file) === legacyShadow) shadowReads++
     return originals.readFileSync.call(this, file, ...args)
   }
   syncBuiltinESMExports()
   try {
     const added = await post('add', { path: ws })
     const emptyAdded = await post('add', { path: empty })
-    check('Hub 添加成员仅返回摘要，冷扫描每份快照只读一次', () => {
+    check('Hub 添加成员仅返回摘要，每份独有旧快照冷扫描一次', () => {
       assert.equal(added.status, 200)
       assert.equal(added.body.member.flowCount, 25)
       assert.equal(Object.hasOwn(added.body.member, 'flows'), false)
       assert.equal(emptyAdded.body.member.flowCount, 0)
-      assert.equal(snapshotReads, 25)
+      assert.equal(snapshotReads, 1)
     })
     const first = await post('flows', { path: ws })
     const second = await post('flows', { path: ws, page: 2, pageSize: 10 })
@@ -3121,7 +3145,7 @@ for (const [kind, reason, expected] of [
       assert.equal(first.body.currentFlow, null, '只有已结束记录时没有当前流程')
       assert.equal(members.body.members[0].flowCount, 25)
       assert.equal(Object.hasOwn(members.body.members[0], 'flows'), false)
-      assert.equal(snapshotReads, 25, '翻页/成员刷新不可重新读取完整快照')
+      assert.equal(snapshotReads, 1, '翻页与成员刷新不可重读旧快照')
     })
     const emptyPage = await post('flows', { path: empty, page: 99 })
     check('Hub 空集固定第一页且总页数为1', () => {
@@ -3156,28 +3180,30 @@ for (const [kind, reason, expected] of [
     })
 
     const changed = { ...fixture(24), updatedAt: '2099-01-01T00:00:00.000Z', title: '外部更新' }
-    writeFileSync(join(flowsDir, 'f_24.json'), JSON.stringify(changed))
+    replaceStoredBody(ws, changed.id, changed)
     const changedPage = await post('flows', { path: ws })
-    check('Hub 外部更改仅重读该快照并更新排序', () => {
+    check('Hub 外部更新数据库记录后重新排序，数据库优先于旧快照', () => {
       assert.equal(changedPage.body.flows[0].title, '外部更新')
-      assert.equal(snapshotReads, 26)
+      assert.equal(shadowReads, 0)
     })
-    writeFileSync(join(flowsDir, 'f_25.json'), JSON.stringify(fixture(25)))
+    insertFixture(fixture(25))
     const pageAfterAdd = await post('flows', { path: ws })
-    rmSync(join(flowsDir, 'f_00.json'))
+    withTestDatabase(ws, (db) => db.prepare('DELETE FROM flows WHERE id = ?').run('f_01'))
     const membersAfterRemove = await post('members', {})
-    writeFileSync(join(flowsDir, 'f_01.json'), '{bad')
+    withTestDatabase(ws, (db) => db.prepare('UPDATE flows SET body = ? WHERE id = ?').run('{bad', 'f_24'))
     const pageAfterCorrupt = await post('flows', { path: ws })
-    const afterCorruptRead = snapshotReads
-    await post('flows', { path: ws, page: 2 })
+    const readsAfterCorruption = snapshotReads
+    const pageAfterCorruptAgain = await post('flows', { path: ws, page: 2 })
     const readsAfterPaging = snapshotReads
-    writeFileSync(join(flowsDir, 'f_01.json'), JSON.stringify(fixture(1)))
+    replaceStoredBody(ws, changed.id, changed)
     const pageAfterRepair = await post('flows', { path: ws })
-    check('Hub 外部新增、删除、损坏与修复快照及时更新计数', () => {
+    check('Hub 外部新增、删除、损坏与修复数据库记录及时更新计数', () => {
       assert.equal(pageAfterAdd.body.total, 26)
       assert.equal(membersAfterRemove.body.members[0].flowCount, 25)
       assert.equal(pageAfterCorrupt.body.total, 24)
-      assert.equal(readsAfterPaging, afterCorruptRead, '损坏快照不应每页重读')
+      assert.equal(pageAfterCorruptAgain.body.total, 24)
+      assert.equal(shadowReads, 0, '损坏数据库记录也不会回退到同名旧快照')
+      assert.equal(readsAfterPaging, readsAfterCorruption, '翻页不重读已缓存的快照')
       assert.equal(pageAfterRepair.body.total, 25)
     })
 
@@ -3241,7 +3267,6 @@ for (const [kind, reason, expected] of [
     assert.deepEqual((await post('rules', { path: ws })).body, saved.body)
     await cx.tool('flowgate_start', { title: '从 Hub 规则启动', preset: 'fast' })
     const state = await cx.request('/api/flowgate/state?sessionId=hub-new-flow')
-    const beforeMemoryRead = snapshotReads
     const livePage = await post('flows', { path: ws, pageSize: 50 })
     const liveLastPage = await post('flows', { path: ws, page: 3 })
     check('Hub 保存刷新服务缓存，新流程继承规则并立即更新流程计数', () => {
@@ -3252,13 +3277,12 @@ for (const [kind, reason, expected] of [
       assert.equal(liveLastPage.body.currentFlow.id, state.body.id, '当前流程不随历史分页变化')
       assert.ok(!liveLastPage.body.flows.some((flow) => flow.id === state.body.id))
       assert.ok(livePage.body.flows.some((flow) => flow.id === state.body.id && !flow.finished))
-      assert.equal(snapshotReads, beforeMemoryRead, 'persist 已更新摘要，无需重新解析快照')
+      assert.equal(shadowReads, 0, '活跃流程与分页均跳过影子旧快照')
     })
-    const diskFile = join(flowsDir, state.body.id + '.json')
-    const stale = JSON.parse(readFileSync(diskFile, 'utf8'))
+    const stale = storedSnapshot(ws, state.body.id)
     stale.title = '外部陈旧状态'
     stale.finished = true
-    writeFileSync(diskFile, JSON.stringify(stale))
+    replaceStoredBody(ws, stale.id, stale)
     const memoryPage = await post('flows', { path: ws, pageSize: 50 })
     const activeBefore = await post('members', {})
     await cx.request('/api/flowgate/action', { sessionId: 'hub-new-flow', action: 'cancel', payload: {} })
@@ -3310,59 +3334,63 @@ for (const [kind, reason, expected] of [
   mkdirSync(ws)
   const previousHome = process.env.DSH_FLOWGATE_HOME
   process.env.DSH_FLOWGATE_HOME = join(root, 'home')
-  const original = { readdirSync: fs.readdirSync, statSync: fs.statSync, readFileSync: fs.readFileSync }
+  const originalStat = fs.statSync
   try {
     const first = makeHost(ws, 'read-existing')
     await first.tool('flowgate_start', { title: '不能被漏掉的流程', preset: 'fast' })
     const state = (await first.request('/api/flowgate/state?sessionId=read-existing')).body
     await first.request('/api/flowgate/hub/add', { path: ws })
-    const flowsDir = join(ws, '.dsh-flowgate', 'flows')
-    const snapshot = join(flowsDir, state.id + '.json')
-    for (const [kind, method, target, code] of [
-      ['目录扫描', 'readdirSync', flowsDir, 'EACCES'],
-      ['文件签名', 'statSync', snapshot, 'EPERM'],
-      ['快照读取', 'readFileSync', snapshot, 'EACCES'],
+    const database = databasePath(ws)
+    for (const [kind, code] of [
+      ['数据库文件访问', 'EPERM'],
+      ['数据库内容不可读', 'not a database'],
     ]) {
-      // 快照改动使每个场景都需要重新读取，不能被前一场景的摘要缓存命中。
-      const flow = JSON.parse(original.readFileSync(snapshot, 'utf8'))
-      flow.title += '。'
-      writeFileSync(snapshot, JSON.stringify(flow))
-      fs[method] = function (file, ...args) {
-        if (String(file) === target) throw Object.assign(new Error(kind + '失败 ' + code), { code })
-        return original[method].call(this, file, ...args)
+      const originalBytes = readFileSync(database)
+      const restore = () => {
+        fs.statSync = originalStat
+        syncBuiltinESMExports()
+        if (kind === '数据库内容不可读') writeFileSync(database, originalBytes)
       }
-      syncBuiltinESMExports()
+      if (kind === '数据库文件访问') {
+        fs.statSync = function (file, ...args) {
+          if (String(file) === database) throw Object.assign(new Error(kind + '失败 ' + code), { code })
+          return originalStat.call(this, file, ...args)
+        }
+        syncBuiltinESMExports()
+      } else {
+        writeFileSync(database, 'invalid SQLite database')
+      }
       const restarted = makeHost(ws, 'read-new')
       const readService = currentService()
-      await checkAsync('G07 ' + kind + '失败不打断无关或归属无法确认的普通操作，不污染进度', async () => {
-        for (const header of [
-          { id: 'independent', cwd: ws, delegationDepth: 0 },
-          { id: 'independent-child', cwd: ws, delegationDepth: 1, origin: 'subagent', parentSession: 'independent' },
-          { id: 'unconfirmed-child', cwd: ws, delegationDepth: 1, origin: 'subagent', parentSession: 'read-existing' },
-        ]) {
-          const result = await restarted.handlers.get('tools/pre-execute')(
-            { name: 'write', arguments: { file_path: 'ordinary.js', content: 'x' }, agent: { session: { header } } },
-            async () => ({ kind: 'allow' }),
-          )
-          assert.equal(result.kind, 'allow', kind + ': ' + header.id)
-        }
-        assert.equal(readService.activity.size, 0)
-        assert.equal(readService.loaded.has(ws), false, '读失败不标记已恢复，权限修复后必须能重试')
-      })
-      for (let retry = 0; retry < 2; retry++) {
-        const page = await restarted.request('/api/flowgate/hub/flows', { path: ws })
-        assert.equal(page.status, 500)
-        assert.match(page.body.error, new RegExp(code))
-        if (method !== 'statSync') {
+      try {
+        await checkAsync('G07 ' + kind + '失败不打断无关或归属无法确认的普通操作，不污染进度', async () => {
+          for (const header of [
+            { id: 'independent', cwd: ws, delegationDepth: 0 },
+            { id: 'independent-child', cwd: ws, delegationDepth: 1, origin: 'subagent', parentSession: 'independent' },
+            { id: 'unconfirmed-child', cwd: ws, delegationDepth: 1, origin: 'subagent', parentSession: 'read-existing' },
+          ]) {
+            const result = await restarted.handlers.get('tools/pre-execute')(
+              { name: 'write', arguments: { file_path: 'ordinary.js', content: 'x' }, agent: { session: { header } } },
+              async () => ({ kind: 'allow' }),
+            )
+            assert.equal(result.kind, 'allow', kind + ': ' + header.id)
+          }
+          assert.equal(readService.activity.size, 0)
+          assert.equal(readService.loaded.has(ws), false, '读失败不标记已恢复，权限修复后必须能重试')
+        })
+        for (let retry = 0; retry < 2; retry++) {
+          const page = await restarted.request('/api/flowgate/hub/flows', { path: ws })
+          assert.equal(page.status, 500)
+          assert.match(page.body.error, new RegExp(code))
           const start = await restarted.request('/api/flowgate/action', {
             sessionId: 'read-new', action: 'start', payload: { title: '不能误启动', brief: '读取失败时不能创建流程', preset: 'fast' },
           })
           assert.equal(start.status, 409)
           assert.match(start.body.error, new RegExp(code))
         }
+      } finally {
+        restore()
       }
-      Object.assign(fs, original)
-      syncBuiltinESMExports()
       const page = await restarted.request('/api/flowgate/hub/flows', { path: ws })
       const restored = await restarted.request('/api/flowgate/state?sessionId=read-existing')
       check('Hub ' + kind + '失败显式报错，连续重试安全且恢复后能继续原流程', () => {
@@ -3375,7 +3403,7 @@ for (const [kind, reason, expected] of [
       })
     }
   } finally {
-    Object.assign(fs, original)
+    fs.statSync = originalStat
     syncBuiltinESMExports()
     if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
     else process.env.DSH_FLOWGATE_HOME = previousHome
@@ -3574,7 +3602,6 @@ for (const [kind, reason, expected] of [
       assert.equal(tooLong.status, 409)
       assert.match(tooLong.body.error, /20000/)
     })
-    const file = join(ws, '.dsh-flowgate', 'flows', started.body.id + '.json')
     const restarted = makeHost(ws, sid)
     const loaded = await restarted.request('/api/flowgate/state?sessionId=' + sid)
     check('重启恢复需求原文', () => {
@@ -3582,8 +3609,9 @@ for (const [kind, reason, expected] of [
       assert.equal(loaded.body.summary, undefined)
     })
     // 旧快照可能还带着已废弃的整理稿字段：读盘时一律丢掉，不能让界面或提示词再用到它。
-    const old = JSON.parse(readFileSync(file, 'utf8')); old.summary = '旧版整理稿残留'
-    writeFileSync(file, JSON.stringify(old))
+    const old = storedSnapshot(ws, started.body.id)
+    old.summary = '旧版整理稿残留'
+    replaceStoredBody(ws, old.id, old)
     const legacyHost = makeHost(ws, sid)
     const legacyPage = await legacyHost.request('/api/flowgate/hub/flows', { path: ws })
     const legacyPageAgain = await legacyHost.request('/api/flowgate/hub/flows', { path: ws, pageSize: 1 })
@@ -3598,6 +3626,7 @@ for (const [kind, reason, expected] of [
     })
     // 冷恢复兜底：缺字段、坏字段、无法修复的快照都不能让整个工作台的流程功能崩掉。
     const brokenId = 'f_broken000001'
+    mkdirSync(join(ws, '.dsh-flowgate', 'flows'), { recursive: true })
     writeFileSync(join(ws, '.dsh-flowgate', 'flows', brokenId + '.json'), JSON.stringify({
       id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
       preset: 'turbo', stage: 'S9', finished: false,
@@ -3615,7 +3644,7 @@ for (const [kind, reason, expected] of [
       // 旧快照里的授权字段一律清洗掉：权限只有一个来源，就是冻结 scope 的 commands 清单。
       assert.equal('shellGrant' in brokenState.body, false)
       assert.equal('writeGrants' in brokenState.body, false)
-      assert.equal(brokenHub.status, 200)
+      assert.equal(brokenHub.status, 200, JSON.stringify(brokenHub.body))
       assert.equal(brokenHub.body.flows.some((flow) => flow.id === 'f_noid'), false)
     })
   } finally {
@@ -3677,12 +3706,11 @@ for (const [kind, reason, expected] of [
       }
     })
     // 旧版本留在磁盘上的授权字段：冷恢复必须清洗，不能靠「上次勾过」继续放行。
-    const flowFile = join(ws, '.dsh-flowgate', 'flows', initial.id + '.json')
-    const legacy = JSON.parse(readFileSync(flowFile, 'utf8'))
+    const legacy = storedSnapshot(ws, initial.id)
     legacy.shellGrant = true
     legacy.writeGrants = ['smoke']
     legacy.directionWriteDeclared = ['smoke']
-    writeFileSync(flowFile, JSON.stringify(legacy))
+    replaceStoredBody(ws, initial.id, legacy)
     cx = makeHost(ws, sid, { services })
     const restored = (await state()).body
     check('旧快照里的授权字段冷恢复后被清洗', () => {
@@ -3690,7 +3718,7 @@ for (const [kind, reason, expected] of [
       assert.equal('shellGrant' in restored, false)
       assert.equal('writeGrants' in restored, false)
       assert.equal('directionWriteDeclared' in restored, false)
-      assert.equal(JSON.parse(readFileSync(flowFile, 'utf8')).shellGrant, undefined)
+      assert.equal(storedSnapshot(ws, initial.id).shellGrant, undefined)
     })
     // 测试子代理同样只看清单：登记里根本没有权限位可传。
     const service = currentService()
@@ -4316,10 +4344,7 @@ for (const [kind, reason, expected] of [
       assert.equal(query.kind, 'allow')
     })
     await cx.guard('bash', { command: 'npm publish ' + 'a'.repeat(300) })
-    const audit = readFileSync(join(cmdCwd, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
+    const audit = readEvents(cmdCwd).events
       .filter((item) => item.type === 'shell.allowed' || item.type === 'shell.denied')
     check('每条 shell 判定都进审计流水，带命令原文与判定依据', () => {
       const allowed = audit.filter((item) => item.type === 'shell.allowed')
@@ -5136,10 +5161,8 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
     const flow = service.get(fx.sid)
     const oldReview = flow.review
     const waiter = service.gates.waiters.get(fx.sid)
-    const file = join(fx.ws, '.dsh-flowgate', 'flows', flow.id + '.json')
-    const disk = readFileSync(file, 'utf8')
-    const auditFile = join(fx.ws, '.dsh-flowgate', 'flows.jsonl')
-    const audit = readFileSync(auditFile, 'utf8')
+    const disk = storedSnapshot(fx.ws, flow.id)
+    const audit = readEvents(fx.ws).events
     check('AC2 200 条仍逐条校验证据与缺失字段，不静默跳过校验', () => {
       const stored = before.review.angles[0]
       assert.equal(findings.length, 200)
@@ -5160,7 +5183,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       // 下面的「状态原样保留」断言依赖的正是这个「没开闸」的基准状态。
       assert.equal(waiter, undefined)
       assert.equal(before.waiting, false)
-      assert.deepEqual(JSON.parse(disk).review, before.review)
+      assert.deepEqual(disk.review, before.review)
     })
     const overflow = (count) => Array.from({ length: count }, () => ({ ...base }))
     const prefix = '这些评审角度的发现超过单角度上限 200 条：'
@@ -5198,8 +5221,8 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
         assert.equal(after.waiting, before.waiting)
         assert.equal(after.waitingKind, before.waitingKind)
         assert.equal(service.gates.waiters.get(fx.sid), waiter)
-        assert.equal(readFileSync(file, 'utf8'), disk)
-        assert.equal(readFileSync(auditFile, 'utf8'), audit)
+        assert.deepEqual(storedSnapshot(fx.ws, flow.id), disk)
+        assert.deepEqual(readEvents(fx.ws).events, audit)
       })
     }
     const reduced = fx.px.tool('flowgate_review', { angles: [angle('缩减后的报告', overflow(200))] })
@@ -5212,7 +5235,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(resubmitted.review.counts.blocking, 200)
       assert.equal(resubmitted.waiting, true)
       assert.notEqual(service.gates.waiters.get(fx.sid), waiter)
-      assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).review, resubmitted.review)
+      assert.deepEqual(storedSnapshot(fx.ws, flow.id).review, resubmitted.review)
     })
     await pending
     assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
@@ -5296,13 +5319,12 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
   try {
     const first = makeHost(ws, sid)
     const started = await first.tool('flowgate_start', { title: '恢复未完成任务' })
-    const file = join(ws, '.dsh-flowgate', 'flows', started.flowId + '.json')
-    const raw = JSON.parse(readFileSync(file, 'utf8'))
+    const raw = storedSnapshot(ws, started.flowId)
     raw.execution = { status: 'running', taskId: 'persisted-task-42', stage: 'S3', text: '仍在等待最终结果' }
-    writeFileSync(file, JSON.stringify(raw))
+    replaceStoredBody(ws, started.flowId, raw)
     const restored = makeHost(ws, sid)
     const cold = (await restored.request('/api/flowgate/state?sessionId=' + sid)).body
-    const persisted = JSON.parse(readFileSync(file, 'utf8'))
+    const persisted = storedSnapshot(ws, started.flowId)
     check('持久化 running 任务冷恢复后标为 failed，任务 ID 不能冒充执行完成', () => {
       assert.equal(cold.active, true)
       assert.equal(cold.finished, false)
@@ -5589,9 +5611,7 @@ const G40_SCOPE = {
 }
 
 function g40Events(ws) {
-  const file = join(ws, '.dsh-flowgate', 'flows.jsonl')
-  if (!existsSync(file)) return []
-  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  return readEvents(ws).events
 }
 
 /**
@@ -5622,7 +5642,7 @@ async function keepAlive(promise) {
     await tick()
     const flow = service.get(sid)
     const during = flow.stages.S1.gateRequested
-    const snapshotDuring = readFileSync(join(ws, '.dsh-flowgate', 'flows', flow.id + '.json'), 'utf8')
+    const snapshotDuring = storedSnapshot(ws, flow.id)
     const statusDuring = await cx.tool('flowgate_status', {})
     check('G40-1 挂起时请求记录带 id，status.waiting 报得出同一个 id', () => {
       assert.ok(during && typeof during === 'object', '请求记录必须是对象，不能还是布尔值')
@@ -5672,7 +5692,7 @@ async function keepAlive(promise) {
       assert.equal(viewAfter.waiting, false)
     })
     // 冷恢复：把快照退回「请求还没收尾」的样子，模拟重启前正挂着的那一刻。
-    writeFileSync(join(ws, '.dsh-flowgate', 'flows', flow.id + '.json'), snapshotDuring)
+    replaceStoredBody(ws, flow.id, snapshotDuring)
     const revived = makeHost(ws, sid)
     const statusRevived = await revived.tool('flowgate_status', {})
     check('G40-6 冷恢复补写「门禁仍在等待，但宿主重启过」', () => {
@@ -5744,8 +5764,18 @@ async function keepAlive(promise) {
       assert.equal(events[0].detail.late, true)
       assert.equal(events[0].detail.questionId, questionId)
     })
+    const beforeRetry = storedSnapshot(ws, flow.id)
+    const auditBeforeRetry = g40Events(ws)
+    const retry = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, choiceIndex: 1 } })
+    check('G40-12 精确重试返回 200，保留原答案且不重复写审计或唤醒', () => {
+      assert.equal(retry.status, 200, JSON.stringify(retry.body))
+      assert.equal(retry.body.grill.answeredCount, 1)
+      assert.deepEqual(storedSnapshot(ws, flow.id), beforeRetry)
+      assert.deepEqual(g40Events(ws), auditBeforeRetry)
+      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 1)
+    })
     const again = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, choiceIndex: 0 } })
-    check('G40-12 同一条追问重复点击被拒，不重复写记录也不重复唤醒', () => {
+    check('G40-12 同一题号改选被拒，不重复写记录也不重复唤醒', () => {
       assert.equal(again.status, 409)
       assert.match(again.body.error, /已经处理过/)
       assert.equal(flow.grill.answered.length, 1)
@@ -6107,27 +6137,17 @@ async function startCommandGapHost(ws, sid) {
   })
   assert.equal(approved.status, 200, JSON.stringify(approved.body))
   assert.equal((await keepAlive(docCall)).decision, 'approve')
-  return { cx, snapshotFile: join(ws, '.dsh-flowgate', 'flows', started.flowId + '.json') }
+  return { cx, flowId: started.flowId }
 }
 
-async function failCommandGapSnapshot(snapshotFile, run) {
-  const rename = fs.renameSync
-  let attempts = 0
-  fs.renameSync = function (from, to) {
-    if (String(to) === snapshotFile) {
-      attempts++
-      throw Object.assign(new Error('N02 快照原子保存失败'), { code: 'EACCES' })
-    }
-    return rename.call(this, from, to)
-  }
-  syncBuiltinESMExports()
+async function failCommandGapTransaction(cwd, run, operation = 'INSERT ON audit') {
+  withTestDatabase(cwd, (db) => db.exec(
+    `CREATE TRIGGER fail_command_gap BEFORE ${operation} BEGIN SELECT RAISE(ABORT, 'N02 事务失败'); END`,
+  ))
   try {
-    const result = await run()
-    assert.ok(attempts > 0, '必须实际尝试写入被注入故障的流程快照')
-    return result
+    return await run()
   } finally {
-    fs.renameSync = rename
-    syncBuiltinESMExports()
+    withTestDatabase(cwd, (db) => db.exec('DROP TRIGGER fail_command_gap'))
   }
 }
 
@@ -6135,7 +6155,7 @@ await checkAsync('N02 首次拒绝即保存，立即冷恢复后仍可补，重�
   const ws = g40Workspace('n02-cold')
   const sid = 'n02-cold'
   try {
-    const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+    const { cx, flowId } = await startCommandGapHost(ws, sid)
     const first = await cx.guard('bash', { command: N02_COMMAND })
     assert.equal(first.kind, 'deny')
     // 紧接第一次拒绝重建宿主，旧宿主没有后续动作可顺带存盘。
@@ -6147,10 +6167,10 @@ await checkAsync('N02 首次拒绝即保存，立即冷恢复后仍可补，重�
     const [candidate] = restored.pendingCommands
     assert.equal(candidate.command, N02_COMMAND)
     assert.equal(candidate.canSupplement, true)
-    const queued = JSON.parse(readFileSync(snapshotFile, 'utf8')).scopeCycle.pendingCommands
+    const queued = storedSnapshot(ws, flowId).scopeCycle.pendingCommands
     assert.equal((await cold.guard('bash', { command: N02_COMMAND })).kind, 'deny')
     assert.deepEqual((await cold.request(stateUrl)).body.pendingCommands, [candidate])
-    assert.deepEqual(JSON.parse(readFileSync(snapshotFile, 'utf8')).scopeCycle.pendingCommands, queued)
+    assert.deepEqual(storedSnapshot(ws, flowId).scopeCycle.pendingCommands, queued)
     const supplemented = await cold.request('/api/flowgate/action', {
       sessionId: sid, action: 'reopenScopeForCommands', payload: { commands: [candidate.selectionKey] },
     })
@@ -6164,15 +6184,20 @@ await checkAsync('N02 拒绝时快照写入失败仍拒绝，候选未入队并�
   const ws = g40Workspace('n02-guard-failure')
   const sid = 'n02-guard-failure'
   try {
-    const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+    const { cx, flowId } = await startCommandGapHost(ws, sid)
     const stateUrl = '/api/flowgate/state?sessionId=' + sid
-    const before = readFileSync(snapshotFile, 'utf8')
+    const before = storedSnapshot(ws, flowId)
+    const auditBefore = readEvents(ws).events
     const deny = () => cx.guard('bash', { command: N02_COMMAND })
-    const failed = await failCommandGapSnapshot(snapshotFile, deny)
+    const failed = await failCommandGapTransaction(ws, deny, 'UPDATE ON flows')
     assert.equal(failed.kind, 'deny')
     assert.doesNotMatch(failed.reason, /已记进待补清单|请停止重试/)
     assert.deepEqual((await cx.request(stateUrl)).body.pendingCommands, [])
-    assert.equal(readFileSync(snapshotFile, 'utf8'), before)
+    assert.deepEqual(storedSnapshot(ws, flowId), before)
+    const auditAfter = readEvents(ws).events
+    assert.deepEqual(auditAfter.slice(0, -1), auditBefore)
+    assert.equal(auditAfter.at(-1).type, 'shell.denied')
+    assert.equal(auditAfter.at(-1).flowId, flowId)
 
     assert.equal((await deny()).kind, 'deny')
     const cold = makeHost(ws, sid)
@@ -6190,7 +6215,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     const ws = g40Workspace('n02-' + action)
     const sid = 'n02-' + action
     try {
-      const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+      const { cx, flowId } = await startCommandGapHost(ws, sid)
       const service = currentService()
       const stateUrl = '/api/flowgate/state?sessionId=' + sid
       assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
@@ -6200,20 +6225,23 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       const postDecision = () => cx.request('/api/flowgate/action', {
         sessionId: sid, action, payload: { commands: [candidate.selectionKey] },
       })
-      const before = readFileSync(snapshotFile, 'utf8')
+      const before = storedSnapshot(ws, flowId)
+      const auditBefore = readEvents(ws).events
       const snapshotsAtNotify = []
       const notify = service.gates.notify
       service.gates.notify = function (sessionId, wake, ...args) {
         if (sessionId === sid && wake.signal === signal) {
-          snapshotsAtNotify.push(JSON.parse(readFileSync(snapshotFile, 'utf8')))
+          snapshotsAtNotify.push(storedSnapshot(ws, flowId))
         }
         return notify.call(this, sessionId, wake, ...args)
       }
       const waiting = service.gates.wait(sid, 'gate', 60000)
       try {
-        const failed = await failCommandGapSnapshot(snapshotFile, postDecision)
+        const failed = await failCommandGapTransaction(ws, postDecision)
         assert.ok(failed.status >= 400, JSON.stringify(failed.body))
-        assert.equal(readFileSync(snapshotFile, 'utf8'), before)
+        assert.match(failed.body.error, /N02 事务失败/)
+        assert.deepEqual(storedSnapshot(ws, flowId), before)
+        assert.deepEqual(readEvents(ws).events, auditBefore)
         const afterFailure = (await cx.request(stateUrl)).body
         assert.equal(afterFailure.stage, 'S2')
         assert.equal(afterFailure.scope.frozen, true)
@@ -6458,20 +6486,19 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   try {
     const first = makeHost(ws, sid)
     const started = await first.tool('flowgate_start', { title: '快照超限' })
-    const file = join(ws, '.dsh-flowgate', 'flows', started.flowId + '.json')
-    const raw = JSON.parse(readFileSync(file, 'utf8'))
-    // 合法快照，只是太大：内容没问题，问题在读取侧会把它当成不存在。
+    const raw = storedSnapshot(ws, started.flowId)
+    // 直接构造超过读取上限的持久化记录。
     raw.padding = 'x'.repeat(9 * 1024 * 1024)
-    writeFileSync(file, JSON.stringify(raw))
+    replaceStoredBody(ws, started.flowId, raw)
 
     const restored = makeHost(ws, sid)
     const cold = (await restored.request('/api/flowgate/state?sessionId=' + sid)).body
     check('G19 超过 8 MiB 的快照没载入时必须明说，不能当成「没启动过流程」', () => {
       assert.equal(cold.active, false)
       assert.equal(cold.loadProblems.length, 1)
-      assert.equal(cold.loadProblems[0].file, started.flowId + '.json')
+      assert.equal(cold.loadProblems[0].file, started.flowId)
       assert.equal(cold.loadProblems[0].reason, 'oversize')
-      assert.match(cold.loadProblems[0].message, /超过快照上限/)
+      assert.match(cold.loadProblems[0].message, /超过存储读取上限/)
     })
     const status = await restored.tool('flowgate_status', {})
     check('G19 flowgate_status 也要念出没载入的快照，并说明数据还在盘上', () => {
@@ -6480,7 +6507,8 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.match(status.summary, /数据还在盘上/)
     })
     check('G19 宿主不会因为快照超限就删掉用户数据', () => {
-      assert.equal(existsSync(file), true)
+      const row = withTestDatabase(ws, (db) => db.prepare('SELECT length(body) AS bytes FROM flows WHERE id = ?').get(started.flowId))
+      assert.ok(row.bytes > 8 * 1024 * 1024)
     })
   } finally {
     rmSync(ws, { recursive: true, force: true })
@@ -6529,8 +6557,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.notEqual(seen[2].scope?.frozen, true)
     })
     check('G20 改道留下了可核对的事件，不是悄悄换阶段', () => {
-      const lines = readFileSync(join(fx.ws, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n')
-      const redirected = lines.map((line) => JSON.parse(line)).filter((entry) => entry.type === 'flow.rollback.redirected')
+      const redirected = readEvents(fx.ws).events.filter((entry) => entry.type === 'flow.rollback.redirected')
       assert.equal(redirected.length, 1)
       assert.deepEqual(redirected[0].detail.gaps, ['AC-1'])
       assert.equal(redirected[0].detail.repeats, 3)
@@ -6609,8 +6636,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.notEqual(seen[2].scope?.frozen, true)
     })
     check('G29 改道留下可核对的事件，且念的是发现而不是测试缺口', () => {
-      const lines = readFileSync(join(fx.ws, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n')
-      const redirected = lines.map((line) => JSON.parse(line)).filter((entry) => entry.type === 'flow.rollback.redirected')
+      const redirected = readEvents(fx.ws).events.filter((entry) => entry.type === 'flow.rollback.redirected')
       assert.equal(redirected.length, 1)
       assert.equal(redirected[0].detail.repeats, 3)
       // 评审侧连退是 S3 退回 S2：from 要记真实来源。
@@ -6660,8 +6686,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal((await act('doc', { decision: 'approve' })).status, 200)
       await keepAlive(call)
     }
-    const rollbackEvents = () => readFileSync(join(ws, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
-      .trim().split('\n').map((line) => JSON.parse(line))
+    const rollbackEvents = () => readEvents(ws).events
       .filter((entry) => entry.type === 'flow.rollback')
 
     await cx.tool('flowgate_start', { title: '退回单', preset: 'fast' })
@@ -6744,14 +6769,16 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     const cx = makeHost(ws, sid)
     await cx.tool('flowgate_start', { title: '草稿箱与审计', preset: 'fast' })
     const first = currentService().get(sid)
-    check('G26-1 快照写完后草稿箱是空的，快照目录里只剩 .json', () => {
-      assert.ok(existsSync(join(flowsDir, first.id + '.json')), '快照应当已经落盘')
-      const strays = fs.readdirSync(flowsDir, { withFileTypes: true }).filter((item) => item.isFile() && !item.name.endsWith('.json'))
-      assert.deepEqual(strays.map((item) => item.name), [], '快照目录里只应有 .json，草稿归 tmp/ 管')
-      assert.deepEqual(existsSync(draftsDir) ? fs.readdirSync(draftsDir) : [], [], '写完的草稿应当被 rename 走')
+    check('G26-1 SQLite 保存产生快照与审计，旧文件没有新写入', () => {
+      assert.equal(storedSnapshot(ws, first.id).id, first.id)
+      assert.equal(readEvents(ws).events.filter((event) => event.flowId === first.id && event.type === 'flow.started').length, 1)
+      assert.equal(existsSync(join(flowsDir, first.id + '.json')), false)
+      assert.equal(existsSync(join(dataRoot, 'flows.jsonl')), false)
+      assert.deepEqual(existsSync(draftsDir) ? fs.readdirSync(draftsDir) : [], [])
     })
 
-    // 崩溃残留：写盘中途被强杀会留下草稿；正常写入毫秒级就 rename 走了。
+    // 旧版本崩溃残留的草稿依然要清理。
+    mkdirSync(draftsDir, { recursive: true })
     const staleName = first.id + '.json.999999-deadbeef.draft'
     const stalePath = join(draftsDir, staleName)
     writeFileSync(stalePath, '{"half":')
@@ -6774,50 +6801,39 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
     rmSync(freshPath, { force: true })
 
-    // 审计流水写盘失败：以前这里是空的 catch，流水断了行，状态看起来却完全正常。
-    const auditFile = join(dataRoot, 'flows.jsonl')
-    const originalAppend = fs.appendFileSync
-    let blocked = 0
-    fs.appendFileSync = function (file, ...rest) {
-      if (String(file) === auditFile) {
-        blocked++
-        const error = new Error('EIO: 审计流水写盘失败')
-        error.code = 'EIO'
-        throw error
-      }
-      return originalAppend.call(this, file, ...rest)
-    }
-    syncBuiltinESMExports()
-    try {
-      await cx2.tool('flowgate_start', { title: '审计降级', preset: 'fast' })
-      await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
-      await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
-    } finally {
-      fs.appendFileSync = originalAppend
-      syncBuiltinESMExports()
-    }
+    await cx2.tool('flowgate_start', { title: '审计降级', preset: 'fast' })
     const degradedFlow = currentService().get('g26-sweep')
+    const auditBefore = readEvents(ws).events
+    // 独立审计仍允许降级；需要原子保存的门禁和补录另有事务回滚用例。
+    withTestDatabase(ws, (db) => db.exec(
+      "CREATE TRIGGER fail_standalone_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'G26 审计流水写盘失败'); END",
+    ))
+    try {
+      appendEvent(ws, degradedFlow, 'gate.mode.changed', { mode: 'manual', stage: 'S1' })
+      appendEvent(ws, degradedFlow, 'gate.mode.changed', { mode: 'manual', stage: 'S1' })
+    } finally {
+      withTestDatabase(ws, (db) => db.exec('DROP TRIGGER fail_standalone_audit'))
+    }
     const countAfterFailures = degradedFlow.auditFailures?.count ?? 0
-    check('G26-3 写盘失败不再静默：计数累加，首次只补一条 audit.degraded', () => {
-      assert.ok(blocked >= 2, '每次写流水都应当试过并失败，实际 ' + blocked)
-      assert.ok(countAfterFailures >= 2, '失败次数应当累加，实际 ' + countAfterFailures)
-      assert.match(degradedFlow.auditFailures.message, /EIO/)
+    check('G26-3 独立审计失败逐次记账，只补一条 audit.degraded', () => {
+      assert.deepEqual(readEvents(ws).events, auditBefore)
+      assert.equal(countAfterFailures, 2)
+      assert.match(degradedFlow.auditFailures.message, /G26 审计流水写盘失败/)
       const records = degradedFlow.events.filter((item) => item.type === 'audit.degraded')
-      assert.equal(records.length, 1, '只补一条：每次失败都补会把快照撑爆')
+      assert.equal(records.length, 1)
       assert.equal(records[0].detail.count, 1)
     })
-    // 恢复写盘：成功写入不该把计数清零，否则「这段流水断过行」的证据会自己消失。
-    await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'manual' } })
-    check('G26-4 恢复写盘后计数不归零，快照里带着这份记账', () => {
-      const flow = currentService().get('g26-sweep')
-      assert.equal(flow.auditFailures.count, countAfterFailures)
-      const snapshot = JSON.parse(readFileSync(join(flowsDir, flow.id + '.json'), 'utf8'))
-      assert.equal(snapshot.auditFailures.count, countAfterFailures, '重启后还要能读到这份记账')
+    const saved = await cx2.request('/api/flowgate/action', { sessionId: 'g26-sweep', action: 'setGateMode', payload: { mode: 'auto' } })
+    check('G26-4 恢复写盘后 SQLite 保留失败计数，新审计成功追加', () => {
+      assert.equal(saved.status, 200)
+      const snapshot = storedSnapshot(ws, degradedFlow.id)
+      assert.equal(snapshot.auditFailures.count, countAfterFailures)
+      assert.ok(readEvents(ws).events.some((event) => event.flowId === degradedFlow.id && event.type === 'gate.mode.changed'))
     })
     const auditStatus = await cx2.tool('flowgate_status', {})
     check('G26-5 status 把断掉的审计流水念出来，而不是只留一个数字', () => {
       assert.equal(auditStatus.auditFailures.count, countAfterFailures)
-      assert.match(auditStatus.summary, /审计流水：flows\.jsonl 有 \d+ 次写盘失败/)
+      assert.match(auditStatus.summary, /审计流水有 \d+ 次写盘失败/)
       assert.match(auditStatus.summary, /事后不能只凭 jsonl 复现/)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { clientFactoryRevision } from '../lib/runtime.js'
+import { readEvents } from '../lib/store.js'
 import { join } from 'node:path'
 
 // 假宿主：只实现 flowgate 用到的 ctx 能力（inject/effect/on/get/tools/connection/workingDirectory），
@@ -538,8 +539,7 @@ await check('AC-7 审计流水与待补队列都记下执行目录', async () =>
   assert.ok(queued, '被拒命令必须进待补队列')
   assert.equal(queued.dir, 'packages/web', '待补队列要记下被拒时的执行目录')
   assert.equal(queued.cwd, sub)
-  const events = readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
-    .trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const events = readEvents(CWD).events
   const audit = events.filter((item) => item.type === 'shell.denied' && item.detail?.command === command)
   assert.ok(audit.length, '判定必须进审计流水')
   assert.equal(audit.at(-1).detail.dir, 'packages/web', '审计要记下执行目录')
@@ -584,8 +584,7 @@ await check('AC-7 命令带 workdir 时按 workdir 判定，审计与待补队�
   assert.equal(queued.cwd, join(CWD, 'packages', 'web'))
   // 同一条命令不带 workdir 就是流程根：审计里的 dir 要跟着变，不能一律记成流程根。
   assert.equal((await guard('bash', { command })).kind, 'deny')
-  const events = readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8')
-    .trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const events = readEvents(CWD).events
   const audit = events.filter((item) => item.type === 'shell.denied' && item.detail?.command === command)
   assert.equal(audit.length, 2, '两次判定都要进审计流水')
   assert.equal(audit.at(-2).detail.dir, 'packages/web', '带 workdir 时审计要记子目录')
@@ -612,8 +611,7 @@ await check('AC-7 空命令拒绝有审计且不进入待补队列', async () =>
 // 审计流水只记「放行 / 拒绝」回答不了两个问题：它当时有多少权限、最后跑成没跑成。
 // 权限模式、退出码、提权申请各记一条独立事件——合进 shell.allowed 会让「判定」与「结果」混成一条。
 await check('审计流水记录权限模式、退出码与提权申请', async () => {
-  const auditPath = join(CWD, '.dsh-flowgate', 'flows.jsonl')
-  const events = () => readFileSync(auditPath, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  const events = () => readEvents(CWD).events
   const since = (start) => events().slice(start)
 
   // 判定事件：取不到宿主沙箱策略时写 unknown，而不是省略这个字段。
@@ -698,8 +696,10 @@ await check('数据目录不接受工具写入（含 S2 内部台账）', async 
   const d = await guard('write', { file_path: '.dsh-flowgate/notes.md' })
   assert.equal(d.kind, 'deny')
   assert.match(d.reason, /由插件自身维护/)
-  const snapshot = await guard('write', { file_path: '.dsh-flowgate/flows/f_x.json' })
-  assert.equal(snapshot.kind, 'deny')
+  for (const filePath of ['.dsh-flowgate/flowgate.sqlite', '.dsh-flowgate/flows/f_x.json']) {
+    const snapshot = await guard('write', { file_path: filePath })
+    assert.equal(snapshot.kind, 'deny')
+  }
 })
 
 await check('「完成开发」门禁自动采集变更摘要并进入 S3', async () => {
@@ -727,13 +727,12 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   }), 'flowgate_review')
   await tick()
   const mid = await getState()
-  const eventLines = () => readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').filter(Boolean)
-  const eventCount = () => eventLines().length
+  const eventCount = () => readEvents(CWD).events.length
   // N11 之后被拒的点击不再「什么都不写」：它会留一条 gate.rejected 说明为什么没过。
   // 断言因此从「事件数不变」改成「恰好 +1，且那条就是本次拒绝」——它要证明的仍然是「点击不推进阶段」。
   const assertRejectedOnly = (before, decision) => {
     assert.equal(eventCount(), before + 1, '被拒的点击只留一条 gate.rejected')
-    const last = JSON.parse(eventLines().pop())
+    const last = readEvents(CWD).events.at(-1)
     assert.equal(last.type, 'gate.rejected')
     assert.equal(last.stage, 'S3')
     assert.equal(last.detail.decision, decision)
@@ -791,7 +790,7 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   assert.equal(stage.riskAcceptance.reason, undefined)
   assert.equal(stage.riskAcceptance.reviewId, fresh.review.id)
   assert.equal(stage.riskAcceptance.version, fresh.review.snapshot.id)
-  const events = readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  const events = readEvents(CWD).events
   assert.equal(events.filter((event) => event.type === 'gate.risk_accepted' && event.detail.stage === 'S3' && !('reason' in event.detail)).length, 1)
   assert.ok(!events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
 })
@@ -826,7 +825,7 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   assert.equal(view.stages.find((stage) => stage.id === 'S4').status, 'accepted_with_gaps', '阶段记录不能写 passed')
   assert.equal(view.closure.kind, 'accepted_with_gaps')
   assert.deepEqual(view.closure.counts, view.acceptance.counts)
-  const tail = readFileSync(join(CWD, '.dsh-flowgate', 'flows.jsonl'), 'utf8').trim().split(String.fromCharCode(10)).map((line) => JSON.parse(line))
+  const tail = readEvents(CWD).events
   const gapEvents = tail.filter((event) => event.flowId === view.id)
   assert.equal(gapEvents.filter((event) => event.type === 'gate.accepted_with_gaps' && event.detail.stage === 'S4').length, 1, '带缺口结项要有独立事件')
   assert.ok(!gapEvents.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S4'), '带缺口结项不能同时写 gate.passed')
@@ -842,10 +841,8 @@ await check('流程结束后写操作不再受 scope 限制', async () => {
   assert.equal(d.kind, 'allow')
 })
 
-await check('flows.jsonl 记录完整阶段事件', async () => {
-  const file = join(CWD, '.dsh-flowgate', 'flows.jsonl')
-  assert.ok(existsSync(file), 'flows.jsonl 必须落盘')
-  const events = readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+await check('SQLite 审计流水记录完整阶段事件', async () => {
+  const events = readEvents(CWD).events
   const kinds = events.map((e) => e.type)
   for (const expected of ['flow.started', 'gate.passed', 'review.submitted', 'test.submitted', 'flow.finished']) {
     assert.ok(kinds.includes(expected), '缺少事件 ' + expected)

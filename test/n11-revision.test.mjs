@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
+import { readEvents as readAudit } from '../lib/store.js'
 
 // ---------------------------------------------------------------------------
 // N11：产物被拦下之后，得有人能把它推回去（G48）。
@@ -212,17 +213,7 @@ const blockingAngle = () => ({
   })],
 })
 
-// 审计流水：<cwd>/.dsh-flowgate/flows.jsonl，逐行 JSON。
-function readEvents(cwd) {
-  const file = join(cwd, '.dsh-flowgate', 'flows.jsonl')
-  let text
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch {
-    return []
-  }
-  return text.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
-}
+const readEvents = (cwd) => readAudit(cwd).events
 const hasEvent = (events, type, match = {}) => events.some((event) => {
   if (event?.type !== type) return false
   return Object.entries(match).every(([key, value]) => event?.detail?.[key] === value)

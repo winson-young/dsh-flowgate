@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const tap = /^# tests ([1-9]\d*)\s*$/m
+const directNodeTest = /^(?:#|ℹ) tests [1-9]\d*\s*$/m
 const completed = /^全部通过：([1-9]\d*) 项\s*$/m
 
 // 工作副本里没有的测试文件不接入，但要记账：汇总前单列出来，免得「少跑了一套」
@@ -62,8 +63,9 @@ const testSuites = [
   // 引文口径：行首行尾空白不参与比较、其余逐字、只写一行（G46）。纯函数套，不搭宿主。
   ...conditional('test/quote-match.test.mjs', ['quote', 'test:quote', tap]),
   // subagents 用例是顶层 `await test(...)` 顺序执行的：Node 26 的 --experimental-test-isolation=none
-  // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑，完成标记用直跑的汇总行。
-  ['subagents', 'test:subagents', /^ℹ tests [1-9]\d*\s*$/m],
+  // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑。
+  // 直跑报告格式由 Node 决定：22.13.0 输出 TAP，较新版本通常输出 spec。
+  ['subagents', 'test:subagents', directNodeTest],
   ['integration', 'test:integration', completed],
   ['client', 'test:client', completed],
   ['install', 'test:install:fixture', completed],
@@ -141,7 +143,7 @@ function judge(suite, child) {
       } catch {
         invalidSkip = true
       }
-    } else if (completion === tap && /^[ \t]*(?:not )?ok \d+ .* # (?:SKIP|TODO)\b/i.test(line)) {
+    } else if ((completion === tap || completion === directNodeTest) && /^[ \t]*(?:not )?ok \d+ .* # (?:SKIP|TODO)\b/i.test(line)) {
       reasons.push(line.trim())
     }
   }

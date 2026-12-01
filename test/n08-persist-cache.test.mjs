@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persist } from '../lib/write.js'
 import { hubFlows } from '../lib/hub.js'
-import { dataRoot, fileSignature, flowFile } from '../lib/store.js'
+import { dataRoot } from '../lib/store.js'
+import { readSnapshots } from '../lib/snapshot.js'
 
 // ---------------------------------------------------------------------------
 // N08：写盘失败之后，左侧栏的历史列表不能把「没落盘的内存状态」当成磁盘摘要。
 //
-// 这条链路是跨模块的：persist() 落盘 → notePersisted() 通知 → hub 的读盘缓存。
-// 通知一旦不受写盘结果约束，缓存就会用上一份快照的签名认领新内容，
-// 此后签名不变、列表永远跳过读盘，于是一份从未落盘的 finished=true 一直显示在列表里，
-// 而冷恢复读出来的仍是 finished=false（G51）。
+// Hub 的历史摘要只能反映已提交的数据库记录。
+// 事务失败时旧 revision 与快照内容一起保留，当前服务仍可用内存覆盖展示。
 //
 // 这里只用真实的 persist / hubFlows，不搭宿主：判定发生在写入层与列表层，
 // 与门禁、阶段都无关。六条用例对应报告里的六种情形。
@@ -35,7 +35,7 @@ async function check(name, fn) {
 /** 每个用例一个独立工作区：hub 的读盘缓存按 cwd 分桶，共用会互相串味。 */
 function freshCwd(label) {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-n08-' + label + '-'))
-  mkdirSync(dir, { recursive: true })
+  process.once('exit', () => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
 
@@ -70,20 +70,20 @@ function makeFlow(cwd, id, overrides = {}) {
  */
 const primeHub = (cwd) => hubFlows(fakeService(), cwd)
 
-const diskFinished = (flow) => JSON.parse(readFileSync(flowFile(flow.cwd, flow.id), 'utf8')).finished
-const diskExists = (flow) => {
-  try { return JSON.parse(readFileSync(flowFile(flow.cwd, flow.id), 'utf8')).id === flow.id } catch { return false }
-}
+const diskSnapshot = (flow) => readSnapshots(flow.cwd).find(({ id }) => id === flow.id)
+const diskFinished = (flow) => diskSnapshot(flow).finished
+const diskExists = (flow) => Boolean(diskSnapshot(flow))
 const hubFinished = (service, cwd, id) => hubFlows(service, cwd).find((item) => item.id === id)?.finished ?? null
 
-/** 让下一次写盘必然失败：把草稿箱目录换成同名文件（原子写建不出 tmp/）。 */
+/** 让已初始化数据库的下一次快照写入失败，同时保留读能力。 */
 function breakWrites(cwd) {
-  const draft = join(dataRoot(cwd), 'flows', 'tmp')
-  rmSync(draft, { recursive: true, force: true })
-  writeFileSync(draft, 'not a directory')
-  return () => rmSync(draft, { force: true })
+  const db = new DatabaseSync(join(dataRoot(cwd), 'flowgate.sqlite'))
+  db.exec("CREATE TRIGGER block_flow_write BEFORE INSERT ON flows BEGIN SELECT RAISE(ABORT, 'flow write blocked'); END")
+  return () => {
+    db.exec('DROP TRIGGER block_flow_write')
+    db.close()
+  }
 }
-
 // ---------------------------------------------------------------------------
 
 await check('写盘成功：Hub 摘要与磁盘一致', async () => {
@@ -93,14 +93,14 @@ await check('写盘成功：Hub 摘要与磁盘一致', async () => {
   assert.equal(flow.persistError, null, '正常写盘不该留下 persistError：' + JSON.stringify(flow.persistError))
   assert.equal(diskFinished(flow), false)
   assert.equal(hubFinished(fakeService(), cwd, flow.id), false)
-  assert.ok(fileSignature(flowFile(cwd, flow.id)), '写成功后应当有磁盘签名')
+  assert.ok(diskSnapshot(flow).storageRevision > 0, '写成功后应有数据库记录版本')
 })
 
 await check('写盘失败但旧快照还在：空内存服务的列表必须反映磁盘，连查两次都一样', async () => {
   const cwd = freshCwd('fail')
   const flow = makeFlow(cwd, 'flow-fail')
   persist(flow)
-  const before = fileSignature(flowFile(cwd, flow.id))
+  const before = diskSnapshot(flow)
 
   assert.equal(primeHub(cwd).find((item) => item.id === flow.id)?.finished, false, '列表先读到的是磁盘状态')
 
@@ -110,11 +110,11 @@ await check('写盘失败但旧快照还在：空内存服务的列表必须反�
     persist(flow)
     assert.ok(flow.persistError, '写盘失败必须登记进快照：' + JSON.stringify(flow.persistError))
     assert.equal(diskFinished(flow), false, '写盘失败时磁盘应当还是旧快照')
-    assert.equal(fileSignature(flowFile(cwd, flow.id)), before, '失败的写不该改动磁盘签名')
+    assert.deepEqual(diskSnapshot(flow), before, '失败的写不应改动快照或记录版本')
 
     const service = fakeService()
     assert.equal(hubFinished(service, cwd, flow.id), false, '没有内存覆盖时必须读盘')
-    assert.equal(hubFinished(service, cwd, flow.id), false, '第二次查询不能改口：缓存已按旧签名认领未落盘状态')
+    assert.equal(hubFinished(service, cwd, flow.id), false, '重复查询仍然应反映已提交的旧版本')
   } finally {
     restore()
   }
@@ -123,8 +123,8 @@ await check('写盘失败但旧快照还在：空内存服务的列表必须反�
 await check('首次写盘就失败：列表里不能凭空多出一条从未落盘的摘要', async () => {
   const cwd = freshCwd('first')
   const flow = makeFlow(cwd, 'flow-first', { finished: true })
-  mkdirSync(join(dataRoot(cwd), 'flows'), { recursive: true })
-  assert.deepEqual(primeHub(cwd), [], '列表先读到的是空目录')
+  persist(makeFlow(cwd, 'flow-seed'))
+  assert.deepEqual(primeHub(cwd).map(({ id }) => id), ['flow-seed'])
   const restore = breakWrites(cwd)
   try {
     persist(flow)
