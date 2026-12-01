@@ -795,6 +795,33 @@
               "additionalProperties": true
             }
           },
+          "advisoryAcceptance": {
+            "type": "object",
+            "required": [
+              "advisoryIds",
+              "at",
+              "reviewId",
+              "version"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "advisoryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string"
+              },
+              "reviewId": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          },
           "angles": {
             "type": "number"
           },
@@ -818,6 +845,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "stage": {
+            "type": "string"
           },
           "submitted": {
             "type": "object",
@@ -1574,6 +1604,33 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "advisoryAcceptance": {
+            "type": "object",
+            "required": [
+              "advisoryIds",
+              "at",
+              "reviewId",
+              "version"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "advisoryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "at": {
+                "type": "string"
+              },
+              "reviewId": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              }
+            }
+          },
           "blocking": {
             "type": "number"
           },

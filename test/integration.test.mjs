@@ -793,7 +793,11 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   assert.equal(replay.status, 409, '旧报告 id 不得沿用')
   assert.equal((await getState()).stage, 'S3')
   assertRejectedOnly(beforeReplay, 'accept-risk')
-  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'accept-risk', reviewId: fresh.review.id } })
+  assert.equal(fresh.actions.passReview.allowed, false, '阻塞发现不能正常通过')
+  assert.equal(fresh.actions.acceptAdvisories.allowed, false, '阻塞发现不能走建议接受')
+  const risk = fresh.actions.acceptRisk
+  assert.equal(risk.allowed, true, risk.reason)
+  const res = await post({ sessionId: SESSION, action: risk.action, payload: risk.payload })
   assert.equal(res.status, 200)
   const value = await replaced
   assert.equal(value.decision, 'accept-risk')

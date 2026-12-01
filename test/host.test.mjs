@@ -276,15 +276,27 @@ async function getState() {
   return { status: response.status, body: await response.json() }
 }
 
-async function postAction(action, payload) {
+async function postAction(action, payload, requestId) {
   const spec = routeOf('/api/flowgate/action')
   const response = await spec.fetch(
     new Request('http://host/api/flowgate/action', {
       method: 'POST',
-      body: JSON.stringify({ sessionId, action, payload }),
+      body: JSON.stringify({ sessionId, action, payload, requestId }),
     }),
   )
   return { status: response.status, body: await response.json() }
+}
+
+function strictPresetAction(view, mode) {
+  const action = view.actions?.preset?.strict
+  assert.ok(action, '视图必须给出严格档位动作')
+  assert.equal(action.allowed, true, action.reason)
+  assert.equal(action.mode, mode)
+  assert.ok(action.payload.expected, '档位动作必须绑定当前视图')
+  assert.equal(action.action, 'preset')
+  assert.equal(action.payload.preset, 'strict')
+  assert.ok(Array.isArray(action.effects) && action.effects.length > 0)
+  return action
 }
 
 async function guard(name, args) {
@@ -1244,19 +1256,31 @@ const reviewPending2 = runTool('flowgate_review', {
   ],
 })
 await tick()
-const upgraded = await postAction('upgrade', { preset: 'strict' })
-check('AC-6 升档到严格执行', () => {
-  assert.equal(upgraded.status, 200)
+const strictReview = strictPresetAction((await getState()).body, 'reopen')
+const unconfirmed = await postAction(strictReview.action, strictReview.payload, 'n15-blocking-unconfirmed')
+assert.equal(unconfirmed.status, 409, JSON.stringify(unconfirmed.body))
+assert.equal((await getState()).body.review.blocking, 1)
+const upgraded = await postAction(strictReview.action, { ...strictReview.payload, confirmed: true }, 'n15-blocking-confirmed')
+check('N15 S3 已交件升档回到 S1 并清除旧评审和范围', () => {
+  assert.equal(upgraded.status, 200, JSON.stringify(upgraded.body))
   assert.equal(upgraded.body.preset, 'strict')
+  assert.equal(upgraded.body.stage, 'S1')
+  assert.equal(upgraded.body.review, null)
+  assert.equal(upgraded.body.scope.frozen, false)
 })
-check('AC-7 升档且评审有阻塞项 → 回退 S2 重做', () => assert.equal(upgraded.body.stage, 'S2'))
 const reviewResult2 = await reviewPending2
-check('AC-7 回退后评审工具返回 wait/reject 语义', () => assert.ok(reviewResult2))
+check('N15 重开后评审工具收到 reopened 回执', () => {
+  assert.equal(reviewResult2.decision, 'reopened')
+  assert.equal(reviewResult2.next, 'S1')
+})
 check('升档后评审角度切换为 4 个', () => assert.equal(upgraded.body.angles.length, 4))
-// 角度/方向随档位重置是对的；开发规则的勾选与档位无关，升档不该静默丢掉。
 check('升档保留用户勾选的开发规则', () => assert.equal(upgraded.body.ruleIds.length, 5))
 
-// 重做 → 门禁 → 评审 → 测试 → 验收通过。
+// 重新批准范围后继续开发、评审和测试。
+const reopenedDoc = runTool('flowgate_doc', { html: '<p>重开后重新确认范围</p>', scope: scopeInput })
+await tick()
+assert.equal((await postAction('doc', { decision: 'approve' })).status, 200)
+await reopenedDoc
 const devPending3 = gateRound('flowgate_gate', {}, { decision: 'pass' })
 await devPending3
 const reviewPending3 = gateRound(
@@ -1520,21 +1544,23 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     }],
   })
   await tick()
-  const up4 = await ctx4.request('/api/flowgate/action', { sessionId: d4Session, action: 'upgrade', payload: { preset: 'strict' } })
-  check('D4 升档遇到 scope 外发现时回退 S1 而不是 S2', () => {
-    assert.equal(up4.status, 200)
+  const beforeUp4 = (await ctx4.request('/api/flowgate/state?sessionId=' + d4Session)).body
+  const strict4 = strictPresetAction(beforeUp4, 'reopen')
+  check('越界发现出现在重开前的评审视图', () => {
+    assert.equal(beforeUp4.reviewOutsideScope.length, 1)
+    assert.equal(beforeUp4.reviewOutsideScope[0].file, 'src/config/secrets.ts')
+  })
+  const up4 = await ctx4.request('/api/flowgate/action', { sessionId: d4Session, action: strict4.action,
+    requestId: 'n15-outside-scope', payload: { ...strict4.payload, confirmed: true } })
+  check('D4 确认切档后回 S1 重新规划越界发现', () => {
+    assert.equal(up4.status, 200, JSON.stringify(up4.body))
     assert.equal(up4.body.stage, 'S1')
     assert.equal(up4.body.preset, 'strict')
-    assert.equal(up4.body.reviewOutsideScope.length, 1)
-    assert.equal(up4.body.reviewOutsideScope[0].file, 'src/config/secrets.ts')
   })
   const review4Result = await review4
-  check('D4 回退 S1 后评审工具被中断而不是继续等待', () => {
-    // 升档退回与「退回开发修复」是同一件事：评审工具照常返回 reject，不另造 interrupted。
-    assert.equal(review4Result.decision, 'reject')
+  check('D4 重开 S1 后评审工具收到 reopened 回执', () => {
+    assert.equal(review4Result.decision, 'reopened')
     assert.equal(review4Result.next, 'S1')
-    // 文案必须跟着实际回退目标走：写死 S2 会让 Agent 误以为要去改代码。
-    assert.match(review4Result.message, /退回到 S1 重做/)
   })
   check('D4 回退 S1 后 scope 解冻，必须重新批准（不自动扩充）', () => {
     assert.equal(up4.body.scope.frozen, false)
@@ -2845,15 +2871,40 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(reported.body.review.advisories, 1)
     assert.equal(reported.body.reviewLedger.round, 1)
   })
-  const accepted = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate',
-    payload: { decision: 'accept-risk', reviewId: reported.body.review.id } })
-  await reviewCall
+  const action = reported.body.actions.acceptAdvisories
+  assert.equal(action.allowed, true, action.reason)
+  assert.equal(action.action, 'gate')
+  assert.equal(action.payload.decision, 'accept-advisories')
+  assert.equal(action.payload.reviewId, reported.body.review.id)
+  assert.ok(action.payload.expected)
+  assert.equal(action.payload.advisoryIds.length, 1)
+  assert.equal(reported.body.actions.passReview.allowed, true)
+  assert.equal(reported.body.actions.acceptRisk.allowed, false)
+  const submit = (payload) => cx.request('/api/flowgate/action', { sessionId: sid, action: action.action, payload })
+  const rejected = await submit({ ...action.payload, advisoryIds: ['unknown-advisory-id'] })
+  assert.equal(rejected.status, 409, JSON.stringify(rejected.body))
+  const unchanged = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  assert.equal(unchanged.stage, 'S3')
+  assert.equal(unchanged.gate.pending, true)
+  assert.equal(unchanged.reviewLedger.waivers.length, 0)
+  const accepted = await submit(action.payload)
+  const receipt = await reviewCall
   const after = await cx.request('/api/flowgate/state?sessionId=' + sid)
-  check('接受建议后进入 S4 并留下 waiver，计数随之更新', () => {
+  check('N14 接受建议独立推进 S4、记录 waiver 并拒绝未知建议 ID', () => {
+    assert.equal(receipt.decision, 'accept-advisories')
+    assert.deepEqual(receipt.advisoryAcceptance.advisoryIds, action.payload.advisoryIds)
+    const stage = after.body.stages.find((stage) => stage.id === 'S3')
+    assert.equal(stage.status, 'accepted_with_advisories')
+    assert.equal(stage.advisoryAcceptance.reviewId, action.payload.reviewId)
+    const events = readEvents(cwd).events
+    const audit = events.filter((event) => event.type === 'gate.advisories_accepted')
+    assert.equal(audit.length, 1)
+    assert.deepEqual(audit[0].detail.advisoryIds, action.payload.advisoryIds)
+    assert.equal(events.filter((event) => event.type === 'gate.risk_accepted').length, 0)
     assert.equal(accepted.status, 200)
     assert.equal(accepted.body.stage, 'S4')
     assert.equal(after.body.reviewLedger.waivers.length, 1)
-    assert.ok(after.body.reviewLedger.waivers[0].ids.length > 0)
+    assert.deepEqual(after.body.reviewLedger.waivers[0].ids, action.payload.advisoryIds)
     assert.equal(after.body.reviewLedger.counts.waived, 1)
     assert.equal(after.body.reviewLedger.counts.persisting + after.body.reviewLedger.counts.open, 0)
   })
@@ -3030,9 +3081,15 @@ for (const [kind, reason, expected] of [
     assert.equal(existsSync(configFile), false)
   })
 
-  const switched = await act(first, firstSid, 'preset', { preset: 'strict' })
-  check('A 切档位保留本次流程的规则勾选', () => {
-    assert.equal(switched.status, 200)
+  const strictRules = strictPresetAction(toggled.body, 'in-place')
+  const switched = await first.request('/api/flowgate/action', { sessionId: firstSid, action: strictRules.action,
+    requestId: 'n15-s1-rules', payload: strictRules.payload })
+  check('N15 S1 未交件时原地切档并保留本次规则勾选', () => {
+    assert.equal(switched.status, 200, JSON.stringify(switched.body))
+    assert.equal(switched.body.stage, 'S1')
+    assert.equal(switched.body.preset, 'strict')
+    assert.equal(switched.body.id, toggled.body.id)
+    assert.equal(switched.body.rollbacks.total, toggled.body.rollbacks.total)
     assert.equal(switched.body.ruleSource, 'flow')
     assert.ok(!switched.body.ruleIds.includes('no-debug-leftovers'))
   })
@@ -4925,6 +4982,90 @@ async function provenanceFixture(label) {
 }
 
 {
+  const fx = await provenanceFixture('preset-request-replay')
+  try {
+    const before = await fx.state()
+    const { action, payload } = strictPresetAction(before, 'reopen')
+    const post = (host, body) => host.request('/api/flowgate/action', {
+      sessionId: fx.sid, action, ...body,
+    })
+    const unconfirmed = await post(fx.px, { payload, requestId: 'preset-reopen-unconfirmed' })
+    assert.equal(unconfirmed.status, 409, JSON.stringify(unconfirmed.body))
+    assert.equal(unconfirmed.body.code, 'preset-confirmation-required')
+    assert.equal((await fx.state()).stage, 'S3')
+
+    const request = { payload: { ...payload, confirmed: true }, requestId: 'preset-reopen-once' }
+    const priorDeliveries = fx.px.delivered.length
+    const responses = await Promise.all([post(fx.px, request), post(fx.px, request)])
+    for (const response of responses) {
+      assert.equal(response.status, 200, JSON.stringify(response.body))
+      assert.equal(response.body.stage, 'S1')
+      assert.equal(response.body.preset, 'strict')
+      assert.equal(response.body.actionReceipt.id, request.requestId)
+    }
+    assert.deepEqual(responses.map(({ body }) => body.actionReceipt.replayed).sort(), [false, true])
+    await tick()
+    assert.equal(fx.px.delivered.length, priorDeliveries + 1)
+    assert.match(fx.px.delivered.at(-1).message.content[0].text, /S1 已重新开启/)
+
+    const cold = makeHost(fx.ws, fx.sid)
+    const restored = await cold.request('/api/flowgate/state?sessionId=' + fx.sid)
+    assert.equal(restored.status, 200, JSON.stringify(restored.body))
+    assert.equal(restored.body.id, before.id)
+    assert.equal(restored.body.stage, 'S1')
+    const replayed = await post(cold, request)
+    assert.equal(replayed.status, 200, JSON.stringify(replayed.body))
+    assert.deepEqual(replayed.body.actionReceipt, { id: request.requestId, replayed: true })
+    assert.equal(replayed.body.id, before.id)
+    assert.equal(replayed.body.stage, 'S1')
+    assert.equal(replayed.body.scope.frozen, false)
+    const conflict = await post(cold, { ...request, payload: { ...request.payload, preset: 'fast' } })
+    assert.equal(conflict.status, 409, JSON.stringify(conflict.body))
+    assert.equal(conflict.body.code, 'request-id-conflict')
+    await tick()
+    assert.equal(cold.delivered.length, 0)
+    const events = readEvents(fx.ws).events
+    check('N13 并发与冷恢复重试仅执行和通知一次，同 ID 异请求冲突', () => {
+      assert.equal(events.filter((event) => event.type === 'preset.upgraded').length, 1)
+      assert.equal(events.filter((event) => event.type === 'flow.rollback').length, 1)
+    })
+  } finally {
+    rmSync(fx.ws, { recursive: true, force: true })
+  }
+}
+
+{
+  const fx = await provenanceFixture('preset-stale-after-review')
+  try {
+    const preview = strictPresetAction(await fx.state(), 'reopen')
+    const review = fx.px.tool('flowgate_review', { angles: fx.angles })
+    await tick()
+    const reviewed = await fx.state()
+    const refreshed = strictPresetAction(reviewed, 'reopen')
+    assert.notEqual(preview.payload.expected.marker, refreshed.payload.expected.marker)
+    const stale = await fx.act(preview.action, { ...preview.payload, confirmed: true })
+    assert.equal(stale.status, 409, JSON.stringify(stale.body))
+    assert.equal(stale.body.code, 'preset-stale')
+    const unchanged = await fx.state()
+    assert.equal(unchanged.stage, 'S3')
+    assert.equal(unchanged.preset, 'fast')
+    assert.equal(unchanged.review.id, reviewed.review.id)
+    assert.equal(unchanged.gate.request.id, reviewed.gate.request.id)
+    const pass = unchanged.actions.passReview
+    assert.equal(pass.allowed, true, pass.reason)
+    const passed = await fx.act(pass.action, pass.payload)
+    const receipt = await review
+    check('N15 S3 同轮交件后旧切档确认过期，正常评审仍可通过', () => {
+      assert.equal(passed.status, 200, JSON.stringify(passed.body))
+      assert.equal(passed.body.stage, 'S4')
+      assert.equal(receipt.decision, 'pass')
+    })
+  } finally {
+    rmSync(fx.ws, { recursive: true, force: true })
+  }
+}
+
+{
   const fx = await provenanceFixture('finding-spoofs-unicode')
   try {
     assert.equal((await fx.act('setGateMode', { mode: 'manual' })).status, 200)
@@ -5135,27 +5276,20 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
           assert.match(String(impatient.message), /门禁没有打开/)
         })
       }
-      const upgraded = await fx.act('upgrade', { preset: 'strict' })
-      check('AC1 ' + severity + (mixed ? ' 混合证据升档回 S1' : ' 仅未核实升档留 S3'), () => {
-        assert.equal(upgraded.status, 200)
+      const action = strictPresetAction(before, 'reopen')
+      const upgraded = await fx.px.request('/api/flowgate/action', { sessionId: fx.sid, action: action.action,
+        requestId: 'n15-evidence-' + severity + '-' + mixed, payload: { ...action.payload, confirmed: true } })
+      check('N15 ' + severity + ' 切档重开并作废当前评审', () => {
+        assert.equal(upgraded.status, 200, JSON.stringify(upgraded.body))
         assert.equal(upgraded.body.preset, 'strict')
-        assert.equal(upgraded.body.stage, mixed ? 'S1' : 'S3')
-        assert.deepEqual(upgraded.body.reviewOutsideScope, expectedOutside)
-        if (!mixed) {
-          assert.deepEqual(upgraded.body.review, before.review)
-          assert.deepEqual(upgraded.body.gate, before.gate)
-          // 门禁从来没开过，所以升档之后也没有等待器可保留。
-          assert.equal(currentService().gates.waiters.get(fx.sid), undefined)
-        } else {
-          assert.equal(upgraded.body.scope.frozen, false)
-          assert.equal(upgraded.body.review, null)
-        }
+        assert.equal(upgraded.body.stage, 'S1')
+        assert.equal(upgraded.body.scope.frozen, false)
+        assert.equal(upgraded.body.review, null)
+        assert.equal(currentService().gates.waiters.get(fx.sid), undefined)
       })
       if (mixed) {
         const result = await pending
-        // 对 Agent 来说升档退回与「退回开发修复」是同一件事：
-        // 不再单独造一个 interrupted 值，评审工具照常返回 reject。
-        assert.equal(result.decision, 'reject')
+        assert.equal(result.decision, 'reopened')
         assert.equal(result.next, 'S1')
       }
       await fx.px.tool('flowgate_cancel', {})

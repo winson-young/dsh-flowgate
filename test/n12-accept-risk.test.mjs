@@ -240,6 +240,8 @@ await check('被拦下时视图给出「带风险越过」的判定，原因照�
   assert.equal(override.allowed, true, '未核实的报告应当可以带风险越过：' + JSON.stringify(override))
   assert.equal(override.reason, '', '能越过时不该有拒绝原因：' + JSON.stringify(override))
   assert.ok(Array.isArray(revision.items) && revision.items.length > 0, '被拦下的原因不能因为能越过就丢掉：' + JSON.stringify(revision.items))
+  assert.equal(view.actions.acceptAdvisories.allowed, false, '证据缺陷不能使用建议接受')
+  assert.equal(view.actions.passReview.allowed, false, '证据缺陷不能正常通过')
 })
 
 await check('accept-risk 越过：进入 S4，被越过的角度在流程记录里留名', async () => {
@@ -294,6 +296,13 @@ await check('报告站得住时没有越出口：artifactDefects 为 null，门�
   const view = await host.state()
   assert.equal(view.artifactDefects ?? null, null, '没有缺陷就不该有重提/越过的记录：' + JSON.stringify(view.artifactDefects))
   assert.equal(view.gate?.pending, true, '门禁要正常开着：' + JSON.stringify(view.gate))
+  assert.equal(view.actions.acceptAdvisories.allowed, true, view.actions.acceptAdvisories.reason)
+  assert.equal(view.actions.acceptRisk.allowed, false, '已核实的非阻塞建议没有需要越过的风险')
+  const pass = view.actions.passReview
+  assert.equal(pass.allowed, true, pass.reason)
+  const result = await host.act(pass.action, pass.payload)
+  assert.equal(result.status, 200, JSON.stringify(result.body))
+  assert.equal((await host.state()).stage, 'S4')
 })
 
 await check('riskOverrideOf 的边界：空流程 / 不在 S3 / 没有评审都不给出口', async () => {

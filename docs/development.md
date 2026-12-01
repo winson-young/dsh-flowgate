@@ -131,7 +131,7 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 S2 的「回到需求分析调整 scope」可以在提交开发摘要前发起。工作台门禁卡负责二次确认，聊天快捷区的 scope 说明可定位到该卡片。确认框会固定打开时看到的流程、阶段和 `rollbackRevision`。服务端发现所依据的状态已经变化时返回 HTTP 409，用户刷新后重新确认。
 
-评审侧另有一本跨轮的发现账本 `flow.findings[]`：每条有稳定 id（文件 + 函数名 + 归一化摘要的哈希，不含行号）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（`open` / `persisting` / `fixed` / `waived` / `refuted`）。回退只清这一轮的报告 `flow.review` 与可复用结论，账本与 `flow.waivers[]` 不跟着退。下一轮评审先按本轮 `devChanges.hunks` 对账：hunk 覆盖到的旧条目判 `fixed`，仍被上报的判 `persisting` 且 `rounds` 加一；两件事同时发生时以「仍被上报」为准（`fixedThisRound` 只用来区分「本轮刚判死」与「历史已判死」），否则改过又没改好的问题会被当成新开的一案、轮数永远从 1 重新数（N07）；报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。id 不含行号，所以「同一处问题换一个行号再来一次」在结构上不会发生。`blocking === 0` 时用户可一次性接受建议：服务端把本轮可见条目标 `waived` 并写 `flow.waivers[]`，此后同一 id 不再上报；同一批阻塞发现持续 `STALL_LIMIT`（3）轮触发 `flow.rollback.redirected` 改道回 S1（判据与测试侧共用 `lib/ledger.js` 的 `observeStall`，见[打回预算](#打回预算)）。轮转审计每轮额外交给评审一个非改动文件（`reviewAuditCursor` 递增），n 轮覆盖整个 scope。
+评审侧另有一本跨轮的发现账本 `flow.findings[]`：每条有稳定 id（文件 + 函数名 + 归一化摘要的哈希，不含行号）、`firstSeenRound` / `lastSeenRound` / `rounds` / `state`（`open` / `persisting` / `fixed` / `waived` / `refuted`）。回退只清这一轮的报告 `flow.review` 与可复用结论，账本与 `flow.waivers[]` 不跟着退。下一轮评审先按本轮 `devChanges.hunks` 对账：hunk 覆盖到的旧条目判 `fixed`，仍被上报的判 `persisting` 且 `rounds` 加一；两件事同时发生时以「仍被上报」为准（`fixedThisRound` 只用来区分「本轮刚判死」与「历史已判死」），否则改过又没改好的问题会被当成新开的一案、轮数永远从 1 重新数（N07）；报告里只出现本轮新增与必须继续上报的持续项，界面前缀「（持续第 N 轮）」。id 不含行号，所以「同一处问题换一个行号再来一次」在结构上不会发生。无阻塞且报告证据完整时，用户可用 `accept-advisories` 确认本轮已核实的指定建议。服务端校验 `reviewId` 与 `advisoryIds`，把选中的账本项标为 `waived` 并写入 `flow.waivers[]`。后来以相同 ID 上报的阻塞发现或未核实发现会重新进入账本。同一批阻塞发现持续 `STALL_LIMIT`（3）轮触发 `flow.rollback.redirected` 改道回 S1（判据与测试侧共用 `lib/ledger.js` 的 `observeStall`，见[打回预算](#打回预算)）。轮转审计每轮额外交给评审一个非改动文件（`reviewAuditCursor` 递增），n 轮覆盖整个 scope。
 
 **「能不能签收」在交件时就要判一次。** 以前只有点按钮时才跑门禁校验：Agent 交完拿到 `decision: 'submitted'` 与 `blocking: 0`，用户一点「通过」才 409「这些评审角度的发现全部未核实」——Agent 不知道，用户点不动，流程原地卡死（N10）。
 
@@ -143,6 +143,8 @@ S2 的「回到需求分析调整 scope」可以在提交开发摘要前发起�
 - **连点不重复叫醒**：`attempts` 数的是「用户请求了几次」（按钮上写的就是它，连点也加），有没有真的投递由 `repeat` 与 `lastRequest.ok` 单独记。两件事混成一个数，就再也分不清「用户点了三次」和「Agent 被叫了三次」（G48）。现在 `artifactDefects` 是唯一判据，交件侧与签收侧共用同一份：交件时有缺陷就返回 `needs-revision` + `revisions` 数组，产物照常落盘（Agent 要能看到是哪一条对不上），但门禁请求不登记、`flowgate_wait` 也不挂起。交件时**不判**的只有两类：评审后代码已变（外部条件，交件那一刻还不知道）与验收缺口（要不要带缺口通过得用户拍板）。
 
 **「被拦下」不等于「只能补证据」。** 0.2.12 把重提的路打通了，但还有一半没答：如果某个角度就是核不动，用户手上的报告永远补不齐证据，界面上只剩「重提」与「退回开发」两条路，后者会清空整份报告、重走一整轮 S3（N12）。带风险继续（`accept-risk`）本来就有，只是被 `gateValidation` 顺手拦掉了——`decision !== 'skip'` 把「pass 要拦」扩大成了「accept-risk 也要拦」，于是一个出口被自己的校验堵死。现在校验只对 `pass` 生效；`accept-risk` 是用户明确拍板的越过，拦它等于取消这个决定。
+
+`accept-advisories` 使用独立的 `accepted_with_advisories` 阶段状态与 `gate.advisories_accepted` 审计事件。建议签收会更新豁免计数，验收标准仍保留原状态。
 
 能不能越过由 `riskOverrideOf(flow)` 判，它调的就是 `gateValidation(flow, 'accept-risk', …)`——界面按钮、Agent 读到的说明、真正点下去的那一刻，用的是同一份判据。为什么不在界面里写「有缺陷就给按钮」：那样按钮能点、点下去 409，又回到 N10 的老问题。越过之后 `flow.review.riskAcceptedUnverified` 记下被越过的角度 id，`riskAcceptance` 记越过几项、是否越过了被丢弃的发现与覆盖缺口；审计里 `gate.risk_accepted` 带同样的明细（G49）。
 
@@ -450,7 +452,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flow.gate.recovered` | active | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
 | `gate.passed` | active | 用户点了「通过」 | `stage` |
 | `gate.skipped` | active | 用户点了「跳过」 | `stage` |
-| `gate.risk_accepted` | active | 用户带着已接受的风险通过门禁 | `stage`、`...riskAcceptance` |
+| `gate.risk_accepted` | active | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
+| `gate.advisories_accepted` | active | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
 | `gate.accepted_with_gaps` | active | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
 | `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage` |
 | `gate.timeout` | active | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |

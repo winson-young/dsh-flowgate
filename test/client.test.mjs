@@ -198,6 +198,25 @@ function baseView(stage, patch = {}) {
     canSpawn: true,
     createdAt: '2026-11-17T09:00:00Z',
     updatedAt: '2026-11-17T09:30:00Z',
+    get actions() {
+      const expected = { flowId: this.id, stage: this.stage, revision: this.rollbackRevision }
+      const ready = this.waiting || this.gate?.pending || this.gate?.override || this.artifactDefects
+      const reviewId = this.review?.id
+      const risks = (this.review?.blocking ?? 0) > 0 || this.gate?.override || this.artifactDefects
+      const descriptor = (allowed, action, payload) => ({ allowed: Boolean(allowed), action, payload: { ...payload, expected } })
+      const preset = Object.fromEntries(['fast', 'strict'].map((key) => {
+        const mode = this.stage === 'S1' && !this.doc?.pending && !this.doc?.at && !this.doc?.html ? 'in-place' : 'reopen'
+        return [key, { ...descriptor(!this.finished && key !== this.preset, 'preset', { preset: key }), mode,
+          effects: mode === 'reopen' ? ['重新提交需求文档'] : [] }]
+      }))
+      return {
+        preset, upgrade: this.preset === 'fast' ? preset.strict : null,
+        acceptAdvisories: descriptor(false, 'gate', { decision: 'accept-advisories', reviewId, advisoryIds: [] }),
+        acceptRisk: descriptor(this.stage === 'S3' && ready && risks, 'gate', { decision: 'accept-risk', reviewId }),
+        passReview: descriptor(this.stage === 'S3' && ready && !risks, 'gate', { decision: 'pass', reviewId }),
+        requestRevision: descriptor(this.stage === 'S3' && this.artifactDefects, 'requestRevision', { reviewId }),
+      }
+    },
     ...patch,
   }
 }
@@ -872,7 +891,7 @@ await check('N16：S2 未交件时快捷 scope 区打开门禁卡，回退仍需
   })
 })
 
-await check('N16：同阶段轮询换轮后仍提交首次点击所见版本，过期后刷新并关闭确认', async () => {
+await check('N16：同阶段轮询换轮后阻止旧确认，关闭再选可提交新目标', async () => {
   const sessionId = 'rollback-refresh-' + (++seq)
   const oldView = baseView('S2', { revision: 1, pendingCommands: [{ command: 'npm test' }], gate: { pending: true, request: { id: 'gate-old' } } })
   const newView = baseView('S2', { revision: 2, rollbackRevision: 'rollback-2', gate: { pending: true, request: { id: 'gate-new' } } })
@@ -891,21 +910,16 @@ await check('N16：同阶段轮询换轮后仍提交首次点击所见版本，�
     currentView = newView
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
     assert.ok(stateRequests > 0, '确认期间收到同阶段新视图')
-    const before = stateRequests
-    actionHandler = () => response({ error: '退回确认已过期', code: 'rollback-stale' }, 409)
+    assert.equal(buttonByText(renderer.toJSON(), '确认退回需求分析').props.disabled, true)
     await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
-    assert.deepEqual(posted[0].payload.expected, { flowId: 'flow-1', stage: 'S2', revision: 'rollback-1' })
-    assert.equal(posted[0].payload.gateId, 'gate-old')
-    assert.deepEqual(posted[0].payload.evidence, ['npm test'])
-    assert.ok(stateRequests > before, '409 后主动刷新')
-    assert.match(flat(renderer.toJSON()), /退回确认已过期/)
-    assert.ok(!buttons(renderer.toJSON()).some((node) => flat(node).includes('确认退回需求分析')))
-    actionHandler = null
+    assert.equal(posted.length, 0)
+    assert.match(flat(renderer.toJSON()), /确认目标已变化/)
+    await click(buttonByText(renderer.toJSON(), '再想想'))
     await click(buttonByText(renderer.toJSON(), '回到需求分析调整 scope'))
     await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
-    assert.deepEqual(posted[1].payload.expected, { flowId: 'flow-1', stage: 'S2', revision: 'rollback-2' })
-    assert.equal(posted[1].payload.gateId, 'gate-new')
-    assert.equal(posted[1].payload.trigger, 'user')
+    assert.deepEqual(posted[0].payload.expected, { flowId: 'flow-1', stage: 'S2', revision: 'rollback-2' })
+    assert.equal(posted[0].payload.gateId, 'gate-new')
+    assert.equal(posted[0].payload.trigger, 'user')
   } finally {
     actionHandler = null
     globalThis.fetch = originalFetch
@@ -2355,7 +2369,8 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.equal(last.payload.decision, 'accept-risk')
     assert.equal(last.payload.riskReason, undefined)
     assert.equal(last.payload.reviewId, 'review-interrupted')
-    currentView = { ...currentView, review: { ...currentView.review, id: 'review-interrupted-new' } }
+    currentView = { ...currentView, review: { ...currentView.review, id: 'review-interrupted-new' },
+      actions: baseView('S3', { waiting: true, review: { id: 'review-interrupted-new', blocking: 1 } }).actions }
     await click(buttonByText(renderer.toJSON(), '刷新'))
     const replaced = renderer.toJSON()
     assert.equal(buttonByText(replaced, '带风险进入测试').props.disabled, false)
@@ -2751,7 +2766,8 @@ await check('快捷操作在阻塞评审时可直接带风险进入测试', asyn
   assert.equal(posted.at(-1).payload.decision, 'accept-risk')
   assert.equal(posted.at(-1).payload.riskReason, undefined)
   assert.equal(posted.at(-1).payload.reviewId, 'review-dock')
-  currentView = { ...currentView, review: { ...currentView.review, id: 'review-dock-new' } }
+  currentView = { ...currentView, review: { ...currentView.review, id: 'review-dock-new' },
+    actions: baseView('S3', { waiting: true, review: { id: 'review-dock-new', blocking: 2 } }).actions }
   await click(buttonByText(detail.toJSON(), '刷新'))
   tree = renderer.toJSON()
   assert.equal(buttonByText(tree, '带风险进入测试').props.disabled, false)
@@ -2769,7 +2785,7 @@ await check('接受风险阶段标识与接受原因不同于评审通过或跳�
   assert.match(flat(tree), /接受原因：接受剩余并发风险/)
   const css = styleNodes[0].textContent
   const hidden = css.indexOf('.fg-hub-flow .fg-stage-out, .fg-hub-flow .fg-stage-status { display: none; }')
-  const visible = css.indexOf('.fg-hub-flow .fg-stage.accepted_with_risk .fg-stage-status { display: block;')
+  const visible = css.search(/\.fg-hub-flow \.fg-stage\.accepted_with_risk \.fg-stage-status,\s*\.fg-hub-flow \.fg-stage\.accepted_with_advisories \.fg-stage-status \{ display: block;/)
   assert.ok(hidden >= 0 && visible > hidden, '侧栏风险阶段徽标须覆盖通用隐藏规则')
 })
 
@@ -2888,7 +2904,7 @@ await check('接受风险阶段标识与接受原因不同于评审通过或跳�
     assert.ok(flat(tree).includes('升档到大需求严格执行'))
     await click(buttonByText(renderer.toJSON(), '升档到大需求严格执行'))
     const last = posted[posted.length - 1]
-    assert.equal(last.action, 'upgrade')
+    assert.equal(last.action, 'preset')
     assert.equal(last.payload.preset, 'strict')
     // 收尾关掉弹窗：残留实例会共享 document.body 的滚动锁，影响后续断言。
     await click(buttonByText(renderer.toJSON(), '关闭'))
@@ -5650,10 +5666,9 @@ await check('G10：操作失败的提示不会被紧接着的拉取成功冲掉'
   }
 })
 
-await check('G10：两个操作并发时，先处理但迟到的结果不会盖掉后处理的新状态', async () => {
+await check('G10：操作回包迟到时，旧结果不会盖掉刷新得到的新状态', async () => {
   posted = []
-  // 两个面板看同一个会话（同一份 state），各自点一个动作：这是「动作 vs 动作」并发。
-  // 修复前 act 在回包到手才领本机号，晚到的旧结果反而号更大，界面会退回旧状态。
+  // 写操作仍在飞时触发刷新，验证宿主修订顺序优先于请求完成顺序。
   const sessionId = 'g10-race-' + (++seq)
   const doc = { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
   const shared = { doc, waiting: true, waitingKind: 'doc', revision: 10, instanceId: 'host-a' }
@@ -5665,8 +5680,7 @@ await check('G10：两个操作并发时，先处理但迟到的结果不会盖�
     if (String(url).includes('/action')) {
       const body = JSON.parse(init.body)
       posted.push(body)
-      // 宿主先处理「批准」（revision 11），再处理「跳过」（revision 12）；
-      // 但批准的回包被网络压住，晚于跳过才到。
+      // 旧动作回包先被压住，刷新可取到更新的视图。
       if (body.payload?.decision === 'approve') {
         await gate
         return response(baseView('S1', { ...shared, title: '批准后的状态', revision: 11 }))
@@ -5680,8 +5694,10 @@ await check('G10：两个操作并发时，先处理但迟到的结果不会盖�
     const first = await render(FlowDetail, { sessionId }, false)
     const second = await render(FlowDetail, { sessionId }, false)
     await click(buttonByText(first.toJSON(), '批准并冻结 scope'))
-    await click(buttonByText(second.toJSON(), '跳过评审，直接开发'))
-    assert.match(flat(first.toJSON()), /跳过后的状态/, '后处理的「跳过」应当先落地')
+    assert.equal(buttonByText(second.toJSON(), '跳过评审，直接开发').props.disabled, true)
+    currentView = baseView('S1', { ...shared, title: '跳过后的状态', revision: 12 })
+    await click(buttonByText(second.toJSON(), '刷新'))
+    assert.match(flat(first.toJSON()), /跳过后的状态/)
     await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 60)) })
     const text = flat(first.toJSON())
     assert.match(text, /跳过后的状态/, '先处理但迟到的回包不能把界面退回旧状态')
@@ -5987,6 +6003,7 @@ await check('G16：宿主 API 15 秒没有响应时收口，规则保存的按�
   try {
     actionHandler = () => response({ error: '当前阶段不能换档位' }, 503)
     await click(buttonByText(renderer.toJSON(), '大需求严格执行'))
+    await click(buttonByText(renderer.toJSON(), '确认改档并重开需求分析'))
     await check('G15：换档位失败时卡片里给出提示，不是点了没反应', () => {
       const text = flat(renderer.toJSON())
       assert.ok(text.includes('当前阶段不能换档位'), '换档失败必须说出原因：' + text)
@@ -6341,6 +6358,109 @@ await check('N03：调用方取消与真超时分开说话', async () => {
     console.warn = realWarn
     prepareHandler = null
     await act(async () => { renderer.unmount() })
+  }
+})
+
+
+await check('N13：确认目标变化后可关闭，双入口同帧只能提交一次，失败重试复用请求键', async () => {
+  const sessionId = 'n13-cancel-shared'
+  currentView = baseView('S2')
+  posted = []
+  const workbench = await render(FlowDetail, { sessionId }, false)
+  const shortcut = await render(stageHint, { sessionId }, false)
+  const work = (label) => buttonByText(workbench.toJSON(), label)
+  const quick = (label) => buttonByText(shortcut.toJSON(), label)
+  await click(work('放弃这次流程'))
+  const oldConfirm = work('确认放弃')
+  currentView = baseView('S2', { rollbackRevision: 'rollback-2' })
+  await click(work('刷新'))
+  assert.equal(work('确认放弃').props.disabled, true)
+  await click(oldConfirm)
+  assert.equal(posted.length, 0)
+  assert.equal(work('再想想').props.disabled, false)
+  const confirmRow = workbench.root.findAll((node) => node.type === 'div' && node.props.className === 'fg-row' && node.props.onKeyDown)[0]
+  let intercepted = 0
+  await act(async () => confirmRow.props.onKeyDown({ key: 'Escape', preventDefault() { intercepted++ }, stopPropagation() { intercepted++ } }))
+  assert.equal(intercepted, 2)
+  assert.ok(work('放弃这次流程'))
+  await click(work('放弃这次流程'))
+  await click(quick('放弃这次流程'))
+  let release
+  const responsePending = new Promise((resolve) => { release = resolve })
+  actionHandler = () => responsePending
+  try {
+    const yes = work('确认放弃')
+    const quickYes = quick('确认放弃')
+    await act(async () => {
+      yes.props.onClick()
+      quickYes.props.onClick()
+      yes.props.onClick()
+    })
+    assert.equal(posted.length, 1)
+    assert.equal(work('处理中…').props.disabled, true)
+    assert.equal(quick('处理中…').props.disabled, true)
+    const request = posted[0]
+    assert.ok(request.requestId)
+    assert.equal(request.payload.expected.revision, 'rollback-2')
+    await act(async () => { release({ ok: false, status: 503, json: async () => ({ error: '临时失败' }) }) })
+    actionHandler = null
+    await click(work('确认放弃'))
+    assert.equal(posted.length, 2)
+    assert.deepEqual(posted[1], request)
+  } finally {
+    actionHandler = null
+    release?.({ ok: true, status: 200, json: async () => currentView })
+  }
+})
+
+await check('N14：工作台与快捷栏使用建议 ID，保留独立的重提语义', async () => {
+  const expected = { flowId: 'flow-1', stage: 'S3', revision: 'rollback-1' }
+  const advisory = { decision: 'accept-advisories', reviewId: 'review-n14', advisoryIds: ['adv-1', 'adv-2'], expected }
+  const revision = { reviewId: 'review-n14', expected }
+  for (const surface of [FlowDetail, stageHint]) {
+    posted = []
+    currentView = baseView('S3', { waiting: true, waitingKind: 'gate',
+      review: { id: 'review-n14', blocking: 0, angles: [] },
+      artifactDefects: { stage: 'S3', items: ['补证据'] },
+      actions: {
+        acceptAdvisories: { allowed: true, action: 'gate', payload: advisory },
+        acceptRisk: { allowed: false },
+        requestRevision: { allowed: true, action: 'requestRevision', payload: revision },
+      },
+    })
+    const renderer = await render(surface, {})
+    const tree = renderer.toJSON()
+    assert.equal(hasButton(tree, '带风险进入测试'), false)
+    await click(buttonByText(tree, '接受 2 条建议并进入测试'))
+    assert.equal(posted.at(-1).action, 'gate')
+    assert.deepEqual(posted.at(-1).payload, advisory)
+    assert.ok(posted.at(-1).requestId)
+    await click(buttonByText(renderer.toJSON(), '请评审补证据后重提'))
+    assert.equal(posted.at(-1).action, 'requestRevision')
+    assert.deepEqual(posted.at(-1).payload, revision)
+  }
+  const stages = stagesFor('S4')
+  stages[2] = { ...stages[2], status: 'accepted_with_advisories', advisoryAcceptance: { advisoryIds: advisory.advisoryIds } }
+  currentView = baseView('S4', { stages })
+  assert.match(flat((await render(FlowDetail, {})).toJSON()), /已接受建议/)
+})
+
+await check('N15：已交件 S1 和活动 S2–S4 的升档明示重开并二次确认', async () => {
+  for (const stage of ['S1', 'S2', 'S3', 'S4']) {
+    posted = []
+    currentView = baseView(stage, { doc: { at: '2026-11-17T10:00:00Z' } })
+    const renderer = await render(FlowDetail, {})
+    await openSettings(renderer)
+    if (stage !== 'S1') await click(buttonByText(renderer.toJSON(), '执行档位'))
+    await click(buttonByText(renderer.toJSON(), '升档并重开需求分析'))
+    assert.equal(posted.length, 0)
+    assert.match(flat(renderer.toJSON()), /重新提交需求文档/)
+    await click(buttonByText(renderer.toJSON(), '确认改档并重开需求分析'))
+    assert.equal(posted.at(-1).action, 'preset')
+    assert.equal(posted.at(-1).payload.preset, 'strict')
+    assert.equal(posted.at(-1).payload.confirmed, true)
+    assert.equal(posted.at(-1).payload.expected.stage, stage)
+    await click(buttonByText(renderer.toJSON(), '关闭'))
   }
 })
 
