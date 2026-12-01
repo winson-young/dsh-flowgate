@@ -6068,6 +6068,163 @@ async function keepAlive(promise) {
 }
 
 // ---------------------------------------------------------------------------
+// N02：命令拒绝与用户决定的状态以流程快照为准。
+const N02_COMMAND = 'npm run build'
+
+async function startCommandGapHost(ws, sid) {
+  writeFileSync(join(ws, 'package.json'), JSON.stringify({
+    name: 'n02-fixture',
+    scripts: { test: 'node --test test/session.test.mjs', build: 'node scripts/build.mjs' },
+  }))
+  const cx = makeHost(ws, sid)
+  const started = await cx.tool('flowgate_start', { title: '命令补录持久化', preset: 'fast' })
+  const docCall = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE })
+  await tick()
+  const approved = await cx.request('/api/flowgate/action', {
+    sessionId: sid, action: 'doc', payload: { decision: 'approve' },
+  })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  assert.equal((await keepAlive(docCall)).decision, 'approve')
+  return { cx, snapshotFile: join(ws, '.dsh-flowgate', 'flows', started.flowId + '.json') }
+}
+
+async function failCommandGapSnapshot(snapshotFile, run) {
+  const rename = fs.renameSync
+  let attempts = 0
+  fs.renameSync = function (from, to) {
+    if (String(to) === snapshotFile) {
+      attempts++
+      throw Object.assign(new Error('N02 快照原子保存失败'), { code: 'EACCES' })
+    }
+    return rename.call(this, from, to)
+  }
+  syncBuiltinESMExports()
+  try {
+    const result = await run()
+    assert.ok(attempts > 0, '必须实际尝试写入被注入故障的流程快照')
+    return result
+  } finally {
+    fs.renameSync = rename
+    syncBuiltinESMExports()
+  }
+}
+
+await checkAsync('N02 首次拒绝即保存，立即冷恢复后仍可补，重复拒绝只保留一条', async () => {
+  const ws = g40Workspace('n02-cold')
+  const sid = 'n02-cold'
+  try {
+    const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+    const first = await cx.guard('bash', { command: N02_COMMAND })
+    assert.equal(first.kind, 'deny')
+    // 紧接第一次拒绝重建宿主，旧宿主没有后续动作可顺带存盘。
+    const cold = makeHost(ws, sid)
+    const stateUrl = '/api/flowgate/state?sessionId=' + sid
+    const restored = (await cold.request(stateUrl)).body
+    assert.equal(restored.stage, 'S2')
+    assert.equal(restored.pendingCommands.length, 1, '首次拒绝产生的候选必须已落盘')
+    const [candidate] = restored.pendingCommands
+    assert.equal(candidate.command, N02_COMMAND)
+    assert.equal(candidate.canSupplement, true)
+    const queued = JSON.parse(readFileSync(snapshotFile, 'utf8')).scopeCycle.pendingCommands
+    assert.equal((await cold.guard('bash', { command: N02_COMMAND })).kind, 'deny')
+    assert.deepEqual((await cold.request(stateUrl)).body.pendingCommands, [candidate])
+    assert.deepEqual(JSON.parse(readFileSync(snapshotFile, 'utf8')).scopeCycle.pendingCommands, queued)
+    const supplemented = await cold.request('/api/flowgate/action', {
+      sessionId: sid, action: 'reopenScopeForCommands', payload: { commands: [candidate.selectionKey] },
+    })
+    assert.equal(supplemented.status, 200, JSON.stringify(supplemented.body))
+    assert.equal(supplemented.body.stage, 'S1')
+    assert.deepEqual(supplemented.body.scopeRequests.map((entry) => entry.command), [N02_COMMAND])
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+})
+
+await checkAsync('N02 拒绝时快照写入失败仍拒绝，候选未入队并可重试', async () => {
+  const ws = g40Workspace('n02-guard-failure')
+  const sid = 'n02-guard-failure'
+  try {
+    const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+    const stateUrl = '/api/flowgate/state?sessionId=' + sid
+    const before = readFileSync(snapshotFile, 'utf8')
+    const deny = () => cx.guard('bash', { command: N02_COMMAND })
+    const failed = await failCommandGapSnapshot(snapshotFile, deny)
+    assert.equal(failed.kind, 'deny')
+    assert.doesNotMatch(failed.reason, /已记进待补清单|请停止重试/)
+    assert.deepEqual((await cx.request(stateUrl)).body.pendingCommands, [])
+    assert.equal(readFileSync(snapshotFile, 'utf8'), before)
+
+    assert.equal((await deny()).kind, 'deny')
+    const cold = makeHost(ws, sid)
+    const restored = (await cold.request(stateUrl)).body
+    assert.deepEqual(restored.pendingCommands.map((entry) => entry.command), [N02_COMMAND])
+    assert.equal(restored.pendingCommands[0].canSupplement, true)
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+})
+
+for (const { label, action, signal, stage, resultField, queueField } of [
+  { label: '补录', action: 'reopenScopeForCommands', signal: 'scope-reopened', stage: 'S1', resultField: 'supplemented', queueField: 'requests' },
+  { label: '不补', action: 'declineScopeCommands', signal: 'commands-decided', stage: 'S2', resultField: 'declined', queueField: 'declinedCommands' },
+]) {
+  await checkAsync('N02 ' + label + '只有存盘成功才出队并通知，失败可重试', async () => {
+    const ws = g40Workspace('n02-' + action)
+    const sid = 'n02-' + action
+    try {
+      const { cx, snapshotFile } = await startCommandGapHost(ws, sid)
+      const service = currentService()
+      const stateUrl = '/api/flowgate/state?sessionId=' + sid
+      assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
+      const initial = (await cx.request(stateUrl)).body
+      assert.equal(initial.pendingCommands.length, 1)
+      const [candidate] = initial.pendingCommands
+      const postDecision = () => cx.request('/api/flowgate/action', {
+        sessionId: sid, action, payload: { commands: [candidate.selectionKey] },
+      })
+      const before = readFileSync(snapshotFile, 'utf8')
+      const snapshotsAtNotify = []
+      const notify = service.gates.notify
+      service.gates.notify = function (sessionId, wake, ...args) {
+        if (sessionId === sid && wake.signal === signal) {
+          snapshotsAtNotify.push(JSON.parse(readFileSync(snapshotFile, 'utf8')))
+        }
+        return notify.call(this, sessionId, wake, ...args)
+      }
+      const waiting = service.gates.wait(sid, 'gate', 60000)
+      try {
+        const failed = await failCommandGapSnapshot(snapshotFile, postDecision)
+        assert.ok(failed.status >= 400, JSON.stringify(failed.body))
+        assert.equal(readFileSync(snapshotFile, 'utf8'), before)
+        const afterFailure = (await cx.request(stateUrl)).body
+        assert.equal(afterFailure.stage, 'S2')
+        assert.equal(afterFailure.scope.frozen, true)
+        assert.deepEqual(afterFailure.pendingCommands, [candidate])
+        assert.deepEqual(afterFailure.declinedCommands, initial.declinedCommands)
+        assert.deepEqual(afterFailure.scopeRequests, initial.scopeRequests)
+        assert.deepEqual(snapshotsAtNotify, [], '失败时不能发决定通知')
+        assert.equal(service.gates.kindOf(sid), 'gate', '失败时仍保留原等待器')
+
+        const saved = await postDecision()
+        assert.equal(saved.status, 200, JSON.stringify(saved.body))
+        assert.equal(saved.body.stage, stage)
+        assert.deepEqual(saved.body.pendingCommands, [])
+        assert.ok(snapshotsAtNotify.length > 0, '成功时应发出决定通知')
+        for (const committed of snapshotsAtNotify) {
+          assert.equal(committed.stage, stage)
+          assert.deepEqual(committed.scopeCycle.pendingCommands, [])
+          assert.deepEqual(committed.scopeCycle[queueField].map((entry) => entry.command), [N02_COMMAND])
+        }
+        assert.equal(service.gates.has(sid), false, '成功时应唤醒原等待器')
+        const wake = await keepAlive(waiting)
+        assert.equal(wake.signal, signal)
+        assert.deepEqual(wake[resultField], [N02_COMMAND])
+      } finally {
+        service.gates.notify = notify
+        service.gates.notify(sid, { type: 'signal', signal: 'cancelled' }, 'gate')
+        await waiting
+      }
+    } finally { rmSync(ws, { recursive: true, force: true }) }
+  })
+}
+
+// ---------------------------------------------------------------------------
 // G41：补命令退回 S1 之后，Agent 必须为每条补录命令给出举证。
 // 用户点头只说明「这条命令可以进清单」，不说明「它证明哪一条验收标准」；
 // 没人作证的命令进了清单，S4 不会为它产出证据，它只是一份额外授权。
