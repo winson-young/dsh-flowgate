@@ -66,3 +66,4 @@
 | G43 | 工具 schema 只能落在宿主接受的子集内：`additionalProperties` 只收布尔，写了对象形式会让注册抛错、把同一次注入里已注册的路由一起回滚 | index.js | scripts/verify-tool-schema.mjs、test/contract-baseline.test.mjs |
 | G49 | 「带风险继续」能不能点只判一次（`riskOverrideOf` 复用 `gateValidation`，不另写一套规则）；越过之后被越过的角度必须逐个留名；「被拦下的产物」与「还开着的门禁」互斥 | decisions.js、flow.js、client.js | test/n12-accept-risk.test.mjs、test/integration.test.mjs |
 | G50 | 账本对账里「hunk 判 fixed」与「本轮又重报」同时发生时以重报为准：算 `persisting`、`rounds` 累加、`firstSeenRound` 不被覆盖——否则「持续第 N 轮」永远从 1 开始，历史首次轮次永久丢失（N07） | ledger.js | test/ledger.test.mjs |
+| G51 | 「刚写了一份快照」的通知必须以写盘真的成功为前提：写失败（含超限不写）时不许通知观察者，否则列表缓存会用上一份快照的签名认领没落盘的内容，此后签名不变、永远跳过读盘——内存覆盖与磁盘摘要是两件事，前者只在当前服务持有该流程时生效（N08） | write.js、store.js、hub.js | test/n08-persist-cache.test.mjs |

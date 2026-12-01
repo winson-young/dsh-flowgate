@@ -8,6 +8,31 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 写盘失败后列表缓存把「没落盘的状态」当成磁盘摘要（2026-12-01）
+
+需求：用户提交审计发现 N08——基线 0.2.2 / 37a2fecc，`lib/write.js:83`、`:91`、`lib/hub.js:55`、`:130`。一次更新遇到暂时性写盘失败后，历史列表一直显示「已完成」，而实际恢复出来仍是「未完成」，反复刷新列表也不纠正。
+
+复核结论：缺陷真实存在，而且触发面比报告写的更宽——除了 `writeJsonAtomic` 抛错，**快照超限不写盘**那条路径同样会通知观察者。根因是通知没有受写盘结果约束：`persist()` 在 catch 之后照样调 `notePersisted(flow, file)`，观察者 `rememberPersistedFlow` 于是用 `fileSignature(file)`（此时还是上一份快照的签名）搭配 `hubFlowSummary(null, flow)`（此时是没落盘的内存摘要）写进缓存。之后磁盘签名不变，`hubFlows` 那句 `cached.get(name).signature === signature` 成立就 `continue`，永远不再读盘。
+
+复现（真实 `persist` + 真实 `hubFlows`，把 `flows/tmp` 换成同名文件注入写盘失败）：
+
+```json
+{"persistError":"EEXIST: ... mkdir ...flows\\tmp","diskFinished":false,"hubFinished":true,"repeatedHubFinished":true}
+```
+
+同一个探针还暴露了同根因的第二处：`{"persistProblem":"oversize","diskFinished":false,"hubFinished":true}`——超限不写盘时列表照样显示那份只在内存里的状态。
+
+影响面：同进程内历史列表与冷恢复读到的状态不一致，活动计数可能偏离实际；进程退出后模块缓存清空，所以没有跨进程持久化证据。是「显示与磁盘不符」，不是数据丢失——内存状态本身没有回滚，流水也照常写。
+
+| 落地 | 做法 |
+| --- | --- |
+| 通知受写盘结果约束 | `persist()` 记一个 `persisted` 标志，只有 `writeJsonAtomic` 真的成功才 `notePersisted` |
+| 超限同一条路径 | `body === null`（序列化失败 / 超限不写）时同样不通知 |
+| 缓存条目不凭空登记 | `rememberPersistedFlow` 拿不到签名（文件已不在）时直接返回，不留一条永远对不上的条目 |
+| 内存覆盖保留 | `hubFlows` 末尾那段「活跃流程以本服务内存为准」不动：那是看得见最新进度，与「假装落盘成功」是两件事 |
+| 回归 | 新增 `test/n08-persist-cache.test.mjs`（6 项：成功写盘、写失败旧快照、首次写失败、超限不写、内存覆盖、恢复后跟上）；先让列表读过一次盘再注入失败，否则缓存桶还没建立、等于绕开这条链路 |
+| 不变量 | 新增 G51「通知必须以写盘真的成功为前提」 |
+
 ## 发现账本把「改了还报」当成新问题：轮数永远从 1 开始（2026-12-01）
 
 需求：用户提交审计发现 N07——基线 0.2.2 / 37a2fecc，`lib/ledger.js:89`、`:106`、`:129`。同轮既改动又重报同一发现时，持续轮数被重置；预期 `firstSeenRound: 1` / `rounds: 3` / `persisting`，实际 `firstSeenRound: 3` / `rounds: 1` / `open` 并进 `added`。

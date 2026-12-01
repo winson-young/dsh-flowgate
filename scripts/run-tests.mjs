@@ -86,6 +86,9 @@ const testSuites = [
   // test/test-runner.test.mjs 的 fixture 只复制 scripts/ 与 lib/，不复制 test/，
   // 按存在与否决定接入，才不会把那个 fixture 的汇总行数与顺序打乱。
   // 元测试自己也在其中：聚合器的判定与清单从此有回归保护，改坏了默认链路直接红。
+  // N08：写盘失败之后，列表缓存不能把没落盘的状态当成磁盘摘要（G51）。
+  // 纯函数套：真实的 persist 与 hubFlows，不搭宿主，所以独立一套而不是塞进 host。
+  ...conditional('test/n08-persist-cache.test.mjs', ['n08', 'test:n08', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
