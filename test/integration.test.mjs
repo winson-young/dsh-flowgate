@@ -165,7 +165,14 @@ const call = async (name, args, sessionId = SESSION) => {
 const guard = async (name, args, sessionId = SESSION) => {
   const handler = host.listeners.get('tools/pre-execute')
   assert.ok(handler, 'pre-execute 守卫必须注册')
-  return handler(execFor(sessionId, name, args), async () => ({ kind: 'allow' }))
+  const exec = execFor(sessionId, name, args)
+  const before = await handler(exec, async () => ({ kind: 'allow' }))
+  if (before.kind === 'deny') return before
+  for (const check of host.guards) {
+    const reason = check(exec)
+    if (reason) return { kind: 'deny', reason }
+  }
+  return before
 }
 
 const stateRoute = host.routes.get('/api/flowgate/state')
@@ -673,24 +680,17 @@ await check('审计流水记录权限模式、退出码与提权申请', async (
 
 await check('AC-10 目录无法确认时禁止补录，同名命令按目录分别处理', async () => {
   const command = 'pnpm run docs-check'
-  assert.equal((await guard('bash', { command, workdir: 'packages/missing' })).kind, 'deny')
+  const invalid = await guard('bash', { command, workdir: 'packages/missing' })
+  assert.equal(invalid.kind, 'deny')
+  assert.match(invalid.reason, /无法确认执行目录/)
+  assert.match(invalid.reason, /未入队/)
   assert.equal((await guard('bash', { command })).kind, 'deny')
   const view = await getState()
   const missing = view.pendingCommands.find((entry) => entry.dir === 'packages/missing')
   const root = view.pendingCommands.find((entry) => entry.dir === '.')
-  assert.match(missing.directoryError, /无法确认执行目录/)
-  assert.equal(missing.canSupplement, false)
+  assert.equal(missing, undefined)
   assert.equal(root.canSupplement, true)
-  assert.notEqual(missing.selectionKey, root.selectionKey)
-  const rejected = await post({ sessionId: SESSION, action: 'reopenScopeForCommands', payload: { commands: [missing.selectionKey] } })
-  assert.equal(rejected.status, 409, JSON.stringify(rejected.data))
-  assert.match(rejected.data.error, /无法确认执行目录/)
-  const after = await getState()
-  assert.equal(after.stage, 'S2')
-  assert.deepEqual(after.scope.data.in_scope.commands, view.scope.data.in_scope.commands)
-  const declined = await post({ sessionId: SESSION, action: 'declineScopeCommands', payload: { commands: [missing.selectionKey] } })
-  assert.equal(declined.status, 200, JSON.stringify(declined.data))
-  assert.deepEqual((await getState()).pendingCommands.map((entry) => entry.selectionKey), [root.selectionKey])
+  assert.deepEqual(view.pendingCommands.map((entry) => entry.selectionKey), [root.selectionKey])
   assert.equal((await post({ sessionId: SESSION, action: 'declineScopeCommands', payload: {} })).status, 200)
 })
 

@@ -922,12 +922,12 @@ check('scope 内 edit 放行', () => assert.equal(allowIn.kind, 'allow'))
 const denyShell = await guard('bash', { command: 'git checkout -- src/api/middleware.ts' })
 check('变更性 shell 在 S2 被拒，并指向 scope 清单与待补决定', () => {
   assert.equal(denyShell.kind, 'deny')
-  assert.match(denyShell.reason, /只允许只读 shell 命令/)
+  assert.match(denyShell.reason, /已批准的 scope\.commands/)
   // 唯一通道是 S1 批准过的 scope 清单，界面上没有别的授权开关。
   assert.match(denyShell.reason, /变更性命令只有一条通道/)
   // 补清单不再是「点一下就把这条加进去」：命令先进待补队列，由用户在门禁上二选一。
   assert.match(denyShell.reason, /已记进待补清单/)
-  assert.match(denyShell.reason, /不要换别的写法再试一次/)
+  assert.match(denyShell.reason, /请停止重试/)
 })
 const deniedView = await getState()
 check('被拒命令进待补队列，供门禁二选一', () => {
@@ -943,7 +943,7 @@ check('被拒命令进待补队列，供门禁二选一', () => {
 const denyShellOps = await guard('ops_bash', { command: 'rm -rf src/api' })
 check('ops_bash 这类别名 shell 同样被拦（不同 profile 装的 shell 插件不同）', () => {
   assert.equal(denyShellOps.kind, 'deny')
-  assert.match(denyShellOps.reason, /只允许只读 shell 命令/)
+  assert.match(denyShellOps.reason, /已批准的 scope\.commands/)
 })
 const denyShell2 = await guard('bash', { command: 'echo hello' })
 check('只读 shell 放行', () => assert.equal(denyShell2.kind, 'allow'))
@@ -955,7 +955,7 @@ const unlistedBuild = await guard('bash', { command: 'npm run build' })
 const unlistedView = await getState()
 check('清单外的构建命令被拒，没有可勾选的授权通道', () => {
   assert.equal(unlistedBuild.kind, 'deny')
-  assert.match(unlistedBuild.reason, /只允许只读 shell 命令/)
+  assert.match(unlistedBuild.reason, /已批准的 scope\.commands/)
   assert.ok(unlistedView.body.pendingCommands.some((one) => one.command === 'npm run build'))
   assert.equal('shellGrant' in unlistedView.body, false)
 })
@@ -987,14 +987,14 @@ check('git branch --list 放行', () => assert.equal(allowBranchList.kind, 'allo
 const denyNodeIo = await guard('run_code', { code: "await import('node:fs')" })
 check('run_code 里直接用 Node IO 被拒绝', () => {
   assert.equal(denyNodeIo.kind, 'deny')
-  assert.match(denyNodeIo.reason, /绕过 scope 守卫/)
+  assert.match(denyNodeIo.reason, /仅允许/)
 })
 const denyMultiWrite = await guard('run_code', {
   code: "const r = await tools.ops_remove({ path: 'src/api/middleware.ts', expectedRevision: 'x' })\nreturn r",
 })
 check('run_code 多语句里夹带写工具被拒绝', () => {
   assert.equal(denyMultiWrite.kind, 'deny')
-  assert.match(denyMultiWrite.reason, /无法静态取出参数/)
+  assert.match(denyMultiWrite.reason, /仅允许/)
 })
 const denyBracket = await guard('run_code', { code: "return await tools['ops_remove']({ path: 'src/api/middleware.ts' })" })
 check('run_code 用括号访问工具名同样被拒绝', () => {
@@ -1008,7 +1008,7 @@ check('run_code 单次调用写工具仍按 scope 判定', () => {
   assert.match(denySingleWrite.reason, /不在冻结 scope 内/)
 })
 const allowReadOnly = await guard('run_code', {
-  code: 'const a = await tools.ops_grep({ pattern: "x", path: "src" })\nreturn a',
+  code: 'return await Promise.all([tools.ops_grep({"pattern":"x","path":"src"}), tools.ops_stat({"path":"package.json"})])',
 })
 check('run_code 里组合只读工具照常放行', () => assert.equal(allowReadOnly.kind, 'allow'))
 
@@ -1035,20 +1035,21 @@ check('run_code 里组合只读工具照常放行', () => assert.equal(allowRead
 // 不代表程序在直接用 Node IO。扫原文会把一条正常的清理命令整条拒掉。
 {
   const cleanUp = await guard('run_code', {
-    code: 'const r = await tools.ops_bash({ command: "rmdir .tmp-x", description: "清理临时目录" })\nreturn r',
+    code: 'return await tools.ops_bash({"command":"rmdir .tmp-x","description":"清理临时目录"})',
   })
   const readPath = await guard('run_code', {
-    code: 'const r = await tools.ops_read_files({ files: [{ path: "docs/unlink-notes.md" }] })\nreturn r',
+    code: 'return await tools.ops_read_files({"files":[{"path":"docs/unlink-notes.md"}]})',
   })
   // 注释里写说明文字同样不该被当成 IO：`// 清理 rmdir 残留` 只是注释。
   const commentOnly = await guard('run_code', {
-    code: '// 用 rmdir 清理临时目录，别再 unlink 单文件\nconst r = await tools.ops_bash({ command: "pwd", description: "看目录" })\nreturn r',
+    code: '// 用 rmdir 清理临时目录，别再 unlink 单文件\nreturn await tools.ops_bash({"command":"pwd","description":"看目录"})',
   })
   const blockComment = await guard('run_code', {
-    code: '/* rmdir / unlink / writeFile 都只是注释 */\nconst r = await tools.ops_stat({ path: "package.json" })\nreturn r',
+    code: '/* rmdir / unlink / writeFile 都只是注释 */\nreturn await tools.ops_stat({"path":"package.json"})',
   })
   check('run_code 不把字符串与注释里的 rmdir / unlink 当成 Node IO', () => {
-    assert.equal(cleanUp.kind, 'allow', JSON.stringify(cleanUp))
+    assert.equal(cleanUp.kind, 'deny')
+    assert.doesNotMatch(cleanUp.reason, /仅允许/)
     assert.equal(readPath.kind, 'allow', JSON.stringify(readPath))
     assert.equal(commentOnly.kind, 'allow', JSON.stringify(commentOnly))
     assert.equal(blockComment.kind, 'allow', JSON.stringify(blockComment))
@@ -1060,7 +1061,7 @@ check('run_code 里组合只读工具照常放行', () => assert.equal(allowRead
   const hiddenIo = await guard('run_code', {
     code: 'const name = "node:" + "fs"\nconst m = await import(name)\nreturn m',
   })
-  check('剥掉字符串后仍拦得住真正的 Node IO', () => {
+  check('非转发程序一律拒绝', () => {
     assert.equal(realIo.kind, 'deny')
     assert.equal(hiddenIo.kind, 'deny')
   })

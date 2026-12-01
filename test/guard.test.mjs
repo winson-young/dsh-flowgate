@@ -15,8 +15,6 @@ import {
   shellDenial,
   shellDirectory,
   shellWorkdir,
-  splitTopLevel,
-  stripCodeNoise,
   unsafeReadonlyArguments,
 } from '../lib/guard.js'
 import { normalizeScopeEntry } from '../lib/scope.js'
@@ -92,13 +90,6 @@ test('豁免只在未登记工具上生效', () => {
   assert.notEqual(scopeDenial(flowAt(cwd, { stage: 'S1', toolAllowlist: ['write'] }), 'write', { file_path: 'a.js' }), null)
 })
 
-test('顶层逗号切分：字符串与嵌套里的逗号都不切', () => {
-  assert.deepEqual(splitTopLevel('a, b'), ['a', ' b'])
-  assert.deepEqual(splitTopLevel('{a:1,b:2}, c'), ['{a:1,b:2}', ' c'])
-  assert.deepEqual(splitTopLevel("'a,b', c"), ["'a,b'", ' c'])
-  assert.deepEqual(splitTopLevel(''), [])
-})
-
 test('单调用解析：允许前置注释，参数必须是严格 JSON', () => {
   const parsed = parseSingleToolCall('// plan: 读取\nreturn await tools.read({"file_path":"a.js"})')
   assert.deepEqual(parsed, { name: 'read', args: { file_path: 'a.js' } })
@@ -117,22 +108,23 @@ test('并行解析：只认 Promise.all 里的纯工具调用', () => {
   assert.equal(parseParallelCalls('return await Promise.all([tools.read({file_path: "a"})])'), null)
 })
 
-test('剥掉注释与字面量后不再误判 Node IO', () => {
-  const code = "// 清理 rmdir 残留\nawait tools.ops_bash({ command: 'rmdir .tmp-x' })"
-  assert.ok(!stripCodeNoise(code).includes('rmdir'), stripCodeNoise(code))
-  assert.ok(stripCodeNoise('fs.writeFileSync("a", "b")').includes('writeFileSync'))
-})
-
-test('run_code 判定：拦 Node IO 与多语句写调用，放行只读单调用', () => {
+test('主流程和只读子代理共用受限转发语法', () => {
   const cwd = join(tmpdir(), 'proj')
   const flow = flowAt(cwd)
-  assert.match(runCodeDenial(flow, { code: '   ' }, cwd), /空 run_code 程序/u)
-  assert.match(runCodeDenial(flow, { code: "fs.writeFileSync('a', 'b')" }, cwd), /不允许直接使用 Node IO/u)
-  assert.equal(runCodeDenial(flow, { code: 'return await tools.read({"file_path":"a.js"})' }, cwd), null)
-  assert.match(
-    runCodeDenial(flow, { code: 'const r = await tools.write({"file_path":"a.js"}); return r' }, cwd),
-    /需要核对 scope 的工具：write/u,
-  )
+  const checks = [
+    [false, '   '],
+    [false, 'const value = `' + '$' + '{1 + 1}`; return value'],
+    [false, 'return await tools.read({"file_path":' + '`file`' + '})'],
+    [false, 'return await tools.read({"file_path":"a"}); return 1'],
+    [false, 'return await tools.read({"__proto__":{},"file_path":"a"})'],
+    [false, 'return\nawait tools.read({"file_path":"a"})'],
+    [true, '// 写入只是注释\nreturn await tools.read({"file_path":"writeFile/rmdir.txt"})'],
+    [true, 'return await Promise.all([tools.read({"file_path":"a,b"}), tools.read({"file_path":"c"})])'],
+  ]
+  for (const [allowed, code] of checks) {
+    assert.equal(runCodeDenial(flow, { code }, cwd) === null, allowed, code)
+    assert.equal(readonlyDenial('run_code', { code }) === null, allowed, code)
+  }
 })
 
 test('只读子代理判定：未知能力默认拒绝', () => {
@@ -151,7 +143,7 @@ test('只读子代理的 run_code 只收单调用与并行只读', () => {
   assert.equal(readonlyDenial('run_code', { code: 'return await tools.read({"file_path":"a.js"})' }), null)
   const parallel = 'return await Promise.all([tools.read({"file_path":"a"}), tools.grep({"pattern":"b"})])'
   assert.equal(readonlyDenial('run_code', { code: parallel }), null)
-  assert.match(readonlyDenial('run_code', { code: "import fs from 'node:fs'" }), /只读的/u)
+  assert.match(readonlyDenial('run_code', { code: 'return Math.max(1, 2)' }), /仅允许/u)
   assert.match(readonlyDenial('run_code', { code: 'const a = 1; return a' }), /仅允许/u)
 })
 

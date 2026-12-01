@@ -43,7 +43,8 @@ const ALLOWED_EDGES = {
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
   'snapshot.js': ['revisions', 'store'],
   'write.js': ['revisions', 'snapshot', 'store'],
-  'guard.js': ['events', 'revisions', 'scope', 'shellchain', 'stages', 'store'],
+  'tool-forwarding.js': ['revisions'],
+  'guard.js': ['events', 'revisions', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding'],
 }
 
 /** 从源码里抓 `from './x.js'` 形式的本地依赖。 */

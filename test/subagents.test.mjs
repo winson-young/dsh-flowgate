@@ -713,7 +713,7 @@ await test('最终守卫默认拒绝未知、写入、代理、消息、流程�
   })
 })
 
-await test('run_code 只允许单个严格 JSON 工具转发，嵌套目标受同一守卫', async () => {
+await test('run_code 只允许严格 JSON 工具转发，主子流程共用最终守卫', async () => {
   await fixture({ manualResult: true }, async (host) => {
     await host.advance()
     const pending = host.call('flowgate_review_run')
@@ -726,7 +726,17 @@ await test('run_code 只允许单个严格 JSON 工具转发，嵌套目标受�
       // 评审要一次核对十几个文件：并行只读是同一个判定的批量形式。
       'return await Promise.all([tools.ops_stat({"path":"x"}), tools.ops_grep({"pattern":"a"})]);',
       'return await Promise.all([\n  tools.ops_stat({"path":"x"}),\n  tools.read({"file_path":"src/auth/session.ts"}),\n]);',
-    ]) assert.equal((await host.check('run_code', { code, description: 'fixture' }, id, true)).kind, 'allow', code)
+    ]) {
+      for (const session of [id, undefined]) {
+        assert.equal((await host.check('run_code', { code, description: 'fixture' }, session, true)).kind, 'allow', code)
+      }
+    }
+    for (const session of [id, undefined]) {
+      const check = (code) => host.check('run_code', { code }, session, true)
+      const text = 'return await tools.ops_stat({"path":"template-${literal}.txt"})'
+      assert.equal((await check(text)).kind, 'allow')
+      assert.equal((await check('return `template-${1 + 2}`')).kind, 'deny')
+    }
     for (const code of [
       'return await tools.ops_write_file({"path":"x","content":"x","expectedRevision":"absent"});',
       'return await tools.run_code({"code":"return 1"});',

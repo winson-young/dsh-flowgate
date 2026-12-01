@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import { commandCoveredBy, normalizeCommand, splitCommandChain, stripHarmlessSuffixes } from '../lib/shellchain.js'
 import { normalizeCriteria, scopeReadiness } from '../lib/acceptance.js'
 import { describeScopeCommand } from '../lib/index.js'
+import { mkdtempSync, mkdirSync, rmdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { rememberDeniedCommand, shellDenialResult } from '../lib/guard.js'
+import { assessCommandSupplement, commandSupplementContext, emptyScopeCycle, executionDirectory, SCOPE_COMMAND_MAX } from '../lib/scope.js'
+import { reconcileScopeQueues, supplementScopeCommands } from '../lib/decisions.js'
 
 const readiness = (list, command) => scopeReadiness(
   normalizeCriteria([{ id: 'AC-1', when: '输入合法', then: '输出正确', verification: { method: 'unit', procedure: '跑一次', commands: [command] } }]),
@@ -142,4 +148,71 @@ test('剥壳行为保持不变：只剥段尾，不剥中间的真管道', () =>
   assert.equal(stripHarmlessSuffixes('npm test 2>&1 | tail -20'), 'npm test')
   assert.equal(stripHarmlessSuffixes('npm test | tee out'), 'npm test | tee out')
   assert.equal(splitCommandChain('npm test | tee out').ok, false)
+})
+
+function commandFlow(t, commands = []) {
+  const cwd = mkdtempSync(join(tmpdir(), 'fg-command-supplement-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const scopeCycle = emptyScopeCycle()
+  scopeCycle.draft = { commands }
+  return { id: 'command-supplement', cwd, events: [], stage: 'S2', scopeCycle, scope: { frozen: true, data: { in_scope: { commands } } } }
+}
+
+test('shell 拒绝按实际入队结果返回结构化状态', (t) => {
+  const flow = commandFlow(t)
+  const command = 'npm run tenant-test'
+  const deny = () => shellDenialResult(flow, { command })
+  const first = deny()
+  assert.equal(first.code, 'scope-command-missing')
+  assert.equal(first.queue.status, 'queued')
+  assert.match(first.message, /已记进待补清单/)
+  const duplicate = deny()
+  assert.equal(duplicate.queue.status, 'already-pending')
+  assert.match(duplicate.message, /未重复入队/)
+  flow.scopeCycle.declinedCommands.push(flow.scopeCycle.pendingCommands.pop())
+  const declined = deny()
+  assert.equal(declined.queue.status, 'declined')
+  assert.match(declined.message, /未重新加入待补清单/)
+  assert.equal(flow.scopeCycle.pendingCommands.length, 0)
+  const directory = executionDirectory(flow.cwd, flow.cwd)
+  for (let i = 0; i < SCOPE_COMMAND_MAX; i++) rememberDeniedCommand(flow, 'npm run example-' + i, '未列出', directory)
+  const full = shellDenialResult(flow, { command: 'npm run example-full' })
+  assert.equal(full.queue.status, 'queue-full')
+  assert.match(full.message, /未入队/)
+  assert.doesNotMatch(full.message, /已记进待补清单/)
+  assert.equal(flow.scopeCycle.pendingCommands.length, SCOPE_COMMAND_MAX)
+})
+
+test('补录校验重查真实目录，且清单覆盖按目录区分', (t) => {
+  const flow = commandFlow(t, ['npm test'])
+  const subdir = join(flow.cwd, 'project')
+  mkdirSync(subdir)
+  const sub = { ...executionDirectory(flow.cwd, subdir), command: 'npm test' }
+  const context = commandSupplementContext(flow)
+  assert.equal(assessCommandSupplement(flow.cwd, sub, context).text, 'npm test [project]')
+  const root = { ...executionDirectory(flow.cwd, flow.cwd), command: 'npm test' }
+  assert.equal(assessCommandSupplement(flow.cwd, root, context).code, 'already-covered')
+  flow.scopeCycle.pendingCommands.push(root, sub)
+  reconcileScopeQueues(flow, flow.scope.data)
+  assert.deepEqual(flow.scopeCycle.pendingCommands, [sub])
+  rmdirSync(subdir)
+  const issue = assessCommandSupplement(flow.cwd, sub, context)
+  assert.equal(issue.code, 'invalid-directory')
+  assert.throws(() => supplementScopeCommands({}, flow, 'session'), { message: issue.message })
+  assert.deepEqual(flow.scopeCycle.pendingCommands, [sub])
+})
+
+test('补录批次超出清单剩余容量时整批拒绝', (t) => {
+  const commands = Array.from({ length: SCOPE_COMMAND_MAX - 1 }, (_, i) => 'npm run saved-' + i)
+  const flow = commandFlow(t, commands)
+  const directory = executionDirectory(flow.cwd, flow.cwd)
+  rememberDeniedCommand(flow, 'npm run new-one', '未列出', directory)
+  rememberDeniedCommand(flow, 'npm run new-two', '未列出', directory)
+  const context = commandSupplementContext(flow)
+  assert.equal(context.remaining, 1)
+  assert.ok(flow.scopeCycle.pendingCommands.every((entry) => assessCommandSupplement(flow.cwd, entry, context).ok))
+  assert.throws(() => supplementScopeCommands({}, flow, 'session'), /命令清单最多/)
+  assert.equal(flow.stage, 'S2')
+  assert.equal(flow.scopeCycle.pendingCommands.length, 2)
+  assert.equal(flow.scopeCycle.draft.commands.length, SCOPE_COMMAND_MAX - 1)
 })
