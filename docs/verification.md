@@ -8,6 +8,33 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 合法的 `..` 前缀文件名被当成项目外路径（2026-12-01）
+
+需求：用户提交审计发现 N09——基线 0.2.2 / 37a2fecc，`lib/scope.js:299`、`:304`、`lib/guard.js:122`、`:125`。项目里名为 `..notes.txt` 的文件、名为 `..缓存` 的目录，会被当成越界，无法正常纳入 scope。
+
+复核结论：缺陷真实存在。根因是**把字符前缀当成了路径段边界**：`normalizeScopeEntry` 写 `if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null`，`normalizeTarget` 写 `if (rel.startsWith('..')) return absolute...`。`relative()` 只会对真正的父目录路径段产出以 `..` 开头的相对路径，但 `..notes.txt` 的第一段是 `..notes.txt`，同样以两个点开头。
+
+后果是两处判定一起错，而且错得互相印证：scope 提交时这类条目被静默剔除进 `dropped`（用户与 Agent 都看得见「你声明的这条不算数」）；写操作时 `normalizeTarget` 又把同一个文件归成项目外绝对路径，与 `allowed` 里的相对条目永远匹配不上，拒绝理由写的是「该文件不在冻结 scope 内」——与 scope 里明明声明了它自相矛盾。
+
+复现（临时目录里真实建出 `..notes.txt`、`..缓存/说明.txt` 两个条目）：
+
+| 条目 | 修前 scope | 修后 scope | 修前 target | 修后 target |
+| --- | --- | --- | --- | --- |
+| `src/a.js` | `src/a.js` | `src/a.js` | `src/a.js` | `src/a.js` |
+| `..notes.txt` | `null`（剔除） | `..notes.txt` | `<cwd>/..notes.txt` | `..notes.txt` |
+| `..缓存/说明.txt` | `null`（剔除） | `..缓存/说明.txt` | `<cwd>/..缓存/说明.txt` | `..缓存/说明.txt` |
+| `../outside.js` | `null` | `null` | `C:/…/outside.js` | `C:/…/outside.js` |
+
+修前 `dropped` 有三条（含两个合法条目），`targetDenial` 对 `..notes.txt` 返回「该文件不在冻结 scope 内」；修后 `dropped` 只剩 `../outside.js`，`targetDenial` 返回 `null`。
+
+| 落地 | 做法 |
+| --- | --- |
+| 只认路径段 | 新增 `isOutsideRelative(rel)`：按 `/` 与 `\\` 切段，第一段等于 `..` 才算越界 |
+| 判定同源 | `normalizeScopeEntry`、`normalizeTarget`、`isOutsideFlowRoot` 三处都改调它，不再各写一套前缀判断 |
+| 边界不变 | `..`、`../x`、`../../x`、跨盘绝对路径照旧拒绝（`normalizeTarget` 仍返回项目外绝对路径，便于与 scope 比较时天然不相等） |
+| 回归 | `test/guard.test.mjs` 新增一条，覆盖纯函数与 `scopeDenial` 端到端；反向验证把两处改回字符前缀，恰好这一条变红 |
+| 不变量 | 新增 G52「『是不是流程根之外』只认路径段，不认字符前缀」 |
+
 ## 写盘失败后列表缓存把「没落盘的状态」当成磁盘摘要（2026-12-01）
 
 需求：用户提交审计发现 N08——基线 0.2.2 / 37a2fecc，`lib/write.js:83`、`:91`、`lib/hub.js:55`、`:130`。一次更新遇到暂时性写盘失败后，历史列表一直显示「已完成」，而实际恢复出来仍是「未完成」，反复刷新列表也不纠正。

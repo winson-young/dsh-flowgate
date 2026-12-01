@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, rmdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -19,6 +19,7 @@ import {
   stripCodeNoise,
   unsafeReadonlyArguments,
 } from '../lib/guard.js'
+import { normalizeScopeEntry } from '../lib/scope.js'
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-guard-'))
@@ -44,6 +45,28 @@ test('目标路径归一：项目内转相对、越界保留绝对', () => {
   const outside = normalizeTarget(cwd, '../outside/x.js')
   assert.ok(!outside.startsWith('..'), outside)
   assert.ok(outside.includes('outside'), outside)
+})
+
+test('双点前缀的合法文件名不算越界：只认 .. 这一整段', (t) => {
+  const cwd = temp(t)
+  mkdirSync(join(cwd, '..缓存'), { recursive: true })
+  writeFileSync(join(cwd, '..notes.txt'), 'x')
+  writeFileSync(join(cwd, '..缓存', '说明.txt'), 'x')
+  // 第一段是 '..notes.txt' / '..缓存'，不是 '..'：它们是项目内的合法条目。
+  assert.equal(normalizeScopeEntry(cwd, '..notes.txt'), '..notes.txt')
+  assert.equal(normalizeScopeEntry(cwd, '..缓存/说明.txt'), '..缓存/说明.txt')
+  assert.equal(normalizeTarget(cwd, '..notes.txt'), '..notes.txt')
+  // 真正的父目录路径段照旧拒绝，也不能靠字符前缀逃逸出去。
+  assert.equal(normalizeScopeEntry(cwd, '../outside.js'), null)
+  assert.equal(normalizeScopeEntry(cwd, '../../x'), null)
+  assert.ok(!normalizeTarget(cwd, '../outside.js').startsWith('..'))
+  // 守卫端到端：scope 里声明了 ..notes.txt 就能写；没声明的照旧拒。
+  const flow = flowAt(cwd, {
+    scope: { frozen: true, data: { in_scope: { files_expected_to_change: ['..notes.txt'], commands: [] } } },
+  })
+  assert.equal(scopeDenial(flow, 'write', { file_path: '..notes.txt' }), null)
+  assert.ok(scopeDenial(flow, 'write', { file_path: '..缓存/说明.txt' }))
+  assert.ok(scopeDenial(flow, 'write', { file_path: '../outside.js' }))
 })
 
 test('只读豁免名单：拒绝权限开关、已认识工具、非法名与超限', () => {
