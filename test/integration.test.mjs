@@ -209,7 +209,7 @@ const check = async (name, fn) => {
   console.log('ok   ' + name)
 }
 
-await check('apply 注册 11 个工具与 9 条路由', () => {
+await check('apply 注册 11 个工具与 8 条路由', () => {
   assert.deepEqual([...host.tools.keys()].sort(), [
     'flowgate_ask', 'flowgate_cancel', 'flowgate_doc', 'flowgate_gate', 'flowgate_review',
     'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_test', 'flowgate_test_run',
@@ -217,15 +217,15 @@ await check('apply 注册 11 个工具与 9 条路由', () => {
   ])
   assert.ok(host.routes.has('/api/flowgate/state'))
   assert.ok(host.routes.has('/api/flowgate/action'))
-  assert.ok(host.routes.has('/api/flowgate/hub'))
+  assert.equal(host.routes.has('/api/flowgate/hub'), false)
   assert.ok(host.routes.has('/api/flowgate/hub/members'))
   assert.ok(host.routes.has('/api/flowgate/hub/add'))
   assert.ok(host.routes.has('/api/flowgate/hub/remove'))
   assert.ok(host.routes.has('/api/flowgate/hub/flows'))
   assert.ok(host.routes.has('/api/flowgate/hub/rules'))
   assert.ok(host.routes.has('/api/flowgate/hub/prepare'))
-  // state 是 GET，其余都是 POST —— 工作台读名单、添加、移除、按目录拉快照。
-  assert.deepEqual([...host.routes.values()].map((r) => r.methods.join(',')).sort(), ['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST'])
+  // state 是 GET，其余都是 POST —— 工作台读名单、添加、移除、按工作区 ID 拉快照。
+  assert.deepEqual([...host.routes.values()].map((r) => r.methods.join(',')).sort(), ['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST'])
 })
 
 await check('未启动时 status 给出引导', async () => {
@@ -239,19 +239,34 @@ await check('未启动时 S1 之外的写操作不被守卫拦截（无流程即
   assert.equal(d.kind, 'allow')
 })
 
+let workspaceId
+
 await check('Hub 无流程时保存规则，不建立流程或 scope 授权', async () => {
-  const added = await postHubApi('add', { path: CWD })
+  const initial = await postHubApi('members', {})
+  assert.equal(initial.status, 200)
+  assert.deepEqual(initial.data.members, [])
+  assert.equal(typeof initial.data.revision, 'string')
+  const added = await postHubApi('add', { path: CWD, revision: initial.data.revision })
   assert.equal(added.status, 200)
+  assert.equal(typeof added.data.revision, 'string')
+  assert.notEqual(added.data.revision, initial.data.revision)
+  workspaceId = added.data.member.id
+  assert.equal(typeof workspaceId, 'string')
+  assert.ok(workspaceId)
+  const repeated = await postHubApi('add', { path: CWD, revision: added.data.revision })
+  assert.equal(repeated.status, 200)
+  assert.equal(repeated.data.member.id, workspaceId)
+  assert.equal(repeated.data.revision, added.data.revision)
   assert.equal(added.data.member.flowCount, 0)
   assert.equal(Object.hasOwn(added.data.member, 'flows'), false)
-  const defaults = (await postHubApi('rules', { path: CWD })).data.rules.stages
+  const defaults = (await postHubApi('rules', { workspaceId })).data.rules.stages
   const ids = { S1: 'clarify-goal', S2: 'scope-only', S3: 'correctness', S4: 'smoke' }
   const stages = Object.fromEntries(Object.entries(ids).map(([stage, id]) => [stage, {
     ids: null, custom: [], edits: [{ ...defaults[stage].builtin.find((item) => item.id === id), points: ['集成工作区规则 ' + stage] }],
   }]))
   stages.S2.ids = ['scope-only', 'integration-rule']
   stages.S2.custom = [{ id: 'integration-rule', name: '集成规则', points: ['输出结构化日志'] }]
-  const saved = await postHubApi('rules', { path: CWD, stages })
+  const saved = await postHubApi('rules', { workspaceId, stages })
   assert.equal(saved.status, 200)
   assert.deepEqual(saved.data.rules.ids, ['scope-only', 'integration-rule'])
   assert.equal((await getState()).active, false)
@@ -269,11 +284,13 @@ const REQUIREMENT_BRIEF = '  原文需求 src/auth/session.ts\n约束 123 保持
 await check('prepare 在没有模型能力时降级，不启动流程也不改变配置', async () => {
   const file = join(CWD, '.dsh-flowgate', 'config.json')
   const before = readFileSync(file, 'utf8')
-  const prepared = await postHubApi('prepare', { path: CWD, brief: REQUIREMENT_BRIEF })
-  assert.equal(prepared.status, 200)
-  assert.equal(prepared.data.status, 'fallback')
-  assert.equal(prepared.data.title, '原文需求 src/auth/session.ts')
-  assert.equal('summary' in prepared.data, false, 'prepare 只返回标题，不再返回整理稿')
+  for (const target of [{ workspaceId }, { sessionId: SESSION }]) {
+    const prepared = await postHubApi('prepare', { ...target, brief: REQUIREMENT_BRIEF })
+    assert.equal(prepared.status, 200)
+    assert.equal(prepared.data.status, 'fallback')
+    assert.equal(prepared.data.title, '原文需求 src/auth/session.ts')
+    assert.equal('summary' in prepared.data, false, 'prepare 只返回标题，不再返回整理稿')
+  }
   assert.equal((await getState()).active, false)
   assert.equal(readFileSync(file, 'utf8'), before)
   assert.equal(existsSync(join(CWD, '.dsh-flowgate', 'scope.json')), false)
@@ -1197,62 +1214,55 @@ await check('flowgate_review_run 为每个角度 spawn 只读子代理并带上�
   assert.equal(value.next, 'S4')
 })
 
-// 侧栏全局面板：不属于任何会话，只按盘上的 flows/ 做跨工作区只读清单。
-const hubRoute = host.routes.get('/api/flowgate/hub')
-const postHub = async (body) => {
-  const res = await hubRoute.fetch({ json: async () => body })
-  return { status: res.status, data: await res.json() }
-}
-
-await check('hub 拒绝非法路径，不越界读盘', async () => {
-  const res = await postHub({ paths: ['relative/dir', 42] })
-  assert.equal(res.status, 200)
-  assert.deepEqual(res.data.workspaces, [])
-})
-
-await check('hub 按工作区返回流程摘要与待确认数', async () => {
-  const res = await postHub({ paths: [CWD] })
-  assert.equal(res.status, 200)
-  assert.equal(res.data.workspaces.length, 1, '同一路径重复时只算一个工作区')
-  const workspace = res.data.workspaces[0]
-  assert.equal(workspace.path, CWD)
-  // 同一目录可能有多个会话的流程：面板列出全部，不按会话过滤。
-  assert.ok(workspace.flows.length >= 1)
-  const flow = workspace.flows.find((item) => item.sessionId === SESSION)
-  assert.ok(flow, '必须包含本会话的流程')
-  assert.equal(flow.finished, true, '这条流程已经验收通过')
-  assert.equal(flow.stage, 'S4')
-  assert.equal(flow.stageLabel, '测试')
-  assert.equal(typeof workspace.waitingCount, 'number')
-  assert.equal(workspace.activeCount, workspace.flows.filter((item) => !item.finished && !item.cancelled).length)
-  assert.ok(flow.brief.length <= 200, 'brief 要截断，别把长需求整段塞进面板')
-  assert.equal(flow.summary, undefined, 'Hub 列表也不再带整理稿')
-})
-
-await check('hub 带上重复路径时不重复计入', async () => {
-  const res = await postHub({ paths: [CWD, CWD] })
-  assert.equal(res.data.workspaces.length, 1)
-})
-
 await check('Hub 成员摘要与分页计数一致，分页包含完成及活跃流程', async () => {
   const members = await postHubApi('members', {})
-  const page = await postHubApi('flows', { path: CWD, pageSize: 50 })
   assert.equal(members.status, 200)
-  assert.equal(page.status, 200)
-  const member = members.data.members.find((item) => item.path === CWD)
+  assert.equal(typeof members.data.revision, 'string')
+  assert.equal(members.data.members.length, 1, '重复添加同一个工作区不会新增成员')
+  const [member] = members.data.members
+  assert.equal(member.id, workspaceId)
+  assert.equal(member.path, CWD)
   assert.equal(Object.hasOwn(member, 'flows'), false)
+  assert.equal(typeof member.waitingCount, 'number')
+
+  const page = await postHubApi('flows', { workspaceId, pageSize: 50 })
+  assert.equal(page.status, 200)
   assert.equal(member.flowCount, page.data.total)
   assert.equal(member.activeCount, page.data.flows.filter((flow) => !flow.finished && !flow.cancelled).length)
-  assert.ok(page.data.flows.some((flow) => flow.sessionId === SESSION && flow.finished))
-  assert.ok(page.data.flows.some((flow) => !flow.finished))
+  const completedFlow = page.data.flows.find((flow) => flow.sessionId === SESSION && flow.finished)
+  assert.ok(completedFlow, '必须包含本会话已完成的流程')
+  assert.equal(completedFlow.stage, 'S4')
+  assert.equal(completedFlow.stageLabel, '测试')
+  assert.ok(completedFlow.brief.length <= 200, '列表摘要应截断长需求')
+  assert.equal(completedFlow.summary, undefined, 'Hub 列表不带整理稿')
   assert.deepEqual(page.data.currentFlow, page.data.flows.find((flow) => !flow.finished && !flow.cancelled))
-  const one = await postHubApi('flows', { path: CWD, page: page.data.total, pageSize: 1 })
+  assert.ok(page.data.currentFlow, '必须包含活跃流程')
+
+  const one = await postHubApi('flows', { workspaceId, page: page.data.total, pageSize: 1 })
+  assert.equal(one.status, 200)
   assert.deepEqual(one.data.currentFlow, page.data.currentFlow, '当前流程摘要独立于页码和每页条数')
-  const cleared = await postHubApi('rules', { path: CWD, rules: null })
+  const query = new URLSearchParams({ sessionId: completedFlow.sessionId, flowId: completedFlow.id, workspaceId })
+  const detail = await stateRoute.fetch({ url: 'http://host/api/flowgate/state?' + query })
+  assert.equal(detail.status, 200)
+  assert.equal((await detail.json()).id, completedFlow.id)
+
+  const cleared = await postHubApi('rules', { workspaceId, rules: null })
   assert.equal(cleared.status, 200)
   assert.equal(cleared.data.rules.configured, false)
   assert.equal(cleared.data.rules.ids.length, 5)
   for (const stage of ['S1', 'S3', 'S4']) assert.equal(cleared.data.rules.stages[stage].configured, true)
+})
+
+await check('Hub 按工作区 ID 和名单修订号移除成员', async () => {
+  const before = await postHubApi('members', {})
+  assert.equal(before.status, 200)
+  const removed = await postHubApi('remove', { workspaceId, revision: before.data.revision })
+  assert.equal(removed.status, 200)
+  assert.notEqual(removed.data.revision, before.data.revision)
+  const after = await postHubApi('members', {})
+  assert.equal(after.status, 200)
+  assert.deepEqual(after.data.members, [])
+  assert.equal(after.data.revision, removed.data.revision)
 })
 
 if (PREVIOUS_HUB_HOME === undefined) delete process.env.DSH_FLOWGATE_HOME

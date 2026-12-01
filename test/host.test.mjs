@@ -14,6 +14,12 @@ import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
 const databasePath = (cwd) => join(cwd, '.dsh-flowgate', 'flowgate.sqlite')
 const storedSnapshot = (cwd, id) => readSnapshots(cwd).find((flow) => flow.id === id)
 
+async function registerHubWorkspace(host, path) {
+  const members = await host.request('/api/flowgate/hub/members', {})
+  assert.equal(members.status, 200)
+  return host.request('/api/flowgate/hub/add', { path, revision: members.body.revision })
+}
+
 function withTestDatabase(cwd, run) {
   const db = new DatabaseSync(databasePath(cwd))
   try {
@@ -2278,8 +2284,17 @@ rmSync(cwd, { recursive: true, force: true })
   await tick()
   // 新实例 = 宿主重启：内存等待器全没了，只剩磁盘上的流程快照。
   const second = makeHost(cwd, 'sess-reboot')
-  const listed = await second.request('/api/flowgate/hub', { paths: [cwd] })
-  assert.ok(listed.body.workspaces[0].flows.some((flow) => flow.sessionId === 'sess-reboot' && !flow.finished))
+  const priorHubHome = process.env.DSH_FLOWGATE_HOME
+  process.env.DSH_FLOWGATE_HOME = join(testRoot, 'reboot-hub-home')
+  try {
+    const added = await registerHubWorkspace(second, cwd)
+    assert.equal(added.status, 200)
+    const listed = await second.request('/api/flowgate/hub/flows', { workspaceId: added.body.member.id })
+    assert.ok(listed.body.flows.some((flow) => flow.sessionId === 'sess-reboot' && !flow.finished))
+  } finally {
+    if (priorHubHome === undefined) delete process.env.DSH_FLOWGATE_HOME
+    else process.env.DSH_FLOWGATE_HOME = priorHubHome
+  }
   // 不调用任何工具预热：工作台应能从磁盘摘要直接进入完整详情。
   const restored = await second.request('/api/flowgate/state?sessionId=sess-reboot')
   check('宿主重启后直接打开工作台可恢复待批准文档，无需先调用工具', () => {
@@ -3023,9 +3038,9 @@ for (const [kind, reason, expected] of [
   })
 
   const saved = await act(first, firstSid, 'saveRuleDefaults', {})
-  check('A 保存为工作区默认后写入 config.json 并转为跟随默认', () => {
+  check('A 保存为工作区默认后写入 config.json，当前流程保留临时选择', () => {
     assert.equal(saved.status, 200)
-    assert.equal(saved.body.ruleSource, 'workspace')
+    assert.equal(saved.body.ruleSource, 'flow')
     assert.equal(saved.body.workspaceRules.configured, true)
     assert.ok(existsSync(configFile), 'config.json 没有落盘')
     const config = JSON.parse(readFileSync(configFile, 'utf8'))
@@ -3072,10 +3087,10 @@ for (const [kind, reason, expected] of [
   })
 
   const cleared = await act(third, thirdSid, 'clearRuleDefaults', {})
-  check('A 清除工作区默认后回到内置默认规则', () => {
+  check('A 清除工作区默认后当前流程保留已采用规则', () => {
     assert.equal(cleared.status, 200)
     assert.equal(existsSync(configFile), false)
-    assert.equal(cleared.body.ruleSource, 'default')
+    assert.equal(cleared.body.ruleSource, 'workspace')
     assert.equal(cleared.body.rules.length, 5)
   })
 
@@ -3119,8 +3134,10 @@ for (const [kind, reason, expected] of [
   }
   syncBuiltinESMExports()
   try {
-    const added = await post('add', { path: ws })
-    const emptyAdded = await post('add', { path: empty })
+    const added = await registerHubWorkspace(cx, ws)
+    const emptyAdded = await registerHubWorkspace(cx, empty)
+    const workspaceId = added.body.member.id
+    const emptyId = emptyAdded.body.member.id
     check('Hub 添加成员仅返回摘要，每份独有旧快照冷扫描一次', () => {
       assert.equal(added.status, 200)
       assert.equal(added.body.member.flowCount, 25)
@@ -3128,10 +3145,10 @@ for (const [kind, reason, expected] of [
       assert.equal(emptyAdded.body.member.flowCount, 0)
       assert.equal(snapshotReads, 1)
     })
-    const first = await post('flows', { path: ws })
-    const second = await post('flows', { path: ws, page: 2, pageSize: 10 })
-    const last = await post('flows', { path: ws, page: 999, pageSize: 10 })
-    const capped = await post('flows', { path: ws, pageSize: 500 })
+    const first = await post('flows', { workspaceId })
+    const second = await post('flows', { workspaceId, page: 2, pageSize: 10 })
+    const last = await post('flows', { workspaceId, page: 999, pageSize: 10 })
+    const capped = await post('flows', { workspaceId, pageSize: 500 })
     const members = await post('members', {})
     check('Hub 分页默认10条、稳定排序、末页归一与最大50条', () => {
       assert.equal(first.status, 200)
@@ -3147,22 +3164,22 @@ for (const [kind, reason, expected] of [
       assert.equal(Object.hasOwn(members.body.members[0], 'flows'), false)
       assert.equal(snapshotReads, 1, '翻页与成员刷新不可重读旧快照')
     })
-    const emptyPage = await post('flows', { path: empty, page: 99 })
+    const emptyPage = await post('flows', { workspaceId: emptyId, page: 99 })
     check('Hub 空集固定第一页且总页数为1', () => {
       assert.deepEqual(emptyPage.body, { flows: [], currentFlow: null, total: 0, page: 1, pageSize: 10, totalPages: 1 })
     })
     const invalidPages = []
     for (const body of [{ page: 0 }, { page: -1 }, { page: 1.5 }, { page: '2' }, { page: null }, { page: Number.MAX_SAFE_INTEGER + 1 }, { pageSize: 0 }, { pageSize: '10' }, { pageSize: null }]) {
-      invalidPages.push((await post('flows', { path: ws, ...body })).status)
+      invalidPages.push((await post('flows', { workspaceId, ...body })).status)
     }
     const plainFile = join(root, 'plain-file')
     writeFileSync(plainFile, 'text')
-    const invalidPaths = []
-    for (const path of ['relative/path', plainFile, unlisted, join(root, 'missing')]) {
-      invalidPaths.push((await post('flows', { path })).status)
-      invalidPaths.push((await post('rules', { path, rules: null })).status)
+    const invalidIds = []
+    for (const badId of [null, 1, '', 'invalid-id']) {
+      invalidIds.push((await post('flows', { workspaceId: badId })).status)
+      invalidIds.push((await post('rules', { workspaceId: badId, rules: null })).status)
     }
-    const plainAdd = await post('add', { path: plainFile })
+    const plainAdd = await registerHubWorkspace(cx, plainFile)
     const invalidBodies = []
     for (const route of ['flows', 'rules']) {
       invalidBodies.push((await post(route, null)).status)
@@ -3172,31 +3189,31 @@ for (const [kind, reason, expected] of [
       invalidBodies.push(response.status)
     }
     // 断言必须写进回调：写在 check 之前时，失败不会带上用例名，用例计数也照旧算通过（G13）。
-    check('Hub 拒绝非法页码、未登记/相对/文件路径与非法请求体', () => {
+    check('Hub 拒绝非法页码、非法工作区 ID/文件路径与非法请求体', () => {
       assert.deepEqual(invalidPages, Array.from({ length: 9 }, () => 400))
-      assert.deepEqual(invalidPaths, Array.from({ length: 8 }, () => 400))
+      assert.deepEqual(invalidIds, Array.from({ length: 8 }, () => 400))
       assert.equal(plainAdd.status, 400)
       assert.deepEqual(invalidBodies, Array.from({ length: 6 }, () => 400))
     })
 
     const changed = { ...fixture(24), updatedAt: '2099-01-01T00:00:00.000Z', title: '外部更新' }
     replaceStoredBody(ws, changed.id, changed)
-    const changedPage = await post('flows', { path: ws })
+    const changedPage = await post('flows', { workspaceId })
     check('Hub 外部更新数据库记录后重新排序，数据库优先于旧快照', () => {
       assert.equal(changedPage.body.flows[0].title, '外部更新')
       assert.equal(shadowReads, 0)
     })
     insertFixture(fixture(25))
-    const pageAfterAdd = await post('flows', { path: ws })
+    const pageAfterAdd = await post('flows', { workspaceId })
     withTestDatabase(ws, (db) => db.prepare('DELETE FROM flows WHERE id = ?').run('f_01'))
     const membersAfterRemove = await post('members', {})
     withTestDatabase(ws, (db) => db.prepare('UPDATE flows SET body = ? WHERE id = ?').run('{bad', 'f_24'))
-    const pageAfterCorrupt = await post('flows', { path: ws })
+    const pageAfterCorrupt = await post('flows', { workspaceId })
     const readsAfterCorruption = snapshotReads
-    const pageAfterCorruptAgain = await post('flows', { path: ws, page: 2 })
+    const pageAfterCorruptAgain = await post('flows', { workspaceId, page: 2 })
     const readsAfterPaging = snapshotReads
     replaceStoredBody(ws, changed.id, changed)
-    const pageAfterRepair = await post('flows', { path: ws })
+    const pageAfterRepair = await post('flows', { workspaceId })
     check('Hub 外部新增、删除、损坏与修复数据库记录及时更新计数', () => {
       assert.equal(pageAfterAdd.body.total, 26)
       assert.equal(membersAfterRemove.body.members[0].flowCount, 25)
@@ -3207,9 +3224,9 @@ for (const [kind, reason, expected] of [
       assert.equal(pageAfterRepair.body.total, 25)
     })
 
-    const defaults = await post('rules', { path: ws })
+    const defaults = await post('rules', { workspaceId })
     const custom = { id: 'project-logs', name: '结构化日志', points: ['输出结构化字段'] }
-    const saved = await post('rules', { path: ws, rules: { ids: ['scope-only', custom.id], custom: [custom] }, scope: { files: ['unsafe'] }, writeGrants: ['all'] })
+    const saved = await post('rules', { workspaceId, rules: { ids: ['scope-only', custom.id], custom: [custom] }, scope: { files: ['unsafe'] }, writeGrants: ['all'] })
     check('Hub 无流程即可读写工作区规则，响应包含有效ID和目录', () => {
       assert.equal(defaults.body.rules.configured, false)
       assert.equal(defaults.body.rules.ids.length, 5)
@@ -3234,8 +3251,8 @@ for (const [kind, reason, expected] of [
       { ids: [], custom: [{ ...custom, points: [1] }] },
     ]
     const invalidStatuses = []
-    for (const rules of invalid) invalidStatuses.push((await post('rules', { path: ws, rules })).status)
-    const afterInvalidRules = await post('rules', { path: ws })
+    for (const rules of invalid) invalidStatuses.push((await post('rules', { workspaceId, rules })).status)
+    const afterInvalidRules = await post('rules', { workspaceId })
     check('Hub 拒绝重复/未知/冲突规则ID、空名称和非法字段类型', () => {
       assert.deepEqual(invalidStatuses, Array.from({ length: invalid.length }, () => 400))
       assert.deepEqual(afterInvalidRules.body, saved.body)
@@ -3248,14 +3265,14 @@ for (const [kind, reason, expected] of [
       return originals.writeFileSync.call(this, file, ...args)
     }
     syncBuiltinESMExports()
-    const failedSave = await post('rules', { path: ws, rules: { ids: [], custom: [] } })
+    const failedSave = await post('rules', { workspaceId, rules: { ids: [], custom: [] } })
     fs.writeFileSync = originals.writeFileSync
     fs.unlinkSync = function (file, ...args) {
       if (String(file) === configFile) throw Object.assign(new Error('删除失败 EACCES'), { code: 'EACCES' })
       return originals.unlinkSync.call(this, file, ...args)
     }
     syncBuiltinESMExports()
-    const failedClear = await post('rules', { path: ws, rules: null })
+    const failedClear = await post('rules', { workspaceId, rules: null })
     fs.unlinkSync = originals.unlinkSync
     syncBuiltinESMExports()
     check('Hub 保存或清除失败显式返回500且缓存保留原规则', () => {
@@ -3264,11 +3281,11 @@ for (const [kind, reason, expected] of [
       assert.equal(failedClear.status, 500)
       assert.match(failedClear.body.error, /EACCES/)
     })
-    assert.deepEqual((await post('rules', { path: ws })).body, saved.body)
+    assert.deepEqual((await post('rules', { workspaceId })).body, saved.body)
     await cx.tool('flowgate_start', { title: '从 Hub 规则启动', preset: 'fast' })
     const state = await cx.request('/api/flowgate/state?sessionId=hub-new-flow')
-    const livePage = await post('flows', { path: ws, pageSize: 50 })
-    const liveLastPage = await post('flows', { path: ws, page: 3 })
+    const livePage = await post('flows', { workspaceId, pageSize: 50 })
+    const liveLastPage = await post('flows', { workspaceId, page: 3 })
     check('Hub 保存刷新服务缓存，新流程继承规则并立即更新流程计数', () => {
       assert.deepEqual(state.body.ruleIds, ['scope-only', custom.id])
       assert.equal(state.body.ruleSource, 'workspace')
@@ -3283,11 +3300,11 @@ for (const [kind, reason, expected] of [
     stale.title = '外部陈旧状态'
     stale.finished = true
     replaceStoredBody(ws, stale.id, stale)
-    const memoryPage = await post('flows', { path: ws, pageSize: 50 })
+    const memoryPage = await post('flows', { workspaceId, pageSize: 50 })
     const activeBefore = await post('members', {})
     await cx.request('/api/flowgate/action', { sessionId: 'hub-new-flow', action: 'cancel', payload: {} })
     const cancelled = await post('members', {})
-    const afterCancelPage = await post('flows', { path: ws })
+    const afterCancelPage = await post('flows', { workspaceId })
     check('Hub 内存状态优先，取消后摘要计数立即刷新', () => {
       assert.equal(memoryPage.body.flows.find((flow) => flow.id === state.body.id).title, '从 Hub 规则启动')
       assert.equal(activeBefore.body.members[0].activeCount, 1)
@@ -3296,10 +3313,10 @@ for (const [kind, reason, expected] of [
     })
 
     writeFileSync(configFile, JSON.stringify({ version: 1, rules: { ids: ['match-style', 'unknown', 'match-style'], custom: [] } }))
-    const external = await post('rules', { path: ws })
+    const external = await post('rules', { workspaceId })
     assert.deepEqual(external.body.rules.ids, ['match-style'])
-    assert.deepEqual((await cx.request('/api/flowgate/state?sessionId=hub-new-flow')).body.ruleIds, ['match-style'])
-    const cleared = await post('rules', { path: ws, rules: null })
+    assert.deepEqual((await cx.request('/api/flowgate/state?sessionId=hub-new-flow')).body.ruleIds, saved.body.rules.ids)
+    const cleared = await post('rules', { workspaceId, rules: null })
     check('Hub 外部规则更新刷新缓存，null 恢复内置默认且不创建流程', () => {
       assert.equal(external.body.rules.configured, true)
       assert.equal(cleared.status, 200)
@@ -3307,16 +3324,17 @@ for (const [kind, reason, expected] of [
       assert.equal(cleared.body.rules.ids.length, 5)
       assert.equal(existsSync(configFile), false)
     })
-    await post('remove', { path: ws })
-    const rulesAfterRemove = await post('rules', { path: ws, rules: null })
+    const listed = await post('members', {})
+    assert.equal((await post('remove', { workspaceId, revision: listed.body.revision })).body.removed, true)
+    const rulesAfterRemove = await post('rules', { workspaceId, rules: null })
     rmSync(empty, { recursive: true })
-    const flowsAfterGone = await post('flows', { path: empty })
-    const rulesAfterGone = await post('rules', { path: empty })
+    const flowsAfterGone = await post('flows', { workspaceId: emptyId })
+    const rulesAfterGone = await post('rules', { workspaceId: emptyId })
     const membersAfterGone = await post('members', {})
     check('Hub 已移除成员或已消失目录拒绝读取和写入', () => {
-      assert.equal(rulesAfterRemove.status, 400)
-      assert.equal(flowsAfterGone.status, 400)
-      assert.equal(rulesAfterGone.status, 400)
+      assert.equal(rulesAfterRemove.status, 404)
+      assert.equal(flowsAfterGone.status, 410)
+      assert.equal(rulesAfterGone.status, 410)
       assert.equal(membersAfterGone.body.members[0].missing, true)
     })
   } finally {
@@ -3339,7 +3357,7 @@ for (const [kind, reason, expected] of [
     const first = makeHost(ws, 'read-existing')
     await first.tool('flowgate_start', { title: '不能被漏掉的流程', preset: 'fast' })
     const state = (await first.request('/api/flowgate/state?sessionId=read-existing')).body
-    await first.request('/api/flowgate/hub/add', { path: ws })
+    const workspaceId = (await registerHubWorkspace(first, ws)).body.member.id
     const database = databasePath(ws)
     for (const [kind, code] of [
       ['数据库文件访问', 'EPERM'],
@@ -3379,7 +3397,7 @@ for (const [kind, reason, expected] of [
           assert.equal(readService.loaded.has(ws), false, '读失败不标记已恢复，权限修复后必须能重试')
         })
         for (let retry = 0; retry < 2; retry++) {
-          const page = await restarted.request('/api/flowgate/hub/flows', { path: ws })
+          const page = await restarted.request('/api/flowgate/hub/flows', { workspaceId })
           assert.equal(page.status, 500)
           assert.match(page.body.error, new RegExp(code))
           const start = await restarted.request('/api/flowgate/action', {
@@ -3391,7 +3409,7 @@ for (const [kind, reason, expected] of [
       } finally {
         restore()
       }
-      const page = await restarted.request('/api/flowgate/hub/flows', { path: ws })
+      const page = await restarted.request('/api/flowgate/hub/flows', { workspaceId })
       const restored = await restarted.request('/api/flowgate/state?sessionId=read-existing')
       check('Hub ' + kind + '失败显式报错，连续重试安全且恢复后能继续原流程', () => {
         assert.equal(page.status, 200)
@@ -3424,8 +3442,9 @@ for (const [kind, reason, expected] of [
   const act = (action, payload, sessionId = sid) => cx.request('/api/flowgate/action', { sessionId, action, payload })
   const originalRename = fs.renameSync
   try {
-    await post('add', { path: ws }); await post('add', { path: other })
-    const defaults = (await post('rules', { path: ws })).body.rules.stages
+    const workspaceId = (await registerHubWorkspace(cx, ws)).body.member.id
+    const otherId = (await registerHubWorkspace(cx, other)).body.member.id
+    const defaults = (await post('rules', { workspaceId })).body.rules.stages
     check('四阶段 Hub 读出各阶段内置目录、档位默认和未配置状态', () => {
       assert.deepEqual(Object.keys(defaults), ['S1', 'S2', 'S3', 'S4'])
       for (const value of Object.values(defaults)) {
@@ -3439,7 +3458,7 @@ for (const [kind, reason, expected] of [
     mkdirSync(join(ws, '.dsh-flowgate'))
     const legacy = { version: 1, rules: { ids: ['match-style', 'unknown', 'match-style'], custom: [] }, writeGrants: ['unsafe'], scope: { frozen: true } }
     writeFileSync(configFile, JSON.stringify(legacy))
-    const migrated = (await post('rules', { path: ws })).body.rules.stages
+    const migrated = (await post('rules', { workspaceId })).body.rules.stages
     check('旧 rules 只迁移 S2，读取不改盘且过滤重复未知ID', () => {
       assert.deepEqual(migrated.S2.ids, ['match-style'])
       assert.equal(migrated.S2.configured, true)
@@ -3452,7 +3471,7 @@ for (const [kind, reason, expected] of [
       const edit = { ...defaults[stage].builtin.find((item) => item.id === id), name: '已编辑 ' + stage, points: ['执行标记 ' + stage] }
       return [stage, { ids: stage === 'S1' ? null : [id, custom.id], custom: [custom], edits: [edit] }]
     }))
-    const saved = await post('rules', { path: ws, stages, scope: { frozen: true }, writeGrants: ['smoke'] })
+    const saved = await post('rules', { workspaceId, stages, scope: { frozen: true }, writeGrants: ['smoke'] })
     check('四阶段整体保存，保留内置原文并单独提供编辑版和新增条目', () => {
       assert.equal(saved.status, 200)
       for (const stage of Object.keys(chosen)) {
@@ -3480,8 +3499,8 @@ for (const [kind, reason, expected] of [
       { ...stages, S4: { ...stages.S4, edits: [{ ...stages.S4.edits[0], points: '不是数组' }] } },
       { ...stages, S2: { ...stages.S2, custom: [{ ...stages.S2.custom[0], points: [1] }] } },
     ]
-    for (const invalid of invalidStages) assert.equal((await post('rules', { path: ws, stages: invalid })).status, 400)
-    assert.equal((await post('rules', { path: ws, stages, rules: null })).status, 400)
+    for (const invalid of invalidStages) assert.equal((await post('rules', { workspaceId, stages: invalid })).status, 400)
+    assert.equal((await post('rules', { workspaceId, stages, rules: null })).status, 400)
     check('任一阶段非法则全部拒绝，配置与有效目录都不发生部分更新', () => {
       assert.equal(readFileSync(configFile, 'utf8'), savedRaw)
     })
@@ -3490,9 +3509,9 @@ for (const [kind, reason, expected] of [
       return originalRename.call(this, from, to)
     }
     syncBuiltinESMExports()
-    const failed = await post('rules', { path: ws, stages: { ...stages, S1: null } })
+    const failed = await post('rules', { workspaceId, stages: { ...stages, S1: null } })
     fs.renameSync = originalRename; syncBuiltinESMExports()
-    const afterFailure = (await post('rules', { path: ws })).body.rules.stages
+    const afterFailure = (await post('rules', { workspaceId })).body.rules.stages
     check('四阶段原子重命名失败显式报错，盘与缓存继续保持旧配置', () => {
       assert.equal(failed.status, 500)
       assert.match(failed.body.error, /EACCES/)
@@ -3536,7 +3555,7 @@ for (const [kind, reason, expected] of [
       assert.equal(wake.includes('需求整理稿'), false)
     })
     const status = await cx.tool('flowgate_status', {})
-    const page = await post('flows', { path: ws })
+    const page = await post('flows', { workspaceId })
     check('S1 消费工作区需求规则，当前流程全文与历史短摘要独立', () => {
       assert.match(status.summary, /执行标记 S1/)
       assert.equal(page.body.currentFlow.brief, brief)
@@ -3567,22 +3586,22 @@ for (const [kind, reason, expected] of [
       assert.equal(readFileSync(configFile, 'utf8'), savedRaw)
       assert.equal('writeGrants' in followed.body, false)
     })
-    const reset = await post('rules', { path: ws, rules: null })
+    const reset = await post('rules', { workspaceId, rules: null })
     await act('followStageDefaults', { stage: 'S2' })
     check('旧 rules:null 仅重置 S2，其他阶段配置及内置编辑保留', () => {
       assert.equal(reset.body.rules.stages.S2.configured, false)
       for (const stage of ['S1', 'S3', 'S4']) assert.deepEqual(reset.body.rules.stages[stage], saved.body.rules.stages[stage])
       assert.equal(existsSync(configFile), true)
     })
-    const restoredBuiltin = await post('rules', { path: ws, stages: { ...stages, S2: null, S3: { ...stages.S3, ids: null, edits: [] } } })
+    const restoredBuiltin = await post('rules', { workspaceId, stages: { ...stages, S2: null, S3: { ...stages.S3, ids: null, edits: [] } } })
     const current = await cx.request('/api/flowgate/state?sessionId=' + sid)
-    check('去掉内置编辑恢复原文，ids:null 在严格档位跟随严格默认', () => {
+    check('修改工作区默认保持现有流程已采用配置，规则预览展示新目录', () => {
       assert.equal(restoredBuiltin.status, 200)
-      assert.deepEqual(current.body.stageConfigs.S3.ids, defaults.S3.defaults.strict)
-      assert.equal(current.body.stageConfigs.S3.catalog.find((item) => item.id === 'correctness').name, '正确性')
-      assert.equal(current.body.stageConfigs.S2.source, 'default')
+      assert.deepEqual(current.body.stageConfigs.S3.ids, stages.S3.ids)
+      assert.equal(restoredBuiltin.body.rules.stages.S3.catalog.find((item) => item.id === 'correctness').name, '正确性')
+      assert.equal(current.body.stageConfigs.S2.source, 'workspace')
     })
-    const otherConfig = await post('rules', { path: other })
+    const otherConfig = await post('rules', { workspaceId: otherId })
     check('工作区配置相互隔离且任何阶段配置均不创建 scope 或授权', () => {
       assert.ok(Object.values(otherConfig.body.rules.stages).every((value) => !value.configured))
       assert.equal(existsSync(join(other, '.dsh-flowgate')), false)
@@ -3613,8 +3632,8 @@ for (const [kind, reason, expected] of [
     old.summary = '旧版整理稿残留'
     replaceStoredBody(ws, old.id, old)
     const legacyHost = makeHost(ws, sid)
-    const legacyPage = await legacyHost.request('/api/flowgate/hub/flows', { path: ws })
-    const legacyPageAgain = await legacyHost.request('/api/flowgate/hub/flows', { path: ws, pageSize: 1 })
+    const legacyPage = await legacyHost.request('/api/flowgate/hub/flows', { workspaceId })
+    const legacyPageAgain = await legacyHost.request('/api/flowgate/hub/flows', { workspaceId, pageSize: 1 })
     const legacyState = await legacyHost.request('/api/flowgate/state?sessionId=' + sid)
     check('旧流程的整理稿字段被忽略，详情和 Hub 只给原文', () => {
       assert.equal(legacyState.body.brief, brief)
@@ -3635,7 +3654,7 @@ for (const [kind, reason, expected] of [
     writeFileSync(join(ws, '.dsh-flowgate', 'flows', 'f_noid.json'), JSON.stringify({ sessionId: 'x' }))
     const brokenHost = makeHost(ws, 'broken-session')
     const brokenState = await brokenHost.request('/api/flowgate/state?sessionId=broken-session')
-    const brokenHub = await brokenHost.request('/api/flowgate/hub/flows', { path: ws })
+    const brokenHub = await brokenHost.request('/api/flowgate/hub/flows', { workspaceId })
     check('AC6 残缺快照冷恢复时补齐结构并撤销授权，无法修复的条目直接丢弃', () => {
       assert.equal(brokenState.status, 200)
       assert.equal(brokenState.body.active, true)
@@ -3680,7 +3699,7 @@ for (const [kind, reason, expected] of [
     return value
   }
   try {
-    for (const path of [ws, other]) assert.equal((await post('add', { path })).status, 200)
+    for (const path of [ws, other]) assert.equal((await registerHubWorkspace(cx, path)).status, 200)
     for (const id of [sid, foreignSid]) {
       await call('flowgate_start', { title: '清单是唯一权限', preset: 'fast' }, id)
       const doc = call('flowgate_doc', { html: '<html><body>清单</body></html>', scope: {
@@ -3772,11 +3791,11 @@ for (const [kind, reason, expected] of [
   const cx = makeHost(ws, 'prepare-view', { services })
   const post = (route, body) => cx.request('/api/flowgate/hub/' + route, body)
   try {
-    await post('add', { path: ws })
+    const workspaceId = (await registerHubWorkspace(cx, ws)).body.member.id
     const brief = '  原文含路径 src/a.js\n保留 123 与约束。\n '
-    const prepared = await post('prepare', { path: ws, brief })
+    const prepared = await post('prepare', { workspaceId, brief })
     const state = await cx.request('/api/flowgate/state?sessionId=prepare-view')
-    const page = await post('flows', { path: ws })
+    const page = await post('flows', { workspaceId })
     check('prepare 优先当前工作区已有模型，跳过其他工作区和子会话且不创建流程', () => {
       assert.equal(prepared.status, 200)
       assert.deepEqual(prepared.body, { title: '工作区模型生成标题', status: 'ready' })
@@ -3801,12 +3820,12 @@ for (const [kind, reason, expected] of [
     check('标题生成期限固定为 6000ms', () => {
       assert.equal(TIMEOUT_MS, 6_000)
     })
-    for (const value of [null, [], {}, 1, false]) assert.equal((await post('prepare', { path: ws, brief: value })).status, 400)
-    assert.equal((await post('prepare', { path: ws, brief: 'x'.repeat(20001) })).status, 400)
-    assert.equal((await post('prepare', { path: foreign, brief })).status, 400)
-    assert.equal((await post('prepare', { path: 'relative/path', brief })).status, 400)
+    for (const value of [null, [], {}, 1, false]) assert.equal((await post('prepare', { workspaceId, brief: value })).status, 400)
+    assert.equal((await post('prepare', { workspaceId, brief: 'x'.repeat(20001) })).status, 400)
+    assert.equal((await post('prepare', { workspaceId: '', brief })).status, 400)
+    assert.equal((await post('prepare', { workspaceId: 1, brief })).status, 400)
     const maxInput = 'x'.repeat(20000)
-    const maximum = await post('prepare', { path: ws, brief: maxInput })
+    const maximum = await post('prepare', { workspaceId, brief: maxInput })
     check('prepare 拒绝非法需求和未登记路径，20000字符边界原样交给模型', () => {
       assert.equal(maximum.status, 200)
       assert.equal(calls.length, 2)
@@ -3823,7 +3842,7 @@ for (const [kind, reason, expected] of [
       ['非字符串标题降级', 42, '', 'fallback'],
     ]) {
       modelResult = { title: value }
-      const result = await post('prepare', { path: ws, brief: '会话过期后请求返回 401。' })
+      const result = await post('prepare', { workspaceId, brief: '会话过期后请求返回 401。' })
       check('标题形式收敛：' + label, () => {
         assert.equal(result.status, 200)
         assert.equal(result.body.status, status)
@@ -3845,14 +3864,14 @@ for (const [kind, reason, expected] of [
       const rejected = await post('prepare', { sessionId: invalid, brief: sessionBrief })
       assert.equal(rejected.status, 400)
     }
-    assert.equal((await post('prepare', { sessionId: 'foreign', path: foreign, brief: sessionBrief })).status, 400)
+    assert.equal((await post('prepare', { sessionId: 'foreign', workspaceId, brief: sessionBrief })).status, 400)
     check('无效会话和未登记的显式路径不得触发模型或流程', () => {
       assert.equal(calls.length, beforeInvalid)
       assert.equal(created, 0)
       assert.equal(delivered, 0)
     })
     modelFails = true
-    const fallback = await post('prepare', { path: ws, brief: '  # 本地标题。\n\n\n保留原文 456  ' })
+    const fallback = await post('prepare', { workspaceId, brief: '  # 本地标题。\n\n\n保留原文 456  ' })
     check('模型不可用时标题回落到原文首个非空行，原始错误不进用户消息', () => {
       assert.equal(fallback.status, 200)
       assert.equal(fallback.body.status, 'fallback')
@@ -4821,7 +4840,7 @@ for (const [kind, reason, expected] of [
     await host.tool('flowgate_start', { title: '第二条', preset: 'strict' })
     const second = (await host.request('/api/flowgate/state?sessionId=hist')).body
     const current = (await host.request('/api/flowgate/state?sessionId=hist')).body
-    const history = await host.request('/api/flowgate/state?sessionId=hist&flowId=' + encodeURIComponent(first.id) + '&cwd=' + encodeURIComponent(ws))
+    const history = await host.request('/api/flowgate/state?sessionId=hist&flowId=' + encodeURIComponent(first.id))
     const missing = await host.request('/api/flowgate/state?sessionId=hist&flowId=f_不存在&cwd=' + encodeURIComponent(ws))
     check('同会话换新流程后，按 flowId 仍然取得到当初那条', () => {
       assert.notEqual(first.id, second.id)
@@ -4848,7 +4867,7 @@ for (const [kind, reason, expected] of [
     })
     // 结束的流程仍然读得到：历史详情看的本来就是已经收尾的那条。
     await host.tool('flowgate_cancel', { reason: '收尾' })
-    const archived = await host.request('/api/flowgate/state?sessionId=hist&flowId=' + encodeURIComponent(second.id) + '&cwd=' + encodeURIComponent(ws))
+    const archived = await host.request('/api/flowgate/state?sessionId=hist&flowId=' + encodeURIComponent(second.id))
     check('已结束的流程仍可按 flowId 取回，且不带可操作门禁', () => {
       assert.equal(archived.status, 200)
       assert.equal(archived.body.id, second.id)

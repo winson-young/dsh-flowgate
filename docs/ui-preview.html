@@ -52,37 +52,69 @@ const buildWorkspaceRules=()=>{const stages=Object.fromEntries(ids.map(id=>{cons
 view.stageConfigs=Object.fromEntries(ids.map(id=>{const s=buildWorkspaceRules().stages[id];return[id,{ids:s.ids,catalog:s.catalog,items:s.catalog.filter(item=>s.ids.includes(item.id)),source:s.configured?'workspace':'default'}]}));
 window.fixturePrepare={delay:80,status:'ready'};
 window.fixturePreparePending=0;
-const members=mode==='empty'?[]:[{path:'D:/Projects/atlas-console',name:'atlas-console',flowCount:23,activeCount:currentFlow?1:0,waitingCount:currentFlow?1:0,rules:{configured:true,ids:['scope-only','no-new-dep','match-style'],customCount:0},missing:mode==='missing'},{path:'D:/Projects/component-library',name:'component-library',flowCount:0,activeCount:0,waitingCount:0,rules:{configured:false}},{path:'D:/Projects/docs-site',name:'docs-site',flowCount:0,activeCount:0,waitingCount:0,rules:{configured:false}}];
+const workspaceId='w_11111111-1111-4111-8111-111111111111';
+let revisionNumber=1;
+const registryRevision=()=>revisionNumber.toString(16).padStart(64,'0');
+const members=mode==='empty'?[]:[{id:workspaceId,path:'D:/Projects/atlas-console',name:'atlas-console',flowCount:23,activeCount:currentFlow?1:0,waitingCount:currentFlow?1:0,rules:{configured:true,ids:['scope-only','no-new-dep','match-style'],customCount:0},missing:mode==='missing'},{id:'w_22222222-2222-4222-8222-222222222222',path:'D:/Projects/component-library',name:'component-library',flowCount:0,activeCount:0,waitingCount:0,rules:{configured:false}},{id:'w_33333333-3333-4333-8333-333333333333',path:'D:/Projects/docs-site',name:'docs-site',flowCount:0,activeCount:0,waitingCount:0,rules:{configured:false}}];
 const endedView=summary=>({...view,...summary,active:true,finished:true,waiting:false,waitingKind:null,progress:{stageIndex:3,percent:100,label:'测试'},stages:view.stages.map(s=>({...s,status:'passed'})),test:{failed:0,directions:[]}});
-window.fixtureState=()=>({currentFlow,history:history.map(f=>({...f})),workspaceStages});
+window.fixtureState=()=>({workspaceId,currentFlow,history:history.map(f=>({...f})),workspaceStages});
 window.fixtureFinish=cancelled=>{if(!currentFlow)return;const index=history.findIndex(f=>f.id===currentFlow.id);history[index]={...currentFlow,finished:true,cancelled,waiting:false,stage:'S4',stageLabel:'测试',percent:100};currentFlow=null;members[0].activeCount=0;members[0].waitingCount=0;};
 window.fixtureRequests=[];
 window.fixtureRuleSaveDelay=0;
 window.fetch=async(url,init)=>{
   const route=String(url),body=init?.body?JSON.parse(init.body):{};window.fixtureRequests.push({route,body});
-  const sessionId=body.sessionId||new URL(route,location.href).searchParams.get('sessionId');
-  const summary=history.find(f=>f.sessionId===sessionId);
+  const params=new URL(route,location.href).searchParams;
+  const sessionId=body.sessionId||params.get('sessionId'),flowId=params.get('flowId');
+  const reply=(status,data)=>({status,ok:status>=200&&status<300,json:async()=>data});
+  if(flowId&&params.get('workspaceId')!==workspaceId)return reply(404,{error:'找不到这条流程'});
+  const summary=history.find(f=>flowId?f.id===flowId&&f.sessionId===sessionId:f.sessionId===sessionId);
+  if(flowId&&!summary)return reply(404,{error:'找不到这条流程'});
+  const member=members.find(item=>item.id===body.workspaceId);
   let data=summary?.finished?endedView(summary):{...view,...(summary||{})};
   if(route.includes('/action')){
     window.fixtureActions.push(body);
     if(body.action==='start'){currentFlow={...currentSummary,title:body.payload?.title||body.payload?.brief?.split('\n')[0]||currentSummary.title,brief:body.payload?.brief||'',summary:body.payload?.summary||body.payload?.brief||'',stage:'S1',stageLabel:'需求分析',percent:0,preset:body.payload?.preset||'fast'};history.unshift(currentFlow);members[0].flowCount=history.length;members[0].activeCount=1;members[0].waitingCount=1;}
     data={ok:true};
   }
-  if(route.includes('/hub/members'))data={members};
-  if(route.includes('/hub/flows')){const list=body.path===members[0]?.path?history:[];const totalPages=Math.max(1,Math.ceil(list.length/10)),page=Math.max(1,Math.min(body.page||1,totalPages));data={flows:list.slice((page-1)*10,page*10),currentFlow:body.path===members[0]?.path?currentFlow:null,total:list.length,page,pageSize:10,totalPages};}
-  if(route.includes('/hub/rules')){
+  if(route.endsWith('/hub'))return reply(404,{error:'找不到此端点'});
+  if(route.endsWith('/hub/members'))data={revision:registryRevision(),members};
+  if(route.endsWith('/hub/add')||route.endsWith('/hub/remove')){
+    if(body.revision!==registryRevision())return reply(409,{code:'hub-registry-conflict',error:'名单已更新，请重试'});
+    if(route.endsWith('/hub/add')){
+      const existing=members.find(item=>item.path===body.path);
+      if(existing)return reply(200,{revision:registryRevision(),member:existing,created:false});
+      if(typeof body.path!=='string'||!body.path)return reply(400,{error:'需要一个目录路径'});
+      const id='w_00000000-0000-4000-8000-'+String(++revisionNumber).padStart(12,'0');
+      const added={id,path:body.path,name:body.path.split(/[\\/]/).filter(Boolean).at(-1),flowCount:0,activeCount:0,waitingCount:0,rules:{configured:false}};
+      members.push(added);
+      return reply(200,{revision:registryRevision(),member:added,created:true});
+    }
+    const index=members.findIndex(item=>item.id===body.workspaceId);
+    if(index>=0){members.splice(index,1);revisionNumber++;}
+    return reply(200,{revision:registryRevision(),workspaceId:body.workspaceId,removed:index>=0});
+  }
+  if(route.endsWith('/hub/flows')){
+    if(!member||member.missing)return reply(404,{error:'找不到此工作区'});
+    const list=member.id===workspaceId?history:[];
+    const pageSize=Math.min(body.pageSize??10,50),totalPages=Math.max(1,Math.ceil(list.length/pageSize)),page=Math.min(body.page??1,totalPages);
+    data={flows:list.slice((page-1)*pageSize,page*pageSize),currentFlow:member.id===workspaceId?currentFlow:null,total:list.length,page,pageSize,totalPages};
+  }
+  if(route.endsWith('/hub/rules')){
+    if(!member||member.missing)return reply(404,{error:'找不到此工作区'});
     if(('stages' in body||'rules' in body)&&window.fixtureRuleSaveDelay)await new Promise(resolve=>setTimeout(resolve,window.fixtureRuleSaveDelay));
     if('stages' in body)workspaceStages=body.stages===null?Object.fromEntries(ids.map(id=>[id,null])):{...workspaceStages,...body.stages};
     if('rules' in body)workspaceStages.S2=body.rules;
     data={rules:buildWorkspaceRules()};
   }
-  if(route.includes('/hub/prepare')){
+  if(route.endsWith('/hub/prepare')){
+    const canPrepare=body.workspaceId===undefined?sessionId==='preview':member&&!member.missing;
+    if(!canPrepare)return reply(404,{error:'找不到此工作区或会话'});
     const options={...window.fixturePrepare};window.fixturePreparePending++;await new Promise(resolve=>setTimeout(resolve,options.delay));
     const brief=String(body.brief||'').trim(),first=brief.split(/\r?\n/).map(line=>line.trim()).find(Boolean)||'';
-    data={title:first.replace(/^[#>*\-\s]+/,'').replace(/[。；;，,.！!？?]+$/,'').slice(0,40),summary:brief?(options.status==='fallback'?brief:'目标与要求\n'+brief):'',status:options.status,message:options.status==='fallback'?'整理服务暂不可用，已保留原文与基础排版。':undefined};
+    data={title:first.replace(/^[#>*\-\s]+/,'').replace(/[。；;，,.！!？?]+$/,'').slice(0,40),status:options.status,message:options.status==='fallback'?'整理服务暂不可用，已保留原文与基础排版。':undefined};
   }
-  if(route.includes('/hub/prepare'))window.fixturePreparePending--;
-  return {ok:true,json:async()=>data};
+  if(route.endsWith('/hub/prepare'))window.fixturePreparePending--;
+  return reply(200,data);
 };
 window.__ModuleLoader__={load(entry){const plugin=window.previewPlugin=entry.factory(name=>{if(name==='react')return React;throw Error(name)});plugin.apply({slots:{inject(_name,fn){fn()},register(options,component){if(options.name==='main') window.Workbench=component;return ()=>{}}}})}};
 </script>

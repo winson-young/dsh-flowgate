@@ -67,6 +67,8 @@ const testSuites = [
   // 直跑报告格式由 Node 决定：22.13.0 输出 TAP，较新版本通常输出 spec。
   ['subagents', 'test:subagents', directNodeTest],
   ['integration', 'test:integration', completed],
+  ...conditional('test/hub-registry.test.mjs', ['hub-registry', 'test:hub-registry', directNodeTest]),
+  ...conditional('test/flow-config.test.mjs', ['flow-config', 'test:flow-config', directNodeTest]),
   ['client', 'test:client', completed],
   ['install', 'test:install:fixture', completed],
   ['layout', 'test:layout', /"checks": 25\s*}/m],

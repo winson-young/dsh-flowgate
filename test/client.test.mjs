@@ -206,6 +206,9 @@ let currentView = null
 let posted = []
 // 面板读的是「用户添加过的工作区」名单：默认空，用例里按需塞。
 let currentMembers = []
+let currentHubRevision = 1
+const hubRevision = (version) => String(version).repeat(64)
+const hubId = (name) => 'w_' + createHash('sha256').update(name).digest('hex')
 // add 的返回值要能定制：空目录与有任务/规则的目录要分别断言。
 let addResult = null
 const listCalls = []
@@ -213,8 +216,8 @@ const addCalls = []
 const removeCalls = []
 const flowCalls = []
 const ruleCalls = []
-const flowsByPath = new Map()
-const rulesByPath = new Map()
+const flowsById = new Map()
+const rulesById = new Map()
 let flowHandler = null
 let ruleHandler = null
 let prepareHandler = null
@@ -224,10 +227,11 @@ const prepareCalls = []
 // 整理请求必须挂上可中止的 signal：超时和「换不到会话」都要能收掉在飞的请求。
 const prepareSignals = []
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data })
+const hubConflict = () => response({ code: 'hub-registry-conflict', error: '工作台名单已更新，请重新载入后再试。' }, 409)
 const withoutFlows = ({ flows: _flows, ...member }) => member
 function flowPage(body) {
-  const member = currentMembers.find((item) => item.path === body.path) || (addResult?.path === body.path ? addResult : null)
-  const flows = flowsByPath.get(body.path) ?? member?.flows ?? []
+  const member = currentMembers.find((item) => item.id === body.workspaceId)
+  const flows = flowsById.get(body.workspaceId) ?? member?.flows ?? []
   const page = body.page || 1
   const pageSize = body.pageSize || 10
   return { flows: flows.slice((page - 1) * pageSize, page * pageSize), currentFlow: flows.find((flow) => !flow.finished && !flow.cancelled) || null, total: flows.length, page, pageSize, totalPages: Math.max(1, Math.ceil(flows.length / pageSize)) }
@@ -246,8 +250,8 @@ function resolveWorkspaceStage(stage, input = null, existing = null) {
   const catalog = builtin.map((entry) => edits.find((item) => item.id === entry.id) || entry).concat(custom)
   return { label: stageLabels[stage], configured: input !== null, selection, ids: selection || defaults.fast, defaults, builtin, custom, edits, catalog }
 }
-function workspaceRules(path) {
-  const stored = rulesByPath.get(path)
+function workspaceRules(workspaceId) {
+  const stored = rulesById.get(workspaceId)
   if (stored?.stages) return stored
   const legacy = stored || { configured: false, ids: baseView('S2').ruleCatalog.map((rule) => rule.id), custom: [], customCount: 0, catalog: baseView('S2').ruleCatalog }
   const stages = Object.fromEntries(Object.keys(stageLabels).map((stage) => [stage, resolveWorkspaceStage(stage,
@@ -258,16 +262,21 @@ globalThis.fetch = async (url, init) => {
   const target = String(url)
   if (target.includes('/hub/members')) {
     listCalls.push(1)
-    return { ok: true, status: 200, json: async () => ({ members: currentMembers.map(withoutFlows), file: '~/.dsh-flowgate/hub.json' }) }
+    return response({ revision: hubRevision(currentHubRevision), members: currentMembers.map(withoutFlows), file: '~/.dsh-flowgate/hub.json' })
   }
   if (target.includes('/hub/flows')) {
     const body = JSON.parse(init.body)
     assert.equal(init.method, 'POST')
+    assert.equal(typeof body.workspaceId, 'string')
+    assert.equal(Object.hasOwn(body, 'path'), false)
     flowCalls.push(body)
     return flowHandler ? flowHandler(body) : response(flowPage(body))
   }
   if (target.includes('/hub/prepare')) {
     const body = JSON.parse(init.body)
+    assert.equal(Object.hasOwn(body, 'path'), false)
+    assert.equal(typeof (body.workspaceId ?? body.sessionId), 'string')
+    assert.ok(!(body.workspaceId && body.sessionId))
     prepareCalls.push(body)
     prepareSignals.push(init.signal || null)
     return prepareHandler ? prepareHandler(body, init) : response({ title: body.brief.split(/\r?\n/).find((line) => line.trim())?.trim() || '', status: 'fallback' })
@@ -275,26 +284,31 @@ globalThis.fetch = async (url, init) => {
   if (target.includes('/hub/rules')) {
     const body = JSON.parse(init.body)
     assert.equal(init.method, 'POST')
+    assert.equal(typeof body.workspaceId, 'string')
+    assert.equal(Object.hasOwn(body, 'path'), false)
     ruleCalls.push(body)
     if (ruleHandler) return ruleHandler(body, init)
     if (Object.hasOwn(body, 'stages')) {
-      const previous = workspaceRules(body.path)
+      const previous = workspaceRules(body.workspaceId)
       const stages = Object.fromEntries(Object.keys(stageLabels).map((stage) => [stage, resolveWorkspaceStage(stage, body.stages[stage], previous.stages[stage])]))
-      rulesByPath.set(body.path, { ...previous, stages, ...stages.S2, customCount: stages.S2.custom.length })
+      rulesById.set(body.workspaceId, { ...previous, stages, ...stages.S2, customCount: stages.S2.custom.length })
     } else if (Object.hasOwn(body, 'rules')) {
-      const previous = workspaceRules(body.path)
+      const previous = workspaceRules(body.workspaceId)
       const next = body.rules === null
         ? { configured: false, ids: baseView('S2').ruleCatalog.map((rule) => rule.id), custom: [], customCount: 0, catalog: baseView('S2').ruleCatalog }
         : { ...previous, ...body.rules, configured: true, customCount: body.rules.custom.length, catalog: baseView('S2').ruleCatalog.concat(body.rules.custom) }
-      rulesByPath.set(body.path, next)
-      currentMembers = currentMembers.map((member) => member.path === body.path ? { ...member, rules: next } : member)
+      rulesById.set(body.workspaceId, next)
+      currentMembers = currentMembers.map((member) => member.id === body.workspaceId ? { ...member, rules: next } : member)
     }
-    return response({ rules: workspaceRules(body.path) })
+    return response({ rules: workspaceRules(body.workspaceId) })
   }
   if (target.includes('/hub/add')) {
     const body = JSON.parse(init.body)
     addCalls.push(body)
-    const member = addResult || {
+    if (body.revision !== hubRevision(currentHubRevision)) return hubConflict()
+    const existing = currentMembers.find((item) => item.path === body.path)
+    const member = existing || addResult || {
+      id: hubId(body.path),
       path: body.path,
       name: body.path.split('/').pop(),
       missing: false,
@@ -304,23 +318,28 @@ globalThis.fetch = async (url, init) => {
       waitingCount: 0,
       rules: { configured: false, ids: null, customCount: 0 },
     }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        member: withoutFlows(member),
-        created: true,
-        imported: {
-          flows: member.flowCount,
-          rules: member.rules.ids ? member.rules.ids.length : 0,
-          customRules: member.rules.customCount,
-        },
-      }),
+    if (!existing) {
+      currentMembers = currentMembers.concat(member)
+      currentHubRevision += 1
     }
+    return response({
+      revision: hubRevision(currentHubRevision),
+      member: withoutFlows(member),
+      created: !existing,
+      imported: {
+        flows: member.flowCount,
+        rules: member.rules.ids ? member.rules.ids.length : 0,
+        customRules: member.rules.customCount,
+      },
+    })
   }
   if (target.includes('/hub/remove')) {
-    removeCalls.push(JSON.parse(init.body))
-    return { ok: true, status: 200, json: async () => ({ removed: true }) }
+    const body = JSON.parse(init.body)
+    removeCalls.push(body)
+    if (body.revision !== hubRevision(currentHubRevision)) return hubConflict()
+    currentMembers = currentMembers.filter((member) => member.id !== body.workspaceId)
+    currentHubRevision += 1
+    return response({ removed: true, revision: hubRevision(currentHubRevision) })
   }
   if (target.includes('/action')) {
     const body = JSON.parse(init.body)
@@ -2876,6 +2895,25 @@ await check('接受风险阶段标识与接受原因不同于评审通过或跳�
   })
 }
 
+await check('采用工作区规则需二次确认，并提交当次确认所绑定的流程、阶段、轮次和版本', async () => {
+  posted = []
+  const adoption = { flowId: 'flow-1', stage: 'S2', round: 2, revision: hubRevision(2) }
+  currentView = baseView('S2', { ruleConfig: { revision: hubRevision(1), adoption } })
+  const renderer = await render(FlowDetail, {})
+  try {
+    await openSettings(renderer)
+    await click(buttonByText(renderer.toJSON(), '采用工作区的新版本'))
+    assert.equal(posted.length, 0)
+    assert.match(flat(renderer.toJSON()), /将重开需求分析/)
+    await click(buttonByText(renderer.toJSON(), '确认采用并重开'))
+    assert.equal(posted.length, 1)
+    assert.equal(posted[0].action, 'adoptWorkspaceConfig')
+    assert.deepEqual(posted[0].payload, adoption)
+  } finally {
+    await act(async () => { renderer.unmount() })
+  }
+})
+
 {
   posted = []
   currentView = baseView('S2')
@@ -3428,6 +3466,7 @@ const hubActionsWith = (overrides = {}) => ({
 })
 
 const alphaMember = {
+  id: hubId('alpha-member'),
   path: 'D:/repo/alpha',
   name: 'alpha',
   addedAt: '2026-11-18T08:00:00Z',
@@ -3452,14 +3491,15 @@ const resetHub = (members = []) => {
   // 页面记忆是跨挂载的状态：每个用例都从「没有记忆」开始，免得互相干扰。
   memoryStore.clear()
   currentMembers = members
+  currentHubRevision = 1
   addResult = null
   listCalls.length = 0
   addCalls.length = 0
   removeCalls.length = 0
   flowCalls.length = 0
   ruleCalls.length = 0
-  flowsByPath.clear()
-  rulesByPath.clear()
+  flowsById.clear()
+  rulesById.clear()
   flowHandler = null
   ruleHandler = null
   prepareHandler = null
@@ -3492,7 +3532,7 @@ const resetHub = (members = []) => {
   resetHub([])
   addResult = alphaMember
   const importedCustom = { id: 'imported-custom', name: '导入的自定义规则', points: ['确认导入内容'] }
-  rulesByPath.set(alphaMember.path, { ...alphaMember.rules, custom: [importedCustom], catalog: baseView('S2').ruleCatalog.concat([importedCustom]) })
+  rulesById.set(alphaMember.id, { ...alphaMember.rules, custom: [importedCustom], catalog: baseView('S2').ruleCatalog.concat([importedCustom]) })
   const renderer = await render(HubPanel, {
     useHubWorkspaces: useWorkspacesOf([{ workspaceId: 'w1', path: 'D:/repo/alpha', title: 'alpha' }]),
     hubActions: hubActionsWith(),
@@ -3503,7 +3543,7 @@ const resetHub = (members = []) => {
   })
   await click(buttonByText(renderer.toJSON(), 'D:/repo/alpha'))
   await check('选中的工作区会被登记进名单', () => {
-    assert.deepEqual(addCalls[0], { path: 'D:/repo/alpha' })
+    assert.deepEqual(addCalls[0], { path: 'D:/repo/alpha', revision: hubRevision(1) })
   })
   const text = flat(renderer.toJSON())
   await check('添加后顺手导入任务与规则', () => {
@@ -3586,8 +3626,14 @@ const resetHub = (members = []) => {
     await new Promise((resolve) => setTimeout(resolve, 40))
   })
   await click(buttonByText(renderer.toJSON(), '开始需求分析'))
-  await check('点开始时先向宿主换一个属于这个工作区的会话', () => {
-    assert.deepEqual(asked, ['D:/repo/alpha'])
+  await check('Hub 请求和页面记忆使用成员 ID，显示与宿主会话接口使用目录', () => {
+    assert.equal(flowCalls[0].workspaceId, alphaMember.id)
+    assert.deepEqual(ruleCalls[0], { workspaceId: alphaMember.id })
+    assert.deepEqual(prepareCalls, [{ workspaceId: alphaMember.id, brief: '会话过期要返回 401' }])
+    assert.equal(JSON.parse(memoryStore.get('dsh-flowgate.hub.memory.v1')).workspace, alphaMember.id)
+    assert.ok(flat(renderer.toJSON()).includes(alphaMember.path))
+    assert.ok(!flat(renderer.toJSON()).includes(alphaMember.id))
+    assert.deepEqual(asked, [alphaMember.path])
   })
   await check('需求原文作为 brief 直接发给宿主', () => {
     const start = posted.find((item) => item.action === 'start')
@@ -3640,7 +3686,7 @@ const resetHub = (members = []) => {
   await click(buttonByText(renderer.toJSON(), '添加目录…'))
   await check('选中的目录会先登记成工作区再进名单', () => {
     assert.deepEqual(created, ['D:/repo/beta'])
-    assert.deepEqual(addCalls[0], { path: 'D:/repo/beta' })
+    assert.deepEqual(addCalls[0], { path: 'D:/repo/beta', revision: hubRevision(1) })
   })
   await check('工作区尚无流程时新建表单直接位于主区域', () => {
     const primary = nodeByClass(renderer.toJSON(), 'fg-workspace-primary')
@@ -3678,10 +3724,48 @@ const resetHub = (members = []) => {
   await click(buttonByText(renderer.toJSON(), 'alpha'))
   await click(buttonByText(renderer.toJSON(), '移除'))
   await check('移除只改名单，回到工作区列表', () => {
-    assert.deepEqual(removeCalls[0], { path: 'D:/repo/alpha' })
+    assert.deepEqual(removeCalls[0], { workspaceId: alphaMember.id, revision: hubRevision(1) })
     assert.ok(!flat(renderer.toJSON()).includes('D:/repo/alpha'))
   })
 }
+
+await check('名单写入冲突会刷新成员和版本，再由用户重试', async () => {
+  resetHub([])
+  const renderer = await render(HubPanel, {
+    useHubWorkspaces: useWorkspacesOf([]),
+    hubActions: hubActionsWith({ pickDirectory: async () => 'D:/repo/beta' }),
+  })
+  try {
+    // 另一页面修改了名单，客户端仍持有旧版本。
+    currentMembers = [alphaMember]
+    currentHubRevision = 2
+    await click(buttonByText(renderer.toJSON(), '添加目录…'))
+    assert.deepEqual(addCalls, [{ path: 'D:/repo/beta', revision: hubRevision(1) }])
+    assert.equal(listCalls.length, 2)
+    assert.match(flat(renderer.toJSON()), /工作台名单已更新/)
+    assert.ok(hasButton(renderer.toJSON(), 'alpha'))
+
+    await click(buttonByText(renderer.toJSON(), '添加目录…'))
+    assert.deepEqual(addCalls[1], { path: 'D:/repo/beta', revision: hubRevision(2) })
+    assert.ok(flat(renderer.toJSON()).includes('D:/repo/beta'))
+    assert.equal(listCalls.length, 2, '添加成功后直接采用响应里的版本')
+
+    const beta = currentMembers.find((member) => member.name === 'beta')
+    currentHubRevision = 4
+    await click(buttonByText(renderer.toJSON(), '移除'))
+    assert.deepEqual(removeCalls, [{ workspaceId: beta.id, revision: hubRevision(3) }])
+    assert.equal(listCalls.length, 3)
+    assert.match(flat(renderer.toJSON()), /工作台名单已更新/)
+    assert.ok(flat(renderer.toJSON()).includes(beta.path))
+
+    await click(buttonByText(renderer.toJSON(), '移除'))
+    assert.deepEqual(removeCalls[1], { workspaceId: beta.id, revision: hubRevision(4) })
+    assert.ok(hasButton(renderer.toJSON(), 'alpha'))
+    assert.ok(!flat(renderer.toJSON()).includes(beta.path))
+  } finally {
+    renderer.unmount()
+  }
+})
 
 {
   // 宿主读名单失败时不能白屏。
@@ -3760,7 +3844,7 @@ const resetHub = (members = []) => {
 {
   // 记忆里的工作区已经从名单移除：重进必须回首页，不能停在「目录不可用」。
   resetHub([])
-  memoryStore.set('dsh-flowgate.hub.memory.v1', JSON.stringify({ workspace: 'D:/repo/gone', sessionId: null, page: 1 }))
+  memoryStore.set('dsh-flowgate.hub.memory.v1', JSON.stringify({ workspace: hubId('gone-member'), sessionId: null, page: 1 }))
   const renderer = await render(HubPanel, {
     useHubWorkspaces: useWorkspacesOf([]),
     hubActions: hubActionsWith(),
@@ -3805,7 +3889,7 @@ const resetHub = (members = []) => {
 // ---------------------------------------------------------------------------
 
 const emptyMember = (name) => ({
-  path: 'D:/repo/' + name, name, missing: false, flowCount: 0, activeCount: 0, waitingCount: 0,
+  id: hubId(name + '-member'), path: 'D:/repo/' + name, name, missing: false, flowCount: 0, activeCount: 0, waitingCount: 0,
   rules: { configured: false, ids: null, customCount: 0 },
 })
 const ruleWrites = () => ruleCalls.filter((body) => Object.hasOwn(body, 'stages') || Object.hasOwn(body, 'rules'))
@@ -3856,7 +3940,7 @@ await check('无流程工作区可直接配置规则，新增与取消草稿不�
     await openWorkspaceRules(renderer)
     assert.ok(flat(ruleDialog(renderer)).includes('工作区规则'))
     assert.ok(flat(ruleDialog(renderer)).includes('四阶段改动统一保存'))
-    assert.deepEqual(ruleCalls[0], { path: 'D:/repo/empty' })
+    assert.deepEqual(ruleCalls[0], { workspaceId: hubId('empty-member') })
     await addDraftRule(renderer, '仅保留在草稿')
     assert.ok(flat(ruleDialog(renderer)).includes('仅保留在草稿'))
     assert.equal(inputByPlaceholder(ruleDialog(renderer), '规则名称'), null)
@@ -3887,13 +3971,13 @@ await check('工作区规则保存失败保留草稿可重试，自定义编辑�
     await openWorkspaceRules(renderer)
     await addDraftRule(renderer, '禁止新增依赖', '  逐项核对依赖  \n\n检查锁文件  ')
     await toggleRule(renderer, '只改 scope 内的文件', false)
-    ruleHandler = (body) => Object.hasOwn(body, 'stages') ? response({ error: '规则保存失败，请重试' }, 500) : response({ rules: workspaceRules(body.path) })
+    ruleHandler = (body) => Object.hasOwn(body, 'stages') ? response({ error: '规则保存失败，请重试' }, 500) : response({ rules: workspaceRules(body.workspaceId) })
     await click(buttonByText(ruleDialog(renderer), '保存规则'))
     assert.ok(flat(ruleDialog(renderer)).includes('规则保存失败，请重试'))
     assert.ok(flat(ruleDialog(renderer)).includes('禁止新增依赖'))
     assert.equal(buttonByText(ruleDialog(renderer), '保存规则').props.disabled, false)
     const failedPayload = ruleWrites()[0]
-    assert.equal(failedPayload.path, 'D:/repo/rules')
+    assert.equal(failedPayload.workspaceId, hubId('rules-member'))
     assert.equal(failedPayload.stages.S2.custom.length, 1)
     assert.equal(failedPayload.stages.S2.custom[0].name, '禁止新增依赖')
     assert.deepEqual(failedPayload.stages.S2.custom[0].points, ['逐项核对依赖', '检查锁文件'])
@@ -3928,7 +4012,7 @@ await check('工作区规则保存失败保留草稿可重试，自定义编辑�
     assert.ok(checkboxNodes(ruleDialog(renderer)).every((box) => box.props.checked))
     assert.equal(ruleWrites().length, 3, '恢复默认先留在草稿')
     await click(buttonByText(ruleDialog(renderer), '保存规则'))
-    assert.deepEqual(ruleWrites().at(-1), { path: 'D:/repo/rules', stages: { S1: null, S2: null, S3: null, S4: null } })
+    assert.deepEqual(ruleWrites().at(-1), { workspaceId: hubId('rules-member'), stages: { S1: null, S2: null, S3: null, S4: null } })
     assert.equal(ruleDialog(renderer), null)
   } finally { ruleHandler = null; await act(async () => { renderer.unmount() }) }
 })
@@ -3941,14 +4025,14 @@ await check('流程列表通过新接口每页显示十条，翻页清详情，�
   const alpha = { ...alphaMember, flowCount: 23, flows: [{ ...alphaMember.flows[0], title: '旧名单流程不能渲染' }] }
   const beta = { ...emptyMember('beta'), flowCount: 12 }
   resetHub([alpha, beta])
-  flowsByPath.set(alpha.path, numberedFlows('甲', 23))
-  flowsByPath.set(beta.path, numberedFlows('乙', 12))
+  flowsById.set(alpha.id, numberedFlows('甲', 23))
+  flowsById.set(beta.id, numberedFlows('乙', 12))
   currentView = baseView('S2')
   const renderer = await renderHub()
   try {
     assert.equal(flowCalls.length, 0, '工作区列表不预取全部流程')
     await click(buttonByText(renderer.toJSON(), 'alpha'))
-    assert.deepEqual(flowCalls[0], { path: alpha.path, page: 1, pageSize: 10 })
+    assert.deepEqual(flowCalls[0], { workspaceId: alpha.id, page: 1, pageSize: 10 })
     assert.equal(buttonByText(renderer.toJSON(), '上一页').props.disabled, true)
     assert.ok(/第\s*1\s*[/]\s*3\s*页/.test(flat(renderer.toJSON())))
     assert.equal(buttons(renderer.toJSON()).filter((button) => /甲任务\d+/.test(flat(button))).length, 10)
@@ -3959,7 +4043,7 @@ await check('流程列表通过新接口每页显示十条，翻页清详情，�
     assert.ok(flat(renderer.toJSON()).includes('这条流程已不在当前会话上'))
     assert.ok(!flat(renderer.toJSON()).includes('出口门禁'), '历史详情不该出现当前流程的门禁面板')
     await click(buttonByText(renderer.toJSON(), '下一页'))
-    assert.deepEqual(flowCalls.at(-1), { path: alpha.path, page: 2, pageSize: 10 })
+    assert.deepEqual(flowCalls.at(-1), { workspaceId: alpha.id, page: 2, pageSize: 10 })
     assert.ok(!flat(renderer.toJSON()).includes('出口门禁'), '换页必须清掉 opened 流程详情')
     assert.ok(flat(renderer.toJSON()).includes('甲任务11'))
     assert.ok(!flat(renderer.toJSON()).includes('甲任务01'))
@@ -3967,10 +4051,10 @@ await check('流程列表通过新接口每页显示十条，翻页清详情，�
     assert.equal(buttons(renderer.toJSON()).filter((button) => /甲任务\d+/.test(flat(button))).length, 3)
     assert.equal(buttonByText(renderer.toJSON(), '下一页').props.disabled, true)
     await click(buttonByText(renderer.toJSON(), '上一页'))
-    assert.deepEqual(flowCalls.at(-1), { path: alpha.path, page: 2, pageSize: 10 })
+    assert.deepEqual(flowCalls.at(-1), { workspaceId: alpha.id, page: 2, pageSize: 10 })
     await click(buttonByText(renderer.toJSON(), '工作区列表'))
     await click(buttonByText(renderer.toJSON(), 'beta'))
-    assert.deepEqual(flowCalls.at(-1), { path: beta.path, page: 1, pageSize: 10 })
+    assert.deepEqual(flowCalls.at(-1), { workspaceId: beta.id, page: 1, pageSize: 10 })
     assert.ok(/第\s*1\s*[/]\s*2\s*页/.test(flat(renderer.toJSON())))
     assert.ok(flat(renderer.toJSON()).includes('乙任务01'))
     assert.ok(!flat(renderer.toJSON()).includes('甲任务'))
@@ -3981,24 +4065,24 @@ await check('翻页后旧目录的流程和规则迟到响应不能覆盖新选�
   const alpha = { ...emptyMember('alpha'), flowCount: 11 }
   const beta = { ...emptyMember('beta'), flowCount: 1 }
   resetHub([alpha, beta])
-  flowsByPath.set(alpha.path, numberedFlows('迟到甲', 11))
-  flowsByPath.set(beta.path, numberedFlows('当前乙', 1))
+  flowsById.set(alpha.id, numberedFlows('迟到甲', 11))
+  flowsById.set(beta.id, numberedFlows('当前乙', 1))
   let releaseFlows
   let releaseRules
   const delayedFlows = new Promise((resolve) => { releaseFlows = resolve })
   const delayedRules = new Promise((resolve) => { releaseRules = resolve })
-  flowHandler = (body) => body.path === alpha.path && body.page === 2 ? delayedFlows : response(flowPage(body))
-  ruleHandler = (body) => body.path === alpha.path ? delayedRules : response({ rules: workspaceRules(body.path) })
+  flowHandler = (body) => body.workspaceId === alpha.id && body.page === 2 ? delayedFlows : response(flowPage(body))
+  ruleHandler = (body) => body.workspaceId === alpha.id ? delayedRules : response({ rules: workspaceRules(body.workspaceId) })
   const renderer = await renderHub()
   try {
     await click(buttonByText(renderer.toJSON(), 'alpha'))
     await click(buttonByText(renderer.toJSON(), '下一页'))
-    assert.deepEqual(flowCalls.at(-1), { path: alpha.path, page: 2, pageSize: 10 })
+    assert.deepEqual(flowCalls.at(-1), { workspaceId: alpha.id, page: 2, pageSize: 10 })
     await click(buttonByText(renderer.toJSON(), '工作区列表'))
     await click(buttonByText(renderer.toJSON(), 'beta'))
     assert.ok(flat(renderer.toJSON()).includes('当前乙任务01'))
     await act(async () => {
-      releaseFlows(response(flowPage({ path: alpha.path, page: 2, pageSize: 10 })))
+      releaseFlows(response(flowPage({ workspaceId: alpha.id, page: 2, pageSize: 10 })))
       const custom = { id: 'late-rule', name: '迟到甲规则', points: [] }
       releaseRules(response({ rules: { configured: true, ids: [custom.id], custom: [custom], customCount: 1, catalog: [custom] } }))
     })
@@ -4011,7 +4095,7 @@ await check('翻页后旧目录的流程和规则迟到响应不能覆盖新选�
     assert.ok(flat(ruleDialog(renderer)).includes('只改 scope 内的文件'))
   } finally {
     releaseFlows(response({ flows: [], total: 0, page: 1, pageSize: 10, totalPages: 1 }))
-    releaseRules(response({ rules: workspaceRules(alpha.path) }))
+    releaseRules(response({ rules: workspaceRules(alpha.id) }))
     flowHandler = null
     ruleHandler = null
     await act(async () => { renderer.unmount() })
@@ -4021,7 +4105,7 @@ await check('翻页后旧目录的流程和规则迟到响应不能覆盖新选�
 await check('刷新时目录先消失且分页响应迟到，恢复目录后仍可刷新', async () => {
   const member = { ...emptyMember('recover'), flowCount: 1 }
   resetHub([member])
-  flowsByPath.set(member.path, numberedFlows('恢复后', 1))
+  flowsById.set(member.id, numberedFlows('恢复后', 1))
   const renderer = await renderHub()
   let releaseFlows
   const delayedFlows = new Promise((resolve) => { releaseFlows = resolve })
@@ -4071,7 +4155,7 @@ await check('仅有完成或放弃记录时主区直接新建，历史详情不�
 await check('当前流程在历史末页仍有主继续入口，翻页和打开结束详情均不暴露新建', async () => {
   resetHub([alphaMember])
   const archived = numberedFlows('历史', 22)
-  flowsByPath.set(alphaMember.path, archived.concat([alphaMember.flows[0]]))
+  flowsById.set(alphaMember.id, archived.concat([alphaMember.flows[0]]))
   currentView = baseView('S4', { finished: true })
   const renderer = await renderHub()
   try {
@@ -4099,7 +4183,7 @@ await check('当前流程完成或放弃后刷新恢复主新建表单', async (
       await click(buttonByText(renderer.toJSON(), 'alpha'))
       assert.ok(hasButton(renderer.toJSON(), '继续流程'))
       const ended = alphaMember.flows.map((flow) => ({ ...flow, finished: true, cancelled, waiting: false }))
-      flowsByPath.set(alphaMember.path, ended)
+      flowsById.set(alphaMember.id, ended)
       currentMembers = [{ ...alphaMember, activeCount: 0, waitingCount: 0 }]
       await click(buttonByText(renderer.toJSON(), '刷新'))
       assert.ok(!hasButton(renderer.toJSON(), '继续流程'))
@@ -4113,7 +4197,7 @@ await check('切换工作区等待流程数据时隐藏旧表单和旧继续入�
   resetHub([idleAlphaMember, beta])
   let release
   const delayed = new Promise((resolve) => { release = resolve })
-  flowHandler = (body) => body.path === beta.path ? delayed : response(flowPage(body))
+  flowHandler = (body) => body.workspaceId === beta.id ? delayed : response(flowPage(body))
   const renderer = await renderHub()
   try {
     await click(buttonByText(renderer.toJSON(), 'alpha'))
@@ -4124,12 +4208,12 @@ await check('切换工作区等待流程数据时隐藏旧表单和旧继续入�
     assert.equal(findTags(renderer.toJSON(), 'textarea').length, 0)
     await click(buttonByText(renderer.toJSON(), '工作区列表'))
     await click(buttonByText(renderer.toJSON(), 'alpha'))
-    await act(async () => { release(response({ ...flowPage({ path: beta.path }), currentFlow: { ...alphaMember.flows[0], title: '迟到的当前流程' } })) })
+    await act(async () => { release(response({ ...flowPage({ workspaceId: beta.id }), currentFlow: { ...alphaMember.flows[0], title: '迟到的当前流程' } })) })
     await settle()
     assert.ok(!flat(renderer.toJSON()).includes('迟到的当前流程'))
     assert.ok(hasButton(renderer.toJSON(), '开始需求分析'))
   } finally {
-    release(response(flowPage({ path: beta.path })))
+    release(response(flowPage({ workspaceId: beta.id })))
     flowHandler = null
     await act(async () => { renderer.unmount() })
   }
@@ -4171,7 +4255,7 @@ await check('新建需求草稿跨规则保存、历史分页和刷新保留，�
   const alpha = { ...emptyMember('alpha'), flowCount: 23 }
   const beta = emptyMember('beta')
   resetHub([alpha, beta])
-  flowsByPath.set(alpha.path, numberedFlows('已结束', 23))
+  flowsById.set(alpha.id, numberedFlows('已结束', 23))
   posted = []
   const sessions = []
   const renderer = await renderHub({ sessionForWorkspace: async (path) => { sessions.push(path); return 'draft-start' } })
@@ -4260,7 +4344,7 @@ await check('四阶段草稿切换保留，取消和Esc丢弃全部未保存改�
 await check('内置内容自定义保存同id和原文对照，单项与阶段恢复不修改其他阶段', async () => {
   const member = emptyMember('builtin-edits')
   resetHub([member])
-  const original = structuredClone(workspaceRules(member.path).stages.S1.builtin[0])
+  const original = structuredClone(workspaceRules(member.id).stages.S1.builtin[0])
   const renderer = await renderHub()
   try {
     await click(buttonByText(renderer.toJSON(), 'builtin-edits'))
@@ -4283,7 +4367,7 @@ await check('内置内容自定义保存同id和原文对照，单项与阶段�
     assert.ok(!saved.S1.ids.includes(original.id))
     assert.equal(saved.S2, null); assert.equal(saved.S4, null)
     assert.equal(saved.S3.custom[0].name, '新增业务评审')
-    assert.deepEqual(workspaceRules(member.path).stages.S1.builtin[0], original, '内置原文不得被内容自定义覆盖')
+    assert.deepEqual(workspaceRules(member.id).stages.S1.builtin[0], original, '内置原文不得被内容自定义覆盖')
     await openWorkspaceRules(renderer, 'S1')
     await click(buttonByAria(ruleDialog(renderer), '恢复内置规则：限定需求目标'))
     assert.equal(ruleCheckbox(ruleDialog(renderer), original.name).props.checked, false, '恢复内容保留原来的关闭状态')
@@ -4350,7 +4434,7 @@ await check('工作区S4方向不再声明写权限，只保存方向本身', as
 
 await check('流程S1沿用统一目录并支持toggleAnalysisRule和addAnalysisRule', async () => {
   posted = []
-  const workspace = workspaceRules('D:/unused').stages.S1
+  const workspace = workspaceRules(hubId('unused-member')).stages.S1
   currentView = baseView('S1', { stageConfigs: { S1: { ids: ['clarity'], catalog: workspace.catalog, items: [workspace.catalog[0]], source: 'workspace' } } })
   const renderer = await render(FlowDetail, {})
   try {
@@ -4368,14 +4452,14 @@ await check('流程S1沿用统一目录并支持toggleAnalysisRule和addAnalysis
   } finally { await act(async () => { renderer.unmount() }) }
 })
 
-await check('跟随默认只清当前阶段的本次覆盖，不保存工作区或授予写权限', async () => {
+await check('恢复已采用的默认只提交当前阶段', async () => {
   posted = []
   currentView = baseView('S3', { stageConfigs: { S3: { ids: ['security'], catalog: baseView('S3').angleCatalog, source: 'flow' } } })
   const renderer = await render(FlowDetail, {})
   try {
     await openSettings(renderer)
     assert.ok(flat(nodeByRole(renderer.toJSON(), 'dialog')).includes('本次流程临时调整'))
-    await click(buttonByText(nodeByRole(renderer.toJSON(), 'dialog'), '跟随工作区默认'))
+    await click(buttonByText(nodeByRole(renderer.toJSON(), 'dialog'), '恢复已采用的默认'))
     assert.equal(posted.at(-1).action, 'followStageDefaults')
     assert.deepEqual(posted.at(-1).payload, { stage: 'S3' })
     assert.equal(posted.length, 1)
@@ -4400,14 +4484,14 @@ await check('输入需求原文时不发标题请求，点击启动才一次性�
     assert.ok(!flat(renderer.toJSON()).includes('已自动生成'))
     await click(buttonByText(renderer.toJSON(), '开始需求分析'))
     // 点击时才带上完整原文请求一次标题，结果直接进 start payload。
-    assert.deepEqual(prepareCalls, [{ path: 'D:/repo/prepare-on-start', brief: raw }])
+    assert.deepEqual(prepareCalls, [{ workspaceId: hubId('prepare-on-start-member'), brief: raw }])
     assert.ok(prepareSignals[0] && typeof prepareSignals[0].addEventListener === 'function', '标题请求必须挂上可中止的 signal')
     assert.deepEqual(sessions, ['D:/repo/prepare-on-start'])
     const start = posted.filter((item) => item.action === 'start')
     assert.equal(start.length, 1)
     assert.deepEqual(start[0].payload, { title: '模型标题', preset: 'fast', brief: raw })
     // 下一个界面（工作区里的当前流程卡片）展示的就是这次提交的标题与原文：锚定卡片内的节点，不做全文包含匹配。
-    flowsByPath.set('D:/repo/prepare-on-start', [{ id: 'flow-prepare', title: '模型标题', brief: raw, stage: 'S1', stageLabel: '需求分析', finished: false, cancelled: false }])
+    flowsById.set(hubId('prepare-on-start-member'), [{ id: 'flow-prepare', title: '模型标题', brief: raw, stage: 'S1', stageLabel: '需求分析', finished: false, cancelled: false }])
     await click(buttonByText(renderer.toJSON(), '刷新'))
     const current = nodeByClass(renderer.toJSON(), 'fg-hub-section fg-workspace-card fg-current-flow')
     assert.ok(current, '工作区要渲染当前流程卡片')
@@ -4547,7 +4631,7 @@ await check('标题生成失败静默回落到本地标题，重复点击只启�
     const button = buttonByText(renderer.toJSON(), '开始需求分析')
     await act(async () => { button.props.onClick(); button.props.onClick() })
     assert.deepEqual(sessions, ['D:/repo/prepare-fallback'])
-    assert.deepEqual(prepareCalls, [{ path: 'D:/repo/prepare-fallback', brief: raw }])
+    assert.deepEqual(prepareCalls, [{ workspaceId: hubId('prepare-fallback-member'), brief: raw }])
     await act(async () => { resolveSession('prepared-session') })
     const start = posted.filter((item) => item.action === 'start')
     assert.equal(start.length, 1)
@@ -4660,7 +4744,7 @@ await check('延迟保存禁用控件时原生summary仍参与Tab与Shift+Tab首
   const member = emptyMember('saving-focus')
   resetHub([member])
   let release
-  ruleHandler = (body) => Object.hasOwn(body, 'stages') ? new Promise((resolve) => { release = resolve }) : response({ rules: workspaceRules(body.path) })
+  ruleHandler = (body) => Object.hasOwn(body, 'stages') ? new Promise((resolve) => { release = resolve }) : response({ rules: workspaceRules(body.workspaceId) })
   const renderer = await renderHub()
   try {
     await click(buttonByText(renderer.toJSON(), 'saving-focus'))
@@ -4686,10 +4770,10 @@ await check('延迟保存禁用控件时原生summary仍参与Tab与Shift+Tab首
     assert.equal(card.activeElement, last, '从dialog反向Tab仍应留在summary序列内')
     await act(async () => { pressEscape() })
     assert.ok(ruleDialog(renderer), '正在保存时Esc不应卸载弹窗')
-    await act(async () => { release(response({ rules: workspaceRules(member.path) })) })
+    await act(async () => { release(response({ rules: workspaceRules(member.id) })) })
     assert.equal(ruleDialog(renderer), null)
   } finally {
-    if (release) await act(async () => { release(response({ rules: workspaceRules(member.path) })) })
+    if (release) await act(async () => { release(response({ rules: workspaceRules(member.id) })) })
     ruleHandler = null
     await act(async () => { renderer.unmount() })
   }
@@ -5339,9 +5423,13 @@ await check('历史详情按 flowId 取，只读渲染，不出现当前流程�
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => { urls.push(String(url)); return originalFetch(url, init) }
   try {
-    const renderer = await render(FlowDetail, { sessionId, flowId: 'flow-1', history: true, cwd: '/repo', allowStart: false }, false)
+    const renderer = await render(FlowDetail, { sessionId, flowId: 'flow-1', history: true, workspaceId: alphaMember.id, allowStart: false }, false)
     const text = flat(renderer.toJSON())
-    assert.ok(urls.some((url) => new URL(url, 'http://localhost').searchParams.get('flowId') === 'flow-1'), '历史详情必须按 flowId 取')
+    const query = urls.map((url) => new URL(url, 'http://localhost').searchParams)
+      .find((params) => params.get('flowId') === 'flow-1')
+    assert.ok(query, '历史详情必须按 flowId 取')
+    assert.equal(query.get('workspaceId'), alphaMember.id)
+    assert.equal(query.has('cwd'), false)
     assert.ok(text.includes('这条流程已不在当前会话上'), '历史详情要说明只能看')
     assert.ok(!text.includes('出口门禁'), '历史详情不给当前流程的门禁面板')
     assert.ok(text.includes('历史记录：需求文档只可查看'), '历史里的文档不给批准与换预设')

@@ -1402,8 +1402,12 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
     try {
       const direction = { id: 'running-scope', name: '运行中方向', points: ['运行中要点'] }
       const stages = { S1: null, S2: null, S3: null, S4: { ids: ['running-scope'], custom: [direction], edits: [] } }
-      assert.equal((await host.hub('add', { path: host.cwd })).status, 200)
-      assert.equal((await host.hub('rules', { path: host.cwd, stages })).status, 200)
+      const members = await host.hub('members', {})
+      assert.equal(members.status, 200)
+      const added = await host.hub('add', { path: host.cwd, revision: members.body.revision })
+      assert.equal(added.status, 200)
+      const workspaceId = added.body.member.id
+      assert.equal((await host.hub('rules', { workspaceId, stages })).status, 200)
       await host.advance('S4', { commands: ['npm test'] })
       const frozen = (await host.call('flowgate_status')).testPlan[0].pointPlan[0]
       const running = observe(host.call('flowgate_test_run'))
@@ -1414,7 +1418,10 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       // 运行中把方向从工作区配置里删掉：放行依据只有 scope 清单，与方向配置无关。
       const changed = structuredClone(stages)
       changed.S4 = { ids: [], custom: [], edits: [] }
-      assert.equal((await host.hub('rules', { path: host.cwd, stages: changed })).status, 200)
+      assert.equal((await host.hub('rules', { workspaceId, stages: changed })).status, 200)
+      const status = await host.state()
+      assert.deepEqual(status.stageConfigs.S4.ids, [direction.id])
+      assert.notEqual(status.ruleConfig.workspaceRevision, status.ruleConfig.revision)
       assert.equal((await host.check('ops_bash', { command: 'npm test' }, activation.childId, true)).kind, 'allow')
       assert.equal((await host.check('ops_bash', { command: 'touch fixture-output' }, activation.childId, true)).kind, 'deny')
       assert.equal((await host.check('ops_write_file', { path: 'src/auth/session.ts' }, activation.childId, true)).kind, 'deny')
@@ -1425,10 +1432,8 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       assert.deepEqual(before.test.directions[0].points.map(({ id, point, result }) => ({ id, point, result })),
         [{ ...frozen, result: 'pass' }])
       const closure = await host.requestAction('gate', { decision: 'skip', testId: before.closureDecision.testId, acceptUncovered: true })
-      assert.equal(closure.status, 409)
-      assert.match(closure.body.error, /规则快照已失效/)
-      await host.call('flowgate_cancel', { reason: '已验证规则快照失效' })
-      await within(running.promise, '取消过期测试报告等待')
+      assert.equal(closure.status, 200, JSON.stringify(closure.body))
+      await within(running.promise, '签收按已采用规则生成的测试报告')
     } finally {
       if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
       else process.env.DSH_FLOWGATE_HOME = previousHome

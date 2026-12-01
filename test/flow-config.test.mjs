@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { awaitGate } from '../lib/decisions.js'
+import { activeRules, createFlow, repairFlow, stageRoundOf } from '../lib/flow.js'
+import { WorkbenchService } from '../lib/index.js'
+import { readSnapshots } from '../lib/snapshot.js'
+import { STAGES } from '../lib/stages.js'
+import { applyChange } from '../lib/write.js'
+import { builtinStageItems, stageConfig } from '../lib/workspace.js'
+
+const idFor = (stage) => 'n10-' + stage.toLowerCase()
+const stageDefaults = (name) => Object.fromEntries(STAGES.map((stage) => [stage, {
+  ids: [idFor(stage)],
+  custom: [{ id: idFor(stage), name, description: name }],
+  edits: [{ ...builtinStageItems(stage)[0], name }],
+}]))
+
+function workspace(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'dsh-flowgate-n10-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  return cwd
+}
+
+const stored = (cwd, flow) => readSnapshots(cwd).find((entry) => entry.id === flow.id)
+
+test('四阶段共享固定规则层，宿主重启仍使用原快照', (t) => {
+  const cwd = workspace(t)
+  const service = new WorkbenchService({})
+  service.setWorkspaceStages(cwd, stageDefaults('初版'))
+  const flow = service.start('first', cwd, '初版流程', 'fast')
+  const revision = flow.ruleConfig.revision
+  assert.equal(service.view('first').ruleConfig.adoption, null)
+  service.setWorkspaceStages(cwd, stageDefaults('后续版'))
+  const next = service.start('second', cwd, '后续流程', 'fast')
+  assert.notEqual(next.ruleConfig.revision, revision)
+  const restarted = new WorkbenchService({})
+  restarted.hydrate(cwd)
+  const retained = restarted.require('first')
+  const laterWorkspace = restarted.workspaceOf(cwd)
+  const view = restarted.view('first')
+  assert.equal(view.ruleConfig.revision, revision)
+  for (const stage of STAGES) {
+    assert.deepEqual(view.stageConfigs[stage], stageConfig(retained, stage, laterWorkspace))
+    assert.deepEqual(view.stageConfigs[stage].ids, [idFor(stage)])
+    assert.equal(view.stageConfigs[stage].catalog.find((entry) => entry.id === idFor(stage)).name, '初版')
+    const builtinId = builtinStageItems(stage)[0].id
+    assert.equal(view.stageConfigs[stage].catalog.find((entry) => entry.id === builtinId).name, '初版')
+  }
+  assert.deepEqual(activeRules(retained, laterWorkspace), [idFor('S2')])
+  retained.overrides.rules = []
+  assert.deepEqual(activeRules(retained, laterWorkspace), [])
+})
+
+test('空规则层是快照，档位、流程覆盖和即时等待设置各走原入口', (t) => {
+  const cwd = workspace(t)
+  const service = new WorkbenchService({})
+  const flow = service.start('empty', cwd, '首次启动', 'fast')
+  const initial = service.view('empty')
+  service.setWorkspaceGateWaitMinutes(cwd, 23)
+  assert.equal(service.gateWaitMs(flow), 23 * 60_000)
+  assert.equal(service.view('empty').ruleConfig.adoption, null)
+  service.setWorkspaceStages(cwd, stageDefaults('新规则'))
+  assert.deepEqual(service.view('empty').stageConfigs, initial.stageConfigs)
+  flow.preset = 'strict'
+  const strict = createFlow({ sessionId: 'strict', cwd, title: '严格档', preset: 'strict' })
+  assert.deepEqual(activeRules(flow, service.workspaceOf(cwd)), activeRules(strict))
+})
+
+test('旧活动快照只在首次恢复时固定，旧历史仍能兼容解析', (t) => {
+  const cwd = workspace(t)
+  const service = new WorkbenchService({})
+  const flow = service.start('legacy', cwd, '旧流程', 'fast')
+  delete flow.ruleConfig
+  applyChange(flow)
+  service.setWorkspaceStages(cwd, stageDefaults('恢复时'))
+  const legacy = repairFlow(stored(cwd, flow))
+  assert.equal(legacy.ruleConfig, null)
+  assert.deepEqual(activeRules(legacy, service.workspaceOf(cwd)), [idFor('S2')])
+  const restarted = new WorkbenchService({})
+  restarted.hydrate(cwd)
+  const migrated = restarted.require('legacy')
+  assert.equal(stored(cwd, flow).ruleConfig.revision, migrated.ruleConfig.revision)
+  restarted.setWorkspaceStages(cwd, {})
+  assert.deepEqual(activeRules(migrated, restarted.workspaceOf(cwd)), [idFor('S2')])
+})
+
+test('采用校验候选版本及流程阶段轮次，原子重开 S1 并唤醒旧门禁', async (t) => {
+  const cwd = workspace(t)
+  const service = new WorkbenchService({})
+  const flow = service.start('adopt', cwd, '采用新规则', 'fast')
+  flow.stage = 'S2'
+  flow.stages.S2.status = 'active'
+  flow.stages.S2.gate = 'pending'
+  const before = Object.fromEntries(STAGES.map((stage) => [stage, stageRoundOf(flow, stage)]))
+  service.setWorkspaceStages(cwd, stageDefaults('第二版'))
+  const stale = service.view('adopt').ruleConfig.adoption
+  service.setWorkspaceStages(cwd, stageDefaults('第三版'))
+  assert.throws(() => service.adoptWorkspaceConfig(flow, stale), /工作区规则已变化/)
+  const expected = service.view('adopt').ruleConfig.adoption
+  assert.throws(() => service.adoptWorkspaceConfig(flow, { ...expected, flowId: 'different' }), /阶段轮次已变化/)
+  assert.throws(() => service.adoptWorkspaceConfig(flow, { ...expected, round: expected.round + 1 }), /阶段轮次已变化/)
+  const waiting = awaitGate(service, flow, flow.sessionId, 'gate', {}, 'S2')
+  service.adoptWorkspaceConfig(flow, expected)
+  assert.equal((await waiting).receipt.decision, 'reopened')
+  assert.equal(flow.stage, 'S1')
+  assert.equal(flow.ruleConfig.revision, expected.revision)
+  assert.equal(stored(cwd, flow).ruleConfig.revision, expected.revision)
+  assert.equal(service.view('adopt').ruleConfig.adoption, null)
+  for (const stage of STAGES) assert.equal(stageRoundOf(flow, stage), before[stage] + 1)
+  assert.throws(() => service.adoptWorkspaceConfig(flow, expected), /阶段轮次已变化/)
+})

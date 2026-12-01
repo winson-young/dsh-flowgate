@@ -288,7 +288,9 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   // 裸引用检查（references）接入后 26，评审目标集合（plan）接入后 27，引文口径（quote）接入后 28，
   // N11 的重提回归（n11）接入后 29，N12 的带风险越过（n12）接入后 30，N08 的列表缓存（n08）接入后 31。
   // 这几套都是「按文件存在与否接入」的，工作副本里都在，所以基数按它们存在时算。
-  assert.equal(suites.length, 31 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.ok(suiteFor('hub-registry'), '默认链路应当包含登记专项')
+  assert.ok(suiteFor('flow-config'), '默认链路应当包含规则快照专项')
+  assert.equal(suites.length, 33 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('接上输出通道时子进程输出不进汇总通道', async (t) => {

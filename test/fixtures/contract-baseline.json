@@ -1655,12 +1655,6 @@
       ]
     },
     {
-      "path": "/api/flowgate/hub",
-      "methods": [
-        "POST"
-      ]
-    },
-    {
       "path": "/api/flowgate/hub/add",
       "methods": [
         "POST"

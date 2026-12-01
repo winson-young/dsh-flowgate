@@ -110,9 +110,14 @@ const openAndInspectDetail = async state => {
     await focus('.fg-flow-row'); await key('Enter')
   }
   await ready('document.querySelector(".fg-hub-flow .fg-nav")')
-  const info = await evaluate('(()=>{const flow=document.querySelector(".fg-hub-flow"),detail=flow.closest("section"),history=document.querySelector(".fg-flow-history");return {historyAfterDetail:!!(detail.compareDocumentPosition(history)&Node.DOCUMENT_POSITION_FOLLOWING),detailForms:flow.querySelectorAll(".fg-start-section").length,allForms:document.querySelectorAll(".fg-start-section").length,text:flow.textContent}})()')
+  if (state !== 'active') {
+    const details = await evaluate(`window.fixtureRequests.map(r => new URL(r.route, location.href)).filter(url => url.pathname.endsWith('/state') && url.searchParams.has('flowId')).map(url => Object.fromEntries(url.searchParams))`)
+    const workspaceId = await evaluate('window.fixtureState().workspaceId')
+    check('Hub history requests use the selected workspace ID', details.length > 0 && details.every(query => query.workspaceId === workspaceId && !('cwd' in query)), details)
+  }
+  const info = await evaluate('(()=>{const flow=document.querySelector(".fg-hub-flow"),detail=flow.closest("section"),history=document.querySelector(".fg-flow-history");return {historyAfterDetail:!!(detail.compareDocumentPosition(history)&Node.DOCUMENT_POSITION_FOLLOWING),detailForms:flow.querySelectorAll(".fg-start-section").length,allForms:document.querySelectorAll(".fg-start-section").length,historyStatus:history.querySelector(".fg-flow-row")?.textContent,readOnly:flow.querySelector(".fg-hub-side")?.textContent.includes("历史记录") && !flow.querySelector(".fg-gate")}})()')
   check('detail precedes history and has no restart form', info.historyAfterDetail && info.detailForms === 0 && info.allForms === (state === 'active' ? 0 : 1), { historyAfterDetail: info.historyAfterDetail, detailForms: info.detailForms, allForms: info.allForms })
-  if (state === 'finished' || state === 'cancelled') check('ended history detail shows final status', info.text.includes(state === 'cancelled' ? '已放弃' : '已完成'))
+  if (state === 'finished' || state === 'cancelled') check('ended flow status stays visible in history with the read-only detail open', info.readOnly && info.historyStatus?.includes(state === 'cancelled' ? '已放弃' : '已结束'))
   await inspectLayout('detail opened')
   await click('收起')
   await ready('!document.querySelector(".fg-hub-flow")')
@@ -138,7 +143,7 @@ const startWithKeyboard = async theme => {
   await inspectLayout('requirement filled')
   await evaluate('document.activeElement?.blur()')
   await saveScreenshot('workspace')
-  // 慢响应：点击后一次性请求整理，请求带的是原始原文，结果直接进启动请求。
+  // 慢响应：点击后用工作区 ID 与原文请求标题。
   await evaluate('window.fixturePrepare.delay=1500')
   if (theme === 'light') {
     await focus(raw); await key('Enter', 2)
@@ -148,8 +153,9 @@ const startWithKeyboard = async theme => {
   await ready('window.fixtureActions.some(a=>a.action==="start") && document.querySelector(".fg-current-flow")')
   const actions = await evaluate('window.fixtureActions.filter(a=>a.action==="start")')
   const prepared = await evaluate('window.fixtureRequests.filter(r=>r.route.includes("/hub/prepare"))')
-  check('clicking start prepares once with the raw requirement', prepared.length === 1 && prepared[0].body.brief === brief, prepared.length)
-  // 启动请求只带标题、档位与原文：整理稿由宿主在启动时生成，不再随请求提交。
+  const workspaceId = await evaluate('window.fixtureState().workspaceId')
+  check('clicking start prepares once for the selected workspace with the raw requirement', prepared.length === 1 && prepared[0].body.workspaceId === workspaceId && prepared[0].body.brief === brief && !('path' in prepared[0].body), prepared.length)
+  // 启动请求只带标题、档位与原文。
   check(theme === 'light' ? 'Ctrl+Enter starts once with the original requirement' : 'Enter starts once with the original requirement', actions.length === 1 && actions[0].payload.brief === brief && actions[0].payload.title.startsWith('新需求') && !('summary' in actions[0].payload))
   check('start form shows no preparation status copy', await evaluate('!document.body.textContent.includes("自动生成暂不可用") && !document.body.textContent.includes("本地整理") && !document.body.textContent.includes("重新生成标题与整理稿")'))
   check('current flow shows the original requirement', await evaluate('document.querySelector(".fg-current-flow .fg-requirement-text")?.textContent===' + JSON.stringify(brief)))
@@ -210,10 +216,13 @@ const inspectRules = async () => {
   check('Shift+Tab stays within pending save dialog', await evaluate('(()=>{const summaries=' + modal + '.querySelectorAll("details > summary");return document.activeElement===summaries[summaries.length-1]})()'))
   await ready('!document.querySelector("[role=dialog]")')
   await evaluate('window.fixtureRuleSaveDelay=0')
-  const writes = await evaluate('window.fixtureRequests.filter(r=>r.route.includes("/hub/rules")&&r.body.stages).map(r=>r.body.stages)')
-  const stages = writes[0]
-  check('one save commits all stages and preserves other stage drafts on reset', writes.length === 1 && stages.S1 !== null && stages.S2 === null && stages.S3 !== null && stages.S4.custom.some(rule => rule.name === '检查会话恢复') && !JSON.stringify(stages).includes('needsWrite'))
-  check('test direction configuration grants no write permission', !JSON.stringify(stages).includes('writeGrants'))
+  const ruleRequests = await evaluate('window.fixtureRequests.filter(r=>r.route.endsWith("/hub/rules")).map(r=>r.body)')
+  const workspaceId = await evaluate('window.fixtureState().workspaceId')
+  check('rules reads and writes use the selected workspace ID', ruleRequests.length > 1 && ruleRequests.every(body => body.workspaceId === workspaceId && !('path' in body)))
+  const writes = ruleRequests.filter(body => 'stages' in body)
+  const stages = writes[0]?.stages
+  check('one save commits all stages and preserves other stage drafts on reset', writes.length === 1 && stages?.S1 !== null && stages.S2 === null && stages.S3 !== null && stages.S4.custom.some(rule => rule.name === '检查会话恢复') && !JSON.stringify(stages).includes('needsWrite'))
+  check('test direction configuration grants no write permission', !!stages && !JSON.stringify(stages).includes('writeGrants'))
 }
 try {
   if (!target.id || !target.webSocketDebuggerUrl) throw Error('Chrome did not create a dedicated preview tab')
