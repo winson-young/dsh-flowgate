@@ -1,0 +1,238 @@
+[
+  {
+    "id": "N27",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "工作区注册表的版本号有两套算法，前端可能永远认为「没变」",
+    "plain": "注册表有个「版本号」用来判断要不要刷新界面。但读的时候按文件原始字节算哈希，写的时候按重新序列化后的内容算。同一份内容，两种算法给出不同的版本号。",
+    "after": "读与写共用同一个哈希函数（对规范化后的内容），否则版本号失去意义。",
+    "tech": "lib/hub.js:239 `return { revision: hash(bytes), workspaces: [...byId.values()] }`（对原始字节）；lib/hub.js:295 `return { ...result, revision: hash(JSON.stringify(next, null, 2)) }`（对重序列化）。",
+    "locations": [
+      [
+        "lib/hub.js",
+        239
+      ],
+      [
+        "lib/hub.js",
+        295
+      ]
+    ],
+    "judge": "版本号错乱的后果是界面刷新逻辑随机失效：有时该刷新不刷新，有时明明没变却一直刷新。",
+    "trigger": "写入注册表后读回 revision。",
+    "expected": "写入返回的 revision 与随后读取的一致。",
+    "actual": "两者不同。",
+    "mechanism": "一处哈希原始字节，一处哈希格式化 JSON。",
+    "code": "// lib/hub.js:239\nreturn { revision: hash(bytes), workspaces: [...byId.values()] }\n// lib/hub.js:295\nreturn { ...result, revision: hash(JSON.stringify(next, null, 2)) }",
+    "counter": "若文件格式固定（2 空格缩进），两种算法结果相同；但一旦有人手工编辑格式就不同。",
+    "validation": "静态对比两处 hash 入参。",
+    "output": "未执行。",
+    "fix": "统一 hash(JSON.stringify(normalize(registry)))；读的时候先解析再规范化，不要直接哈希原始字节。",
+    "regression": "补测试：写后读 revision 相等；手工改缩进后 revision 不变。"
+  },
+  {
+    "id": "N28",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "「加载问题」里的 file 字段，一处是流程 id、一处是文件名",
+    "plain": "流程加载失败时会给出一条问题记录，字段叫 file。但从 SQLite 加载时它填的是流程 id，从旧版 JSON 加载时填的是文件名。界面按文件名去打开，遇到 id 就打开失败。",
+    "after": "字段语义明确：id 与 file 分开；或统一成 { kind:\"flow\"|\"file\", ref } 结构。",
+    "tech": "lib/snapshot.js:105-122（SQLite 侧 file 写流程 id，legacy 侧写文件名）；schema 只声明 file:string（lib/index.js:1064）。",
+    "locations": [
+      [
+        "lib/snapshot.js",
+        105
+      ],
+      [
+        "lib/index.js",
+        1064
+      ]
+    ],
+    "judge": "这是「同名字段两种含义」的典型，也是最容易在重构中反复出现的问题。",
+    "trigger": "删除一个流程文件后启动，界面显示「加载问题」并尝试打开。",
+    "expected": "能定位到具体文件或具体流程。",
+    "actual": "一半能定位，一半不能。",
+    "mechanism": "两条加载路径各写各的。",
+    "code": "// lib/snapshot.js:105（SQLite 侧）\nloadProblems.push({ file: id, reason: 'oversize', message })\n// lib/snapshot.js:118（legacy 侧）\nloadProblems.push({ file: name, reason: 'bad-json', message })",
+    "counter": "影响面小（只在出错时），但出错时正是最需要准确定位的时候。",
+    "validation": "静态阅读 snapshot.js:95–130。",
+    "output": "未执行。",
+    "fix": "字段改为 { source:\"sqlite\"|\"legacy\", ref, label }，界面按 source 决定展示方式。",
+    "regression": "补测试：两种来源的加载问题都能被界面正确展示。"
+  },
+  {
+    "id": "N29",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "旧流程迁移用「浅展开 + 黑名单删除」，旧字段会一直留着",
+    "plain": "读旧版本存下来的流程时，代码先合并默认值、再按黑名单删掉已知的旧字段。不在黑名单里的旧字段永久留存，而且旧值可能覆盖新默认值。",
+    "after": "迁移改为「白名单重建」：只取当前 schema 认识的字段，其余丢弃并记录一条迁移日志。",
+    "tech": "lib/flow.js:331 `const flow = { ...base, ...raw }`、lib/flow.js:403-418 逐条 delete（summary/shellGrant/8 个旧 scope 字段）。",
+    "locations": [
+      [
+        "lib/flow.js",
+        331
+      ],
+      [
+        "lib/flow.js",
+        403
+      ]
+    ],
+    "judge": "黑名单式迁移的维护成本随时间线性增长，而且每一次漏删都会变成「界面显示旧值、代码期望新值」的诡异 bug。",
+    "trigger": "加载 0.1.x 版本的流程快照。",
+    "expected": "只保留当前字段。",
+    "actual": "未知旧字段被保留并参与序列化。",
+    "mechanism": "merge 之后做减法。",
+    "code": "// lib/flow.js:331\nconst flow = { ...base, ...raw }\n// lib/flow.js:403\nfor (const key of ['summary', 'shellGrant', ...]) delete flow[key]",
+    "counter": "白名单重建需要维护完整字段表，但那份表本来就在 repairFlow 里写了一半。",
+    "validation": "静态阅读 flow.js:320–430。",
+    "output": "未执行。",
+    "fix": "改为 pick(raw, FLOW_FIELDS) 重建；迁移时记录 dropped 字段名到 flow.migrations。",
+    "regression": "补测试：含未知字段的旧快照加载后不含该字段，且 migrations 有记录。"
+  },
+  {
+    "id": "N30",
+    "priority": "P3",
+    "family": "B",
+    "state": "open",
+    "title": "门禁返回里的 submitted 字段依赖调用方传参",
+    "plain": "门禁等待返回时会带一段「你提交了什么」的信息。但这段信息来自入参展开，走「复用已有请求」的路径时可能没有这个字段，前端拿不到就显示空白。",
+    "after": "submitted 一律从流程状态里读，不从入参拼。",
+    "tech": "lib/index.js:1823 `const wait = gateWaitPayload(outcome, { ...outcome.self.submitted, tool: toolsByStage[stage] })`；复用路径 lib/flow.js:113-114 可能缺该字段。",
+    "locations": [
+      [
+        "lib/index.js",
+        1823
+      ],
+      [
+        "lib/flow.js",
+        113
+      ]
+    ],
+    "judge": "优先级低，但属于「返回结构随调用路径变化」这一类问题，会让前端不得不写防御性代码。",
+    "trigger": "门禁等待超时后重挂，再次返回。",
+    "expected": "submitted 始终存在。",
+    "actual": "可能为 undefined。",
+    "mechanism": "字段由入参拼装。",
+    "code": "// lib/index.js:1823\nconst wait = gateWaitPayload(outcome, { ...outcome.self.submitted, tool: toolsByStage[stage] })",
+    "counter": "需实际触发重挂路径确认，标注为待核实。",
+    "validation": "静态阅读 index.js:1800–1840 与 flow.js:100–140。",
+    "output": "未执行（重挂路径需运行环境）。",
+    "fix": "gateWaitPayload 内部统一从 flow.gateRequested 读 submitted。",
+    "regression": "补测试：首挂与重挂返回结构一致。"
+  },
+  {
+    "id": "N31",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "design 类评审发现完全不校验行号",
+    "plain": "评审发现分两类：缺陷（defect）和设计冲突（design）。缺陷要求给出可复现步骤，设计冲突只要求引用一行原文——但那一行只要在文件里出现过就行，不管在第几行。",
+    "after": "design 的 quote 也必须在声明行（±窗口）唯一命中，与 defect 用同一套定位。",
+    "tech": "lib/findings.js:62 只对 defect 校验 line；lib/findings.js:72 `if (kind === 'design') {` 只要求 basis.quote 出现在任意一行。",
+    "locations": [
+      [
+        "lib/findings.js",
+        62
+      ],
+      [
+        "lib/findings.js",
+        72
+      ]
+    ],
+    "judge": "与 N08 同源：评审证据的定位校验只做了一半。design 类往往是最重要的架构级发现，却拿到了最宽松的校验。",
+    "trigger": "design 发现写 {file:\"lib/guard.js\", line:1, basis:{quote:\"export function stripCodeNoise\"}}。",
+    "expected": "判未核实（该行不是这句）。",
+    "actual": "判已核实。",
+    "mechanism": "design 分支跳过行号定位。",
+    "code": "// lib/findings.js:72\nif (kind === 'design') {\n  if (!basis?.quote || !source.lines.some((t) => t.includes(basis.quote))) ...\n}",
+    "counter": "可能出于「design 类常常跨多行」的考虑。跨多行也应给区间。",
+    "validation": "静态阅读 findings.js:55–100。",
+    "output": "未执行。",
+    "fix": "design 也要求 line 与 quote 在窗口内唯一命中；跨行场景允许 line 为区间起点。",
+    "regression": "补测试：quote 在别处、在声明行、跨行三种。"
+  },
+  {
+    "id": "N32",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "检查「每条验收标准有没有写验证方式」时按数组下标配对",
+    "plain": "S1 体检要求每条验收标准都写清怎么验证。实现方式是：把声明列表和归一化后的列表按下标配对。只要中间有过滤或重排，配对就错位，检查结果跟着错。",
+    "after": "按下标配对改为按 id 配对。",
+    "tech": "lib/acceptance.js:227 `const missingMethod = items.filter((item, index) => ...)`，items 来自 normalizeCriteria 的结果，与 declared 的下标不保证一致。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        227
+      ]
+    ],
+    "judge": "这类 bug 的表现是「检查时好时坏」，很难复现，也很难让人相信体检结论。",
+    "trigger": "AC 列表里有一条被归一化时丢弃（如空 id），后面的条目全部错位。",
+    "expected": "按 id 找对应项。",
+    "actual": "错位判断，可能把「已写 method」判成「未写」。",
+    "mechanism": "两数组按下标配对。",
+    "code": "// lib/acceptance.js:227\nconst missingMethod = items.filter((item, index) => {\n  const declared = declaredCriteria[index]\n  ...\n})",
+    "counter": "若 normalizeCriteria 保证顺序与长度不变则无问题——但它的职责正是「过滤非法项」。",
+    "validation": "静态阅读 acceptance.js:200–240 与 normalizeCriteria。",
+    "output": "未执行。",
+    "fix": "建 Map(id → declared) 后按 id 查；缺 id 的项单独报错。",
+    "regression": "补测试：中间项非法时后续项判定不受影响。"
+  },
+  {
+    "id": "N33",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "同一条验收标准既写 pass 又写 excluded，就判成未覆盖",
+    "plain": "S4 报告里同一条 AC 出现两条记录（一条通过、一条豁免），系统不认为「通过优先」，而是判成未覆盖。结果是一次正常的分方向汇报被判失败。",
+    "after": "同一 AC 多条记录时按优先级合并：pass > excluded > uncovered > fail；冲突时提示而不是直接判负。",
+    "tech": "lib/acceptance.js:695 对同一 ac 的 pass 与 excluded 并存判 uncovered。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        695
+      ]
+    ],
+    "judge": "这与合并报告 N04（同一 AC 多条证据无条件 uncovered）是同一族的第二次出现，说明「多条记录如何合并」这件事一直没有统一规则。",
+    "trigger": "S4 的 directions 里，方向 A 记 AC-1 pass，方向 B 记 AC-1 excluded。",
+    "expected": "判 pass（并记录豁免说明）。",
+    "actual": "判 uncovered。",
+    "mechanism": "缺少合并规则，遇到冲突取最差。",
+    "code": "// lib/acceptance.js:695\nif (hasPass && hasExcluded) return result('uncovered', '同一条验收标准同时给出通过与豁免')",
+    "counter": "取最差是一种保守策略，但会把「汇报口径不同」误判成「没做」。",
+    "validation": "静态阅读 acceptance.js:660–710。",
+    "output": "未执行。",
+    "fix": "定义合并优先级并写进文档；冲突时在报告里保留两条原文，结论取优先级高的。",
+    "regression": "补测试：四种组合的合并结果。"
+  },
+  {
+    "id": "N34",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "验收证据的代码版本可以由提交方自己声明",
+    "plain": "每条验收证据都带一个「这是针对哪版代码」的版本号。系统会比对它和当前版本，但比对之前会先「盖章」：如果提交方自己写了版本号，就原样保留。于是写个旧版本号也没人拦——不对，反过来，写个对的旧号就会被判不一致，写个新号就能混过去。",
+    "after": "版本号只能由服务端写入（提交时快照），不接受提交方声明。",
+    "tech": "lib/acceptance.js:617 `if (entry?.version !== snapshot.id) return result('uncovered', '验收证据版本与当前代码版本不一致')`；stampAcceptanceVersions 对已声明 version 原样保留。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        617
+      ]
+    ],
+    "judge": "版本号是「证据是不是针对当前代码」的唯一依据，一旦可以自报，整个版本校验就变成自愿申报制。",
+    "trigger": "S4 提交时手写 version 为当前快照 id（但不真的基于该快照验证）。",
+    "expected": "服务端覆盖为真实快照 id。",
+    "actual": "保留提交方声明值。",
+    "mechanism": "stamp 逻辑对已有值跳过。",
+    "code": "// lib/acceptance.js:617\nif (entry?.version !== snapshot.id) return result('uncovered', '验收证据版本与当前代码版本不一致')",
+    "counter": "保留声明值可能是为了「重跑旧版本」场景（schema 注释提过）。那应该区分「重跑历史版本」与「当前版本」。",
+    "validation": "静态阅读 stampAcceptanceVersions。",
+    "output": "未执行。",
+    "fix": "默认强制覆盖；如需重跑历史版本，用显式字段 rerunOf 并在报告里标注。",
+    "regression": "补测试：声明旧版本被覆盖、rerunOf 场景被允许。"
+  }
+]

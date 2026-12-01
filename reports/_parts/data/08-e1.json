@@ -1,0 +1,258 @@
+[
+  {
+    "id": "N51",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "执行一次操作后，界面就「不知道自己属于哪个工作区」了",
+    "plain": "查询状态时服务端会返回「当前工作区」信息，执行操作时却不返回。前端每次拿到数据就整体覆盖本地状态，于是点一次按钮之后，工作区信息被清空，归属校验、相邻流程列表、「暂时无法确认状态」这些分支全部走空。",
+    "after": "所有返回流程数据的接口都带同一组字段；前端按字段合并而不是整体覆盖。",
+    "tech": "lib/routes.js:875 `/state` 返回 {...view, workspace, loadProblems}；lib/routes.js:1016 `/action` 只回裸 view；applyUpdate 是 Object.assign 整体覆盖（client.js:1617），操作一次后 client.js:4585 的 hasWorkspace 变 false，导致 4588 归属校验、4592 neighbors、4599「暂时无法确认工作区流程状态」分支走空。",
+    "locations": [
+      [
+        "lib/routes.js",
+        1016
+      ],
+      [
+        "lib/routes.js",
+        875
+      ],
+      [
+        "lib/client.js",
+        1617
+      ]
+    ],
+    "judge": "这是「接口返回结构不一致」造成的连锁失效：看起来只是少一个字段，实际让一整块界面逻辑静默失效，而且失效方式是「什么都不显示」而不是报错。",
+    "trigger": "在工作台里点一次「通过」，随后看流程归属信息。",
+    "expected": "归属信息不变。",
+    "actual": "归属信息消失，界面进入降级分支。",
+    "mechanism": "/action 返回结构与 /state 不一致 + 前端整体覆盖。",
+    "code": "// lib/routes.js:1016\nreturn view  // 不含 workspace / loadProblems\n// lib/client.js:1617\nObject.assign(state, next)",
+    "counter": "前端可以改为「只更新出现的字段」，但接口一致性更根本。",
+    "validation": "静态对比两条路由的返回结构与 applyUpdate。",
+    "output": "未执行。",
+    "fix": "抽 buildView(flow, extra) 供两条路由共用；前端改为按 key 合并并保留未出现的字段。",
+    "regression": "补测试：/action 返回包含 workspace；前端合并后 hasWorkspace 为真。"
+  },
+  {
+    "id": "N52",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "进度条整体是 aria-live，屏幕阅读器被每秒变化的计时器刷屏",
+    "plain": "界面上有一条进度条，整体被标成「状态播报区」。里面有一个「已用 X 秒」的计时器，每 1.5 秒变一次。用屏幕阅读器的人会持续听到数字播报，其它内容根本没法读。",
+    "after": "只有真正的状态变化（阶段切换、门禁结果）才播报；计时器标 aria-hidden。",
+    "tech": "lib/client.js:3999 整个进度条 role=status aria-live=polite，内含 lib/client.js:4006 每 1.5 秒变化的「已用 X 秒」。",
+    "locations": [
+      [
+        "lib/client.js",
+        3999
+      ],
+      [
+        "lib/client.js",
+        4006
+      ]
+    ],
+    "judge": "这是「无障碍被实现成噪音」的典型：加了属性但加错了层级，实际体验比不加更差。",
+    "trigger": "用 NVDA/VoiceOver 打开工作台。",
+    "expected": "只在阶段变化时播报一次。",
+    "actual": "每 1.5 秒播报一次耗时。",
+    "mechanism": "aria-live 放在容器而不是状态文本上。",
+    "code": "// lib/client.js:3999\nh('div', { className: 'progress', role: 'status', 'aria-live': 'polite' }, ...)\n// lib/client.js:4006\n'已用 ' + seconds + ' 秒'",
+    "counter": "aria-live=\"polite\" 已经是较弱的级别，但高频更新依然会持续打断。",
+    "validation": "静态阅读 3990–4020。",
+    "output": "未执行。",
+    "fix": "容器去掉 role/aria-live；新增一个隐藏的 live region，只在 stage/decision 变化时写入文本；计时器加 aria-hidden=\"true\"。",
+    "regression": "补测试：live region 文本只在阶段变化时更新。"
+  },
+  {
+    "id": "N53",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "门禁有两套并行实现，同一缺口要确认两遍",
+    "plain": "工作台里有一套门禁面板，快捷栏里还有一套。两套各自维护「已确认的缺口」状态、各自拼提交参数、各自写提示文案。结果是：在快捷栏确认过的缺口，到了面板上还得再确认一次。",
+    "after": "抽成一个门禁组件，两处复用；确认状态放在共享层。",
+    "tech": "GatePanel（lib/client.js:3465–3754）与 HintActions（lib/client.js:4172–4543），confirmGaps 是两处独立 useState（3473 / 4185），payload 拼装、缺口确认、override 文案逐字复制。",
+    "locations": [
+      [
+        "lib/client.js",
+        3465
+      ],
+      [
+        "lib/client.js",
+        4172
+      ],
+      [
+        "lib/client.js",
+        3473
+      ]
+    ],
+    "judge": "重复实现的第一天只是「多写一遍」，第二个月就是「两套行为不一致」。用户感知到的是「同一个按钮，两个地方效果不同」。",
+    "trigger": "在快捷栏确认「带缺口通过」，再打开门禁面板。",
+    "expected": "面板显示缺口已确认。",
+    "actual": "面板要求再确认一次。",
+    "mechanism": "两套 useState 各存各的确认状态。",
+    "code": "// lib/client.js:3473\nconst [confirmGaps, setConfirmGaps] = useState(false)\n// lib/client.js:4185\nconst [confirmGaps, setConfirmGaps] = useState(false)",
+    "counter": "两处 UI 形态不同（面板 vs 快捷条），完全合并有成本；但状态与提交逻辑必须共用。",
+    "validation": "静态对比两处 payload 拼装与缺口确认逻辑。",
+    "output": "未执行。",
+    "fix": "抽出 useGateDecision(flow) hook：统一 confirmGaps、payload、提交与文案；两处 UI 只负责呈现。",
+    "regression": "补测试：两处确认状态联动，只提交一次。"
+  },
+  {
+    "id": "N54",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "列表只有上一页/下一页，没有搜索、筛选、排序",
+    "plain": "工作区的流程列表、成员列表都是全量渲染或固定分页（每页 10 条），没有搜索框、没有筛选、没有排序。流程一多就只能翻页找。",
+    "after": "列表支持按标题/状态/阶段搜索与筛选，记住上次的筛选条件。",
+    "tech": "lib/client.js:5404 只有上一页/下一页，pageSize 固定 10（5157）；lib/client.js:5319 members.map 全量渲染。",
+    "locations": [
+      [
+        "lib/client.js",
+        5404
+      ],
+      [
+        "lib/client.js",
+        5319
+      ]
+    ],
+    "judge": "这是「工具自己不用自己的流程」的典型：Flowgate 的核心价值是管理多步骤流程，它自己的流程列表却是最原始的分页。",
+    "trigger": "工作区里有 30 个流程。",
+    "expected": "能搜「0.2.25」或筛「未完成」。",
+    "actual": "翻 3 页。",
+    "mechanism": "未实现列表查询层。",
+    "code": "// lib/client.js:5404\nh('button', { onClick: () => setPage(page - 1) }, '上一页')\nh('button', { onClick: () => setPage(page + 1) }, '下一页')",
+    "counter": "流程数量通常不多？工作区多了以后很容易上百。",
+    "validation": "静态阅读 5380–5420。",
+    "output": "未执行。",
+    "fix": "加本地搜索（标题/工作区/阶段）与状态筛选；分页保留但默认 20 条。",
+    "regression": "补测试：搜索过滤后分页总数正确。"
+  },
+  {
+    "id": "N55",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "折叠列表只渲染前 20 条，其余只报个数字",
+    "plain": "门禁面板里的「不阻塞建议」最多只显示 20 条，后面写「另有 N 条」。加载问题只显示 5 条，连「还有几条」都不说。",
+    "after": "默认折叠但可展开全部；至少显示「还有 N 条」并提供展开入口。",
+    "tech": "lib/client.js:3652 报总数「另有 N 条建议（不阻塞）」，lib/client.js:3654 只 slice(0,20)；同类 lib/client.js:4844 loadProblems.slice(0,5) 无「还有 N 条」。",
+    "locations": [
+      [
+        "lib/client.js",
+        3654
+      ],
+      [
+        "lib/client.js",
+        4844
+      ]
+    ],
+    "judge": "「只显示一部分且不给出口」会让用户以为那就是全部。这在小屏上尤其致命——被截掉的可能正是最需要处理的那条。",
+    "trigger": "有 30 条不阻塞建议。",
+    "expected": "可展开查看全部。",
+    "actual": "只能看到 20 条。",
+    "mechanism": "硬编码 slice。",
+    "code": "// lib/client.js:3654\nsuggestions.slice(0, 20).map(...)",
+    "counter": "折叠是为了控制长度，方向对，缺的是出口。",
+    "validation": "静态阅读 3640–3660 与 4835–4850。",
+    "output": "未执行。",
+    "fix": "加「展开全部」按钮；loadProblems 同样处理。",
+    "regression": "补测试：展开后条数等于总数。"
+  },
+  {
+    "id": "N56",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "弹窗的 Escape 有两个监听，叠层时一次按键全关掉",
+    "plain": "弹窗支持按 Escape 关闭，但监听挂在两处：document 上一个全局 keydown，dialog 上还有 onCancel。多个弹窗叠在一起时，按一次 Escape 会把所有层都关掉。",
+    "after": "只有最上层响应 Escape；关闭后焦点回到打开它的元素。",
+    "tech": "lib/client.js:3045 document 全局 keydown 与 lib/client.js:3071 dialog onCancel 都调 closeRef.current()，modalLocks 计数（3051）存在但没有「只有栈顶响应」的判断。",
+    "locations": [
+      [
+        "lib/client.js",
+        3045
+      ],
+      [
+        "lib/client.js",
+        3071
+      ]
+    ],
+    "judge": "典型的「双重监听」问题：单层时看不出来，叠层时行为诡异。设置面板里再打开一个确认框就会遇到。",
+    "trigger": "设置面板（Modal）里弹出确认框，按 Escape。",
+    "expected": "只关掉确认框。",
+    "actual": "两个都关掉。",
+    "mechanism": "两个关闭通道都无条件执行。",
+    "code": "// lib/client.js:3045\ndocument.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeRef.current() })\n// lib/client.js:3071\nh('dialog', { onCancel: () => closeRef.current() })",
+    "counter": "modalLocks 已经在计数，说明作者考虑过叠层，只是没接到关闭逻辑上。",
+    "validation": "静态阅读 3030–3080。",
+    "output": "未执行。",
+    "fix": "用栈记录打开顺序，只有栈顶响应；去掉 document 全局监听，只保留 dialog 的 onCancel（原生支持）。",
+    "regression": "补测试：两层弹窗按 Escape 只关一层。"
+  },
+  {
+    "id": "N57",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "操作函数把「锁冲突」和「操作失败」都返回 false",
+    "plain": "界面里的操作函数在两种情况下都返回 false：正在忙（锁被占用）、操作本身失败。调用方分不清，于是「锁冲突」被当成「失败」处理，输入框被清空、提示不显示。",
+    "after": "返回结构化结果 { ok, reason }，锁冲突单独一种，调用方按 reason 处理。",
+    "tech": "lib/client.js:1186 `if (setBusy(true) === false) return false`；DocGate.submitRevision（1945）用 if(ok) 决定收不收输入框，锁冲突时无提示。",
+    "locations": [
+      [
+        "lib/client.js",
+        1186
+      ],
+      [
+        "lib/client.js",
+        1945
+      ]
+    ],
+    "judge": "返回布尔值本身不是错，错在两种语义不同的情况共用同一个值。这类问题会随功能增加不断复现。",
+    "trigger": "快速连点两次提交。",
+    "expected": "提示「正在处理，请稍候」。",
+    "actual": "输入框被清空，无提示。",
+    "mechanism": "布尔返回值丢失原因。",
+    "code": "// lib/client.js:1186\nif (setBusy(true) === false) return false",
+    "counter": "改动面较大（所有调用点），但可以先用一个 Result 对象包住。",
+    "validation": "静态阅读 1180–1200 与 1940–1960。",
+    "output": "未执行。",
+    "fix": "runAction 返回 { ok, reason: 'busy'|'failed'|'stale' }；调用点按 reason 分支。",
+    "regression": "补测试：busy 时不清空输入、不弹失败提示。"
+  },
+  {
+    "id": "N58",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "界面文案全部硬编码中文，没有国际化入口",
+    "plain": "所有提示、按钮、错误文案都直接写在代码里，散落在 5000 多行中。想加英文、想统一改一句话，都得在几十处找。",
+    "after": "文案集中到一张表（至少按模块分组），支持替换语言包。",
+    "tech": "STAGE_TEXT（client.js:1795）、GATE_ACTION（4017，注释自称「文案与面板一字不差」）等中文硬编码遍布；无 i18n 模块。",
+    "locations": [
+      [
+        "lib/client.js",
+        1795
+      ],
+      [
+        "lib/client.js",
+        4017
+      ]
+    ],
+    "judge": "这条本身不影响功能，但它放大其它所有问题：文案不一致（同一件事两个说法）、改一句话要改多处、没法做本地化。",
+    "trigger": "想把「带风险继续」改成「接受风险并继续」。",
+    "expected": "改一处。",
+    "actual": "改 6–8 处，且容易漏。",
+    "mechanism": "文案与逻辑混写。",
+    "code": "// lib/client.js:1795\nconst STAGE_TEXT = { S1: '需求分析', S2: '开发', S3: '评审', S4: '测试' }",
+    "counter": "单语言产品做 i18n 是过度设计？不必上框架，先把文案收拢到常量表就有收益。",
+    "validation": "grep 中文常量于 client.js。",
+    "output": "分散在数十处。",
+    "fix": "建立 lib/copy.js（纯数据），client.js 只引用 key；阶段/门禁/错误三类优先。",
+    "regression": "补测试：所有 key 都有值，无遗漏。"
+  }
+]

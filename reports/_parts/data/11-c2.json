@@ -1,0 +1,254 @@
+[
+  {
+    "id": "N75",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "等门禁是同步阻塞的，Agent 只能停在那里干等",
+    "plain": "交完门禁后 Agent 进入 awaitGate 循环挂起等签名，期间不干别的事。用户去开个会，这一轮就白等；超时后 Agent 拿到 timeout，只能重来一遍。没有「我先把结果交上去，你去忙，回来再签」的异步通道。",
+    "after": "交件与等签收彻底分离：交完立刻返回，用户签收后通过消息唤醒 Agent（部分能力已具备，见 decisions.js:430-436 注释）。",
+    "tech": "lib/decisions.js:377-428 awaitGate 是 for(;;) 循环 + service.gates.wait(...) 阻塞；超时分支（416-420）返回 { kind:'timeout' } 让调用方自行处理。flowgate_gate 与 flowgate_wait 已拆开（gate 立即返回 submitted），但 status 之外仍有若干路径走 awaitGate。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        377
+      ],
+      [
+        "lib/decisions.js",
+        416
+      ]
+    ],
+    "judge": "这条要放在「已经改了一半」的语境里看：交件与等待已经拆开了（这是 0.2.25 的成果），但等待本身仍是阻塞调用，长等待把 Agent 的会话时间占着。",
+    "trigger": "交完门禁，用户去开会 20 分钟。",
+    "expected": "Agent 可以先汇报、先做别的，签收后收到通知。",
+    "actual": "Agent 挂在那里等，超时后重来。",
+    "mechanism": "awaitGate 同步等待 gates.wait。",
+    "code": "// lib/decisions.js:400\nconst outcome = await service.gates.wait(sessionId, kind, service.gateWaitMs(flow), exec?.signal)",
+    "counter": "阻塞等待能保证「Agent 一定知道结果」。异步唤醒需要 Agent 侧有「下次醒来接着做」的可靠入口，这块已经有一半。",
+    "validation": "静态阅读 awaitGate 循环与超时分支。",
+    "output": "未执行。",
+    "fix": "交件路径一律立即返回；签收通过 nudge 唤醒；Agent 侧用 status 恢复上下文。保留 awaitGate 仅供显式「我现在就要结果」的场景。",
+    "regression": "补测试：交件后立即返回，签收后产生唤醒消息。"
+  },
+  {
+    "id": "N76",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "不能只跑一个阶段，想单独做一次评审也做不到",
+    "plain": "插件的入口只有「开始一条流程」，从 S1 起头。用户如果只想让 Agent 对现有代码做一次结构化评审（S3 的能力），必须先写需求文档、冻结 scope，才能走到评审。",
+    "after": "支持从任意阶段起头，或提供「只做一次评审/只做一次验收」的独立入口。",
+    "tech": "lib/stages.js:26 NEXT_STAGE 线性；lib/index.js:537-538 新建流程固定 `flow.stages.S1.status = 'active'`；启动接口（lib/routes.js:352）只接 title/preset/brief，无起始阶段参数。",
+    "locations": [
+      [
+        "lib/stages.js",
+        26
+      ],
+      [
+        "lib/index.js",
+        537
+      ],
+      [
+        "lib/routes.js",
+        352
+      ]
+    ],
+    "judge": "阶段是流水线，但用户的需求不总是流水线。把「评审」这种可独立成立的能力锁在流水线里，等于让最受欢迎的那部分功能只能被整条流程带出来。",
+    "trigger": "用户想对一份已有代码做评审。",
+    "expected": "直接起 S3。",
+    "actual": "先补 S1、S2。",
+    "mechanism": "新建流程固定从 S1 起。",
+    "code": "// lib/index.js:538\nflow.stages.S1.status = 'active'",
+    "counter": "从中间起头会让 scope 与产物链断裂（S3 的评审要挂 AC）。折中：允许「独立评审」这种无 AC 挂载的模式，账本里标记为 detached。",
+    "validation": "静态阅读 start 与启动接口签名。",
+    "output": "未执行。",
+    "fix": "start 增加 fromStage 参数；产物依赖缺失时降级（例如无 scope 的评审只输出发现不挂 AC）。",
+    "regression": "补测试：从 S3 起头时阶段状态正确，S1/S2 标记为未执行。"
+  },
+  {
+    "id": "N77",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "工作区规则按目录存，多仓库项目要配 N 遍",
+    "plain": "规则配置存在 `<cwd>/.dsh-flowgate/config.json`，每个目录一份，没有继承、没有全局默认。一个前端项目分三个仓库时，同一套规则要配三遍，改的时候也要改三遍。",
+    "after": "支持全局默认 + 目录覆盖（就近生效），或允许把一个工作区的配置应用到同组工作区。",
+    "tech": "lib/workspace.js:36-42 workspaceConfigFile(cwd) = join(dataRoot(cwd), 'config.json')；lib/index.js:545-553 workspaceOf 按 cwd 单独加载；无上级目录回溯或全局配置层。",
+    "locations": [
+      [
+        "lib/workspace.js",
+        36
+      ],
+      [
+        "lib/index.js",
+        545
+      ]
+    ],
+    "judge": "按目录存是正确的默认（配置跟着代码走、可入库），缺的是「多个目录共用一套」的表达方式。用户会用「把 config.json 复制三份」来绕过，然后忘了同步。",
+    "trigger": "三个仓库都要「严格」档位加两条自定义规则。",
+    "expected": "配一次，三处生效。",
+    "actual": "复制三份，改三处。",
+    "mechanism": "配置查找只查当前目录。",
+    "code": "// lib/workspace.js:36\nexport function workspaceConfigFile(cwd) {\n  return join(dataRoot(cwd), 'config.json')\n}",
+    "counter": "继承会让「这个目录到底用哪套规则」变难查。折中：界面明确显示来源（RULE_SOURCE_LABEL 已经有这个机制，只是没有继承层）。",
+    "validation": "静态阅读 workspaceConfigFile 与 workspaceOf。",
+    "output": "未执行。",
+    "fix": "查找顺序改为 cwd → 上级 → 全局（~/.dsh-flowgate/config.json）；来源标签增加「继承自上级」一档。",
+    "regression": "补测试：上级配置生效且来源标注正确；本地配置覆盖上级。"
+  },
+  {
+    "id": "N78",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "退回时给下一轮的交接只有一句话",
+    "plain": "门禁被退回时，Agent 拿到的是一条 note 加一组未通过的验收项。但「上一轮为什么被拒、用户当时说了什么、哪些发现是重复的」这些信息散在 rollbacks 日志和评审报告里，没有一份给下一轮的交接单。",
+    "after": "退回时生成结构化交接：被拒原因、未通过 AC、上轮发现清单（含已修复/未修复）、用户原话。",
+    "tech": "lib/decisions.js:1000 remediation = remediationList(flow, acceptanceOf(flow), { reason, note: request.note })；lib/client.js:2235-2301 退回原因文案在客户端另有一份。rollbacks 日志（lib/client.js:2370）只在界面展示。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        1000
+      ],
+      [
+        "lib/client.js",
+        2370
+      ]
+    ],
+    "judge": "退回是流程里信息量最大的时刻，也是最容易丢信息的时刻。只给一句话，下一轮 Agent 就得自己从账本里考古——而它往往不考，直接按自己的理解重做。",
+    "trigger": "S3 评审被退回 S2 返工。",
+    "expected": "拿到「上轮 6 条发现，3 条已修，2 条重复，用户特别提到 X」。",
+    "actual": "拿到「用户退回开发修复」加一句 note。",
+    "mechanism": "交接信息未结构化。",
+    "code": "// lib/decisions.js:1000\nconst remediation = remediationList(flow, acceptanceOf(flow), { reason, note: request.note })",
+    "counter": "信息给太多会淹没重点。折中：分两层——一句话结论 + 可展开的完整清单。",
+    "validation": "静态阅读退回路径的返回值与客户端文案。",
+    "output": "未执行。",
+    "fix": "remediationList 增加 previousFindings / userNote / rejectedAt 字段；status 视图里作为独立区块返回。",
+    "regression": "补测试：退回后 status 含完整交接字段。"
+  },
+  {
+    "id": "N79",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "没有「谁能签」的概念，任何打开界面的人都能通过门禁",
+    "plain": "门禁的决定接口只认 sessionId，不认人。同一个工作区里任何人只要能打开工作台，就能替别人的流程点「通过」。插件默认了「工作台只有一个人用」，但工作台支持添加多个工作区、显示邻居流程，说明它已经在多会话环境里跑了。",
+    "after": "至少记录「谁签的」（身份来自宿主），并在界面显示；可选要求特定角色才能签。",
+    "tech": "lib/routes.js 全文件无 auth/token/permission 相关代码（grep 为空）；决定接口只取 sessionId（routes.js:480-561）。",
+    "locations": [
+      [
+        "lib/routes.js",
+        480
+      ],
+      [
+        "lib/routes.js",
+        532
+      ]
+    ],
+    "judge": "这是「单人工具被放进多人环境」的典型缺口。审计线（谁签的）比权限控制更基础：没有签名人的门禁记录，事后无法追责，也无法判断「这条是不是本人确认的」。",
+    "trigger": "两个人共用一台机器的 DSH。",
+    "expected": "记录签名人。",
+    "actual": "只记 sessionId。",
+    "mechanism": "决定接口无身份信息。",
+    "code": "// lib/routes.js:532\nconst gateOutcome = decideGate(service, flow, sessionId, decision, payload?.to, {...})",
+    "counter": "DSH 宿主可能已经提供了身份（session 归属），插件没接。先接身份、再加权限。",
+    "validation": "grep auth/token 于 routes.js，结果为空。",
+    "output": "未执行。",
+    "fix": "决定记录增加 actor（宿主身份或显式填写的名字）；界面显示「由 X 于 T 签收」；权限留为可配置项。",
+    "regression": "补测试：签收记录含 actor 字段。"
+  },
+  {
+    "id": "N80",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "流程结束没有一页纸的总结，复盘要靠翻账本",
+    "plain": "流程结束后，界面显示「全部验收通过」或「带缺口结束」，账本里什么都有。但没有一份给人看的收尾总结：这次改了什么文件、哪些验收项、哪些发现被修了、耗时多久。",
+    "after": "结束时生成一页纸总结（可复制/导出），作为交付物的一部分。",
+    "tech": "lib/acceptance.js:811 stageSummary 面向阶段而非整条流程；lib/index.js:663 只把 stageSummary 塞进 view；无 flowSummary 或导出接口。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        811
+      ],
+      [
+        "lib/index.js",
+        663
+      ]
+    ],
+    "judge": "流程工具的最终价值是「留下可追溯的交付证据」。账本是给机器看的，用户要的是给同事看的那一页。缺了它，流程结束就只剩一个绿点。",
+    "trigger": "流程结束，要向团队汇报。",
+    "expected": "复制一份总结。",
+    "actual": "自己整理。",
+    "mechanism": "只有阶段摘要，无全流程总结与导出。",
+    "code": "// lib/index.js:663\nstageSummary: stageSummary(flow, acceptance, runtime),",
+    "counter": "与 N41（无导出/复制）部分重叠。区别：N41 说的是「任何产物都没有复制按钮」，这条说的是「结束态缺一份总结」——即使有复制按钮，也没有可复制的东西。",
+    "validation": "静态检索 flowSummary/export 于 lib，确认无实现。",
+    "output": "未执行。",
+    "fix": "新增 flowSummary(flow, ledger)：标题、档位、起止时间、阶段结论、改动文件数、AC 通过率、发现统计、结束方式；界面提供复制。",
+    "regression": "补测试：结束流程后总结字段齐全。"
+  },
+  {
+    "id": "N81",
+    "priority": "P3",
+    "family": "C",
+    "state": "open",
+    "title": "同一目录多会话并行时，界面只提示「邻居」，不帮你协调",
+    "plain": "插件知道同一目录下还有别的会话在做流程（neighbors），但只用来提示，不给按钮也不挡启动。两条流程同时改同一批文件时，没有任何冲突提示。",
+    "after": "当邻居流程的 scope 文件与本次重叠时给出警告（不阻塞，但要让人看见）。",
+    "tech": "lib/index.js:510-525 workspaceHint 里 neighbors 只做提示（注释明说「只用于提示：不给按钮，也不挡启动」）；无 scope 重叠检测。",
+    "locations": [
+      [
+        "lib/index.js",
+        510
+      ],
+      [
+        "lib/index.js",
+        516
+      ]
+    ],
+    "judge": "「不挡启动」是对的（按目录硬拒会误伤），但「只提示存在、不提示冲突」就浪费了这份信息。真正危险的不是并行，是并行改同一批文件。",
+    "trigger": "两个会话在同一仓库各开一条流程。",
+    "expected": "提示「你们都要改 lib/guard.js」。",
+    "actual": "只说「同目录还有 2 条流程」。",
+    "mechanism": "neighbors 只带摘要，不带 scope 文件集。",
+    "code": "// lib/index.js:516\nconst neighbors = this.flowsUnder(cwd)\n  .filter((flow) => flow.sessionId !== sessionId)\n  .map((flow) => this.flowSummary(flow))",
+    "counter": "计算重叠要读邻居的 scope 快照，有成本；但只在启动与冻结 scope 两个时刻算一次即可。",
+    "validation": "静态阅读 workspaceHint 与 flowSummary 字段。",
+    "output": "未执行。",
+    "fix": "flowSummary 增加 scopeFiles（已冻结时）；界面在 scope 冻结后比对邻居并提示重叠文件。",
+    "regression": "补测试：重叠时出现警告，不重叠时不出现。"
+  },
+  {
+    "id": "N82",
+    "priority": "P3",
+    "family": "C",
+    "state": "open",
+    "title": "草稿只在内存里，刷新页面就没了",
+    "plain": "启动表单的草稿按目录存在内存 Map 里（quickDrafts），刷新页面就清空。填了一半的需求原文、选好的档位，一次误刷新就白填。",
+    "after": "草稿落到 localStorage 或工作区临时文件，刷新后恢复。",
+    "tech": "lib/client.js:5141 注释「读盘刷新会暂时卸载启动表单；按目录保留未提交草稿，成功启动后再清空」，lib/client.js:4554 quickDrafts 是模块级 Map。",
+    "locations": [
+      [
+        "lib/client.js",
+        4554
+      ],
+      [
+        "lib/client.js",
+        5141
+      ]
+    ],
+    "judge": "这是「已经想过了、只差一步」的典型：草稿保留机制存在，但生命周期与页面绑定。用户不会区分「组件卸载」和「页面刷新」。",
+    "trigger": "填了 500 字需求原文，误按 F5。",
+    "expected": "草稿还在。",
+    "actual": "全没了。",
+    "mechanism": "草稿存在内存 Map。",
+    "code": "// lib/client.js:4554\nconst draft = quickDrafts.get(sessionId) || { brief: '', preset: 'fast' }",
+    "counter": "localStorage 有隐私与容量问题；需求原文可能很长。折中：只存最近一次、限制长度、提供清除。",
+    "validation": "静态阅读 quickDrafts 定义与使用点。",
+    "output": "未执行。",
+    "fix": "草稿写入 localStorage（key 按 cwd），启动成功后清除；超长截断并提示。",
+    "regression": "补测试：刷新后草稿恢复；启动后草稿被清。"
+  }
+]

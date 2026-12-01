@@ -1,0 +1,196 @@
+[
+  {
+    "id": "N13",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "两个评审/测试工具在 stale 分支少返回必填字段",
+    "plain": "这两个工具的返回格式声明了「必须带 blocking 与 angles」，但它们有一条「已经过期了」的分支，只返回三个字段。严格按 schema 校验的客户端会直接报错，把一个正常的「没东西可交」变成一次失败。",
+    "after": "所有分支都返回完整字段（blocking/angles、failed/directions），stale 时给 0 或空数组，而不是缺字段。",
+    "tech": "lib/index.js:2827 与 lib/index.js:2920 只返回 { decision:'stale', next, message }；而 schema（lib/index.js:2803）required 含 blocking/angles（testRun 为 failed/directions）。",
+    "locations": [
+      [
+        "lib/index.js",
+        2827
+      ],
+      [
+        "lib/index.js",
+        2920
+      ],
+      [
+        "lib/index.js",
+        2803
+      ]
+    ],
+    "judge": "这类问题的破坏力取决于宿主是否严格校验。即便宿主宽松，Agent 拿到 stale 时也拿不到「现在有几个阻塞项」，只能再查一次 status，多一次往返。",
+    "trigger": "在 S1 调用 flowgate_review_run。",
+    "expected": "返回 { decision:\"stale\", blocking:0, angles:0, next, message }。",
+    "actual": "返回对象缺 blocking/angles。",
+    "mechanism": "stale 分支手写对象，未复用统一的返回构造函数。",
+    "code": "// lib/index.js:2827\nreturn { decision: 'stale', next, message: '当前阶段没有可提交的评审产物' }",
+    "counter": "是否 schema 校验只在测试里跑？tests 里若用宽松断言就不会发现——这也是它能活到现在的原因。",
+    "validation": "对比 schema required 与实际 return 字面量。",
+    "output": "静态比对 lib/index.js:2803 与 :2827 / :2920。",
+    "fix": "抽出 resultOfStale(stage) 统一构造，字段全部给默认值；加一个测试遍历所有工具的返回值，用 schema 校验。",
+    "regression": "补测试：对每个工具、每个分支返回值做 schema 校验（可自动枚举）。"
+  },
+  {
+    "id": "N14",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "交件工具先直接改对象再保存，绕过了事务",
+    "plain": "交件（S2 开发摘要、S3 评审、S4 测试）时，工具先往流程对象上写字段，再调用保存。这中间如果保存失败，字段已经改了；如果中途抛错，对象处于半改状态。",
+    "after": "交件也走「复制 → 改副本 → 保存成功才替换」的事务路径，与其它写操作一致。",
+    "tech": "lib/index.js:1912-1914 `flow.devChanges = changes` / `flow.snapshot = currentSnapshot(flow)` / `applyChange(flow, { event: EVENT.dev_summary, ... })`；docTool(:1776-1791)、reviewTool(:2400)、testTool(:2558)、reviewRunTool(:2835)、testRunTool(:2932) 结构相同。",
+    "locations": [
+      [
+        "lib/index.js",
+        1912
+      ],
+      [
+        "lib/index.js",
+        1776
+      ],
+      [
+        "lib/index.js",
+        2400
+      ],
+      [
+        "lib/index.js",
+        2558
+      ]
+    ],
+    "judge": "交件是整个流程里最关键的一次写入（它决定阶段能否推进），恰恰是它最不原子。与 N05 叠加后：交件「成功」但盘上没有，重启回到上一阶段。",
+    "trigger": "S2 提交摘要时 saveFlow 抛错。",
+    "expected": "工具返回错误，devChanges 不变。",
+    "actual": "devChanges 已改，工具仍返回成功。",
+    "mechanism": "六个工具同构地「先赋值再 applyChange」。",
+    "code": "// lib/index.js:1912\nflow.devChanges = changes\nflow.snapshot = currentSnapshot(flow)\napplyChange(flow, { event: EVENT.dev_summary, ... })",
+    "counter": "可以先修 applyChange 内部回滚（N12 方案一）作为兜底，再逐个改工具。",
+    "validation": "静态阅读六个工具的提交段。",
+    "output": "未执行。",
+    "fix": "统一改为 commitFlowChange(flow, (draft) => { draft.devChanges = changes; ... })；返回值带 { ok, error }。",
+    "regression": "补测试：mock 保存失败，六个工具的返回值与内存状态均不变。"
+  },
+  {
+    "id": "N15",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "重复提交评审时改了账本，却没有保存",
+    "plain": "同一份评审报告提交第二次时，系统会更新「发现账本」然后直接返回「已提交过」。问题在于：账本改了，但没有保存。下次读到的还是旧账本，与界面显示的「已处理」不一致。",
+    "after": "重复提交分支要么什么都不改，要么改完立即保存；不允许「改了但不保存」。",
+    "tech": "lib/index.js:2364-2366 已执行 applyFindingGate + appendFindingLedger；重复分支在 lib/index.js:2374-2399 直接 return，没有 applyChange。testTool(:2533-2557) 没有这个问题。",
+    "locations": [
+      [
+        "lib/index.js",
+        2364
+      ],
+      [
+        "lib/index.js",
+        2374
+      ]
+    ],
+    "judge": "「幂等返回」本身是对的，但幂等的含义是「不产生副作用」。这里既改了内存又没落盘，等于制造了一个只在当前进程里存在的中间态。",
+    "trigger": "连续两次提交内容相同的 S3 报告。",
+    "expected": "第二次返回「已提交」，账本不变。",
+    "actual": "账本在内存里被追加了一次，磁盘上没有。",
+    "mechanism": "重复分支在写入之后、保存之前提前 return。",
+    "code": "// lib/index.js:2364\napplyFindingGate(flow, findings)\nappendFindingLedger(flow, findings)\n// ...\n// lib/index.js:2374\nif (same) return { decision: 'submitted', ... }",
+    "counter": "影响面比 N14 小（只影响账本），但同样会让「重启后状态不一致」。",
+    "validation": "静态阅读 2340–2410。",
+    "output": "未执行。",
+    "fix": "把账本更新移到重复判断之后；或重复分支整体跳过写入。",
+    "regression": "补测试：重复提交后账本长度不变、落盘内容不变。"
+  },
+  {
+    "id": "N16",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "记录门禁请求时自己写盘，与等待循环交错",
+    "plain": "每次挂起等待用户点按钮，系统会先记一条「请求已发出」并立即保存。等待重挂时又会再记一次、再保存一次。全量快照写盘本来就不便宜，这里还变成了循环里的写操作。",
+    "after": "门禁请求记录与其它状态变更一起提交（一次写盘），或在内存里累积、退出时统一提交。",
+    "tech": "lib/flow.js:107-135：request.id = 'gate_' + randomUUID().slice(0,8)、record.gateRequested = request、随后 applyChange(flow)。与 awaitGate 循环体（lib/decisions.js）交错调用。",
+    "locations": [
+      [
+        "lib/flow.js",
+        107
+      ],
+      [
+        "lib/flow.js",
+        135
+      ]
+    ],
+    "judge": "除了性能，还有一致性：如果这次写盘失败，内存里有一个 gateId，盘上没有；宿主重启后 Agent 拿着这个 gateId 提交，会得到「门禁不存在」。",
+    "trigger": "门禁等待超时后自动重挂（默认 10 分钟一次）。",
+    "expected": "一次等待只产生一次可追踪的记录，写盘失败则本次等待失败。",
+    "actual": "每次重挂都写一次盘；失败被吞。",
+    "mechanism": "markGateRequested 内部持有写盘副作用，被循环调用。",
+    "code": "// lib/flow.js:107\nexport function markGateRequested(flow, request) {\n  const record = { ...request, id: 'gate_' + randomUUID().slice(0, 8) }\n  flow.gateRequested = record\n  applyChange(flow)\n  return record\n}",
+    "counter": "写盘是否必要？需要（重启后要能找回 gateId）。那就应该保证「写盘成功才返回 gateId」。",
+    "validation": "静态阅读 flow.js:100–140 与 decisions.js 的 awaitGate 循环。",
+    "output": "未执行。",
+    "fix": "markGateRequested 返回 { ok, request }；失败时本次等待直接失败；重挂时复用同一 request.id（只更新时间）。",
+    "regression": "补测试：重挂三次只产生一个 gateId、写盘次数为 1。"
+  },
+  {
+    "id": "N17",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "插件卸载时清空等待者，但从不唤醒它们",
+    "plain": "宿主卸载插件（或重启）时，代码把「正在等待的请求表」直接清空。表里的 Promise 没有人 resolve，于是调用工具的 Agent 永远等下去，直到它自己的超时。",
+    "after": "清空之前逐个 resolve 一个「服务已停止」的结果，让工具立刻返回可读的错误。",
+    "tech": "lib/index.js:2972 `service.gates.waiters.clear()`；GateHub.wait 返回的 Promise 没有 reject/abort 通道。",
+    "locations": [
+      [
+        "lib/index.js",
+        2972
+      ]
+    ],
+    "judge": "这是「工具永久悬挂」类问题的常见来源。README 里提到过 G40（宿主重启后工具永久悬挂）已修，但这里还有一条同类路径。",
+    "trigger": "插件 stop() 时仍有 flowgate_wait 在等待。",
+    "expected": "等待立即返回 { decision:\"stale\", message:\"服务已停止\" }。",
+    "actual": "Promise 永不完结。",
+    "mechanism": "clear() 丢弃了 resolver 引用。",
+    "code": "// lib/index.js:2972\nservice.gates.waiters.clear()",
+    "counter": "宿主可能会 kill 整个工具调用？不一定：工具运行在宿主的进程里，插件 stop 不等于进程退出。",
+    "validation": "静态阅读 index.js:2960–2985 与 gate-hub.js 全文（101 行）。",
+    "output": "未执行。",
+    "fix": "stop 时遍历 waiters 并 resolve({ kind:\"aborted\" })，再 clear；GateHub 提供 abortAll(reason)。",
+    "regression": "补测试：stop 后未完成的 wait 立即返回且不抛异常。"
+  },
+  {
+    "id": "N18",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "并发保护靠进程内的表，冲突错误还会被吞掉",
+    "plain": "防「两个窗口同时改」的机制，是进程内存里记的一份「我读到的是第几版」。换个进程、重启一次，这份记忆就没了。而且版本冲突抛出的错误，最后又被保存层吞掉（见 N05）。",
+    "after": "版本号从存储里读、写时用条件更新（UPDATE ... WHERE revision = ?）；冲突必须让本次操作失败并提示重新加载。",
+    "tech": "lib/sqlite-store.js:39-45 `const expected = revisions.get(original) ?? original.storageRevision ?? 0` / `if ((current?.revision ?? 0) !== expected) throw new Error('流程已由另一个宿主更新，请重新载入后再试。')`；busy_timeout=250ms 偏短。",
+    "locations": [
+      [
+        "lib/sqlite-store.js",
+        39
+      ],
+      [
+        "lib/sqlite-store.js",
+        45
+      ]
+    ],
+    "judge": "两个宿主（比如两个 DSH 实例、或插件热重载前后）同时打开同一工作区时，这份内存表不共享，冲突检测等于失效。",
+    "trigger": "两个宿主进程同时改同一流程。",
+    "expected": "后写者收到冲突错误。",
+    "actual": "两边都认为自己是基于最新版本，后写者覆盖前写者。",
+    "mechanism": "乐观锁的版本基准来自进程内 WeakMap，而非存储。",
+    "code": "// lib/sqlite-store.js:39\nconst expected = revisions.get(original) ?? original.storageRevision ?? 0\nif ((current?.revision ?? 0) !== expected) throw new Error('流程已由另一个宿主更新，请重新载入后再试。')",
+    "counter": "单宿主场景下这份表是有效的。问题只在多宿主/热重载，但那恰恰是「工作台 + 子代理」并发的常态。",
+    "validation": "静态阅读 sqlite-store.js:20–70。",
+    "output": "未执行。",
+    "fix": "改为 SQL 条件更新（revision 作为 WHERE 条件），影响行数为 0 即冲突；busy_timeout 提到 2000ms 并区分「忙」与「冲突」两种错误。",
+    "regression": "补测试：两连接并发写，后写者得到冲突；冲突后重新加载可继续。"
+  }
+]

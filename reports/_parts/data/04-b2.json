@@ -1,0 +1,226 @@
+[
+  {
+    "id": "N19",
+    "priority": "P1",
+    "family": "B",
+    "state": "open",
+    "title": "回退到 S1 之后，需求文档门禁可能直接卡死",
+    "plain": "需求文档的「已批准」状态记在流程对象里。回退到 S1 时，代码只重置了阶段与 scope，没有清这个状态。于是重新走 S1 时，系统认为「你已经批准过了」，不再接受批准，也不允许重新编辑。",
+    "after": "回退到 S1 时一并重置文档决策状态，并允许在 S1 重新提交/批准。",
+    "tech": "lib/decisions.js:1447 `if (flow.doc?.decision) {` —— decideDoc 见到已有决策就走幂等分支；rollbackTo 只重置 stages 与 scopeCycle，未见清 flow.doc。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        1447
+      ]
+    ],
+    "judge": "这是「退回后流程卡死」类问题。用户被退回 S1 是为了改需求，结果改不了——这是最伤信任的一种失败：流程告诉你「回去重做」，然后不让你重做。",
+    "trigger": "S2 被退回 S1，修改需求文档后调用 flowgate_doc 提交。",
+    "expected": "接受新版本并重新进入门禁。",
+    "actual": "返回「已提交」或幂等冲突，文档内容不更新。",
+    "mechanism": "幂等判断只看 flow.doc.decision 是否存在，不看该决策属于哪一轮。",
+    "code": "// lib/decisions.js:1447\nif (flow.doc?.decision) {\n  // 幂等分支：认为本阶段已完成\n}",
+    "counter": "是否有别处清空 doc？rollbackTo 的字段列表里没有 doc。需补一条回归测试确认。",
+    "validation": "静态阅读 rollbackTo 的重置字段与 decideDoc 的幂等分支。",
+    "output": "未执行。",
+    "fix": "rollbackTo 时重置 flow.doc = null（或标记 superseded 并保留历史）；幂等判断加入「轮次」维度。",
+    "regression": "补测试：S2 退回 S1 → 重新提交文档 → 可批准。"
+  },
+  {
+    "id": "N20",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "追问等待在状态里看不见",
+    "plain": "flowgate_ask 等用户回答时，不记录「正在等什么」。于是工作台与 Agent 查状态时看不到「有一条追问待回答」，用户离开页面再回来也不知道流程卡在哪。",
+    "after": "追问也登记为一种等待，status 里能看到「等待：追问 #id，已等待 X 秒」。",
+    "tech": "lib/index.js:1456 `const outcome = await service.gates.wait(sessionId, 'answer', service.gateWaitMs(flow), exec.signal, pending.id)` —— 不走 markGateRequested，因此 flow.gateRequested 里没有这条记录。",
+    "locations": [
+      [
+        "lib/index.js",
+        1456
+      ]
+    ],
+    "judge": "与 N16 相反：门禁等待记了但重复写盘，追问等待干脆不记。两种极端都不对，统一到同一条路径即可。",
+    "trigger": "Agent 调用 flowgate_ask 后用户离开页面。",
+    "expected": "status 显示当前在等待追问回答。",
+    "actual": "status 的 waiting 字段为空。",
+    "mechanism": "追问走 gates.wait 但跳过请求登记。",
+    "code": "// lib/index.js:1456\nconst outcome = await service.gates.wait(sessionId, 'answer', service.gateWaitMs(flow), exec.signal, pending.id)",
+    "counter": "追问超时后会怎样？会返回超时结果，但过程中状态不可见。",
+    "validation": "静态阅读 index.js:1400–1470。",
+    "output": "未执行。",
+    "fix": "追问也调用 markGateRequested({ kind:\"answer\" })，并在超时/回答后清理。",
+    "regression": "补测试：追问期间 status.waiting.kind === \"answer\"。"
+  },
+  {
+    "id": "N21",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "保存失败只告诉界面，不告诉 Agent",
+    "plain": "「刚才没保存成功」这条信息，界面上有一块红色提示，但 Agent 调 flowgate_status 时看不到。于是 Agent 以为一切正常，继续往下做。",
+    "after": "status 输出里带 persist 状态；Agent 看到失败应先重试或停下。",
+    "tech": "lib/index.js:789 `persistError: flow.persistError ?? null` 只在界面 view 里；flowgate_status 的输出 schema（lib/index.js:990-1108）没有 persistProblem/persistError 三个字段。",
+    "locations": [
+      [
+        "lib/index.js",
+        789
+      ],
+      [
+        "lib/index.js",
+        990
+      ]
+    ],
+    "judge": "信息不对称：唯一能修复问题的一方（Agent 可以重试、可以缩小快照）拿不到信息，只能由人去点按钮。",
+    "trigger": "写盘失败后 Agent 调用 flowgate_status。",
+    "expected": "看到 persistError 并据此重试。",
+    "actual": "看不到，继续推进。",
+    "mechanism": "输出 schema 未包含持久化状态。",
+    "code": "// lib/index.js:789\npersistError: flow.persistError ?? null,",
+    "counter": "是否担心暴露内部错误给 Agent？这是必要信息，应结构化输出（code/message/at）。",
+    "validation": "对比 view 构造与 status schema 字段。",
+    "output": "未执行。",
+    "fix": "status 输出加 persist: { ok, code, message, at }，并在 tools 描述里提示「persist.ok=false 时应先重试」。",
+    "regression": "补测试：status schema 含 persist 字段且类型正确。"
+  },
+  {
+    "id": "N22",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "十秒内的两次退回被当成同一次，理由不同也忽略",
+    "plain": "防重复退回的机制是「十秒内退到同一阶段就跳过」。但它不看退回原因：第一次因为「测试失败」退、第二次因为「scope 缺口」退，第二次会被当成重复直接丢掉。",
+    "after": "幂等键应包含原因与触发方（reason + trigger + to），不同原因各算一次。",
+    "tech": "lib/decisions.js:952 `if (!reopenMessage && flow.stage === stage && lastRollback && lastRollback.to === stage && Date.now() - lastRollback.at < 10000) {`",
+    "locations": [
+      [
+        "lib/decisions.js",
+        952
+      ]
+    ],
+    "judge": "这类「过于粗糙的幂等」比没有幂等更糟：它静默丢弃真实的新信息，而且日志里看起来「一切正常」。",
+    "trigger": "10 秒内先 test-rejected 退到 S2，再 review-rejected 退到 S2。",
+    "expected": "两次都记录（第二次更新原因）。",
+    "actual": "第二次被跳过。",
+    "mechanism": "幂等键只有 stage + 10 秒窗口。",
+    "code": "// lib/decisions.js:952\nif (!reopenMessage && flow.stage === stage && lastRollback && lastRollback.to === stage && Date.now() - lastRollback.at < 10000) {",
+    "counter": "窗口可以缩短到 1 秒并加 reason 比对，误判概率极低。",
+    "validation": "静态阅读 decisions.js:930–980。",
+    "output": "未执行。",
+    "fix": "幂等键 = (to, reason, trigger)，窗口 3 秒；命中时仍追加一条 note 而不是完全丢弃。",
+    "regression": "补测试：同因同秒跳过、异因同秒记录。"
+  },
+  {
+    "id": "N23",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "门禁通过时写入的值不在幂等枚举里",
+    "plain": "门禁通过后，状态里记的是「带缺口通过」（accepted_with_gaps），但幂等检查只认另外四个值。于是「带缺口通过」这种最需要被认出来的状态，反而不会被识别为「已通过」。",
+    "after": "写入值与幂等枚举共用一份常量，不允许两边各写一份字符串。",
+    "tech": "lib/decisions.js:1651 只认 ['passed','skipped','risk_accepted','advisories_accepted']；lib/decisions.js:613 `record.gate = 'accepted_with_gaps'`。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        1651
+      ],
+      [
+        "lib/decisions.js",
+        613
+      ]
+    ],
+    "judge": "字符串枚举散落各处是这类问题的温床。合并报告里 N14 也涉及「带风险继续」的语义区分——同一个概念在不同位置用了不同词。",
+    "trigger": "带缺口通过 S2 后再次调用 flowgate_gate。",
+    "expected": "识别为已通过，返回幂等结果。",
+    "actual": "未识别，可能重复执行通过流程。",
+    "mechanism": "枚举与写入值不同步。",
+    "code": "// lib/decisions.js:1651\nconst passedGates = new Set(['passed', 'skipped', 'risk_accepted', 'advisories_accepted'])\n// lib/decisions.js:613\nrecord.gate = 'accepted_with_gaps'",
+    "counter": "可能有意为之？若如此应写注释说明，否则就是遗漏。",
+    "validation": "grep accepted_with_gaps 与 passedGates。",
+    "output": "两处字符串不一致，无注释说明。",
+    "fix": "定义 GATE_RESULT 常量对象，写入与判断共用；加测试断言「写入的每个值都在幂等集合里」。",
+    "regression": "补测试：枚举完备性（遍历写入点）。"
+  },
+  {
+    "id": "N24",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "「退回」只支持退到 S1 或 S2，传 S3 会静默变成 S2",
+    "plain": "调用退回时可以指定目标阶段，但代码只有两个分支：要么 S1，要么一律 S2。想退到 S3 重做评审，实际退到开发。",
+    "after": "支持退到任意更早阶段，或明确拒绝不支持的目标并报错。",
+    "tech": "lib/decisions.js:1702 `rollbackTo(next, to === 'S1' ? 'S1' : 'S2', backOrder, { record })`。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        1702
+      ]
+    ],
+    "judge": "静默改变用户意图是最难排查的一类：日志里写着 rollback to S2，用户说的是退到评审。",
+    "trigger": "S4 失败，用户要求退到 S3 重做评审。",
+    "expected": "退到 S3。",
+    "actual": "退到 S2，开发产物作废。",
+    "mechanism": "三元表达式只区分两种情况。",
+    "code": "// lib/decisions.js:1702\nrollbackTo(next, to === 'S1' ? 'S1' : 'S2', backOrder, { record })",
+    "counter": "也许 UI 只暴露了「退回开发」？但工具参数接受任意阶段，说明契约更宽。",
+    "validation": "grep rollbackTo 调用点与 to 参数来源。",
+    "output": "未执行。",
+    "fix": "校验 to ∈ {S1,S2,S3} 且必须早于当前阶段；不支持则报错而不是降级。",
+    "regression": "补测试：三种目标阶段各一例 + 非法目标报错。"
+  },
+  {
+    "id": "N25",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "Windows 短名与目录联接会让合法路径被误判越界",
+    "plain": "判断「这个目录是不是我批准的那个目录」时，系统只做字符串比较（Windows 下转小写）。但 Windows 有 8.3 短名（PROGRA~1）和目录联接（junction），同一个目录可以有多种写法，于是合法路径被拒。",
+    "after": "比较前统一 realpath，并在无法解析时给出「无法确认」而不是「越界」。",
+    "tech": "lib/scope.js:107 要求 requested 与 realpath 的 compareKey 完全相等；win32 只小写化，不展开短名。",
+    "locations": [
+      [
+        "lib/scope.js",
+        107
+      ]
+    ],
+    "judge": "与 N07 相反方向的问题：一个是该拒没拒，一个是该放没放。两者都源于「路径比较没有统一到一个函数」。",
+    "trigger": "工作区路径写 C:\\PROGRA~1\\repo，实际目录 C:\\Program Files\\repo。",
+    "expected": "识别为同一目录。",
+    "actual": "判越界，拒绝执行。",
+    "mechanism": "只做字符串归一，不做文件系统归一。",
+    "code": "// lib/scope.js:107\nconst same = compareKey(requested) === compareKey(realpathOf(requested))",
+    "counter": "短名场景少，但 CI/容器里常见；且 junction 在 Windows 开发机上很普遍（pnpm、npm link）。",
+    "validation": "静态阅读 scope.js:80–130。",
+    "output": "未执行。",
+    "fix": "统一用 fs.realpathSync.native 展开两侧；解析失败时返回「无法确认」而不是「越界」。",
+    "regression": "补测试：短名、junction、大小写、尾部斜杠四组。"
+  },
+  {
+    "id": "N26",
+    "priority": "P2",
+    "family": "B",
+    "state": "open",
+    "title": "跨工作区读流程时返回浅拷贝，两个视图共享同一份状态",
+    "plain": "hub 在内存里命中某个流程时，返回的是「复制了顶层字段」的对象，里面的阶段、评审、测试、scope 还是同一份引用。调用方改一下，就把正在跑的流程改了。",
+    "after": "跨工作区只读视图用深拷贝或不可变快照，任何写入都必须走正式的提交路径。",
+    "tech": "lib/hub.js:99-109 `return { flow: { ...flow, cwd }, live: true }`。",
+    "locations": [
+      [
+        "lib/hub.js",
+        99
+      ]
+    ],
+    "judge": "这是「只读视图其实可写」的典型。虽然目前调用方可能没改，但它把「跨工作区操作必须走审批」这条设计约束变成了君子协定。",
+    "trigger": "hub 列出成员流程后，界面读 stages 并（潜在）修改。",
+    "expected": "只读快照。",
+    "actual": "共享引用。",
+    "mechanism": "浅展开只复制一层。",
+    "code": "// lib/hub.js:99\nreturn { flow: { ...flow, cwd }, live: true }",
+    "counter": "如果所有消费方都只读，风险有限；但 routes.js 会把 view 直接序列化给前端，前端不改，服务端其它代码可能改。",
+    "validation": "静态阅读 hub.js:90–120。",
+    "output": "未执行。",
+    "fix": "返回 structuredClone(flow) 或专门的 toReadonlyView(flow)；live:true 只用于「这是活动流程」的标记。",
+    "regression": "补测试：修改返回值不影响原流程。"
+  }
+]

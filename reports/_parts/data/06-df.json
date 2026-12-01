@@ -1,0 +1,242 @@
+[
+  {
+    "id": "N35",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "被丢掉的评审发现只留下编号、级别和「缺什么」",
+    "plain": "评审报告里有些发现因为证据不全被丢弃。丢弃是对的，但系统只记住「第 3 条、CRITICAL、缺 line」——文件、摘要、证据全丢了。人想知道「到底丢了什么」只能重读原始报告。",
+    "after": "丢弃时保留原始摘要与文件，只在结论里标明「证据不足，不计入阻塞」。",
+    "tech": "lib/findings.js:229 `rejectedFindings.push({ index, severity: 合法值 ? 原值 : 'INVALID', missing })`。",
+    "locations": [
+      [
+        "lib/findings.js",
+        229
+      ]
+    ],
+    "judge": "这是「审计信息丢失」的小例子。评审的价值不只是「通过/不通过」，还包括「评审者看到了什么但没能证明」。",
+    "trigger": "一条 CRITICAL 发现缺 line。",
+    "expected": "保留摘要，提示「已发现但证据不足」。",
+    "actual": "只剩 { index, severity, missing }。",
+    "mechanism": "push 时只挑三个字段。",
+    "code": "// lib/findings.js:229\nrejectedFindings.push({ index, severity: valid ? severity : 'INVALID', missing })",
+    "counter": "保留全文可能撑大快照。可截断到 200 字。",
+    "validation": "静态阅读 findings.js:210–240。",
+    "output": "未执行。",
+    "fix": "保留 { index, severity, missing, file, summary(截断), reason }，并在 S3 报告里单列「未计入的发现」。",
+    "regression": "补测试：被拒发现含 summary 且长度受限。"
+  },
+  {
+    "id": "N36",
+    "priority": "P2",
+    "family": "D",
+    "state": "open",
+    "title": "任何被拒的命令都会自动进「待补录」队列，不管是谁提的",
+    "plain": "Agent 跑了一条 scope 外的命令被拒，系统会自动把它加进「需要补录」的清单。问题在于：这个清单原本是给用户看「你的 scope 漏了什么」的，现在混进了 Agent 随便试的命令。",
+    "after": "只有 Agent 显式声明「这条命令是完成该 AC 必需的」才进队列，并附上用途与 AC 关联。",
+    "tech": "lib/guard.js:566 rememberDeniedCommand —— 拒绝时无条件入队；队列条目无来源标记。",
+    "locations": [
+      [
+        "lib/guard.js",
+        566
+      ]
+    ],
+    "judge": "队列的可信度决定了补录环节的质量。混入噪音后，用户会习惯性全部拒绝或全部同意，两种情况都不好。",
+    "trigger": "Agent 连续试探 curl、rm、git push 被拒。",
+    "expected": "不自动入队，或入队时标记来源与次数。",
+    "actual": "三条都进待补录清单。",
+    "mechanism": "拒绝即入队。",
+    "code": "// lib/guard.js:566\nrememberDeniedCommand(flow, command)",
+    "counter": "自动入队确实降低了「漏命令」的概率。折中是入队但标记 source:\"guard-auto\"，并允许用户一键清空。",
+    "validation": "grep rememberDeniedCommand 调用点。",
+    "output": "仅 guard.js:566 一处。",
+    "fix": "入队时带 { source, count, firstAt, lastAt }；界面分组显示「Agent 自动记录」与「显式申请」。",
+    "regression": "补测试：同命令重复拒绝只累加 count。"
+  },
+  {
+    "id": "N37",
+    "priority": "P3",
+    "family": "D",
+    "state": "open",
+    "title": "「命令太宽」和「条目太多」用了同一个错误码",
+    "plain": "两个不同的拒绝原因（命令写得太宽、清单条目太多）返回同一个 code。前端想给出不同建议时无法区分，Agent 也学不到正确改法。",
+    "after": "两个原因两个 code，并各自带可操作的修改建议。",
+    "tech": "lib/acceptance.js:371 与 lib/acceptance.js:384 都用 over-broad-command。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        371
+      ],
+      [
+        "lib/acceptance.js",
+        384
+      ]
+    ],
+    "judge": "低优先级，但错误码是 Agent 自我修正的唯一输入，混用等于让它猜。",
+    "trigger": "scope 里写 `npm *` 或写 200 条命令。",
+    "expected": "分别得到 command-too-broad / too-many-commands。",
+    "actual": "都是 over-broad-command。",
+    "mechanism": "复制粘贴的错误码。",
+    "code": "// lib/acceptance.js:371\nreturn problem('over-broad-command', ...)\n// lib/acceptance.js:384\nreturn problem('over-broad-command', ...)",
+    "counter": "影响很小，但改起来也最便宜。",
+    "validation": "grep over-broad-command。",
+    "output": "两处。",
+    "fix": "拆成两个 code，并补进错误码文档。",
+    "regression": "补测试：两个 code 各自命中。"
+  },
+  {
+    "id": "N38",
+    "priority": "P3",
+    "family": "D",
+    "state": "open",
+    "title": "评审角度自报的结论与派生结论冲突时，只记一笔不提示",
+    "plain": "评审者自己写「这个角度通过」，但系统从发现里算出来是「有阻塞」。系统把冲突记在一个字段里，界面上不提示，用户看到的是其中一边。",
+    "after": "冲突时以派生结论为准并显著提示，或直接拒绝这份报告。",
+    "tech": "lib/decisions.js:241 写 normalized.verdictConflict，无 UI 呈现。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        241
+      ]
+    ],
+    "judge": "自报与派生的关系应该只有一个方向：派生优先。留一个「冲突」字段但不展示，等于把矛盾藏起来。",
+    "trigger": "角度写 verdict:\"pass\"，但发现里有 CRITICAL。",
+    "expected": "判 blocking 并提示冲突。",
+    "actual": "记录冲突字段，界面按自报显示 pass。",
+    "mechanism": "两条结论都保留，取哪条由消费方决定。",
+    "code": "// lib/decisions.js:241\nnormalized.verdictConflict = declared !== derived ? { declared, derived } : null",
+    "counter": "需确认界面是否读了 verdictConflict（client.js 未见）。",
+    "validation": "grep verdictConflict。",
+    "output": "lib/decisions.js:241 定义，client.js 未引用。",
+    "fix": "派生结论优先；冲突时在报告顶部加红色提示，并要求重新提交。",
+    "regression": "补测试：冲突场景最终结论为 blocking。"
+  },
+  {
+    "id": "N39",
+    "priority": "P1",
+    "family": "D",
+    "state": "open",
+    "title": "自动通过模式下遇到 scope 缺口直接抛异常",
+    "plain": "fast 档的「自动通过」在 S1 直接批准需求文档，但没有带上「接受 scope 风险」这个参数。只要 scope 体检发现缺口，底层就抛异常——自动通过不是「自动判断」，而是「撞上就崩」。",
+    "after": "自动通过遇到缺口时应停下并请求人工确认（或按配置降级为手动），而不是抛异常。",
+    "tech": "lib/decisions.js:393 `if (kind === 'doc') decideDoc(service, flow, sessionId, 'approve', { auto: true })`；lib/decisions.js:1524 `if (risks.length && options.acceptScopeRisks !== true) { ... throw ... }`。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        393
+      ],
+      [
+        "lib/decisions.js",
+        1524
+      ]
+    ],
+    "judge": "自动通过是 fast 档的核心卖点。它在最常见的场景（小项目 scope 必然有缺口）里直接崩，用户看到的是一个异常而不是一个选择。",
+    "trigger": "fast 档、scope 里有一条 AC 没写验证方式，点「自动通过」。",
+    "expected": "停下并提示「有 1 处缺口，是否仍要通过」。",
+    "actual": "抛异常，流程停在中间态。",
+    "mechanism": "自动路径调用 decideDoc 时未传 acceptScopeRisks，而 decideDoc 把「有风险未接受」实现为 throw。",
+    "code": "// lib/decisions.js:393\ndecideDoc(service, flow, sessionId, 'approve', { auto: true })\n// lib/decisions.js:1524\nif (risks.length && options.acceptScopeRisks !== true) {\n  throw new Error('scope 存在缺口，需人工确认')",
+    "counter": "抛异常可能是为了「绝不静默接受风险」。方向对，但表达方式错：应该返回一个需要确认的结果。",
+    "validation": "静态阅读 decisions.js:380–400 与 1490–1540。",
+    "output": "未执行。",
+    "fix": "auto 路径改为返回 { decision:\"needs-confirmation\", risks }；界面把缺口列出来，一键接受后重试。",
+    "regression": "补测试：fast 档遇缺口返回确认请求，不抛异常。"
+  },
+  {
+    "id": "N40",
+    "priority": "P1",
+    "family": "F",
+    "state": "open",
+    "title": "S1 不生成任何候选：命令、文件、验收标准全靠人手写",
+    "plain": "项目里有探测能力：读 package.json、找测试框架、识别 tsconfig、解析可执行文件。但这些信息只被用来「检查你写的东西有没有问题」，从来没有被用来「先给你一版草稿」。于是每次开新流程，用户都要从零手写命令清单和验收标准。",
+    "after": "S1 打开时给出建议：命令清单草案、可能要改的文件、每条 AC 的验证命令候选；用户改一改就能用。",
+    "tech": "lib/profile.js 的 projectProfile(cwd) 返回 { hasPackageJson, scripts, testRunners, hasTsConfig, hasMakefile, ecosystems, resolveExecutable }，识别 8 种 runner；但只被 lib/decisions.js:1330、lib/decisions.js:1515、lib/flow.js:866、lib/index.js:1719 调用，用途全是 scopeReadiness 的风险计算。全库 grep「候选/candidate」没有一处是「从 profile 生成候选」。",
+    "locations": [
+      [
+        "lib/profile.js",
+        1
+      ],
+      [
+        "lib/decisions.js",
+        1330
+      ],
+      [
+        "lib/flow.js",
+        866
+      ]
+    ],
+    "judge": "这是旧优化报告 P0 第 1 项，至今未实现。它同时解决三件事：小任务太麻烦（N78）、命令清单总漏（N36）、AC 写不出来。探测能力已经写好了，只差把结果变成草稿。",
+    "trigger": "新开一个 Node 项目，进入 S1。",
+    "expected": "看到「建议命令：npm test / npm run build」与「建议 AC：单元测试通过」。",
+    "actual": "空白表单，用户手写。",
+    "mechanism": "profile 只做校验不做生成。",
+    "code": "// lib/profile.js（只读探测）\nexport function projectProfile(cwd) {\n  return { hasPackageJson, scripts, testRunners, hasTsConfig, ... }\n}\n// 调用点全部是 scopeReadiness 的风险计算，没有一处生成候选",
+    "counter": "自动生成可能带来错误建议？给「建议」而非「已填」，并标明来源（package.json scripts.test）。",
+    "validation": "grep projectProfile 全部调用点；grep candidate 全部命中。",
+    "output": "调用点 4 处，均为风险计算；无候选生成。",
+    "fix": "新增 suggestScope(profile)：从 scripts 提取 test/build/lint 命令、从 testRunners 提取运行方式、从 tsconfig/Makefile 提取检查命令；在 S1 的 doc 里以「建议」形式展示，一键采纳。",
+    "regression": "补测试：有 package.json 的项目返回 ≥1 条命令建议；空目录返回空数组而不是抛错。"
+  },
+  {
+    "id": "N41",
+    "priority": "P1",
+    "family": "F",
+    "state": "open",
+    "title": "没有任何导出：报告只能在沙箱 iframe 里看，复制不出来",
+    "plain": "需求文档以沙箱 iframe 渲染，评审报告是纯文本段落，全库没有复制按钮、没有下载、没有导出 Markdown 或 JSON。想把一次流程的结论发给同事，只能截图。",
+    "after": "每条结论都能一键复制；整份流程能导出为 Markdown 或 JSON（含证据、命令、结论），可直接贴进 PR 或工单。",
+    "tech": "lib/client.js 全文无 navigator.clipboard / Blob / createObjectURL / download；lib/client.js:4511 需求文档用 `h(iframe, { sandbox: '', srcDoc: view.doc.html })` 渲染，沙箱切断整篇复制；findingEvidenceLines（lib/client.js:2735）也是纯文本无复制入口。",
+    "locations": [
+      [
+        "lib/client.js",
+        4511
+      ],
+      [
+        "lib/client.js",
+        2735
+      ]
+    ],
+    "judge": "报告的价值取决于它能不能离开工具。现在它离不开——这是「流程产物可携带」这条需求（N81）的正面反面：不导出，就等于把结论锁在一个只有当前用户能看到的界面里。",
+    "trigger": "想复制评审报告的某条发现。",
+    "expected": "点一下复制该条（含文件、行号、证据）。",
+    "actual": "只能手动选中，iframe 里连选中都难。",
+    "mechanism": "从未实现导出层。",
+    "code": "// lib/client.js:4511\nh(iframe, { sandbox: '', srcDoc: view.doc.html })",
+    "counter": "可以用 iframe 的 srcdoc 加「复制全文」按钮？沙箱下需 allow-same-origin 才能读内容，等于削弱隔离。更好的做法是服务端同时提供纯文本版本。",
+    "validation": "grep clipboard/Blob/download 于 lib/client.js。",
+    "output": "0 命中。",
+    "fix": "1) 服务端生成 report.md / report.json 并提供路由；2) 界面加「复制本段」「导出全部」；3) 需求文档同时保留 markdown 源文，供复制。",
+    "regression": "补测试：导出内容包含全部 AC、发现、命令与结论；复制按钮在无 clipboard 权限时降级为手动选择。"
+  },
+  {
+    "id": "N42",
+    "priority": "P1",
+    "family": "F",
+    "state": "open",
+    "title": "评审子代理串行执行，且没有整体超时",
+    "plain": "strict 档一次评审要跑四个角度，四个子代理是排队跑的，不是一个接一个地起。更麻烦的是没有总超时：任何一个子代理卡住，整轮评审就无限期挂着。",
+    "after": "角度并发执行（有并发上限），整体有预算（比如 10 分钟）；超时的角度标记为未完成并降级，而不是让整轮挂住。",
+    "tech": "lib/subagents.js:489-530（失败降级）、:586-614（方向级降级）；`if (result?.stopReason !== 'completed') throw new Error('子代理未正常结束（' + ... + '）')`。",
+    "locations": [
+      [
+        "lib/subagents.js",
+        489
+      ],
+      [
+        "lib/subagents.js",
+        586
+      ]
+    ],
+    "judge": "「串行 + 无超时」在 strict 档里是双重打击：慢，而且可能永远不返回。四个角度串行的耗时是并发的四倍，这是用户能直接感知的。",
+    "trigger": "strict 档 S3，四个角度里第三个子代理卡住。",
+    "expected": "其余角度完成，第三个标记超时并降级。",
+    "actual": "整轮挂住直到宿主超时。",
+    "mechanism": "串行 await + 单点异常抛出 + 无整体 deadline。",
+    "code": "// lib/subagents.js:489\nfor (const angle of angles) {\n  const result = await runAngle(angle)\n  if (result?.stopReason !== 'completed') throw new Error('子代理未正常结束（' + (result?.stopReason ?? '缺少 stopReason') + '）')\n}",
+    "counter": "并发可能触发宿主的并发限制？应可配置并发度（默认 2–3）。",
+    "validation": "静态阅读 subagents.js:460–620。",
+    "output": "未执行。",
+    "fix": "1) 角度并发（Promise.allSettled，并发上限可配）；2) 整体 deadline（默认 10 分钟），到期未完成的标记 timeout 并降级；3) 单角度异常不再抛出整轮。",
+    "regression": "补测试：一个角度卡住时其余照常完成、整体在 deadline 内返回。"
+  }
+]

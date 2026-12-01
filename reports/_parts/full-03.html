@@ -1,0 +1,163 @@
+
+<h2>7. 目标形态：一条链路</h2>
+<p>把用户要的东西画出来，其实只有一条线。它比四阶段短得多，但保留了四阶段真正有价值的部分。</p>
+
+<h3>7.1 链路</h3>
+<div class="overview">
+<p><strong>你写一段话</strong><br>
+　↓<br>
+<strong>读代码 ↔ 问问题</strong>（多轮往返，一问一答；默认单选，可开多选）<br>
+　↓<br>
+<strong>复述</strong>：做什么 / 不做什么 / 怎么算做完<br>
+　↓<br>
+<strong>你确认或纠正</strong>　←　唯一必须由你拍板的地方<br>
+　↓<br>
+<strong>执行</strong>（越界即停）<br>
+　↓<br>
+<strong>出口</strong>：diff 说明 + 测试报告</p>
+</div>
+<p>这条线上你只出现两次：<strong>确认理解</strong>、<strong>看结果</strong>。中间的读代码、提问、动手、自检，全是 Agent 自己的事。</p>
+<p>注意「读代码 ↔ 问问题」是一个<strong>循环</strong>，不是一次。用户自己说得很清楚：「我写一段话 → 读代码 ↔ 问问题 → 复述，读代码和问问题过程肯定会有多次往返。」这是设计上的关键约束：<strong>不许先问完所有问题再读代码，也不许先读完代码再问</strong>——每读一段代码就可能发现一个新问题，每个回答又可能指向新的代码。这两个动作必须交织。</p>
+
+<h3>7.2 S1 从「需求文档阶段」变成「对齐循环」</h3>
+<p>这是整套改动里最实质的一条。现在的 S1 是一个<strong>生产阶段</strong>：产出需求文档 + 三份清单，条件是「文档写完、清单齐、没有开放问题」。目标形态里，S1 是一个<strong>对齐循环</strong>：</p>
+<div class="tablewrap"><table><thead><tr><th></th><th>现在</th><th>目标</th></tr></thead><tbody>
+<tr><td>循环在做什么</td><td>生产一份需求文档</td><td>让 Agent 理解对，并证明自己理解对</td></tr>
+<tr><td>退出条件</td><td>文档写完 + 三份清单齐 + <strong>没有开放问题</strong></td><td><strong>复述被确认为对</strong></td></tr>
+<tr><td>「还有疑问」意味着</td><td><strong>失败</strong>，宿主拒绝提交</td><td>正常，继续循环</td></tr>
+<tr><td>需求文档的地位</td><td>用户要审阅的产物</td><td><strong>副产品</strong>（S2 要读、S4 要对照，但不需要用户审）</td></tr>
+<tr><td>用户在这个阶段做什么</td><td>回答问题、填 scope、写验收标准</td><td>回答 + <strong>判断复述对不对</strong></td></tr>
+</tbody></table></div>
+<p><strong>为什么要改退出条件？</strong>因为现在的条件把「还有疑问」定义成了失败——<code>open_questions</code> 非空就拒绝提交（<a href="#N20">N20</a> 相关，代码在 <code>lib/index.js</code> 的 <code>flowgate_doc</code> 描述里）。Agent 为了能提交，只有两条路：<strong>要么把所有疑问都问完</strong>（问到用户烦），<strong>要么把疑问写成空话</strong>（信息为零）。这两条路都通向「问得太多」和「问得没用」。改成「复述被确认」之后，疑问在循环里自然消化，不需要靠一个字段来卡。</p>
+
+<h3>7.3 复述必须包含三部分</h3>
+<p>用户对「理解对了」的判断标准是<strong>复述</strong>，而复述要有用，必须包含三件事：</p>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>为什么必须有</th></tr></thead><tbody>
+<tr><td><strong>做什么</strong></td><td>这次要达成的结果，用用户的语言</td><td>这是最基本的。但它单独存在时几乎没用——「加一个导出按钮」这种复述谁都会说。</td></tr>
+<tr><td><strong>不做什么</strong></td><td>明确排除的范围，具体到文件或函数，并说明<strong>为什么它看起来相关但这次不动</strong></td><td><strong>这是筛出真理解的唯一有效项。</strong>没读过代码的人写不出有信息量的排除项。</td></tr>
+<tr><td><strong>怎么算做完</strong></td><td>可执行的验收条件：跑什么命令、看什么输出、哪些边界必须覆盖</td><td>它是出口的输入。没有它，最后的测试报告只能是一句「通过了」。</td></tr>
+</tbody></table></div>
+<p>第二项是整套设计的<strong>支点</strong>，值得多说两句。</p>
+<p>要求写「不做什么」很容易被应付——模型完全可以写「我不打算改动 README」来满足格式。<strong>格式合规，信息为零。</strong>所以 prompt 约束不能写「要有排除项」，必须写：</p>
+<div class="overview">
+<p>「排除项必须<strong>具体到文件和函数</strong>，并说明<strong>为什么它看起来相关、但这次不动</strong>。写不出理由的排除项等于没写。」</p>
+</div>
+<p>这条要求比格式要求难满足得多，也正因为难，它才筛得出真理解。比如：</p>
+<ul>
+<li><strong>无信息</strong>：「不动 README」「不改测试」「不做需求以外的事」</li>
+<li><strong>有信息</strong>：「这次不动 <code>lib/client.js</code> 里的渲染逻辑，只改数据层——因为按钮的位置问题出在数据源的字段顺序，改渲染会连带影响另外三个视图」</li>
+</ul>
+<p>第二种必须读过代码、并且理解了改动的影响面才写得出来。<strong>这就是为什么「读代码」必须在「复述」之前。</strong></p>
+
+<h3>7.4 提问的统一模型</h3>
+<p>用户对提问的要求可以归纳成一句：<strong>两个入口，一个功能集。</strong></p>
+<div class="tablewrap"><table><thead><tr><th>维度</th><th>要求</th><th>来源</th></tr></thead><tbody>
+<tr><td>形态</td><td>工作台用自建卡片、会话里用原生提问，但<strong>功能必须一样</strong></td><td>「工作台用自建、会话里用原生，但功能上必须一样」</td></tr>
+<tr><td>等价性</td><td>工作台的回答和会话里的回答<strong>等价</strong>——答案选项、推荐、排序、多选都要一致</td><td>「答案选项、推荐、排序、能否多选都要一致」</td></tr>
+<tr><td>样式</td><td><strong>最次要</strong>，可以各自适配</td><td>「样式最次要」</td></tr>
+<tr><td>多选</td><td><strong>都支持</strong></td><td>「都支持多选」</td></tr>
+<tr><td>一次多问</td><td><strong>结构上支持</strong>，但流程运行期<strong>默认约束成一问</strong></td><td>「结构上支持，流程运行期默认约束成一问」</td></tr>
+<tr><td>推荐位</td><td>原生只能编码进文本，<strong>返回时要剥离</strong>，否则同一答案在两个入口变成两个值</td><td>「推荐位编码进文本、返回时剥离」</td></tr>
+<tr><td>时机</td><td><strong>任何阶段都能问</strong>，不只是 S1</td><td>「真正该统一的是任何阶段都能问」</td></tr>
+</tbody></table></div>
+<p>「任何阶段都能问」这条最容易被低估。现在 <code>flowgate_ask</code> 锁死在 S1（<code>lib/index.js</code> 里 <code>if (flow.stage !== 'S1') throw</code>），意味着 S2/S3 阶段 Agent 想问一句「这里我理解得对吗」都不行——它只能猜，或者等下一个门禁让人自己看出来。<strong>用户对 S2/S3 的难受，很大一部分来自这里：他能看到的只有结果，看不到理解过程，也没有让 Agent 停下来问一句的通道。</strong></p>
+
+<h3>7.5 出口</h3>
+<p>用户说得很直接：「我能接受最后只看 diff 和测试结果，但是前提是 diff 有说明、测试结果够详细且易读。」</p>
+<p>这句话把出口拆成了两件必须做的事：</p>
+<div class="tablewrap"><table><thead><tr><th>产物</th><th>必须包含</th><th>面向谁</th></tr></thead><tbody>
+<tr><td><strong>diff 说明</strong></td><td>改了什么、为什么这么改、哪里拿不准、哪些刻意没动</td><td>产品经理视角的人</td></tr>
+<tr><td><strong>测试报告</strong></td><td>每条验收条件对应哪条命令、退出码、覆盖了哪些边界、<strong>哪些没覆盖</strong></td><td>同上</td></tr>
+</tbody></table></div>
+<p>两条要求里的关键词都是<strong>「没覆盖」「拿不准」</strong>——也就是说，出口的价值不在于证明「都对了」，而在于<strong>诚实地标出哪里不确定</strong>。一个只报喜的出口，和现在的门禁签字没有区别。</p>
+
+<h2>8. 七项变化，逐条对照</h2>
+<p>把目标形态和现状摊开对比，差别集中在七个地方。每一条都写清「现在什么样」「改成什么样」「为什么」。第 9 章再把它们落到具体代码。</p>
+
+<h3>8.1 S1 的退出条件：从「文档写完」到「复述被确认」</h3>
+<p><strong>现在：</strong><code>flowgate_doc</code> 必填 <code>html</code> / <code>scope</code> / <code>decisions</code> / <code>assumptions</code> / <code>open_questions</code>。<strong>没有一个字段是「我理解你要做什么」。</strong>复述从来没有进入产品契约——它只是 Agent 碰巧会在对话里说的一句话，说了也没人校验。</p>
+<p><strong>改成：</strong>增加一个必填的<strong>复述字段</strong>，包含三段：做什么、不做什么、怎么算做完。门禁的通过条件变成「用户确认这段复述」。<code>open_questions</code> 从「必须为空」改成「可以非空，但要说明每条疑问为什么现在不需要解决」。</p>
+<p><strong>为什么：</strong>因为这是唯一一个<strong>用户判断得动、Agent 也必须先读代码才写得出来</strong>的校验点。它同时解决了三个问题：用户不用写文档了（省心）、Agent 必须先理解再动手（补盲）、有疑问不必硬憋（不再逼问）。</p>
+
+<h3>8.2 提问：从「S1 专用的自建卡片」到「一个对象，两个投影」</h3>
+<p><strong>现在：</strong>两套实现。工作台走 <code>flowgate_ask</code> 自建卡片（<code>lib/client.js</code> 里渲染），会话里走原生 <code>ask_user_question</code>。两者的选项结构、推荐位表达、多选支持、返回格式都不同——用户的要求是「功能一样即可，样式最次要」，而现在连功能都不一样。</p>
+<p><strong>改成：</strong>一个<strong>问题对象</strong>是唯一真相，工作台卡片和会话气泡只是它的两个渲染投影：</p>
+<ul>
+<li>对象里有 <code>questions</code> 数组（结构上支持多问），但流程运行期默认只放一问。</li>
+<li>每个选项带 <code>is_recommended</code> 布尔位，而不是外部传一个下标。调原生时把它编码进 label（如追加「（推荐）」），<strong>返回时剥离后缀</strong>——否则同一个答案在两个入口会变成两个不同的值。</li>
+<li>多选是选项级属性，两个入口都支持。</li>
+<li>阶段限制去掉：任何阶段都能问。</li>
+</ul>
+<p><strong>为什么：</strong>因为「两个入口功能不一致」会直接毁掉信任——用户在工作台选了一个答案，回到会话里 Agent 收到的却是另一种形式，两边对不上，他会开始怀疑到底哪个算数。</p>
+
+<h3>8.3 复述进契约，而不是靠 prompt 自觉</h3>
+<p><strong>现在：</strong>复述是 Agent 的自选动作。它心情好会说一句「我理解你要做的是……」，心情不好直接开工。用户想确认也没地方确认。</p>
+<p><strong>改成：</strong>复述是<strong>必填字段</strong>，是门禁的输入，是用户唯一要读的那段话。同时用 prompt 约束它的质量（排除项要具体到文件、要说明理由）。</p>
+<p><strong>为什么：</strong>用户判断「理解对了」的唯一信号就是复述。如果复述不在契约里，这个信号就永远只是运气。</p>
+
+<h3>8.4 范围：从「用户填 scope.json」到「从复述派生」</h3>
+<p><strong>现在：</strong>scope.json 是用户在 S1 里填的，包含能改的文件、能跑的命令、验收标准。<strong>这是「让用户生产信息」的最典型例子</strong>——用户得先知道这个改动会碰哪些文件，而他往往正是不知道才来找插件的。</p>
+<p><strong>改成：</strong>Agent 先读代码，把「要动的文件」「要跑的命令」写进复述的「做什么」里，把「不动的文件」写进「不做什么」里，<strong>由复述自动派生 scope</strong>。用户只需要看一眼说「对」或者「这里不对」。</p>
+<p><strong>为什么：</strong>这把成本从「生产」降到了「校验」。生产一份准确的文件清单需要读代码，而用户没读；校验一份清单只需要看一遍，用户能做。同一份信息，生产者从用户换成 Agent，成本降一个数量级，准确率还更高。</p>
+
+<h3>8.5 门禁：从四道签字到一次确认 + 一个出口</h3>
+<p><strong>现在：</strong>S1 批准文档、S2 确认理解、S3 逐条判断评审发现、S4 确认测试结果。四道门禁，20–40 次人工决定。</p>
+<p><strong>改成：</strong>只剩两处必须由人参与——<strong>确认复述</strong>（入口）和<strong>看出口</strong>（diff 说明 + 测试报告）。S2/S3/S4 从「阶段门禁」降级为 Agent 的内部动作：它照样要做，但不再要求人签字。</p>
+<p><strong>为什么：</strong>第 3 章已经算过：S2/S3 的门禁没有信息增量，它们的决定只是把「我没把握」变成「你签过字了」。去掉它们，用户省下的是时间，Agent 损失的是零。</p>
+<p><strong>会不会失控？</strong>不会——因为 scope 还在。越界即停这条规则替代了门禁的部分功能：不是「每步问你要不要」，而是「一旦超出复述里说的范围就停下来问你」。</p>
+
+<h3>8.6 出口：从「通过」标记到「能读的交付物」</h3>
+<p><strong>现在：</strong>流程结束留下一个「通过」的标记和一堆留在 <code>.dsh-flowgate/</code> 里的数据。没有导出（<a href="#N41">N41</a>），没有总结（<a href="#N80">N80</a>），交接只有一句话（<a href="#N78">N78</a>）。</p>
+<p><strong>改成：</strong>出口是两样<strong>能读、能带走</strong>的东西：diff 说明（改了什么/为什么/哪里拿不准/哪些没动）和测试报告（每条验收条件对应命令、退出码、覆盖与未覆盖边界）。</p>
+<p><strong>为什么：</strong>用户接受「只看出口」，前提是出口能让他放心。一个只写「已通过」的出口，和没有出口一样。</p>
+
+<h3>8.7 用户角色：从生产者到校验者</h3>
+<div class="tablewrap"><table><thead><tr><th></th><th>现在</th><th>目标</th></tr></thead><tbody>
+<tr><td>你写什么</td><td>一段话 + 需求文档 + scope.json + 验收标准</td><td>一段话</td></tr>
+<tr><td>你判断什么</td><td>文档写全了吗、scope 对吗、评审发现成立吗、测试过了吗</td><td>复述对吗、结果能接受吗</td></tr>
+<tr><td>你出现几次</td><td>20–40 次</td><td>2 次（外加越界时的例外）</td></tr>
+<tr><td>你的成本类型</td><td>生产信息</td><td>校验信息</td></tr>
+</tbody></table></div>
+<p>这张表是整份报告最核心的一张。<strong>省心不是靠减少功能，是靠改变用户承担的角色</strong>——从「你要说清楚」变成「你只要说对不对」。</p>
+
+<h2>9. 落到代码：改哪几处</h2>
+<p>这套形态不是重写。它主要落在四个地方，而且大部分是「放开限制」而不是「新增机制」——因为插件里该有的东西基本都有，只是被锁住了。</p>
+
+<h3>9.1 契约层：让复述成为必填</h3>
+<div class="tablewrap"><table><thead><tr><th>位置</th><th>现在</th><th>改成</th></tr></thead><tbody>
+<tr><td><code>lib/index.js</code> 的 <code>flowgate_doc</code> 定义（约 1642 行）</td><td><code>required: ['html','scope','decisions','assumptions','open_questions']</code></td><td>增加 <code>understanding</code>（复述），并把它设为必填；<code>open_questions</code> 允许非空</td></tr>
+<tr><td>同上，<code>open_questions</code> 的描述（约 1562 行）</td><td>「非空说明共识还没达成，宿主会拒绝这次提交」</td><td>「非空表示还有疑问，请在复述里说明这些疑问为什么不影响本次开工」</td></tr>
+<tr><td>同上，字段长度上限（约 1422 行）</td><td><code>question</code> 500 字符、<code>context</code> 1000 字符</td><td>复述是长文本，需要独立的字段与更大的上限（建议 4000 字符以上）</td></tr>
+</tbody></table></div>
+<p>注意第三行：<strong>不能把复述塞进「问题」通道</strong>。现有 <code>question</code> 字段上限 500 字符，一段像样的复述（做什么 + 不做什么 + 怎么算做完，还要带理由）写不进去。硬塞进去的结果是复述被压缩成一句空话——这正好是现在的毛病。</p>
+
+<h3>9.2 提问层：放开阶段，统一结构</h3>
+<div class="tablewrap"><table><thead><tr><th>位置</th><th>现在</th><th>改成</th></tr></thead><tbody>
+<tr><td><code>lib/index.js</code> 约 1416 行</td><td><code>if (flow.stage !== 'S1') throw new Error('追问只在 S1 需求分析阶段进行…')</code></td><td>去掉阶段限制，任何阶段可问</td></tr>
+<tr><td><code>lib/index.js</code> 约 1456 行</td><td><code>await service.gates.wait(sessionId, 'answer', …)</code> —— 阻塞等待 + 问题 id 校验</td><td><strong>保留</strong>。这个语义和原生 <code>ask_user_question</code> 天然一致，是「两个入口可等价」的技术前提</td></tr>
+<tr><td><code>lib/client.js</code> 约 1870 行</td><td><code>(option?.label ?? '选项 ' + (index+1)) + (index === recommended ? '（推荐）' : '')</code></td><td>改为读选项自身的 <code>is_recommended</code>，不再依赖外部下标</td></tr>
+<tr><td><code>lib/guard.js</code> 约 39 行</td><td><code>'ask_user_question'</code> 在 <code>PASSIVE_TOOLS</code> 白名单里</td><td><strong>保留</strong>。这条已经对了——插件本来就允许 Agent 调原生提问，只是用户不知道</td></tr>
+<tr><td><code>lib/routes.js</code> 约 269 行</td><td><code>askWakeText()</code> —— 等待超时后用户仍可点选，靠一条跟进消息告诉 Agent</td><td><strong>保留</strong>。这是防止「用户点晚了、Agent 又重问一遍」的关键机制</td></tr>
+</tbody></table></div>
+<p>这一组改动里，<strong>有三条是「保留」</strong>。这说明提问的基础设施其实已经建好了，缺的是两件小事：放开阶段限制、统一推荐位的表达。这也是为什么第 12 章把它排进第一步——改动小、收益直接。</p>
+
+<h3>9.3 范围层：从复述派生</h3>
+<p>现在 scope 是用户填的 JSON。改成派生之后，流程是：Agent 读代码 → 写复述（含「要动的文件」和「不动的文件」）→ 从复述生成 scope → 用户确认 → 冻结。</p>
+<p>这不需要新机制，因为 <strong>scope 冻结与越界拦截的逻辑已经存在</strong>，只是输入源从「用户手填」换成「复述派生」。改动集中在 S1 的产物组装，不碰 <code>lib/guard.js</code> 的拦截逻辑。</p>
+
+<h3>9.4 出口层：生成能读的交付物</h3>
+<p>这一块是<strong>真正需要新写</strong>的，因为现在完全没有：</p>
+<ul>
+<li><strong>diff 说明</strong>：从账本里已有的变更记录生成，模板固定四段（改了什么 / 为什么 / 哪里拿不准 / 哪些没动）。</li>
+<li><strong>测试报告</strong>：从 S4 已有的验收证据生成，但要把「覆盖了什么」和「没覆盖什么」并列写出来，而不是只列通过的项。</li>
+<li><strong>导出</strong>：这两样东西要能写进仓库（比如 <code>reports/</code> 下），而不是只在 GUI 里看（<a href="#N41">N41</a>）。</li>
+</ul>
+
+<h3>9.5 不需要动的部分</h3>
+<p>为避免误解，明确列出<strong>这次不改</strong>的东西：</p>
+<ul>
+<li><strong>账本与审计流水</strong>：它们是「可证明性」的载体，要留着。</li>
+<li><strong>scope 冻结与越界拦截</strong>：机制对，只换输入源。</li>
+<li><strong>不变量文档与验证文档</strong>：这是项目自己的工程资产，和产品形态无关。</li>
+<li><strong>门禁的底层等待机制</strong>：四道变两道是「少用」，不是「拆掉」——保留能力，以后需要时可以开。</li>
+</ul>

@@ -1,0 +1,262 @@
+[
+  {
+    "id": "N67",
+    "priority": "P1",
+    "family": "C",
+    "state": "open",
+    "title": "改一行文案也要走完四阶段，没有「轻量通道」",
+    "plain": "插件只提供一种形态：四阶段全流程。哪怕只是把按钮文案改个词，也要走 S1 写需求文档、冻结 scope、S2 开发、S3 评审、S4 测试。虽然叫「小功能快速开发」的 fast 档位，但它只是把评审角度从四个减到两个，四道门禁一道不少。用户遇到小任务时只有两个选择：忍受完整流程，或者关掉插件。",
+    "after": "除 fast/strict 之外提供一条真正的轻量通道（例如只做「改动 + 自检」，不生成需求文档、不冻结 scope），或者允许按任务体量裁剪阶段。",
+    "tech": "lib/stages.js:18 STAGES 固定四阶段、lib/stages.js:26 NEXT_STAGE 线性推进；PRESETS（stages.js:103-122）只调 angles/directions/grillDepth，不动阶段数与门禁数。lib/index.js:533-536 同一会话已有未结束流程就抛错，小任务也无法「顺手起一条」。",
+    "locations": [
+      [
+        "lib/stages.js",
+        18
+      ],
+      [
+        "lib/stages.js",
+        103
+      ],
+      [
+        "lib/index.js",
+        533
+      ]
+    ],
+    "judge": "这是全篇最影响「用不用得下去」的一条。流程的价值与任务的体量必须匹配：四阶段对一次跨模块重构是保护，对改一句提示文案是税。产品把「档位」当成唯一的调节旋钮，但档位只调评审强度、不调流程长度，于是小任务的成本降不下来。",
+    "trigger": "用户让 Agent 改一处文案或加一个按钮。",
+    "expected": "按任务体量给出一条短通道。",
+    "actual": "要么走完四阶段，要么不用插件。",
+    "mechanism": "阶段数写死为四，档位只影响阶段内部参数。",
+    "code": "// lib/stages.js:18\nexport const STAGES = ['S1', 'S2', 'S3', 'S4']\n// lib/stages.js:103\nexport const PRESETS = { fast: { angles: ['correctness', 'tests'], directions: ['smoke'], grillDepth: 'shallow' }, ... }",
+    "counter": "有人会说「小任务本来就不该用流程工具」。但 Flowgate 的定位是「给 Agent 加约束」，而 Agent 恰恰在小任务上最容易自作主张改多——保护需求真实存在，只是不该按大需求的成本收费。",
+    "validation": "静态阅读 stages.js 与 PRESETS 定义，确认阶段数不随档位变化。",
+    "output": "未执行。",
+    "fix": "新增 third preset 或独立的「轻量流程」：跳过 S1 文档与 scope 冻结，S2 后直接 S4（或只做一次改动 + 一次自检），账本照记。",
+    "regression": "补测试：轻量流程不生成 doc/scope 产物，阶段序列为 S2→S4，结束记录方式正确。"
+  },
+  {
+    "id": "N68",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "档位只有写死的两个，用户不能定义自己的",
+    "plain": "插件内置「小功能快速开发」和「大需求严格执行」两个档位，参数写在代码里。用户可以改工作区的规则条目（勾选哪些检查项），但不能定义「我的第三个档位」，也不能把某次调好的组合存成模板。",
+    "after": "允许在工作区配置里定义档位（名称 + 角度集合 + 测试方向集合 + 追问深度），并出现在启动面板里。",
+    "tech": "lib/stages.js:102-122 PRESETS 为常量对象；lib/flow.js:173 校验 `PRESETS[preset]` 存在才接受，lib/flow.js:324 未知值回落 'fast'；lib/decisions.js:1136 换档位同样要求 Object.hasOwn(PRESETS, target)。工作区配置只能存 stages（ids/custom/edits）与 gateWaitMinutes。",
+    "locations": [
+      [
+        "lib/stages.js",
+        102
+      ],
+      [
+        "lib/flow.js",
+        173
+      ],
+      [
+        "lib/decisions.js",
+        1136
+      ]
+    ],
+    "judge": "「档位」是产品里最贴近用户语感的概念（快/严），却恰恰是最不可配置的。用户可以改规则的细节，却不能改规则的组合——而组合才是用户真正想复用的东西。",
+    "trigger": "团队想加一个「只跑安全评审」的档位。",
+    "expected": "在配置里加一条。",
+    "actual": "只能改代码。",
+    "mechanism": "PRESETS 是模块常量，不是配置。",
+    "code": "// lib/stages.js:102\nexport const PRESETS = { fast: {...}, strict: {...} }\n// lib/flow.js:173\nif (preset !== undefined && preset !== null && !PRESETS[preset]) { throw ... }",
+    "counter": "自定义档位会让「档位」失去标准含义（不同项目的 fast 不是一回事）。折中：允许自定义，但保留 fast/strict 为内置且不可改名。",
+    "validation": "静态阅读 PRESETS 定义与三处校验点。",
+    "output": "未执行。",
+    "fix": "工作区 config.json 增加 presets 字段；PRESETS 变成「内置 + 工作区合并」的结果；启动面板与换档位下拉都读合并结果。",
+    "regression": "补测试：自定义档位可选、可换、非法档位仍被拒。"
+  },
+  {
+    "id": "N69",
+    "priority": "P1",
+    "family": "C",
+    "state": "open",
+    "title": "流程绑死在会话上，换个会话就接不回来",
+    "plain": "流程的身份是「会话 id」：`this.flows.set(sessionId, flow)`。会话一关、或者用户新开一个会话继续同一件事，那条流程就再也进不去——工作台能看到它，但只能看不能接管。",
+    "after": "提供「接管」：把一条已存在的流程绑到当前会话（需要显式确认，因为它改变归属）。",
+    "tech": "lib/index.js:539 `this.flows.set(sessionId, flow)`；lib/index.js:533-536 按会话判重；routes 全部按 sessionId 取流程（lib/routes.js:336）。hub 只提供摘要（lib/hub.js:436-452），无 takeover/adopt-flow 接口。",
+    "locations": [
+      [
+        "lib/index.js",
+        539
+      ],
+      [
+        "lib/index.js",
+        533
+      ],
+      [
+        "lib/hub.js",
+        436
+      ]
+    ],
+    "judge": "这不是实现缺陷，是身份模型的选择：用会话当键最简单，也最符合「一个会话一件事」的直觉。但真实工作里，会话会因为崩溃、重启、开新窗口而换——这时候用户面对的是「我的流程还在，但我进不去了」。",
+    "trigger": "Agent 会话崩溃，用户新开一个会话想继续同一件事。",
+    "expected": "把流程接到新会话上。",
+    "actual": "只能看着它躺在工作台里。",
+    "mechanism": "flows 以 sessionId 为键，且无迁移接口。",
+    "code": "// lib/index.js:539\nthis.flows.set(sessionId, flow)",
+    "counter": "接管会破坏「流程只属于一个会话」的审计线。折中：接管必须留痕（记一次 flow.adopted 事件），并让原会话失效。",
+    "validation": "静态检索 flows.set / flows.get 的键，确认全部按 sessionId。",
+    "output": "未执行。",
+    "fix": "新增 adoptFlow(sessionId, flowId)：校验流程未结束、原会话已不在线或用户显式确认；改 flow.sessionId，写事件，重建索引。",
+    "regression": "补测试：接管后原会话取不到流程，新会话能正常推进。"
+  },
+  {
+    "id": "N70",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "历史流程只能看，不能「照着再来一次」",
+    "plain": "工作台里有历史流程列表，点进去是只读视图，界面上还专门写着「历史记录：需求文档只可查看，不能再批准、修改或换预设」。但用户真正想做的往往不是「再看一遍」，而是「上次那个 scope 清单不错，这次照着来」。",
+    "after": "历史流程提供「以此为模板新建」：带入 brief、档位、scope 命令清单、规则选择。",
+    "tech": "lib/client.js:2101-2110 DocCard 的 readOnly 分支；lib/client.js:1376-1379 历史详情走独立的只读视图接口，不并入当前 state。无任何 clone/duplicate 接口。",
+    "locations": [
+      [
+        "lib/client.js",
+        2108
+      ],
+      [
+        "lib/client.js",
+        1376
+      ]
+    ],
+    "judge": "「只读」是对的（历史不该被改写），但「只读」不等于「只能看」。把只读实现成「什么都不能做」，丢掉的是最省力的复用路径。",
+    "trigger": "上次为某个模块冻结过一份 20 条命令的清单。",
+    "expected": "新流程直接带入。",
+    "actual": "手工再敲一遍。",
+    "mechanism": "历史详情是纯只读视图，无克隆入口。",
+    "code": "// lib/client.js:2109\nreadOnly ? h('div', { className: 'fg-tiny' }, '历史记录：需求文档只可查看，不能再批准、修改或换预设。')",
+    "counter": "克隆会带来「照搬了不适用的清单」的风险。折中：带入但强制用户逐条确认（scope 本来就要求用户过目）。",
+    "validation": "静态阅读历史详情组件与 routes 里是否只有只读入口。",
+    "output": "未执行。",
+    "fix": "新增 cloneFrom(flowId)：读历史快照，把 brief/preset/scope 清单/规则选择预填到启动表单，不直接创建流程。",
+    "regression": "补测试：克隆后表单预填正确，用户确认前不产生新流程。"
+  },
+  {
+    "id": "N71",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "没有「先放着」，只有「结束」或「放弃」",
+    "plain": "一条流程走到一半，需求方说下周再定。用户此时只有两个出口：结束（当作做完了）或放弃（记为 cancelled）。没有「搁置」这个状态，于是真实的「暂停」被记成了「失败」。",
+    "after": "增加 parked 状态：流程可挂起、可恢复，统计时与「放弃」区分。",
+    "tech": "lib/flow.js:338 只有 finished 与 cancelled 两个终态；lib/index.js:515 `!own.finished && !own.cancelled` 是唯一的「活跃」判定；hub 摘要（lib/hub.js:448-449）也只区分 active/waiting。",
+    "locations": [
+      [
+        "lib/flow.js",
+        338
+      ],
+      [
+        "lib/index.js",
+        515
+      ],
+      [
+        "lib/hub.js",
+        448
+      ]
+    ],
+    "judge": "状态机少一个状态，统计就少一类真相。把「暂停」记成「放弃」，等于让用户不敢暂停——而不敢暂停的流程工具，会被用户在需要暂停时整个关掉。",
+    "trigger": "流程走到 S2，需求方要求下周再定。",
+    "expected": "挂起，下周恢复。",
+    "actual": "只能记为放弃。",
+    "mechanism": "终态只有 finished / cancelled。",
+    "code": "// lib/flow.js:338\nflow.finished = flow.finished === true\n// lib/index.js:515\nconst mine = own && !own.finished && !own.cancelled ? own : null",
+    "counter": "parked 会让「活跃流程」的语义变复杂（守卫是否还要拦工具？）。答案：挂起期间守卫按只读放行，恢复后重新武装。",
+    "validation": "静态检索 finished/cancelled 判定点。",
+    "output": "未执行。",
+    "fix": "加 flow.parked 与 parkedAt/parkReason；守卫、hub 统计、启动判重分别处理。",
+    "regression": "补测试：挂起后守卫不拦读、仍拦写；恢复后门禁可继续。"
+  },
+  {
+    "id": "N72",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "没有跨工作区的「现在该我做什么」总览",
+    "plain": "工作台能列出每个工作区有几条流程、几条在等，但没有任何一个视图回答「此刻有哪些门禁在等我签」。用户得逐个工作区点进去看。",
+    "after": "工作台首页给一个聚合待办：跨工作区列出所有等待签收的门禁、等待回答的追问。",
+    "tech": "lib/hub.js:436-452 hubMemberSummary 只给 flowCount/activeCount/waitingCount 三个数字；lib/client.js:5319 成员卡片只渲染这几个数；无跨工作区流程聚合接口。",
+    "locations": [
+      [
+        "lib/hub.js",
+        436
+      ],
+      [
+        "lib/client.js",
+        5319
+      ]
+    ],
+    "judge": "这是「多工作区」功能的半成品：能加多个工作区，却只能一个一个看。用户感知到的是「加了个列表，没加能力」。",
+    "trigger": "工作台里有 5 个工作区，其中 3 个在等门禁。",
+    "expected": "一个页面看到 3 个待办。",
+    "actual": "逐个点开。",
+    "mechanism": "聚合层只做计数，不做条目。",
+    "code": "// lib/hub.js:448\nactiveCount: flows.filter((flow) => !flow.finished && !flow.cancelled).length,\nwaitingCount: flows.filter((flow) => flow.waiting).length,",
+    "counter": "跨工作区聚合要读多个目录的 flows/，有性能成本（已有 hydrate 缓存）。",
+    "validation": "静态阅读 hub 摘要字段与成员卡片渲染。",
+    "output": "未执行。",
+    "fix": "新增 GET /hub/pending：遍历成员，返回等待中的门禁/追问条目（含工作区名、流程标题、等待时长）。",
+    "regression": "补测试：聚合条目数等于各成员 waitingCount 之和。"
+  },
+  {
+    "id": "N73",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "flows/ 目录只增不减，没有归档或清理",
+    "plain": "每条流程都会在工作区里落一份快照文件，流程结束后文件照留。插件没有任何归档、清理或「保留最近 N 条」的策略，也没有界面入口删除。用得越久，目录越脏，工作台列表也越长。",
+    "after": "提供归档（移到 archive/）与按时间/数量的保留策略；至少在界面上能删除单条历史。",
+    "tech": "lib/store.js 负责 flows/ 目录读写；检索 lib 下无 prune/archive/cleanup 逻辑（仅 decisions.js:1611 unlinkSync(scopeFile) 与 index.js:572 配置删除两处单文件删除）。hub 列表（lib/hub.js:439 hubFlows）全量读目录。",
+    "locations": [
+      [
+        "lib/hub.js",
+        439
+      ]
+    ],
+    "judge": "「不删数据」是安全的选择，但「不提供删除」是产品缺口。用户对一个只增不减的目录，第一反应是「那我自己删」——而手删快照正是最容易把状态搞坏的操作。",
+    "trigger": "用了一个月，flows/ 里有 60 个快照。",
+    "expected": "归档旧的。",
+    "actual": "只能手删文件。",
+    "mechanism": "无归档/清理策略与入口。",
+    "code": "// lib/hub.js:439\nconst flows = directory ? hubFlows(service, path) : []",
+    "counter": "自动清理可能删掉用户还想看的记录。折中：只归档不删除，且归档是显式操作。",
+    "validation": "grep prune/archive/cleanup 于 lib，确认无实现。",
+    "output": "未执行。",
+    "fix": "加 POST /flows/:id/archive：移动到 flows/archive/；hub 默认不列归档；提供「归档已完成流程」批量按钮。",
+    "regression": "补测试：归档后不出现在默认列表，归档文件仍可读。"
+  },
+  {
+    "id": "N74",
+    "priority": "P2",
+    "family": "C",
+    "state": "open",
+    "title": "需求原文只收一段纯文本，贴不了截图和文件",
+    "plain": "启动流程时填的「需求原文」只接受字符串，界面上是一个 textarea。用户想贴一张设计稿、指一个日志文件、引用一段现有代码，只能靠文字描述路径。",
+    "after": "允许附带文件引用（路径 + 可选行号）与图片；产物里保留这些引用供 S1 追问使用。",
+    "tech": "lib/flow.js:166-169 强制 brief 为字符串；lib/client.js:4640 附近启动表单为 textarea；flow.brief 直接存文本（flow.js:189）。",
+    "locations": [
+      [
+        "lib/flow.js",
+        166
+      ],
+      [
+        "lib/flow.js",
+        189
+      ]
+    ],
+    "judge": "需求的原貌往往不是一段话。只收纯文本，等于要求用户在描述阶段就把信息损耗一遍，而这个损耗会在 S1 追问里被反复放大。",
+    "trigger": "需求是一张截图加一句「照这个改」。",
+    "expected": "直接附图。",
+    "actual": "用文字描述图。",
+    "mechanism": "brief 类型限定为 string。",
+    "code": "// lib/flow.js:166\nif (brief !== undefined && brief !== null && typeof brief !== 'string') {\n  throw new Error('需求原文必须是字符串，收到的是 ' + typeof brief + '。')\n}",
+    "counter": "附件会带来存储与权限问题（图片落哪、能不能被读到）。折中：只存路径引用，不存二进制。",
+    "validation": "静态阅读 createFlow 的 brief 校验与启动表单。",
+    "output": "未执行。",
+    "fix": "brief 支持 { text, refs: [{ path, line? }], images: [{ path }] }；界面加「引用文件」按钮；S1 提示词里带上引用清单。",
+    "regression": "补测试：带引用的 brief 能落盘、能还原、旧字符串 brief 仍兼容。"
+  }
+]

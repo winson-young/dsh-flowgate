@@ -1,0 +1,242 @@
+[
+  {
+    "id": "N43",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "每次查状态都把 34 个模块源码读一遍算哈希",
+    "plain": "为了检测「插件文件被改过」，每次查询状态都会把 34 个模块的源码完整读一遍并算 sha256。包版本号有缓存，模块哈希没有。",
+    "after": "按文件 mtime + size 做缓存，只有变化时重算；或把哈希清单在构建期固化。",
+    "tech": "lib/runtime.js:28-46 `const source = readFileSync(url, 'utf8')`，调用点 lib/index.js:1126、lib/flow.js:499；packageVersion() 有缓存（lib/runtime.js:65-67），moduleRevisions() 没有。",
+    "locations": [
+      [
+        "lib/runtime.js",
+        28
+      ],
+      [
+        "lib/index.js",
+        1126
+      ],
+      [
+        "lib/flow.js",
+        499
+      ]
+    ],
+    "judge": "单次成本不高（约 1MB 读盘），但 status 是高频调用——界面上每次轮询都可能触发。",
+    "trigger": "界面每 1.5 秒轮询一次 status。",
+    "expected": "读一次后缓存。",
+    "actual": "每次全量重读。",
+    "mechanism": "无缓存层。",
+    "code": "// lib/runtime.js:28\nexport function moduleRevisions() {\n  const out = {}\n  for (const file of HOST_MODULES) {\n    const source = readFileSync(url, 'utf8')\n    out[file] = sha256(source)\n  }\n}",
+    "counter": "缓存会不会漏检热更新？用 mtime 判断即可，热更新必然改 mtime。",
+    "validation": "静态阅读 runtime.js:20–70。",
+    "output": "未执行。",
+    "fix": "缓存 { file: { mtimeMs, size, hash } }，未变则复用；或在 stamp 阶段把哈希写进 package.json 元数据。",
+    "regression": "补测试：改文件后哈希变化，未改时复用缓存。"
+  },
+  {
+    "id": "N44",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "审计池为空时取模得到 NaN，往数组里塞 undefined",
+    "plain": "评审会从一份「审计提示池」里按游标取一条附到角度上。池子为空时取模得 NaN，于是 push 进一个 undefined，后面渲染或序列化就可能炸。",
+    "after": "池空时跳过，不 push；游标计算加空数组判断。",
+    "tech": "lib/subagents.js:345-349 `const cursor = Number.isSafeInteger(flow.reviewAuditCursor) ? flow.reviewAuditCursor : 0` / `audit.push(auditPool[Math.abs(cursor) % auditPool.length])`。",
+    "locations": [
+      [
+        "lib/subagents.js",
+        345
+      ]
+    ],
+    "judge": "典型的边界 bug：空数组时 % 0 得 NaN，数组下标 NaN 取到 undefined。",
+    "trigger": "自定义评审角度且未配置审计池。",
+    "expected": "不追加审计提示。",
+    "actual": "audit 数组含一个 undefined。",
+    "mechanism": "缺少空数组判断。",
+    "code": "// lib/subagents.js:345\nconst cursor = Number.isSafeInteger(flow.reviewAuditCursor) ? flow.reviewAuditCursor : 0\naudit.push(auditPool[Math.abs(cursor) % auditPool.length])",
+    "counter": "undefined 可能被 JSON.stringify 转成 null 后静默通过。",
+    "validation": "静态阅读 subagents.js:330–360。",
+    "output": "未执行。",
+    "fix": "if (auditPool.length) { ... }；并对 audit 数组做类型过滤。",
+    "regression": "补测试：空池时不 push，非空时轮转正确。"
+  },
+  {
+    "id": "N45",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "同一个文件读两次就被判成「没读」",
+    "plain": "系统会检查评审者是否真的读了文件。规则是「每个文件恰好出现一次」。如果一个文件被读两次（比如先看开头再看中间），就被判成没读。",
+    "after": "按文件去重后判断「是否读过」，而不是要求恰好一次。",
+    "tech": "lib/subagents.js:390-396（reviewReadGaps 要求 proofs.length === 1）。",
+    "locations": [
+      [
+        "lib/subagents.js",
+        390
+      ]
+    ],
+    "judge": "这种「精确等于」的判据会惩罚正常行为，最终结果是评审者学会「只读一次」，反而降低质量。",
+    "trigger": "同一文件分两段读。",
+    "expected": "判为已读。",
+    "actual": "判为未读。",
+    "mechanism": "用长度等于 1 表达「读过」。",
+    "code": "// lib/subagents.js:390\nconst proofs = reads.filter((r) => r.file === file)\nif (proofs.length === 1) { ... }",
+    "counter": "要求恰好一次可能是想统计「读了几个文件」。应改为 Set 计数。",
+    "validation": "静态阅读 subagents.js:380–400。",
+    "output": "未执行。",
+    "fix": "改为 new Set(reads.map(r => r.file)).size 与期望文件集比较。",
+    "regression": "补测试：同一文件读两次仍算已读。"
+  },
+  {
+    "id": "N46",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "审计降级只记录第一次，后续丢失不可见",
+    "plain": "审计写入失败时会降级（不阻塞流程），并记一次「降级了」。但只有第一次会写进审计日志，后面再失败就只是计数器加一，没人知道发生了多少次。",
+    "after": "每次降级都累加计数并在状态里可见（次数、最近时间）；超过阈值时提示。",
+    "tech": "lib/store.js:125-143 `const count = (Number.isSafeInteger(prev?.count) && prev.count > 0 ? prev.count : 0) + 1`，只有 count===1 才 push audit.degraded。",
+    "locations": [
+      [
+        "lib/store.js",
+        125
+      ]
+    ],
+    "judge": "审计是「事后追责」的基础。降级本身可以接受，但降级次数不可见就变成了「审计悄悄没了」。",
+    "trigger": "审计写入连续失败 10 次。",
+    "expected": "状态显示「审计降级 10 次」。",
+    "actual": "显示 1 次。",
+    "mechanism": "只在首次 push 事件。",
+    "code": "// lib/store.js:125\nconst count = (Number.isSafeInteger(prev?.count) && prev.count > 0 ? prev.count : 0) + 1\nif (count === 1) audit.push({ kind: 'degraded' })",
+    "counter": "避免刷屏是对的，但应该更新同一条记录而不是丢弃。",
+    "validation": "静态阅读 store.js:110–150。",
+    "output": "未执行。",
+    "fix": "保留一条 degraded 记录并更新 { count, lastAt }；在 status 里暴露。",
+    "regression": "补测试：多次降级后 count 累加。"
+  },
+  {
+    "id": "N47",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "命令采集的临时文件会落在工作区根目录",
+    "plain": "采集命令输出时，临时文件优先写系统临时目录，失败则退回工作区根目录，文件名以 .tmp-flowgate-capture- 开头。如果进程被强杀，清理逻辑不执行，文件就留在仓库里了。",
+    "after": "只写系统临时目录；确实要写工作区时，放进 .dsh-flowgate/tmp/ 并纳入清理。",
+    "tech": "lib/index.js:1990-1995 `const dirs = cwd ? [tmpdir(), cwd] : [tmpdir()]` / `const outPath = join(dirs[index], '.tmp-flowgate-capture-' + stamp + '.out.log')`。",
+    "locations": [
+      [
+        "lib/index.js",
+        1990
+      ]
+    ],
+    "judge": "污染用户仓库是最容易招致反感的小问题之一：一个陌生的 .tmp 文件出现在 git status 里，用户第一反应是「这工具往我项目里写东西」。",
+    "trigger": "采集命令输出时系统临时目录不可写，进程随后被强杀。",
+    "expected": "不污染工作区。",
+    "actual": "仓库根目录留下 .tmp-flowgate-capture-*.out.log。",
+    "mechanism": "回落目录选了 cwd。",
+    "code": "// lib/index.js:1990\nconst dirs = cwd ? [tmpdir(), cwd] : [tmpdir()]\nconst outPath = join(dirs[index], '.tmp-flowgate-capture-' + stamp + '.out.log')",
+    "counter": "仓库根目录当前确实有多个 .tmp-* 文件（.tmp-abandoned.patch 等），说明这个习惯已经存在。",
+    "validation": "仓库根目录 ls 可见 .tmp-* 残留。",
+    "output": "工作区存在 .tmp-abandoned.patch、.tmp-report-source.md、.tmp-subagents.log 等。",
+    "fix": "回落目录改为 join(cwd, '.dsh-flowgate', 'tmp')；启动时清理超过 1 小时的残留（flowgate 已有类似 staleDrafts 清理逻辑）。",
+    "regression": "补测试：强杀后下次启动清理残留。"
+  },
+  {
+    "id": "N48",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "没有耗时与成本指标：不知道流程慢在哪、贵在哪",
+    "plain": "整个工具不记录任何时间与成本：每一步花了多久、门禁等了多久、评审跑了几轮、子代理用了多少 token，全都查不到。想优化只能靠感觉。",
+    "after": "记录每个阶段与门禁的耗时、等待时长、评审轮次、子代理调用次数；在报告里给出「这次流程的时间都花在哪」。",
+    "tech": "lib/ 全库 grep 耗时/durationMs/startedAt/token 仅零星命中（acceptance.js 9、ecosystems.js 10、profile.js 2、requirements.js 1、subagents.js 1），无统一计时；flow.rollbacks 有 at 时间戳但无阶段时长。",
+    "locations": [
+      [
+        "lib/events.js",
+        1
+      ],
+      [
+        "lib/rollback.js",
+        252
+      ]
+    ],
+    "judge": "没有指标就没有优化闭环。用户抱怨「流程太重」（N78），但重在哪一步说不清；作者想优化性能（N42/N43），也不知道收益多大。",
+    "trigger": "跑完一次完整流程后查看报告。",
+    "expected": "看到「S1 12 分钟、门禁等待 3 次共 25 分钟、S3 评审 2 轮」。",
+    "actual": "没有任何时间信息。",
+    "mechanism": "事件表只记事件类型与时间点，没有派生时长。",
+    "code": "// lib/events.js：EVENT_TABLE 只定义事件名\n// flow 上无 stageEnteredAt / gateWaitMs 等字段",
+    "counter": "可以先从最小可用做起：每次阶段切换记 enteredAt，每次门禁记 requestedAt/settledAt。",
+    "validation": "grep startedAt/durationMs/token 于 lib/。",
+    "output": "命中分散且与计时无关。",
+    "fix": "在 flow 上增加 stageTimeline: [{stage, enteredAt, leftAt}]、gateWaits: [{at, ms}]；导出时汇总。",
+    "regression": "补测试：阶段切换写入时间线，时长计算正确。"
+  },
+  {
+    "id": "N49",
+    "priority": "P2",
+    "family": "F",
+    "state": "open",
+    "title": "没有 CI 与 PR 集成：门禁结论出不了本地",
+    "plain": "Flowgate 的结论只存在于本地工作台。CI 里跑测试、PR 里做评审时，拿不到「这次改动是否通过了 Flowgate 门禁」这个信息。",
+    "after": "提供「以只读方式在 CI 里校验结论」的入口：读 flow 快照，输出通过/未通过与原因，退出码可被 CI 使用。",
+    "tech": "lib/ 全库 grep ci|github|workflow|pull request|PR 仅 acceptance.js 命中 1 次（无关词）；无 CLI 入口，package.json bin 字段不存在。",
+    "locations": [
+      [
+        "package.json",
+        1
+      ],
+      [
+        "lib/routes.js",
+        1
+      ]
+    ],
+    "judge": "这决定了 Flowgate 是「个人自觉工具」还是「团队门禁」。没有 CI 集成，所有约束都可以在本地绕过——换个目录、换个分支就没人知道。",
+    "trigger": "在 GitHub Actions 里跑 pnpm test。",
+    "expected": "能额外跑一次 flowgate verify 并输出结论。",
+    "actual": "没有这个命令。",
+    "mechanism": "只有 DSH 插件形态，没有 CLI。",
+    "code": "// package.json\n\"main\": \"lib/index.js\",\n\"exports\": { \".\": \"./lib/index.js\", \"./client\": \"./lib/client.js\" }",
+    "counter": "插件形态是当前定位，加 CLI 是产品扩张。但「只读校验」这一步很小，收益明确。",
+    "validation": "grep bin/ci 于 package.json 与 lib/。",
+    "output": "无 bin 字段，无 CI 相关代码。",
+    "fix": "新增 bin/flowgate-verify.mjs：读 .dsh-flowgate/flows/*.json，校验门禁结论与证据完整性，输出 JSON + 退出码。",
+    "regression": "补测试：通过/未通过/无流程三种退出码。"
+  },
+  {
+    "id": "N50",
+    "priority": "P1",
+    "family": "E",
+    "state": "open",
+    "title": "门禁主路径不带请求 id，双击就是两次提交",
+    "plain": "服务端设计了一套「同一次请求只处理一次」的幂等机制，需要客户端带一个请求 id。但界面里最主要的两个提交按钮（门禁通过、文档门禁）都没带这个 id，只有少数几个地方带了。于是双击、两个标签页、网络重试都会变成两次真实提交。",
+    "after": "所有会改变状态的按钮都带请求 id（同一按钮的重复点击复用同一个 id）。",
+    "tech": "lib/client.js:3498 拼 payload 只含 decision/to/gateId，lib/client.js:1919 同；lib/routes.js:114 的 RECEIPT_ACTIONS 含 gate/doc/preset/upgrade/cancel/answer/requestRevision，lib/routes.js:118 `if (requestId == null || !RECEIPT_ACTIONS.has(action)) return {}` 说明宿主预期带幂等键。实际只有 requestRevision（client.js:3519/4217）与 ConfirmButton（client.js:1751）带。",
+    "locations": [
+      [
+        "lib/client.js",
+        3498
+      ],
+      [
+        "lib/client.js",
+        1919
+      ],
+      [
+        "lib/routes.js",
+        118
+      ]
+    ],
+    "judge": "重复提交的后果不只是重复处理：第二次会撞上 gate-stale，而宿主在拒绝后会唤醒 Agent（wakeAfterRejected），于是 Agent 被「莫名其妙」唤醒一次，开始一段没有意义的对话。",
+    "trigger": "双击「通过」按钮，或两个标签页先后点。",
+    "expected": "第二次被识别为重复请求，直接返回第一次的结果。",
+    "actual": "第二次提交失败（gate-stale）并触发 Agent 唤醒。",
+    "mechanism": "客户端漏传 requestId，服务端幂等逻辑没有键可用。",
+    "code": "// lib/client.js:3498\nconst payload = { decision, to, gateId }\n// lib/routes.js:118\nif (requestId == null || !RECEIPT_ACTIONS.has(action)) return {}",
+    "counter": "服务端已有 gate-stale 兜底，所以不会真的执行两次。但「兜底」不等于「正确」：它把重复提交变成了一个错误提示加一次多余的 Agent 唤醒。",
+    "validation": "静态对比客户端 payload 与 routes 的 RECEIPT_ACTIONS。",
+    "output": "未执行。",
+    "fix": "runAction 统一生成 requestId（crypto.randomUUID），同一次用户操作内复用；按钮在 pending 时禁用。",
+    "regression": "补测试：双击只产生一次提交，第二次返回同一结果。"
+  }
+]

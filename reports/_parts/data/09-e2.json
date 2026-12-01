@@ -1,0 +1,234 @@
+[
+  {
+    "id": "N59",
+    "priority": "P2",
+    "family": "E",
+    "state": "open",
+    "title": "同一个常量在服务端和界面各写一份，靠测试比对防漂移",
+    "plain": "输入长度上限、退回说明长度、风险次数上限这些数字，服务端有一份、界面又写了一份。为了保证两边一致，专门写了一个测试逐条比对数字。这是「知道有问题但先这样」的妥协。",
+    "after": "常量由服务端下发（启动时随 view 一起），界面只读不写。",
+    "tech": "lib/limits.js:10-16 注释自承：client.js 是浏览器字符串工厂，import 不了该模块，界面各写一份，靠 test/text.test.mjs 比对数字防漂移。界面副本：REVISION_NOTE_MAX=2000（client.js:1797）、SCOPE_RISK_STRIKE_MAX=3（1802）、MAX_BRIEF_CHARS（3804）。",
+    "locations": [
+      [
+        "lib/limits.js",
+        10
+      ],
+      [
+        "lib/client.js",
+        1797
+      ],
+      [
+        "lib/client.js",
+        1802
+      ]
+    ],
+    "judge": "这不是「写得不好」，是架构约束下的必然结果：client.js 必须是自包含字符串工厂。但约束可以用「运行时注入」绕开——启动时把常量表塞进 view。",
+    "trigger": "把 MAX_INPUT_CHARS 从 20000 改成 30000。",
+    "expected": "改一处。",
+    "actual": "改两处，否则界面允许输入 30000、服务端拒绝。",
+    "mechanism": "模块无法被浏览器端 import。",
+    "code": "// lib/limits.js:10\n// client.js 是浏览器字符串工厂，import 不了本模块，界面仍各写一份常量，\n// 靠 test/text.test.mjs 比对数字防漂移。\nexport const MAX_INPUT_CHARS = 20_000",
+    "counter": "注入常量需要改 view 结构与客户端启动参数，成本中等。但长期看是唯一正解。",
+    "validation": "静态阅读 limits.js 注释与 client.js 对应常量。",
+    "output": "test/text.test.mjs 逐条比对。",
+    "fix": "view.limits 下发全部常量；client.js 启动时读一次并缓存，测试改为断言「界面无本地数字字面量」。",
+    "regression": "补测试：改服务端常量后界面自动跟随。"
+  },
+  {
+    "id": "N60",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "「需要确认」的分支返回 true，被当成成功",
+    "plain": "门禁提交函数在「有缺口需要用户确认」时返回 true。调用方按 true 当作「提交成功」，于是把输入清空、显示成功提示——其实什么都没提交。",
+    "after": "返回「需要确认」这一种独立结果，调用方据此弹确认框而不是走成功路径。",
+    "tech": "lib/client.js:3504-3506 的「需确认」分支 return true。",
+    "locations": [
+      [
+        "lib/client.js",
+        3504
+      ]
+    ],
+    "judge": "与 N57 同族：返回值语义被压缩成一个布尔，丢掉了「待确认」这个重要中间态。",
+    "trigger": "门禁有未确认缺口时点通过。",
+    "expected": "弹出缺口确认框。",
+    "actual": "提示成功，实际未提交。",
+    "mechanism": "三态压成两态。",
+    "code": "// lib/client.js:3504\nif (gaps.length && !confirmGaps) {\n  return true\n}",
+    "counter": "可能上层另有处理？需确认 gate() 的调用点。",
+    "validation": "静态阅读 3490–3520。",
+    "output": "未执行。",
+    "fix": "返回 { ok:false, reason:\"needs-confirm\", gaps }，调用方弹框。",
+    "regression": "补测试：needs-confirm 时不显示成功提示。"
+  },
+  {
+    "id": "N61",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "成功提示用的是提交前的旧状态",
+    "plain": "提交成功后显示的提示文案，取自闭包里提交之前的等待状态。于是提示可能写着「等待中」或者干脆是上一轮的文案。",
+    "after": "提示文案取自服务端返回的新状态。",
+    "tech": "lib/client.js:3510 / 1920 / 4209 使用闭包旧 view.waiting。",
+    "locations": [
+      [
+        "lib/client.js",
+        3510
+      ],
+      [
+        "lib/client.js",
+        1920
+      ]
+    ],
+    "judge": "低危，但属于「用户看到的和实际发生的不是一回事」这一类，会削弱信任。",
+    "trigger": "提交门禁后看提示。",
+    "expected": "显示「已提交，等待下一步」。",
+    "actual": "显示上一轮文案。",
+    "mechanism": "闭包捕获旧 state。",
+    "code": "// lib/client.js:3510\ntoast(view.waiting ? '已提交，等待处理' : '已提交')",
+    "counter": "React 闭包问题的常见形态，改成读返回值即可。",
+    "validation": "静态阅读三处。",
+    "output": "未执行。",
+    "fix": "用接口返回的 wait 结构生成提示。",
+    "regression": "补测试：提交后提示与新状态一致。"
+  },
+  {
+    "id": "N62",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "刷新按钮没有 try/finally，一次异常就永久禁用",
+    "plain": "「刷新」按钮在请求前置 disabled，请求结束后恢复。但恢复写在成功分支里，一旦抛异常，按钮就永远停用，只能刷新页面。",
+    "after": "用 try/finally 保证状态恢复。",
+    "tech": "lib/client.js:4704-4718 缺 try/finally（未核实是否真能抛）。",
+    "locations": [
+      [
+        "lib/client.js",
+        4704
+      ]
+    ],
+    "judge": "小问题，但「一次失败就永久坏掉」是最伤体验的形态。",
+    "trigger": "刷新时网络异常。",
+    "expected": "按钮恢复可点。",
+    "actual": "一直禁用。",
+    "mechanism": "无 finally。",
+    "code": "// lib/client.js:4704\nsetRefreshing(true)\nconst next = await fetchState()\nsetRefreshing(false)",
+    "counter": "fetchState 内部可能已 catch？需确认。",
+    "validation": "静态阅读 4700–4720。",
+    "output": "未执行。",
+    "fix": "try { ... } finally { setRefreshing(false) }。",
+    "regression": "补测试：请求抛错后按钮可用。"
+  },
+  {
+    "id": "N63",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "按钮忙碌时没有 aria-busy，屏幕阅读器不知道在等",
+    "plain": "按钮在提交过程中会被禁用，但没有告诉辅助技术「正在处理」。用屏幕阅读器的人只会听到「不可用」，不知道是在等结果。",
+    "after": "忙碌时加 aria-busy=\"true\" 并在完成后播报结果。",
+    "tech": "lib/client.js:1713-1724 Btn 组件无 aria-busy。",
+    "locations": [
+      [
+        "lib/client.js",
+        1713
+      ]
+    ],
+    "judge": "与 N52 同族：无障碍属性缺失或加错位置。",
+    "trigger": "用屏幕阅读器点「通过」。",
+    "expected": "播报「正在提交」。",
+    "actual": "只说不可用。",
+    "mechanism": "组件未透传 aria-busy。",
+    "code": "// lib/client.js:1713\nfunction Btn(props) {\n  return h('button', { disabled: props.disabled, className: ... }, props.children)\n}",
+    "counter": "单点改动很小。",
+    "validation": "静态阅读 1710–1730。",
+    "output": "未执行。",
+    "fix": "Btn 增加 busy 属性，映射到 aria-busy 与 aria-disabled。",
+    "regression": "补测试：busy 时 aria-busy 为 true。"
+  },
+  {
+    "id": "N64",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "列表行只有 title 提示，没有可访问名称",
+    "plain": "工作区流程列表的每一行，信息都塞在 title 属性里。鼠标悬停能看到，键盘和屏幕阅读器拿不到。",
+    "after": "行本身可聚焦，用 aria-label 汇总关键信息；title 只作补充。",
+    "tech": "lib/client.js:4904-4909 HubFlowRow 只有 title。",
+    "locations": [
+      [
+        "lib/client.js",
+        4904
+      ]
+    ],
+    "judge": "可访问性问题里最常见的一种：视觉上完整，语义上空白。",
+    "trigger": "用键盘 Tab 到流程行。",
+    "expected": "读出「工作区 A，阶段 S2，未完成」。",
+    "actual": "无名称。",
+    "mechanism": "信息只放在 title。",
+    "code": "// lib/client.js:4904\nh('div', { className: 'row', title: flow.cwd + ' · ' + flow.stage }, ...)",
+    "counter": "如果行本身不可交互，可以只做语义化描述文本。",
+    "validation": "静态阅读 4900–4915。",
+    "output": "未执行。",
+    "fix": "加 role/aria-label，或把关键信息写成可见文本。",
+    "regression": "补测试：行有 aria-label。"
+  },
+  {
+    "id": "N65",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "订阅整份状态，任何字段变化都重渲染整个流程详情",
+    "plain": "界面用了一个「订阅整份状态」的 hook，没有选择器。流程对象里任何一个字段（哪怕是一个计时器）变化，整棵流程详情树都重渲染。",
+    "after": "订阅时按需选择字段，或把高频变化的部分（计时器）拆成独立组件。",
+    "tech": "lib/client.js:1584 useEntry 无选择器。",
+    "locations": [
+      [
+        "lib/client.js",
+        1584
+      ]
+    ],
+    "judge": "性能问题在小流程里不明显，但流程详情树很大（四阶段 + 门禁 + 历史），配合 1.5 秒轮询会持续消耗。",
+    "trigger": "停留在流程详情页 10 分钟。",
+    "expected": "只有变化的区域重渲染。",
+    "actual": "每 1.5 秒整棵树重渲染。",
+    "mechanism": "无选择器订阅。",
+    "code": "// lib/client.js:1584\nfunction useEntry(key) {\n  return useSyncExternalStore(subscribe, () => entries.get(key))\n}",
+    "counter": "React 的 bail-out 会减少部分开销，但对象引用变化即失效。",
+    "validation": "静态阅读 1580–1600。",
+    "output": "未执行。",
+    "fix": "useSyncExternalStore 加选择器；计时器单独组件自管。",
+    "regression": "补测试：无关字段变化不触发详情重渲染。"
+  },
+  {
+    "id": "N66",
+    "priority": "P3",
+    "family": "E",
+    "state": "open",
+    "title": "「5 秒超时」这个数字和它的文案写在两个地方",
+    "plain": "客户端等待会话解析有 5 秒超时，界面提示里也写着「宿主端 5 秒内…」。两处独立维护，改一个忘另一个就会出现「说 5 秒、实际 10 秒」。",
+    "after": "超时值与其文案由同一个常量生成。",
+    "tech": "SESSION_RESOLVE_TIMEOUT_MS=5000（client.js:954）与文案（3927）。",
+    "locations": [
+      [
+        "lib/client.js",
+        954
+      ],
+      [
+        "lib/client.js",
+        3927
+      ]
+    ],
+    "judge": "与 N59 同族：常量与文案分离。",
+    "trigger": "把超时改成 10 秒。",
+    "expected": "文案自动跟着变。",
+    "actual": "文案仍写 5 秒。",
+    "mechanism": "文案硬编码数字。",
+    "code": "// lib/client.js:954\nconst SESSION_RESOLVE_TIMEOUT_MS = 5000\n// lib/client.js:3927\n'宿主端 5 秒内未返回会话信息'",
+    "counter": "单点小改。",
+    "validation": "静态对比两处。",
+    "output": "未执行。",
+    "fix": "文案用模板拼接常量。",
+    "regression": "补测试：文案包含实际超时值。"
+  }
+]

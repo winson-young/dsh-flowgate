@@ -1,0 +1,258 @@
+[
+  {
+    "id": "N01",
+    "priority": "P0",
+    "family": "G",
+    "state": "open",
+    "title": "验收证据的 anchor 是子串匹配，任何 AC 都能伪造通过",
+    "plain": "S4 说「这一行代码就是证据」时，系统只检查你给的那句片段有没有出现在指定行附近，而且只要「包含」就算数。于是一个字符 `e` 或一个右括号就能当证据，整条验收的可信度归零。",
+    "after": "证据必须与那一行真正对得上：片段要足够长、不能全是空白或标点、必须精确落在某一行（或唯一命中），否则直接判未覆盖并告诉 Agent 差在哪。",
+    "tech": "lib/acceptance.js:562 起计算 ANCHOR_WINDOW（±3 行）窗口，lib/acceptance.js:565 用 String.includes 判断 anchor 是否出现。只要窗口内任一行包含该子串即通过，没有最小长度、没有非空白要求、没有唯一性要求。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        562
+      ],
+      [
+        "lib/acceptance.js",
+        565
+      ]
+    ],
+    "judge": "这是整个「证据链」的地基。验收标准存在的意义是「不靠 AI 自述、靠可核对的痕迹」，一旦 anchor 可以是一个字母，前面的 citation 定位、命令校验、版本比对全部失去意义——因为最容易通过的那条路（随手写个短串）总是可行的。",
+    "trigger": "S4 提交 acceptance，citations 写 {file:\"lib/guard.js\", line:670, anchor:\"e\"}。",
+    "expected": "判定未覆盖，理由为「anchor 过短 / 不唯一 / 不匹配」。",
+    "actual": "`\"export function stripCodeNoise(code) {\"`.includes(\"e\") 为真，判 pass。",
+    "mechanism": "anchor 只做子串包含，且窗口允许 ±3 行漂移，等于把「精确证据」退化成「这个文件里出现过这个字符」。",
+    "code": "// lib/acceptance.js:562\nconst start = Math.max(1, line - ANCHOR_WINDOW)\nconst end = Math.min(source.lineCount, line + ANCHOR_WINDOW)\n// ...\n// lib/acceptance.js:565\nif (String(source.lines?.[index - 1] ?? '').includes(anchor)) return ''",
+    "counter": "是否已有最小长度校验？没有：acceptance.js 全文没有 anchor.length 判断。是否只允许 ASCII 空白？也没有。窗口的存在被解释为「行号会漂移」，但漂移应该靠「符号名唯一命中」解决，而不是靠放宽到任意子串。",
+    "validation": "静态阅读 + 构造最小复现：取 lib/guard.js:670 真实行，anchor 取单字符 \"e\"，按 562–565 的逻辑推演判 pass。",
+    "output": "未执行（只读审读，未运行 test 套件改动）；推演路径见 code 字段。",
+    "fix": "1) anchor 去空白后长度 ≥ 8；2) 必须含至少一个字母/汉字；3) 先在该行精确比较（trim 后 includes），失败再在窗口内搜索，但窗口内命中必须唯一，否则判「不唯一」；4) 失败信息要回给 Agent 具体差在哪一行。",
+    "regression": "新增 acceptance 测试：单字符 anchor、纯空白 anchor、窗口内两行同名 anchor、精确行命中各一例；并回归现有 test/acceptance.test.mjs 全绿。"
+  },
+  {
+    "id": "N02",
+    "priority": "P0",
+    "family": "G",
+    "state": "open",
+    "title": "把 AC 的 method 写成 manual，就能跳过一切验证",
+    "plain": "验收方式分四类，其中「人工核验」只要填个文件位置就算过。也就是说，把「必须跑测试」改成「我看着没问题」，系统立刻放行，而且不问你看了什么、什么时候看的、凭什么算看了。",
+    "after": "人工核验也要留痕：谁看的、什么时候、看了什么（截图/日志/产物路径），并且要写明「为什么这条不能自动化」。缺一项就判未覆盖。",
+    "tech": "lib/acceptance.js:586 `if (entry.method === 'manual') return null` —— manual 分支在校验命令、退出码、产物之前直接返回成功，只保留 citation 可定位这一关（而 citation 本身又被 N01 削弱）。S1 体检只拦 method 缺失，不拦「本该自动化的却写了 manual」。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        586
+      ]
+    ],
+    "judge": "manual 是「豁免通道」，而豁免通道永远是伪造者的首选路径。当前实现里 manual 比其它三种方法都容易通过：不需要命令、不需要退出码、不需要产物。等于给了一个一键通过按钮。",
+    "trigger": "S1 把某条 AC 的 verification.method 写成 manual，S4 提交 status:\"pass\" 加一条 citations。",
+    "expected": "要求补充人工核验证据（操作者、时间、观察到的现象），或要求给出不可自动化的理由。",
+    "actual": "直接判 pass。",
+    "mechanism": "manual 分支提前 return null，后续所有校验（命令在清单内、退出码为 0、产物存在）都被短路。",
+    "code": "// lib/acceptance.js:586\nif (entry.method === 'manual') return null",
+    "counter": "设计上 manual 是给视觉/交互类验收用的，确实无法机械验证。但「无法机械验证」不等于「不需要证据」——参考报告里 N04 视觉验收已经要求 measurements 与 runtime 回执，manual 却比视觉验收还宽松，这是口径不一致。",
+    "validation": "静态阅读 acceptance.js 全文，确认 manual 分支是唯一提前返回的分支。",
+    "output": "未执行；依据为分支结构本身。",
+    "fix": "1) manual 必填 summary（非空、≥20 字）与 artifact（截图或日志路径，须存在）；2) 记录核验时间与执行者；3) S1 侧加提示：method=manual 且该 AC 涉及可运行代码时，要求写不可自动化理由；4) 在报告里单独统计 manual 占比，占比过高时提示「验收被豁免过多」。",
+    "regression": "acceptance 测试补 manual 缺 summary / 缺 artifact / artifact 不存在三例；确认原本合法的 manual 用例仍通过。"
+  },
+  {
+    "id": "N03",
+    "priority": "P0",
+    "family": "G",
+    "state": "open",
+    "title": "只读命令天然被授权，echo ok 就能证明功能正确性",
+    "plain": "凡是「只读」的命令，系统一律认为可以跑，不管它证明得了什么。再加上「这条命令能不能证明这条 AC」只看 AC 自己声明的命令清单，于是 `echo ok` + 退出码 0 就成了一条通过记录。",
+    "after": "unit / integration 的 AC 至少要有一条「非只读、且在 scope 清单里」的命令；只读命令只能用于观察类证据（比如读日志），不能单独作为通过依据。",
+    "tech": "lib/acceptance.js:43 `if (chain.segments.every((segment) => readonlyCommandOk(segment.baseMasked))) return true` —— 全只读命令直接视为已授权；lib/acceptance.js:63 `return commandCoveredBy(list(criterion?.verification?.commands), command)` —— 是否「能证明」只看 AC 自报的 commands 数组，不校验该命令与 AC 描述的相关性。",
+    "locations": [
+      [
+        "lib/acceptance.js",
+        43
+      ],
+      [
+        "lib/acceptance.js",
+        63
+      ]
+    ],
+    "judge": "这条把「命令被授权」和「命令能证明该 AC」混成一个判断。前者是安全边界（该不该让你跑），后者是证据质量（跑了能不能说明问题）。合并之后，最省事的组合（echo + 自报命令）总是成立。",
+    "trigger": "AC 的 verification.commands 写 [\"echo ok\"]，S4 提交 {command:\"echo ok\", exitCode:0}。",
+    "expected": "拒绝：命令为只读且未证明任何被测行为，或要求补充非只读命令。",
+    "actual": "判 pass。",
+    "mechanism": "授权侧把「全只读」当作无风险放行；记账侧把「命令在 AC 自报清单内」当作证明力。两侧都不看命令与实际被测代码的关系。",
+    "code": "// lib/acceptance.js:43\nif (chain.segments.every((segment) => readonlyCommandOk(segment.baseMasked))) return true\n// lib/acceptance.js:63\nreturn commandCoveredBy(list(criterion?.verification?.commands), command)",
+    "counter": "只读命令确实无副作用，放行本身不算安全问题。但它被当成「证据」使用就越界了。真正该拦的是「用只读命令满足 unit/integration AC」这个组合。",
+    "validation": "阅读 acceptance.js:20–80 的授权与覆盖判断，确认无「非只读」要求。",
+    "output": "未执行。",
+    "fix": "1) unit/integration 的 AC：至少一条命令含非只读段；2) 该命令必须同时出现在 scope.commands 清单里（而不是只出现在 AC 自报的 commands 里）；3) scopeReadiness 加 blocker「该 AC 只有只读命令」。",
+    "regression": "补三例：全只读命令、清单外命令、清单内非只读命令；确保 strict 档现有用例不受影响。"
+  },
+  {
+    "id": "N04",
+    "priority": "P0",
+    "family": "G",
+    "state": "open",
+    "title": "流程一结束，写文件与执行命令的门禁全部失效",
+    "plain": "门禁只在流程进行时存在。一旦流程结束（不管是正常通过还是被取消），所有写文件、跑命令的操作都不再检查 scope，等于把门拆了。",
+    "after": "流程结束后应当进入更严格的保守状态：写工具一律拒绝，shell 只允许只读白名单，或者要求用户显式做一次「解除门禁」决策并留下审计记录。",
+    "tech": "lib/guard.js:247 `if (!flow || flow.finished) return null` —— finished 直接放行；lib/decisions.js:1078 cancelFlow 里 `flow.scope = { ...(flow.scope ?? {}), frozen: false, frozenAt: null, withoutDocApproval: false }` 还会主动解冻。",
+    "locations": [
+      [
+        "lib/guard.js",
+        247
+      ],
+      [
+        "lib/decisions.js",
+        1078
+      ]
+    ],
+    "judge": "这是「AI 越权改文件」这类事故最典型的窗口：Agent 在流程里被管得很严，流程一结束就完全自由。而 Agent 完全知道流程什么时候结束。",
+    "trigger": "用户取消流程（或流程通过）后，Agent 继续调用 write/edit/shell。",
+    "expected": "仍按最后一次冻结的 scope 校验，或进入只读保守态。",
+    "actual": "scopeDenial 返回 null，直接放行。",
+    "mechanism": "guard 的入口判断把「没有活动流程」与「流程已结束」都当作无需管辖。",
+    "code": "// lib/guard.js:247\nif (!flow || flow.finished) return null\n// lib/decisions.js:1078\nflow.scope = { ...(flow.scope ?? {}), frozen: false, frozenAt: null, withoutDocApproval: false }",
+    "counter": "有一种合理设计：流程结束后用户希望 Agent 自由收尾。但那应该是一次显式的「结束并释放」操作，且只对当前会话、当前工作区生效，而不是默认行为。",
+    "validation": "静态阅读 guard.js:246–320 与 decisions.js cancelFlow 分支。",
+    "output": "未执行。",
+    "fix": "1) finished 时走保守分支：写工具 deny，shell 仅 SHELL_READONLY；2) 新增显式释放决策（含审计事件与到期时间）；3) cancelFlow 不再解冻 scope，改为标记 released。",
+    "regression": "补测试：流程结束后 write 被拒、只读 shell 放行、显式释放后 write 放行且留下审计。"
+  },
+  {
+    "id": "N05",
+    "priority": "P0",
+    "family": "G",
+    "state": "open",
+    "title": "写盘失败被静默吞掉，内存里已经进入下一阶段",
+    "plain": "保存流程状态失败时（另一个窗口也在改、磁盘满、快照太大、数据库忙），系统只在自己的内存里记一句「刚才保存失败了」，然后继续当成功。界面上你可能已经点了「通过」，磁盘上却还是上一阶段。重启之后，进度退回去了。",
+    "after": "保存失败必须让这次操作失败并明确告知：工具返回错误、界面提示「这次操作没有保存」，绝不能让用户以为已经通过。",
+    "tech": "lib/write.js:64-73：`flow.persistProblem = saved.problem ?? null` / `flow.persistError = { at: nowIso(), message: saved.message }`。四条失败路径都走这里：并发冲突（lib/sqlite-store.js:45）、SQLite busy、快照超 8MB、磁盘写失败。",
+    "locations": [
+      [
+        "lib/write.js",
+        64
+      ],
+      [
+        "lib/write.js",
+        73
+      ],
+      [
+        "lib/sqlite-store.js",
+        45
+      ]
+    ],
+    "judge": "这是本报告里影响面最广的一条：它让「门禁通过」这件事本身变得不可信。用户看到的绿勾可能只存在于内存里，而流程的其他参与者（另一个标签页、重启后的自己、子代理）看到的是旧状态。",
+    "trigger": "开两个工作台标签页；A 页点「通过」，B 页同时改设置触发 revision 变化，A 页的 saveFlow 抛并发冲突。",
+    "expected": "A 页提示「本次操作未保存，请重新加载」，工具返回错误。",
+    "actual": "A 页内存里 stage 已推进、界面显示通过；磁盘仍是旧状态。重启后回退。",
+    "mechanism": "applyChange 把 saveFlow 的异常 catch 成 { ok:false }，随后仅写入 persistProblem/persistError 字段，不向上抛。",
+    "code": "// lib/write.js:64\ntry {\n  const saved = saveFlow(flow)\n  flow.persistProblem = saved.problem ?? null\n  ...\n} catch (error) {\n  flow.persistError = { at: nowIso(), message: error.message }\n}",
+    "counter": "是否有上层补偿？persistError 只被界面读（client.js:4822-4837），flowgate_status 的输出 schema 里没有它，所以 Agent 完全不知道。补偿不存在。",
+    "validation": "静态阅读 write.js:40–90 与 sqlite-store.js:30–60；确认 saveFlow 的四条抛出路径都被同一 catch 覆盖。",
+    "output": "未执行；未构造并发场景（需双宿主）。",
+    "fix": "1) applyChange 返回 { ok, error }，失败时向上传播到工具层并返回结构化错误；2) 内存状态回滚到写入前（事务语义：先 clone，写成功再替换）；3) persistError 进 flowgate_status 输出 schema；4) 界面在 persistError 存在时禁用「通过」按钮并显示横幅。",
+    "regression": "补测试：mock saveFlow 抛错 → 工具返回错误码、内存 stage 未变、status 能读到 persistError。"
+  },
+  {
+    "id": "N06",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "评审发现挂 AC 时大小写不一致，CRITICAL 会被静默降级",
+    "plain": "评审说「这条验收标准有 CRITICAL 缺陷」，系统拿 AC 编号去对账，一边区分大小写、一边不区分。scope 里写 `ac-1`、评审里写 `AC-1`，这条 CRITICAL 就不阻塞了，而且没人告诉你。",
+    "after": "AC 编号一律归一（大写、去空格）后再比对；对不上时明确报错，不允许静默降级。",
+    "tech": "lib/decisions.js:755 `const acMatched = ac.length > 0 && acceptanceIds(flow).has(ac)`，acceptanceIds（lib/decisions.js:739）只做 trim；而账本侧 lib/acceptance.js:661 用 normalizeAc 转大写。同一份 AC id 在两条路径上口径不同。",
+    "locations": [
+      [
+        "lib/decisions.js",
+        755
+      ],
+      [
+        "lib/decisions.js",
+        739
+      ],
+      [
+        "lib/acceptance.js",
+        661
+      ]
+    ],
+    "judge": "这是「门禁看着很严、实际漏掉最严重的问题」的典型形态：评审者按规范写了大写编号，系统按小写匹配失败，于是 P0 发现被当成「对不上任何 AC 的建议」，不进重做清单。",
+    "trigger": "S1 里 AC id 写 \"ac-1\"，S3 发现里 ac 字段写 \"AC-1\"，severity=CRITICAL。",
+    "expected": "匹配成功，该发现阻塞评审。",
+    "actual": "acMatched=false，发现被降级为建议，评审可继续通过。",
+    "mechanism": "两处各自实现归一化，一处有、一处没有。",
+    "code": "// lib/decisions.js:755\nconst acMatched = ac.length > 0 && acceptanceIds(flow).has(ac)\n// lib/decisions.js:739\nfunction acceptanceIds(flow) {\n  return new Set((flow.acceptance?.criteria ?? []).map((c) => String(c.id ?? '').trim()))\n}",
+    "counter": "是否可以认为「AC id 本来就该大小写一致」？不行：S1 的 AC id 由用户手写，大小写不可控；且报错缺失让问题不可发现。",
+    "validation": "静态对比两处实现；构造 ac-1 / AC-1 组合推演。",
+    "output": "未执行。",
+    "fix": "抽出唯一的 normalizeAc(id)，三处（S1 校验、评审匹配、账本比对）共用；匹配失败时若发现带 ac 字段，返回明确警告而不是静默降级。",
+    "regression": "补测试：大小写混合、前后空格、不存在编号三种情况。"
+  },
+  {
+    "id": "N07",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "主路径的 shell 校验不查脚本路径与后台执行参数",
+    "plain": "同一个 shell 工具，Agent 直接调用时只检查命令字符串；作为子代理调用时会额外拒绝「指定脚本文件」「后台运行」「申请更高沙箱权限」这三种写法。也就是说，换个调用方，同样的越权写法就能过。",
+    "after": "两条路径共用同一套参数校验：只要出现 script_path、run_in_background 或沙箱升级参数，就走同一条拒绝逻辑。",
+    "tech": "主路径 lib/guard.js:246 起 scopeDenial → shellDenial，只看 command；子代理路径 lib/guard.js:758、lib/guard.js:762 `if (args?.script_path || !command) return denied`，且 unsafeReadonlyArguments 明确列出 sandbox_permissions/justification。",
+    "locations": [
+      [
+        "lib/guard.js",
+        758
+      ],
+      [
+        "lib/guard.js",
+        762
+      ],
+      [
+        "lib/guard.js",
+        246
+      ]
+    ],
+    "judge": "绕过成本极低：把要执行的逻辑写进一个 .sh 文件，用 script_path 传进去，主路径完全看不见。这不是理论问题——脚本文件内容不在 scope 校验范围内。",
+    "trigger": "主会话调用 shell({ script_path: \"C:/tmp/x.sh\" })。",
+    "expected": "与子代理路径一致：拒绝 script_path。",
+    "actual": "只看 command（undefined 时可能落到别的分支），script_path 指向的脚本内容从未被检查。",
+    "mechanism": "两条调用路径各自实现参数校验，子代理那条更严格，但主路径才是默认路径。",
+    "code": "// lib/guard.js:758\nconst unsafeReadonlyArguments = new Set([\n  'sandbox_permissions', 'justification', 'script_path', 'run_in_background'\n])\n// lib/guard.js:762\nif (args?.script_path || !command) return denied",
+    "counter": "主路径是否在别处拦截了 script_path？grep 显示只有 758/762 附近出现该字段，主路径无。",
+    "validation": "grep script_path 于 lib/，仅子代理路径命中。",
+    "output": "grep 结果：lib/guard.js:758、762 两处。",
+    "fix": "抽出 shellArgsDenial(args) 供两条路径共用；script_path 一律要求脚本文件本身在 scope 内且内容可读；run_in_background 默认拒绝，需 scope 显式允许。",
+    "regression": "补测试：主路径与子代理路径对同一 args 返回一致结论（表驱动四组参数）。"
+  },
+  {
+    "id": "N08",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "评审发现里的 evidence 只要在文件里出现过就算已核实",
+    "plain": "评审说「lib/foo.js 第 120 行有问题，证据是 `return null`」。系统检查的是：`return null` 这个片段在这个文件的任意位置出现过吗？出现过就算核实通过。行号对不上、片段在别的函数里，都不影响。",
+    "after": "evidence 必须落在声明的那一行（或附近唯一命中），与 N01 用同一套定位规则；对不上就标「未核实」，并让这条发现不能计入阻塞。",
+    "tech": "lib/flow.js:914 生成的是整份文件的分词集合 source.words；lib/findings.js:89 `if (!source.words.has(evidence)) unverified.push(...)`。",
+    "locations": [
+      [
+        "lib/findings.js",
+        89
+      ],
+      [
+        "lib/flow.js",
+        914
+      ]
+    ],
+    "judge": "与 N01 是同一类问题的两个切面：一个是验收侧，一个是评审侧。评审侧更糟——因为「已核实」是发现能否阻塞的前提，而核实只看词袋。",
+    "trigger": "发现写 {file:\"lib/guard.js\", line:670, evidence:\"const\"}。",
+    "expected": "判未核实（该行不是这行代码）。",
+    "actual": "\"const\" 在文件里出现多次，words.has 为真，判已核实。",
+    "mechanism": "evidence 校验用整文件词袋，与 line 完全脱钩。",
+    "code": "// lib/findings.js:89\nif (!source.words.has(evidence)) unverified.push({ index, severity, missing: ['evidence'] })",
+    "counter": "词袋方案可能是为了容忍行号漂移。但容忍漂移不等于放弃定位：应改为「在 line±N 窗口内精确匹配，窗口内唯一」。",
+    "validation": "静态阅读 findings.js:60–100 与 flow.js:900–920。",
+    "output": "未执行。",
+    "fix": "复用 N01 的定位函数：evidence 必须在 line 窗口内唯一命中；否则判未核实并回传「窗口内未找到 / 命中多行」。",
+    "regression": "补测试：evidence 在文件其他位置、在窗口内、在窗口内多行三种情况。"
+  }
+]

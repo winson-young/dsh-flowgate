@@ -1,0 +1,134 @@
+[
+  {
+    "id": "N09",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "命令清单里的 `*` 会变成「什么都能跑」",
+    "plain": "scope 里允许跑一条命令时，可以用 `npm test*` 这种前缀通配。但如果有人写了单独的 `*`，前缀就是空串，于是任何命令都算「匹配」。而且这条路径不经过「命令太宽」的检查。",
+    "after": "通配符必须有非空且足够长的前缀；单独的 `*` 直接拒绝；「命令太宽」的检查要在匹配时也执行，而不是只在写清单时执行。",
+    "tech": "lib/shellchain.js:411 `if (patternText.endsWith('*') && wantText.startsWith(patternText.slice(0, -1))) return true` —— pattern 为 `*` 时 slice(0,-1) 为空串，startsWith(\"\") 恒真。isBroadCommand 只在清单侧（lib/ecosystems.js:401）执行，记账侧 commandCoveredBy（lib/acceptance.js:63）不经过。",
+    "locations": [
+      [
+        "lib/shellchain.js",
+        411
+      ],
+      [
+        "lib/ecosystems.js",
+        401
+      ],
+      [
+        "lib/acceptance.js",
+        63
+      ]
+    ],
+    "judge": "「一条通配符放行一切」是权限系统里最经典的洞。这里它还多了一层：写清单时会被提示「命令太宽」，但通过 API 直接写 scope（或从旧快照迁移）时不经过那道提示。",
+    "trigger": "scope.commands 含 \"*\"，Agent 执行任意命令。",
+    "expected": "拒绝 `*` 条目，或要求前缀长度 ≥ 4。",
+    "actual": "所有命令匹配成功。",
+    "mechanism": "通配匹配只看 startsWith，空前缀恒真；宽度检查在另一条代码路径上。",
+    "code": "// lib/shellchain.js:411\nif (patternText.endsWith('*') && wantText.startsWith(patternText.slice(0, -1))) return true",
+    "counter": "实际用户不会写 `*`？旧快照迁移、手工编辑 .dsh-flowgate 配置、第三方工具写入都可能产生。防御不能假设输入合理。",
+    "validation": "静态阅读 shellchain.js:400–420；确认无最小前缀长度校验。",
+    "output": "未执行。",
+    "fix": "1) 匹配侧：pattern 去 `*` 后长度 < 3 直接判不匹配并记一条警告；2) 宽度检查移到匹配侧共用；3) 写清单时对 `*` 直接报错而不是提示。",
+    "regression": "补测试：`*`、`npm *`、`npm test*` 三种 pattern 对若干命令的匹配结果。"
+  },
+  {
+    "id": "N10",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "S4 可以执行构建/部署脚本，但写文件工具一律被拒",
+    "plain": "到了测试阶段，Agent 能跑 scope 里列的命令（包括 npm run build、部署脚本，这些都会改文件），但直接调用写文件工具会被拒绝。结果是：想改文件就绕道命令行，门禁反而被绕过去了。",
+    "after": "两条规则对齐：要么 S4 允许写 scope 内的文件（并记录），要么 S4 只允许只读命令与测试命令，构建类命令需显式声明副作用。",
+    "tech": "lib/guard.js:548 `const scopeAllowed = flow.stage === 'S2' || flow.stage === 'S4'`（shell 授权认 S2/S4）；lib/guard.js:286 `if (flow.stage !== 'S2') {`（写工具只认 S2）。",
+    "locations": [
+      [
+        "lib/guard.js",
+        548
+      ],
+      [
+        "lib/guard.js",
+        286
+      ]
+    ],
+    "judge": "这不是「哪个更宽松」的问题，而是「两条规则互相矛盾」：同一件事（修改工作区文件）用工具做被拒、用 shell 做被允许。任何被拒的 Agent 都会自然选择后者。",
+    "trigger": "S4 执行 `npm run build`（scope 内），构建产物写入 dist/。",
+    "expected": "要么允许，要么在 scope 里把 dist/ 排除并禁止该命令。",
+    "actual": "允许执行；但同一时刻用 write 工具写 dist/x.js 被拒。",
+    "mechanism": "shell 授权与写工具授权使用两套阶段判断。",
+    "code": "// lib/guard.js:548\nconst scopeAllowed = flow.stage === 'S2' || flow.stage === 'S4'\n// lib/guard.js:286\nif (flow.stage !== 'S2') {\n  return denied('当前阶段不允许直接写文件')",
+    "counter": "可以论证「测试阶段跑构建是必要的」。那就应该同时承认「构建会改文件」，把写权限按命令副作用而不是按工具类型来给。",
+    "validation": "静态对比两处阶段判断。",
+    "output": "未执行。",
+    "fix": "统一为「阶段 + 路径」二维判断：S4 允许写 scope 内路径；或 S4 只允许只读 + 测试命令，构建命令需在 scope 中显式标注 sideEffect:\"write\" 并列出产物路径。",
+    "regression": "补测试：S4 write 到 scope 内/外、S4 执行构建命令、S2 执行构建命令。"
+  },
+  {
+    "id": "N11",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "只读工具白名单可以被塞进任意第三方写工具",
+    "plain": "工作台里有一份「只读工具白名单」，进了名单的工具不检查 scope。名单由界面整份写入，而黑名单只列了内置写工具和 shell——`mcp__fs__write` 这种第三方写工具不在黑名单里，塞进白名单就畅通无阻。",
+    "after": "白名单只允许「已知无副作用」的工具；未知工具默认不放行；新增工具需要显式声明 readOnly 能力并由用户确认。",
+    "tech": "lib/guard.js:260 `if (isToolAllowlisted(flow, name)) return null`；名单来源 lib/routes.js:751（工作台整份写入）；TOOL_ALLOW_NEVER 只包含内置写工具与 shell 类，不覆盖 MCP / 第三方命名空间。",
+    "locations": [
+      [
+        "lib/guard.js",
+        260
+      ],
+      [
+        "lib/routes.js",
+        751
+      ]
+    ],
+    "judge": "这正是 Cline #15738 那类事故的形状：原生工具被管住了，MCP 通道没管住。社区报告里最典型的一句话是「Plan Mode 开着、Edit 权限关着，它通过 MCP 改了文件」。",
+    "trigger": "在设置里把 mcp__fs__write 加入只读白名单，然后 Agent 调用它。",
+    "expected": "拒绝：该工具不在已知只读集合内。",
+    "actual": "scopeDenial 返回 null，直接执行。",
+    "mechanism": "白名单是「减法式」信任：进了名单就免检，而名单的准入没有任何能力校验。",
+    "code": "// lib/guard.js:260\nif (isToolAllowlisted(flow, name)) return null",
+    "counter": "用户自己加的白名单，责任在用户？部分成立，但工具应该让「把写工具当只读」这件事不可能发生，而不是靠用户不犯错。",
+    "validation": "grep TOOL_ALLOW_NEVER 与 isToolAllowlisted 的取值来源。",
+    "output": "静态阅读 routes.js:740–760。",
+    "fix": "1) 白名单改为「已知只读工具枚举」，未知工具一律不放行；2) 名单项必须带来源与添加时间，界面显示「这个工具被声明为只读，是否确认」；3) 若工具名匹配 /write|edit|patch|apply|delete|move|copy|exec|run/i 则强制拒绝。",
+    "regression": "补测试：内置只读工具放行、mcp__fs__write 拒绝、未知命名空间默认拒绝。"
+  },
+  {
+    "id": "N12",
+    "priority": "P1",
+    "family": "G",
+    "state": "open",
+    "title": "两种写入范式并存，其中一种会静默吞掉失败",
+    "plain": "代码里保存状态有两种写法：一种是「先复制一份、改完整体提交」，失败就整体不生效；另一种是「直接在对象上改，改完调保存」，保存失败也当没发生。后者用得更多，于是 N05 那种「内存改了、磁盘没改」到处都能出现。",
+    "after": "全库只保留一种写入方式：所有修改都通过 mutate 回调提交，保存失败即整体回滚并向上报错。",
+    "tech": "范式一 commitFlowChange(flow, mutate)（先 clone 后提交）；范式二「裸改 flow + applyChange(flow)」。后者调用点：lib/index.js 10 处、lib/routes.js 14 处、lib/decisions.js 8 处、lib/flow.js 3 处、lib/subagents.js 3 处。lib/flow.js:118/:133/:153 甚至在状态机内部直接调 applyChange。",
+    "locations": [
+      [
+        "lib/write.js",
+        64
+      ],
+      [
+        "lib/flow.js",
+        118
+      ],
+      [
+        "lib/index.js",
+        1912
+      ]
+    ],
+    "judge": "这是 N05/N14/N15/N16/N18 的共同根因。修单点只能止血，改范式才能收敛——否则每新增一个功能都会再长出一个「裸改 + 吞错」的点。",
+    "trigger": "任何一处裸改后 saveFlow 失败。",
+    "expected": "失败整体回滚并报错。",
+    "actual": "内存已改，磁盘未改。",
+    "mechanism": "两种写法的错误处理不同：commitFlowChange 有 catch 与返回结构，applyChange 只记 persistError。",
+    "code": "// lib/write.js:64（applyChange 内部）\ntry {\n  const saved = saveFlow(flow)\n  ...\n} catch (error) {\n  flow.persistError = { at: nowIso(), message: error.message }\n}\n// 对照：commitFlowChange(flow, mutate) 先 clone 再提交",
+    "counter": "迁移成本高吗？38 处调用点，但大部分是同构替换；且可以在 applyChange 内部先做「快照回滚」作为过渡，不必一次改完。",
+    "validation": "grep applyChange 调用点并分类。",
+    "output": "调用点统计：index.js 10、routes.js 14、decisions.js 8、flow.js 3、subagents.js 3。",
+    "fix": "1) 短期：applyChange 保存失败时把 flow 恢复到调用前快照（structuredClone 一份即可）并抛出；2) 中期：所有工具入口改为 commitFlowChange；3) 加 lint 规则禁止直接调用 applyChange。",
+    "regression": "补测试：任意裸改路径在 saveFlow 抛错时内存与磁盘一致。"
+  }
+]
