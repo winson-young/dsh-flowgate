@@ -694,6 +694,20 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "acceptanceConflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "acceptanceRejections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "blocking": {
             "type": "number"
           },
@@ -767,6 +781,20 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "acceptanceConflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "acceptanceRejections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "angles": {
             "type": "number"
           },
@@ -1081,6 +1109,45 @@
           "summary": {
             "type": "string"
           },
+          "testPlan": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "pointPlan"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pointPlan": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "point"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "point": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
           "version": {
             "type": "string"
           },
@@ -1292,7 +1359,6 @@
                   "items": {
                     "type": "object",
                     "required": [
-                      "point",
                       "result"
                     ],
                     "additionalProperties": false,
@@ -1301,6 +1367,9 @@
                         "type": "string"
                       },
                       "excludeReason": {
+                        "type": "string"
+                      },
+                      "id": {
                         "type": "string"
                       },
                       "point": {
@@ -1327,6 +1396,20 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "acceptanceConflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "acceptanceRejections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "decision": {
             "type": "string"
           },
@@ -1400,6 +1483,20 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "acceptanceConflicts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "acceptanceRejections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "decision": {
             "type": "string"
           },

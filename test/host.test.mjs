@@ -269,7 +269,8 @@ async function guard(name, args) {
 async function gateRound(name, args, payload) {
   const pending = runTool(name, args)
   await tick()
-  const result = await postAction('gate', payload)
+  const testId = payload.acceptUncovered || payload.acceptExcluded ? (await getState()).body.test?.id : undefined
+  const result = await postAction('gate', { ...payload, testId })
   assert.equal(result.status, 200, JSON.stringify(result.body))
   return pending
 }
@@ -366,7 +367,9 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
     assert.ok(schema.required.includes(key), 'required 缺 ' + key)
     assert.ok(schema.properties[key], 'properties 缺 ' + key)
   }
-  assert.deepEqual(Object.keys(schema.properties).sort(), [...Object.keys(status0)].sort())
+  assert.ok(schema.properties.testPlan, '缺少 S4 测试计划契约')
+  assert.equal(schema.required.includes('testPlan'), false)
+  assert.deepEqual(Object.keys(schema.properties).filter((key) => key !== 'testPlan').sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
   const internal = ['expectedClientRevision', 'clientReason', 'clientExpired', 'clientRejectedReason', 'clientReportedWithoutRevision', 'hostRevision', 'diskHostRevision', 'stale', 'hostStatus', 'pageId', 'viewport', 'layoutEvidence']
@@ -1424,7 +1427,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 键集合必须与 schema 全等：只在有流程分支多给字段时，additionalProperties:false 会在宿主侧拒收。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).sort())
+  assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => key !== 'testPlan').sort())
 })
 
 const ruleOff = await postAction('toggleRule', { id: 'no-debug-leftovers', enabled: false })
@@ -2940,7 +2943,7 @@ for (const [kind, reason, expected] of [
   const done = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'pass', acceptUncovered: true, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
+    payload: { decision: 'pass', testId: (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.test.id, acceptUncovered: true, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
   })
   check('无等待器时显式接受证据缺口后说明流程已结束', () => {
     assert.equal(done.status, 200)
@@ -4079,7 +4082,7 @@ for (const [kind, reason, expected] of [
     assert.equal(uncoveredGate.status, 409)
     assert.match(uncoveredGate.body.error, /acceptUncovered/)
   })
-  const doneGate = await act('gate', { decision: 'pass', acceptUncovered: true, acceptanceNote: '环境受限项已确认，其余要点通过' })
+  const doneGate = await act('gate', { decision: 'pass', testId: (await state()).body.closureDecision.testId, acceptUncovered: true, acceptExcluded: true, acceptanceNote: '环境受限项已确认，其余要点通过' })
   await excludedTest
   check('环境受限的点显式排除并单独计数', () => {
     assert.equal(doneGate.status, 200)
@@ -5250,7 +5253,7 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
         assert.equal(stillPending.gate.pending, true)
         assert.equal(stillPending.acceptance.counts.pass, evidenceCase === 'nonpass-point' ? 1 : 0)
       })
-      const accepted = await act('gate', { decision: 'pass', acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' })
+      const accepted = await act('gate', { decision: 'pass', testId: stillPending.test.id, acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' })
       await pending
       const finished = await state()
       check(evidenceCase + '：显式例外记录 accepted-with-gaps，AC 原状态与验证要点不被改写', () => {

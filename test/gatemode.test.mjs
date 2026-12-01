@@ -130,7 +130,7 @@ function makeHost(cwd, sessionId, reviewFindingsFor) {
     assert.ok(definition, '工具未注册：' + name)
     const prepared = name === 'flowgate_doc' ? { ...GRILL, ...args } : args
     return Promise.resolve(definition.execute(prepared, execOf(name, prepared, opts.signal)))
-      .then((result) => chainWait(name, result))
+      .then((result) => opts.wait === false ? result : chainWait(name, result))
   }
 
   const request = async (path, body) => {
@@ -345,10 +345,11 @@ const reviewFinding = (overrides = {}) => ({
   ...overrides,
 })
 const reviewCases = [
+  { name: '已核实 MINOR 与被拒 MAJOR', findings: [reviewFinding(), reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
   { name: '全未核实角度', findings: [reviewFinding({ evidence: 'nonexistent' })], status: 409, message: /全部未核实/, skipped: ['correctness'] },
   { name: '部分未核实角度', findings: [reviewFinding(), reviewFinding({ evidence: 'nonexistent' })], status: 200, skipped: [] },
   { name: '零发现角度', findings: [], status: 200, skipped: [] },
-  { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
+  { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: ['correctness'] },
 ]
 for (const [index, sample] of reviewCases.entries()) {
   await check('评审证据门禁：' + sample.name, async () => {
@@ -365,7 +366,10 @@ for (const [index, sample] of reviewCases.entries()) {
     const review = host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: sample.findings }] })
     await tick()
     const current = await host.state()
-    if (sample.name === '严重缺字段条目') {
+    const expectedVerdicts = ['advisory', 'uncovered', 'advisory', 'pass', 'uncovered']
+    assert.equal(current.review.angles[0].verdict, expectedVerdicts[index])
+    if (sample.message?.source.includes('缺少证据字段')) {
+      assert.match(current.revision.items.join(' '), /缺少证据字段被丢弃/)
       assert.deepEqual(current.review.angles[0].rejectedFindings[0].missing, ['counter.attempt', 'counter.survived'])
       assert.equal(Object.hasOwn(current.review.angles[0].rejectedFindings[0], 'summary'), false)
       assert.equal(Object.hasOwn(current.review.angles[0].rejectedFindings[0], 'file'), false)
@@ -381,6 +385,43 @@ for (const [index, sample] of reviewCases.entries()) {
     await review
   })
 }
+
+await check('N20 测试报告覆盖后旧确认失效，环境受限单独确认后带缺口结束', async () => {
+  const host = makeHost(freshCwd(), 'sess-closure-report-id')
+  await host.tool('flowgate_start', { brief: '验证结项判定', preset: 'fast' })
+  await host.tool('flowgate_doc', { html: '<p>结项</p>', scope: cleanScope() })
+  await host.tool('flowgate_gate', {})
+  await host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', findings: [] }] })
+  const plan = (await host.state()).directions
+  const submit = (reason) => host.tool('flowgate_test', {
+    directions: plan.map(({ id, name, pointPlan }, i) => ({ id, name, points: pointPlan.map((point, j) =>
+      i === 0 && j === 0 ? { ...point, result: 'excluded', excludeReason: reason } : { ...point, result: 'pass' }) })),
+    acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command: 'node --test test/app.test.mjs', exitCode: 0,
+      citations: [{ file: 'src/app.js', line: 1, anchor: 'value' }] }, { ac: 'AC-999', method: 'unit', status: 'pass' }],
+  }, { wait: false })
+  const first = await submit('缺少浏览器')
+  assert.equal(first.acceptanceRejections[0].rejection.code, 'unknown-ac')
+  assert.equal(first.acceptanceRejections[0].ac, 'AC-999')
+  let current = await host.state()
+  const testId = current.test.id
+  assert.equal(current.closureDecision?.kind, 'accepted_with_gaps')
+  assert.equal(current.closureDecision?.requiresExcluded, true)
+  const changed = submit('浏览器不可用')
+  await tick()
+  current = await host.state()
+  assert.notEqual(current.test.id, testId)
+  const stale = await host.act('gate', { decision: 'pass', acceptExcluded: true, testId })
+  assert.equal(stale.status, 409, JSON.stringify(stale.body))
+  assert.match(stale.body.error, /报告已更新/)
+  const accepted = await host.act('gate', { decision: 'pass', acceptExcluded: true, testId: current.test.id })
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
+  const closed = (await host.state()).closure
+  assert.equal(closed.kind, 'accepted_with_gaps')
+  assert.equal(closed.testId, current.test.id)
+  assert.equal(closed.pointCounts.excluded, 1)
+  assert.equal(closed.counts.excluded, 0)
+  await changed
+})
 
 // 多角度时的量词边界：被拦的只有「全未核实」的那个角度，跳过也只记它的名。
 // 把已核实的角度也写进拦截文案，等于让人去补本来就有的证据。

@@ -809,9 +809,11 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   assert.equal(rejected.status, 409)
   assert.match(rejected.data.error, /验收标准.*未通过/)
   assert.equal((await getState()).waiting, true, '拒绝发生在唤醒等待工具之前')
-  const falseFlag = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', acceptUncovered: 'true' } })
+  const testId = (await getState()).closureDecision.testId
+  assert.ok(testId)
+  const falseFlag = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: 'true' } })
   assert.equal(falseFlag.status, 409, '字符串不能冒充明确的布尔确认')
-  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', acceptUncovered: true, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
+  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
   assert.equal(res.status, 200)
   const value = await pending
   assert.equal(value.decision, 'pass')

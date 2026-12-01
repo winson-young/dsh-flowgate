@@ -321,7 +321,10 @@ function makeHost(options = {}) {
       // needs-revision、门禁不开（N10），而「跳过评审」对这样一份报告仍然合法。
       await eventually(async () => Boolean((await host.state())[field]), field + '报告落盘')
       const before = await host.state()
-      await host.action('gate', payload)
+      const closure = kind === 'test' && ['pass', 'skip'].includes(payload.decision)
+        ? { testId: before.closureDecision.testId, ...(before.test.excluded ? { acceptExcluded: true } : {}) }
+        : {}
+      await host.action('gate', { ...closure, ...payload })
       const value = await within(promise, field + '运行返回')
       return { before, value }
     },
@@ -1107,7 +1110,7 @@ for (const sample of [
     file: 'src/auth/session.ts', kind: 'design', severity: 'MAJOR', evidence: 'notInSource', summary: '定位符号不存在',
     basis: { quote: 'fixture source', conflict: '缺少失败路径的注释' },
     counter: { attempt: '我尝试证明存在对应标识符', survived: true },
-  }] }), verdict: 'advisory', declared: 'blocking', unverified: true },
+  }] }), verdict: 'uncovered', declared: 'blocking', unverified: true },
   { name: '缺字段不丢掉同角度合格发现', change: (report) => ({ ...report, findings: [
     { ...report.findings[0], kind: undefined }, report.findings[0],
   ] }), verdict: 'advisory', rejected: true },
@@ -1133,8 +1136,8 @@ for (const sample of [
       if (sample.rejected) {
         assert.equal(angle.findings.length, 1)
         assert.deepEqual(angle.rejectedFindings[0].missing, sample.missing ?? ['kind'])
-        assert.equal(angle.coverage, 'uncovered')
-        assert.match(angle.executionError, /第 1 条缺 (kind|severity)/)
+        assert.equal(angle.coverage, undefined)
+        assert.equal(angle.executionError, undefined)
       }
     })
   })
@@ -1176,6 +1179,146 @@ for (const [name, pointsFor, partial] of [
       assert.deepEqual(actual.map((point) => point.point), expected)
       assert.deepEqual(actual.map((point) => point.result), expected.map((_point, index) => partial && index > 0 ? 'pass' : 'uncovered'))
       assert.match(actual[0].detail, /唯一有效结果/)
+    })
+  })
+}
+
+await test('N17 文本唯一契约候选可从说明及示例中提取', async () => {
+  await fixture({ response: (activation) => {
+    const base = reportForActivation(activation)
+    const report = JSON.parse(base.output[0].text)
+    report.findings[0].summary = '正式报告包含字符串 { 和 } 以及 "引号"'
+    return { ...base, output: [{ type: 'text', text: '说明 {未闭合\n' + '~~~json\n' + JSON.stringify(report) + '\n~~~\n补充 {"note":"例子"}' }] }
+  } }, async (host) => {
+    await host.advance()
+    const { before } = await host.complete('review', host.call('flowgate_review_run'), { decision: 'skip' })
+    assert.ok(before.review.angles.every((angle) => angle.findings[0].summary.startsWith('正式报告')))
+  })
+})
+
+for (const scenario of ['仅歧义文本', '有效结构化优先', '坏结构化不回退']) {
+  await test('N17 ' + scenario, async () => {
+    await fixture({ response: (activation) => {
+      const base = reportForActivation(activation)
+      const body = base.output[0].text
+      const structured = scenario === '有效结构化优先' ? JSON.parse(body)
+        : scenario === '坏结构化不回退' ? { verdict: 'pass' } : undefined
+      return { ...base, structured, output: [{ type: 'text', text: scenario === '坏结构化不回退' ? body
+        : '```json\n' + body + '\n```\n说明\n' + body }] }
+    } }, async (host) => {
+      await host.advance()
+      const { before } = await host.complete('review', host.call('flowgate_review_run'), { decision: 'skip' })
+      const angle = before.review.angles[0]
+      if (scenario === '有效结构化优先') assert.equal(angle.findings[0].summary, 'fixture finding')
+      else assert.match(angle.executionError, scenario === '仅歧义文本' ? /唯一.*第 2 行和第 5 行/ : /结构化结果/)
+    })
+  })
+}
+
+for (const kind of ['review', 'test']) {
+  await test('N04/N05 子代理入口保留逐条验收来源和拒收回执：' + kind, async () => {
+    await fixture({ response: (activation) => {
+      const base = reportForActivation(activation)
+      const body = JSON.parse(base.output[0].text)
+      if (kind === 'review') {
+        body.verdict = 'blocking'
+        body.findings[0] = { ...body.findings[0], severity: 'MAJOR', ac: ' ac-1 ',
+          counter: { attempt: '核查明确的契约和源码位置', survived: true } }
+      }
+      return { ...base, structured: { ...body, acceptance: [
+        { ac: ' ac-1 ', status: 'pass', method: 'manual', citations: [{ file: 'src/auth/session.ts', line: 1, anchor: 'fixture source' }] },
+        { ac: 'AC-UNDECLARED', status: 'pass', method: 'manual' },
+      ] } }
+    } }, async (host) => {
+      await host.advance(kind === 'review' ? 'S3' : 'S4', { criteria: [{ id: 'AC-1', when: '核查源码', then: '源码引用真实',
+        verification: { method: 'manual', procedure: '人工核对冻结文件中的引用' } }] })
+      const { before } = await host.complete(kind, host.call('flowgate_' + kind + '_run'),
+        kind === 'review' ? { decision: 'skip' } : { decision: 'skip', acceptUncovered: true })
+      const group = kind === 'review' ? before.review.angles[0] : before.test.directions[0]
+      const accepted = before[kind].acceptance.find((entry) => entry.origin?.id === group.id && entry.ac === 'AC-1')
+      const rejected = before[kind].acceptance.find((entry) => entry.origin?.id === group.id && entry.ac === 'AC-UNDECLARED')
+      assert.equal(accepted.status, 'pass')
+      assert.equal(rejected.index, 1)
+      assert.equal(rejected.rejection.code, 'unknown-ac')
+      // 阶段验收账只对 S4 执行结果记分，S3 的有效证据留在评审产物里。
+      assert.equal(before.acceptance.counts.pass, kind === 'test' ? 1 : 0)
+      if (kind === 'review') {
+        assert.equal(group.verdict, 'blocking')
+        assert.equal(group.findings[0].ac, 'ac-1')
+      }
+    })
+  })
+}
+
+await test('N18 子代理按已发布 ID 对齐改写以及乱序的结果', async () => {
+  await fixture({ response: (activation) => ({
+    stopReason: 'completed', structured: { points: (activation.pointPlan ?? []).map(({ id }) => ({ id, point: '措辞变化', result: 'pass' })).reverse() },
+  }), onStart: async (activation, host) => {
+    const direction = (await host.state()).directions.find((item) => activation.spec.label === '测试：' + item.name)
+    activation.pointPlan = direction.pointPlan
+  } }, async (host) => {
+    await host.advance('S4')
+    const { before } = await host.complete('test', host.call('flowgate_test_run'))
+    const expected = before.directions[0]
+    assert.ok(expected.pointPlan?.every(({ id }) => id), '状态必须发布稳定 ID')
+    assert.deepEqual(before.test.directions[0].points.map(({ id, point, result }) => ({ id, point, result })),
+      expected.pointPlan.map(({ id, point }) => ({ id, point, result: 'pass' })))
+  })
+})
+
+await test('N18 主会话从状态取要点 ID，手工交件按同一计划归档', async () => {
+  await fixture({}, async (host) => {
+    await host.advance('S4')
+    await host.action('addDirection', { name: '交件中整组省略', points: ['仍需保留未覆盖'] })
+    const plan = (await host.state()).directions
+    const desired = plan[0]
+    const status = await host.call('flowgate_status')
+    assert.deepEqual(status.testPlan?.find(({ id }) => id === desired.id)?.pointPlan, desired.pointPlan)
+    assert.match(status.summary, new RegExp(desired.pointPlan[0].id))
+    const directions = [{ id: desired.id, name: desired.name, points: [
+      { id: desired.pointPlan[0].id, result: 'pass' },
+      { id: 'unknown', point: desired.pointPlan[1].point, result: 'pass' },
+    ] }]
+    const { before } = await host.complete('test', host.call('flowgate_test', { directions }))
+    const actual = before.test.directions[0].points
+    assert.deepEqual(actual.map(({ id, point }) => ({ id, point })), desired.pointPlan)
+    assert.equal(actual[0].result, 'pass')
+    assert.equal(actual[1].result, 'uncovered')
+    assert.match(actual[1].detail, /最接近的候选/)
+    const omitted = plan.find((direction) => direction.name === '交件中整组省略')
+    assert.deepEqual(before.test.directions.find(({ id }) => id === omitted.id).points.map(({ id, point, result }) => ({ id, point, result })),
+      omitted.pointPlan.map(({ id, point }) => ({ id, point, result: 'uncovered' })))
+  })
+})
+
+await test('N18 手工旧交件按唯一归一化文本匹配，并兼容自定义方向', async () => {
+  await fixture({}, async (host) => {
+    await host.advance('S4')
+    const expected = (await host.call('flowgate_status')).testPlan[0]
+    const legacy = { id: 'legacy-extra', name: '旧自定义方向', points: [{ point: '旧自定义要点', result: 'pass' }] }
+    const known = { id: expected.id, name: expected.name, points: [{ point: '  ' + expected.pointPlan[0].point + '！  ', result: 'pass' }] }
+    const { before } = await host.complete('test', host.call('flowgate_test', { directions: [known, legacy] }))
+    const [archived, compatible] = before.test.directions
+    assert.equal(archived.points[0].id, expected.pointPlan[0].id)
+    assert.equal(archived.points[0].result, 'pass')
+    assert.equal(archived.points[1].result, 'uncovered')
+    assert.deepEqual(compatible.points.map(({ point, result }) => ({ point, result })), legacy.points)
+  })
+})
+
+for (const knownId of [true, false]) {
+  await test('N18 旧手工自定义要点交件：' + (knownId ? '复用内置方向 ID' : '只传自定义方向'), async () => {
+    await fixture({}, async (host) => {
+      await host.advance('S4')
+      const expected = (await host.call('flowgate_status')).testPlan[0]
+      const direction = {
+        id: knownId ? expected.id : 'legacy-extra', name: knownId ? expected.name : '旧自定义方向',
+        points: [{ point: '完全独立的测试要点', result: 'pass' }],
+      }
+      const { before } = await host.complete('test', host.call('flowgate_test', { directions: [direction] }))
+      assert.deepEqual(before.test.directions, [{
+        ...direction, points: direction.points.map((point) => ({ ...point, detail: '', excludeReason: '' })),
+      }])
     })
   })
 }
@@ -1262,6 +1405,7 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       assert.equal((await host.hub('add', { path: host.cwd })).status, 200)
       assert.equal((await host.hub('rules', { path: host.cwd, stages })).status, 200)
       await host.advance('S4', { commands: ['npm test'] })
+      const frozen = (await host.call('flowgate_status')).testPlan[0].pointPlan[0]
       const running = observe(host.call('flowgate_test_run'))
       await eventually(() => host.activations.length === 1, '方向正在执行')
       const activation = host.activations[0]
@@ -1274,7 +1418,17 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       assert.equal((await host.check('ops_bash', { command: 'npm test' }, activation.childId, true)).kind, 'allow')
       assert.equal((await host.check('ops_bash', { command: 'touch fixture-output' }, activation.childId, true)).kind, 'deny')
       assert.equal((await host.check('ops_write_file', { path: 'src/auth/session.ts' }, activation.childId, true)).kind, 'deny')
-      void running
+      activation.result.resolve({ stopReason: 'completed', structured: { points: [{ id: frozen.id, result: 'pass' }] } })
+      await eventually(async () => Boolean((await host.state()).test), '冻结计划报告落盘')
+      const before = await host.state()
+      assert.equal(before.test.directions[0].id, direction.id)
+      assert.deepEqual(before.test.directions[0].points.map(({ id, point, result }) => ({ id, point, result })),
+        [{ ...frozen, result: 'pass' }])
+      const closure = await host.requestAction('gate', { decision: 'skip', testId: before.closureDecision.testId, acceptUncovered: true })
+      assert.equal(closure.status, 409)
+      assert.match(closure.body.error, /规则快照已失效/)
+      await host.call('flowgate_cancel', { reason: '已验证规则快照失效' })
+      await within(running.promise, '取消过期测试报告等待')
     } finally {
       if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
       else process.env.DSH_FLOWGATE_HOME = previousHome
@@ -1456,7 +1610,7 @@ await test('S4 无 AC 证据及非通过要点必须显式接受缺口，接受�
     const pending = host.call('flowgate_test_run')
     await eventually(async () => Boolean((await host.state()).test) && (await host.state()).waitingKind === 'gate', '缺口测试报告')
     const before = await host.state()
-    const rejected = await host.requestAction('gate', { decision: 'pass' })
+    const rejected = await host.requestAction('gate', { decision: 'pass', testId: before.closureDecision.testId })
     assert.equal(rejected.status, 409)
     assert.match(rejected.body.error, /acceptUncovered: true/)
     assert.equal((await host.state()).finished, false)

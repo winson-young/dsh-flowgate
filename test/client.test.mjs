@@ -4644,6 +4644,23 @@ await check('scope展示冻结的验证方法和步骤', async () => {
   assert.ok(text.includes('验证步骤：先过期再请求接口'))
 })
 
+await check('N20 环境受限结项采用服务端文案并提交当前报告 ID', async () => {
+  currentView = baseView('S4', {
+    waiting: true,
+    test: { id: 'test-current' },
+    closureDecision: { testId: 'test-current', kind: 'accepted_with_gaps', requiresUncovered: false, requiresExcluded: true },
+  })
+  posted = []
+  const renderer = await render(FlowDetail, {})
+  await click(buttonByText(renderer.toJSON(), '结束流程（需确认）'))
+  assert.equal(posted.length, 0)
+  await click(buttonByText(renderer.toJSON(), '确认结束流程'))
+  const payload = posted.find((item) => item.action === 'gate').payload
+  assert.equal(payload.testId, 'test-current')
+  assert.equal(payload.acceptExcluded, true)
+  assert.notEqual(payload.acceptUncovered, true)
+})
+
 await check('S4未全通过时按钮标出需确认，两步确认后才提交例外结项', async () => {
   // 按钮文案统一成一个短词：缺口性质由旁边的账本行说明，不再把三种长句塞进按钮。
   for (const statuses of [['pass', 'uncovered'], ['pending'], ['fail', 'uncovered']]) {
@@ -4713,11 +4730,15 @@ await check('流程以带缺口方式结束后，门禁卡显示缺口而不是�
 })
 
 await check('S4全部通过时沿用原按钮且不发送例外许可', async () => {
-  currentView = baseView('S4', { waiting: true, acceptance: acceptanceOf(['pass']) })
+  currentView = baseView('S4', { waiting: true, acceptance: acceptanceOf(['pass']),
+    closureDecision: { testId: 'test-clean', kind: 'passed', requiresUncovered: false, requiresExcluded: false } })
   posted = []
   const renderer = await render(FlowDetail, {})
   await click(buttonByText(renderer.toJSON(), '结束流程'))
-  assert.equal(posted.find((item) => item.action === 'gate').payload.acceptUncovered, undefined)
+  const payload = posted.find((item) => item.action === 'gate').payload
+  assert.equal(payload.acceptUncovered, undefined)
+  assert.equal(payload.acceptExcluded, undefined)
+  assert.equal(payload.testId, 'test-clean')
 })
 
 await check('退回开发不再要求用户写说明，原因由宿主按未通过项生成', async () => {

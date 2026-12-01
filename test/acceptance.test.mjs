@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
 import { normalizeCriteria, acceptanceLedger, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,6 +25,61 @@ const receiptFor = (entry, overrides = {}) => ({ id: entry.evidenceId, version: 
 // 模拟宿主采集回执；每次修改几何数据的试验都显式提供对应回执。
 runtime.layoutEvidence = [receiptFor(measured())]
 const statusOf = (flow, current = snapshot, live = runtime) => acceptanceLedger(flow, current, live).items[0].status
+
+test('N04 按正常报告入口聚合跨方向验收并保留冲突来源', () => {
+  const flow = flowOf()
+  const client = { id: 'client', name: '客户端', acceptance: [evidence()] }
+  const integration = { id: 'integration', name: '集成', acceptance: [evidence()] }
+  const submit = (directions = [client, integration]) => {
+    flow.test = report(reportAcceptance(flow, directions, undefined, snapshot))
+    return acceptanceLedger(flow, snapshot, runtime).items[0]
+  }
+  assert.equal(submit().status, 'pass')
+  assert.equal(submit([integration, client]).status, 'pass')
+  integration.acceptance = [evidence('AC-1', { status: 'fail', summary: '集成断言失败' })]
+  const conflicting = submit()
+  assert.equal(conflicting.status, 'fail')
+  assert.deepEqual(conflicting.conflict.map(({ origin, status }) => [origin.id, status]), [
+    ['client', 'pass'], ['integration', 'fail'],
+  ])
+  assert.deepEqual(submit([integration, client]), conflicting)
+  integration.acceptance = [evidence('AC-1', { status: 'uncovered' })]
+  assert.equal(submit().status, 'uncovered')
+  assert.equal(submit([integration, client]).status, 'uncovered')
+  integration.acceptance = [evidence('AC-1', { exitCode: 1 })]
+  assert.equal(submit().status, 'uncovered')
+  assert.equal(submit([integration, client]).status, 'uncovered')
+})
+
+test('N05 手工报告入口收录格式变体并只拒绝问题证据', () => {
+  const flow = flowOf()
+  const excess = Array.from({ length: 21 }, () => ({ file: 'src/ui.js', line: 12, anchor: 'export function render() {' }))
+  const acceptance = reportAcceptance(flow, [], [
+    evidence(' ac-1 ', { status: ' PASS ', method: ' UNIT ' }),
+    evidence('不存在'), null, evidence('AC-1', { citations: excess }),
+  ], snapshot)
+  assert.equal(acceptance[0].ac, 'AC-1')
+  assert.deepEqual(acceptance.slice(1).map(({ index, rejection }) => [index, rejection.code]), [
+    [1, 'unknown-ac'], [2, 'invalid-record'], [3, 'citation-limit'],
+  ])
+  flow.test = report(acceptance)
+  assert.equal(statusOf(flow), 'pass')
+})
+
+test('自动报告汇总保留子报告的逐项拒收出处与已声明的旧版本', () => {
+  const flow = flowOf()
+  const direction = { id: 'integration', name: '集成' }
+  direction.acceptance = normalizeAcceptance(flow, [null, evidence(' ac-1 ', { version: 'old' })], direction)
+  const acceptance = reportAcceptance(flow, [direction], undefined, snapshot)
+  assert.deepEqual(acceptanceRejections(acceptance), [{
+    ac: '', index: 0, origin: { id: 'integration', name: '集成' },
+    rejection: { code: 'invalid-record', reason: '验收证据必须是对象' },
+  }])
+  assert.equal(acceptance[1].version, 'old')
+  flow.test = report(acceptance)
+  assert.equal(statusOf(flow), 'uncovered')
+  assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /验收证据版本与当前代码版本不一致/)
+})
 
 test('规范化只认声明：正文含 width / align 也不改方法，缺声明才降级 manual', () => {
   const normalized = normalizeCriteria([layout, { id: '旧验收', when: '出现错误', then: '显示提示' }, unit])
@@ -450,13 +506,13 @@ test('证据必须包含可核对的引用、授权命令、匹配方法与当�
   }
 })
 
-test('无效 ID、重复 scope ID、未知 AC、重复或冲突证据均不能误通过', () => {
+test('无效 ID、归一后重复的 scope ID、未知 AC 与冲突证据均不能误通过', () => {
   for (const id of ['', ' ', 'AC 1', 12, null]) {
     const flow = flowOf([{ ...unit, id }])
     flow.test = report([evidence(id)])
     assert.equal(statusOf(flow), 'uncovered')
   }
-  const flow = flowOf([unit, { ...unit }])
+  const flow = flowOf([unit, { ...unit, id: ' ac-1 ' }])
   flow.test = report([evidence()])
   assert.equal(acceptanceLedger(flow, snapshot).counts.pass, 0)
   assert.equal(acceptanceLedger(flow, snapshot).counts.uncovered, 2)
@@ -464,7 +520,7 @@ test('无效 ID、重复 scope ID、未知 AC、重复或冲突证据均不能�
   flow.test = report([evidence('unknown')])
   assert.equal(statusOf(flow), 'uncovered')
   flow.test = report([evidence(), evidence()])
-  assert.equal(statusOf(flow), 'uncovered')
+  assert.equal(statusOf(flow), 'pass')
   flow.test = report([evidence(), evidence('AC-1', { status: 'fail', summary: '实际断言失败' })])
   assert.equal(statusOf(flow), 'fail')
   flow.test = report([evidence(), evidence('AC-1', { status: 'uncovered' })])
