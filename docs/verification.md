@@ -8,6 +8,31 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 发现账本把「改了还报」当成新问题：轮数永远从 1 开始（2026-12-01）
+
+需求：用户提交审计发现 N07——基线 0.2.2 / 37a2fecc，`lib/ledger.js:89`、`:106`、`:129`。同轮既改动又重报同一发现时，持续轮数被重置；预期 `firstSeenRound: 1` / `rounds: 3` / `persisting`，实际 `firstSeenRound: 3` / `rounds: 1` / `open` 并进 `added`。
+
+复核结论：缺陷真实存在。根因不是「少判一次」，而是同一个函数里两处逻辑按顺序执行、后者读到的状态已被前者改写：预处理先把 hunk 命中的条目就地改成 `state: "fixed"`，等处理本轮 `submitted` 时，`existing.state !== "fixed"` 这条判据无法区分「本轮刚判死」与「历史已判死」，两者被压成同一个状态值。`:104` 那句注释的本意是对的，代码看到的却是另一个东西。
+
+复现（`reconcileLedger` 纯函数，hunk 覆盖第 8–15 行、发现落在第 12 行）：
+
+```json
+第1轮 新增        {"firstSeenRound":1,"rounds":1,"state":"open"}        // added
+第2轮 持续        {"firstSeenRound":1,"rounds":2,"state":"persisting"}
+第3轮 hunk+重报    {"firstSeenRound":3,"rounds":1,"state":"open"}        // added ← 缺陷
+第3轮 hunk 不重报  {"firstSeenRound":1,"rounds":2,"state":"fixed"}       // 语义正确
+第4轮 fixed后重开  {"firstSeenRound":4,"rounds":1,"state":"open"}        // 语义正确
+```
+
+影响面：`rounds` 只有三处消费——界面的「（持续第 N 轮）」、报告回填、`ledgerSummary.worstStreak`（只被 `flow.reviewQuality` 与一条测试读）。改道判据是另一套：`reviewStallKeys` 读本轮可见条目的 id 集合，id 不含行号，重置与否不影响连退计数；`testStall` 走验收缺口。所以这是记录与统计失真，不是死锁——但「它第一次出现在第几轮」被直接覆盖，复盘时查不回来，而人判断「该不该换方案」看的正是这份账本。
+
+| 落地 | 做法 |
+| --- | --- |
+| 区分两种 fixed | 预处理记下本轮因 hunk 判死的 id（`fixedThisRound`），第二步只在「历史判死」时当新案重开 |
+| 同轮重报算持续 | `revived` 命中时走 `persisting` 分支：`rounds` 加一、`firstSeenRound` 保留、不进 `added` |
+| 清掉陈旧标记 | 恢复成 `persisting` 时删 `fixedRound`，避免下一轮被误读成「上轮就修好了」 |
+| 守住另两条语义 | hunk 覆盖且不再上报仍判 `fixed`；历史 `fixed` 后再出现仍当新案重开 |
+
 ## 产物被拦下之后没有出口：用户照提示想补证据，界面无按钮可点（2026-11-30）
 
 需求：用户提交审计发现 N11——基线 0.2.3 / 工作区未提交，`lib/client.js:3300`、`lib/decisions.js:743`。N10 触发后报错让评审补证据重提，可门禁上只有「通过」「接受建议」「退回开发修复」三个动作；退回会清空评审、重走一整轮 S3。预期门禁上有重提动作，或至少把失败原因写进事件并唤醒 Agent。

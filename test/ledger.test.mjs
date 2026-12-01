@@ -64,6 +64,30 @@ test('fixed 之后再次上报当成新开的一案', () => {
   assert.equal(again.entries[0].firstSeenRound, 3)
 })
 
+test('本轮改动覆盖了它、同轮又报出来：算持续，轮数累加而不是重开一案', () => {
+  const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MAJOR' }
+  const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
+  const second = reconcileLedger({ entries: first.entries, submitted: [finding], hunks: [], round: 2 })
+  // 第三轮：开发动了这一行，评审看完说还是不对——两件事同时发生。
+  // 这恰恰是最该看「已经反复了几轮」的时刻，不能当成新开的一案。
+  const hunks = [{ file: 'a.js', start: 10, lines: [{ kind: 'add' }] }]
+  const third = reconcileLedger({ entries: second.entries, submitted: [finding], hunks, round: 3 })
+  assert.equal(third.entries.length, 1)
+  assert.equal(third.entries[0].state, 'persisting')
+  assert.equal(third.entries[0].rounds, 3)
+  assert.equal(third.entries[0].firstSeenRound, 1)
+  // 活过来了就不能留着「第几轮判死」的标记。
+  assert.equal(third.entries[0].fixedRound, undefined)
+  assert.deepEqual(third.added, [])
+  assert.deepEqual(third.persisting, [third.entries[0].id])
+  assert.equal(ledgerSummary(third.entries).worstStreak, 3)
+  // 连续多轮「改了还报」要一路累加，不能下一轮又被清零。
+  const fourth = reconcileLedger({ entries: third.entries, submitted: [finding], hunks, round: 4 })
+  assert.equal(fourth.entries[0].rounds, 4)
+  assert.equal(fourth.entries[0].state, 'persisting')
+  assert.equal(fourth.entries[0].firstSeenRound, 1)
+})
+
 test('waived 的发现不再回流，也不覆盖账本', () => {
   const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MINOR' }
   const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })
