@@ -918,6 +918,78 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   assert.equal(done.acceptanceDecision.counts.pass, 1)
 })
 
+await check('N16：S2 未交件可退回，缺失或过期确认不能清空当前范围', async () => {
+  const sessionId = 'sess-n16-rollback'
+  const state = () => getState(sessionId)
+  const action = (name, payload) => post({ sessionId, action: name, payload })
+  const expectedOf = (view) => ({ flowId: view.id, stage: view.stage, revision: view.rollbackRevision })
+  const back = (expected) => action('gate', { decision: 'back', to: 'S1', expected })
+  async function approveScope(title) {
+    const pending = within(call('flowgate_doc', {
+      html: '<p>' + title + '</p>',
+      scope: {
+        files_expected_to_change: ['src/auth/session.ts'], commands: [],
+        capabilities: [], out_of_scope_explicitly: [],
+        acceptance_criteria: [{ id: 'AC-1', when: '验证结果', then: '呈现正确状态',
+          verification: { method: 'manual', procedure: '人工核对状态' } }],
+      },
+    }, sessionId), title)
+    await tick()
+    assert.equal((await action('doc', { decision: 'approve' })).status, 200)
+    assert.equal((await pending).frozen, true)
+    const view = await state()
+    assert.equal(view.stage, 'S2')
+    assert.equal(view.gate.pending, false)
+    assert.match(view.rollbackRevision, /^[0-9a-f]{64}$/)
+    return view
+  }
+  async function rejectWithoutMutation(expected, before) {
+    const rejected = await back(expected)
+    assert.equal(rejected.status, 409)
+    assert.equal(rejected.data.code, 'rollback-stale')
+    const after = await state()
+    assert.equal(after.stage, before.stage)
+    assert.equal(after.rollbackRevision, before.rollbackRevision)
+    assert.equal(after.rollbacks.total, before.rollbacks.total)
+    assert.deepEqual(after.scope, before.scope)
+    assert.equal(after.doc?.html, before.doc?.html)
+  }
+
+  await call('flowgate_start', { title: 'N16 回退确认', preset: 'fast' }, sessionId)
+  const first = await approveScope('首轮文档')
+  const firstExpected = expectedOf(first)
+  assert.deepEqual(expectedOf(await state()), firstExpected, '重复读取不改变回退版本')
+  await rejectWithoutMutation(undefined, first)
+  await rejectWithoutMutation({ ...firstExpected, flowId: 'old-flow' }, first)
+  const rolledBack = await back(firstExpected)
+  assert.equal(rolledBack.status, 200, JSON.stringify(rolledBack.data))
+  assert.equal(rolledBack.data.stage, 'S1')
+  assert.equal(rolledBack.data.scope.frozen, false)
+  assert.ok(!rolledBack.data.doc?.html)
+  await rejectWithoutMutation(firstExpected, await state())
+
+  const second = await approveScope('下一轮文档')
+  const secondExpected = expectedOf(second)
+  assert.equal(secondExpected.flowId, firstExpected.flowId)
+  assert.equal(secondExpected.stage, firstExpected.stage)
+  assert.notEqual(secondExpected.revision, firstExpected.revision)
+  await rejectWithoutMutation(firstExpected, second)
+
+  assert.equal((await action('setGateMode', { mode: 'auto' })).status, 200)
+  const submitted = await host.tools.get('flowgate_gate').execute({ summary: '开发完成' }, execFor(sessionId, 'flowgate_gate', {}))
+  assert.equal(submitted.decision, 'submitted')
+  const sameStageNewArtifact = await state()
+  assert.equal(sameStageNewArtifact.stage, 'S2')
+  assert.equal(sameStageNewArtifact.gate.pending, true)
+  assert.notEqual(sameStageNewArtifact.rollbackRevision, secondExpected.revision)
+  await rejectWithoutMutation(secondExpected, sameStageNewArtifact)
+  const advanced = await within(call('flowgate_wait', { gateId: submitted.gateId }, sessionId), 'N16 自动开发门禁')
+  assert.equal(advanced.decision, 'pass')
+  const review = await state()
+  assert.equal(review.stage, 'S3')
+  await rejectWithoutMutation(expectedOf(sameStageNewArtifact), review)
+})
+
 await check('state 只根据真实上报的客户端代码指纹核对页面版本', async () => {
   const digest = clientFactoryRevision(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'))
   assert.match(digest, /^[a-f0-9]{64}$/)

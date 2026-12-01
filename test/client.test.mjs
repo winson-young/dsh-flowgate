@@ -139,6 +139,7 @@ function baseView(stage, patch = {}) {
   return {
     active: true,
     id: 'flow-1',
+    rollbackRevision: 'rollback-1',
     title: '会话过期检测',
     stage,
     finished: false,
@@ -829,6 +830,68 @@ await check('阶段提示：流转按钮的置灰与门禁就绪同源', async (
   currentView = baseView('S2', { gate: { pending: true } })
   tree = (await render(stageHint, {})).toJSON()
   assert.equal(buttonByText(tree, '完成开发').props.disabled, false, '门禁产物已交时可点')
+})
+
+await check('N16：S2 未交件时快捷 scope 区打开门禁卡，回退仍需两次点击', async () => {
+  currentView = baseView('S2', { waiting: false, gate: { pending: false } })
+  posted = []
+  const renderer = await render(stageHint, {})
+  await click(buttonByText(renderer.toJSON(), '查看 scope 问题'))
+  assert.ok(!buttons(renderer.toJSON()).some((node) => flat(node).includes('回到需求分析调整 scope')))
+  await click(buttonByText(renderer.toJSON(), '查看门禁卡片'))
+  assert.equal(posted.length, 0)
+  assert.ok(renderer.root.findByProps({ 'aria-label': '出口门禁' }))
+  const back = buttonByText(renderer.toJSON(), '回到需求分析调整 scope')
+  assert.equal(back.props.disabled, false)
+  await click(back)
+  assert.equal(posted.length, 0)
+  await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
+  assert.equal(posted.length, 1)
+  assert.deepEqual(posted[0].payload, {
+    decision: 'back', to: 'S1', trigger: 'user',
+    expected: { flowId: 'flow-1', stage: 'S2', revision: 'rollback-1' },
+  })
+})
+
+await check('N16：同阶段轮询换轮后仍提交首次点击所见版本，过期后刷新并关闭确认', async () => {
+  const sessionId = 'rollback-refresh-' + (++seq)
+  const oldView = baseView('S2', { revision: 1, pendingCommands: [{ command: 'npm test' }], gate: { pending: true, request: { id: 'gate-old' } } })
+  const newView = baseView('S2', { revision: 2, rollbackRevision: 'rollback-2', gate: { pending: true, request: { id: 'gate-new' } } })
+  currentView = oldView
+  posted = []
+  const renderer = await render(plugin.components.FlowDetail, { sessionId }, false)
+  const originalFetch = globalThis.fetch
+  let stateRequests = 0
+  try {
+    await click(buttonByText(renderer.toJSON(), '回到需求分析调整 scope'))
+    assert.equal(posted.length, 0)
+    globalThis.fetch = async (url, init) => {
+      if (String(url).includes('/state?sessionId=' + sessionId)) stateRequests++
+      return originalFetch(url, init)
+    }
+    currentView = newView
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
+    assert.ok(stateRequests > 0, '确认期间收到同阶段新视图')
+    const before = stateRequests
+    actionHandler = () => response({ error: '退回确认已过期', code: 'rollback-stale' }, 409)
+    await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
+    assert.deepEqual(posted[0].payload.expected, { flowId: 'flow-1', stage: 'S2', revision: 'rollback-1' })
+    assert.equal(posted[0].payload.gateId, 'gate-old')
+    assert.deepEqual(posted[0].payload.evidence, ['npm test'])
+    assert.ok(stateRequests > before, '409 后主动刷新')
+    assert.match(flat(renderer.toJSON()), /退回确认已过期/)
+    assert.ok(!buttons(renderer.toJSON()).some((node) => flat(node).includes('确认退回需求分析')))
+    actionHandler = null
+    await click(buttonByText(renderer.toJSON(), '回到需求分析调整 scope'))
+    await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
+    assert.deepEqual(posted[1].payload.expected, { flowId: 'flow-1', stage: 'S2', revision: 'rollback-2' })
+    assert.equal(posted[1].payload.gateId, 'gate-new')
+    assert.equal(posted[1].payload.trigger, 'user')
+  } finally {
+    actionHandler = null
+    globalThis.fetch = originalFetch
+    await act(async () => { renderer.unmount() })
+  }
 })
 
 await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一键结束', async () => {
@@ -1777,6 +1840,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
         }],
       },
       droppedScopeEntries: [],
+      request: { id: 'gate-doc-risk' },
       pendingScopeRisks: [{
         code: 'procedure-file-outside-scope',
         acs: ['AC-1'],
@@ -1821,6 +1885,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.equal(last.action, 'doc')
     assert.equal(last.payload.decision, 'approve')
     assert.equal(last.payload.acceptScopeRisks, true)
+    assert.equal(last.payload.gateId, 'gate-doc-risk')
     assert.equal(last.payload.scopeRiskNote, undefined)
   })
   await check('取消确认区后回到普通批准入口，缺口仍然摆着', async () => {

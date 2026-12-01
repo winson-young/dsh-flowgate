@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
+import { dataRoot, flowFile } from '../lib/store.js'
 
 // ---------------------------------------------------------------------------
 // 门禁模式：auto 没有阻塞项就放行，manual 每一步都等确认。
@@ -586,10 +588,15 @@ function strictSignFixture(host) {
       assert.ok(waiting[action].request.id)
       const waitingGateId = waiting[action].request.id
       const gateIdChanged = waitingGateId !== submission.gateId
+      assert.equal(gateIdChanged, false)
       const response = await host.act(action, payload)
       assert.equal(response.status, 200, JSON.stringify(response.body))
       const outcome = await pending
       assert.equal(outcome.decision, expected)
+      assert.equal(outcome.gateId, submission.gateId)
+      assert.deepEqual(outcome.submitted, submission.submitted)
+      assert.deepEqual(await host.tool('flowgate_wait', { gateId: submission.gateId },
+        { signal: AbortSignal.timeout(2000) }), outcome)
       const after = await state()
       assert.equal(after.waiting, false)
       timeline.push({ stage, action: payload.decision, decision: outcome.decision, next: after.finished ? 'done' : after.stage,
@@ -784,7 +791,8 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
       assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
       const wait = await host.tool('flowgate_wait', { gateId: first.beforeSign.gate.request.id },
         { signal: AbortSignal.timeout(2000) })
-      assert.equal(wait.decision, 'stale', JSON.stringify(wait))
+      assert.equal(wait.decision, 'pass', JSON.stringify(wait))
+      assert.equal(wait.next, 'S3')
       assert.equal(wait.stage, 'S2')
       assert.equal((await state()).stage, 'S2')
       blockers.push({ mode, status: blocked.status, error: blocked.body.error, wait: wait.decision })
@@ -902,10 +910,87 @@ await check('N06 先批准 S1 后调用 wait，记录同一交件的实际回执
       approvalHttp: response.status, gateId: submission.gateId, decision: outcome.decision,
       message: outcome.message, stage: after.stage, waiting: after.waiting, waitMs,
     }))
-    assert.ok(['stale', 'approve'].includes(outcome.decision), JSON.stringify(outcome))
+    assert.equal(outcome.decision, 'approve', JSON.stringify(outcome))
+    assert.equal(outcome.gateId, submission.gateId)
+    assert.equal(outcome.next, 'S2')
+    assert.deepEqual(outcome.submitted, submission.submitted)
     assert.equal(after.stage, 'S2')
     assert.equal(after.scope.frozen, true)
     assert.equal(after.waiting, false)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('替换交件、重启和写入失败后仍能按原 gateId 收到唯一决定', async () => {
+  const cwd = freshCwd()
+  const sessionId = 'sess-gate-receipt-recovery'
+  let host = makeHost(cwd, sessionId)
+  const { brief, args } = n06Doc()
+  const wait = (gateId, signal = AbortSignal.timeout(2000)) => host.tool('flowgate_wait', { gateId }, { signal })
+  try {
+    const start = await host.tool('flowgate_start', { brief, preset: 'strict' })
+    const old = await host.tool('flowgate_doc', args, { wait: false })
+    const submitted = await host.tool('flowgate_doc', { ...args, html: args.html.replace('</body>', '<p>更新方案</p></body>') + '<!-- 更新 -->' }, { wait: false })
+    assert.notEqual(old.gateId, submitted.gateId)
+    assert.equal((await wait(old.gateId)).decision, 'stale')
+    assert.equal((await host.state()).waiting, false)
+
+    host = makeHost(cwd, sessionId)
+    assert.equal((await host.state()).doc.request.id, submitted.gateId)
+    const controller = new AbortController()
+    const pending = wait(submitted.gateId, controller.signal)
+    try {
+      for (let i = 0; i < 20 && !(await host.state()).waiting; i++) await tick()
+      assert.equal((await host.state()).waiting, true)
+      const snapshot = flowFile(cwd, start.flowId)
+      const before = readFileSync(snapshot, 'utf8')
+      const rename = fs.renameSync
+      let failedWrites = 0
+      fs.renameSync = (from, to) => {
+        if (to === snapshot) {
+          failedWrites++
+          throw Object.assign(new Error('注入快照写入失败'), { code: 'EACCES' })
+        }
+        return rename(from, to)
+      }
+      syncBuiltinESMExports()
+      try {
+        const failed = await host.act('doc', { decision: 'approve' })
+        assert.equal(failed.status, 409, JSON.stringify(failed.body))
+        assert.ok(failedWrites)
+      } finally {
+        fs.renameSync = rename
+        syncBuiltinESMExports()
+      }
+      assert.equal(readFileSync(snapshot, 'utf8'), before)
+      assert.equal(existsSync(join(dataRoot(cwd), 'scope.json')), false)
+      const current = await host.state()
+      assert.equal(current.stage, 'S1')
+      assert.equal(current.waiting, true)
+      assert.equal(current.doc.request.id, submitted.gateId)
+      controller.abort()
+      const halted = await pending
+      assert.equal(halted.decision, 'halt')
+      assert.equal(halted.gateId, submitted.gateId)
+    } finally {
+      controller.abort()
+      await pending.catch(() => {})
+    }
+
+    host = makeHost(cwd, sessionId)
+    assert.equal((await host.state()).doc.request.id, submitted.gateId)
+    const approved = await host.act('doc', { decision: 'approve' })
+    assert.equal(approved.status, 200, JSON.stringify(approved.body))
+    host = makeHost(cwd, sessionId)
+    const receipt = await wait(submitted.gateId)
+    assert.equal(receipt.decision, 'approve')
+    assert.equal(receipt.gateId, submitted.gateId)
+    assert.deepEqual(receipt.submitted, submitted.submitted)
+    assert.equal(receipt.next, 'S2')
+    assert.deepEqual(await wait(submitted.gateId), receipt)
+    assert.equal((await wait(old.gateId)).decision, 'stale')
+    assert.equal((await host.state()).waiting, false)
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

@@ -2105,9 +2105,8 @@ rmSync(cwd, { recursive: true, force: true })
   })
 
   // 忘了调 flowgate_wait 也不会把用户卡住：按钮照常生效，流程照常往下走。
-  const approved = await cx.request('/api/flowgate/action', {
-    sessionId: sid, action: 'doc', payload: { decision: 'approve' },
-  })
+  const approve = { sessionId: sid, action: 'doc', payload: { decision: 'approve', gateId: submitted.gateId } }
+  const approved = await cx.request('/api/flowgate/action', approve)
   check('交件后忘了调 wait，用户点按钮仍然生效', () => {
     assert.equal(approved.status, 200)
   })
@@ -2122,6 +2121,19 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(dev.decision, 'submitted')
     assert.equal(dev.submitted.kind, 'dev-summary')
     assert.ok(dev.gateId)
+  })
+
+  const beforeReplay = await cx.request('/api/flowgate/state?sessionId=' + sid)
+  const replay = await cx.request('/api/flowgate/action', approve)
+  const stale = await cx.request('/api/flowgate/action', { ...approve, payload: { ...approve.payload, decision: 'revise' } })
+  check('N16：原签收重试无副作用，旧门禁换决定返回 409', () => {
+    assert.equal(replay.status, 200)
+    assert.equal(replay.body.stage, 'S2')
+    assert.equal(replay.body.rollbackRevision, beforeReplay.body.rollbackRevision)
+    assert.deepEqual(replay.body.rollbacks, beforeReplay.body.rollbacks)
+    assert.equal(replay.body.scope.frozen, true)
+    assert.equal(stale.status, 409)
+    assert.equal(stale.body.code, 'gate-stale')
   })
 
   // 中断只可能落在 wait 上：此时产物早已落盘，回执必须说清「不要重提」。
@@ -2480,7 +2492,7 @@ rmSync(cwd, { recursive: true, force: true })
   })
 }
 
-// AC-5 / AC-7：跳过门禁同样要给出下一阶段动作，且返回字段集合不变（schema 不动）。
+// AC-5 / AC-7：跳过门禁同样要给出下一阶段动作，且等待回执绑定门禁编号与原交件。
 {
   const cwd = join(testRoot, 'sess-skip')
   const cx = makeHost(cwd, 'sess-skip')
@@ -2499,9 +2511,11 @@ rmSync(cwd, { recursive: true, force: true })
     payload: { decision: 'approve' },
   })
   const docSkipped = await docCall
-  check('AC-7 文档批准返回字段只新增 scopeRisks，其余不变', () => {
+  check('AC-7 文档批准回执包含门禁编号、交件和 scopeRisks', () => {
     // scopeRisks 是刻意扩展的契约：Agent 要能看到「用户带着哪些缺口批准了 scope」。
-    assert.deepEqual(Object.keys(docSkipped).sort(), ['decision', 'frozen', 'message', 'preset', 'scopeRisks'])
+    assert.deepEqual(Object.keys(docSkipped).sort(), ['decision', 'frozen', 'gateId', 'message', 'next', 'preset', 'scopeRisks', 'stage', 'submitted'])
+    assert.equal(docSkipped.submitted.kind, 'doc')
+    assert.equal(docSkipped.next, 'S2')
     // 没有缺口时是空数组，调用方不需要额外分支。
     assert.deepEqual(docSkipped.scopeRisks, [])
   })
@@ -2520,8 +2534,10 @@ rmSync(cwd, { recursive: true, force: true })
     assert.match(skippedGate.message, /现在直接开始 S3 的工作/)
     assert.match(skippedGate.message, /不要在阶段交界处停下/)
   })
-  check('AC-7 门禁返回字段集合不变', () => {
-    assert.deepEqual(Object.keys(skippedGate).sort(), ['decision', 'message', 'next', 'stage'])
+  check('AC-7 跳过回执包含门禁编号与原开发摘要', () => {
+    assert.deepEqual(Object.keys(skippedGate).sort(), ['decision', 'gateId', 'message', 'next', 'stage', 'submitted'])
+    assert.equal(skippedGate.submitted.kind, 'dev-summary')
+    assert.notEqual(skippedGate.gateId, docSkipped.gateId)
   })
   // 工具还挂在门禁上时它自己会接着跑，不需要再补一条消息（否则会重复推进）。
   check('等待器还在时不重复补发唤醒消息', () => {
@@ -4141,7 +4157,10 @@ for (const [kind, reason, expected] of [
     await s1Doc
     const s1Grant = await sx.request('/api/flowgate/action', { sessionId: 'sess-s1-grant', action: 'toggleShellGrant', payload: { enabled: true } })
     // S2 直接退回 S1：权限只来自冻结 scope 的清单，回退不该留下任何授权残留。
-    const s1Back = await sx.request('/api/flowgate/action', { sessionId: 'sess-s1-grant', action: 'gate', payload: { decision: 'back', to: 'S1' } })
+    const s1View = (await sx.request('/api/flowgate/state?sessionId=sess-s1-grant')).body
+    const s1Back = await sx.request('/api/flowgate/action', { sessionId: 'sess-s1-grant', action: 'gate', payload: {
+      decision: 'back', to: 'S1', expected: { flowId: s1View.id, stage: s1View.stage, revision: s1View.rollbackRevision },
+    } })
     const s1Shell = await sx.guard('bash', { command: 'npm run build' })
     check('AC4 退回 S1 后变更性 shell 仍被拒，且没有授权字段', () => {
       assert.equal(s1Grant.status, 409, '授权开关已退场，S1 里也不该存在')
@@ -6650,7 +6669,11 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     assert.equal(service.get(sid).stage, 'S2')
 
     // 第一张单故意不声明 trigger：这是老客户端的走法，要验「没有 trigger 也不丢单」。
-    const first = await act('gate', { decision: 'back', to: 'S1', note: '范围要重写' })
+    const expectedRollback = async () => {
+      const view = (await state()).body
+      return { flowId: view.id, stage: view.stage, revision: view.rollbackRevision }
+    }
+    const first = await act('gate', { decision: 'back', to: 'S1', note: '范围要重写', expected: await expectedRollback() })
     check('G28-1 退回说明进流水，不再只活在内存里', () => {
       assert.equal(first.status, 200, JSON.stringify(first.body))
       const [entry] = rollbackEvents()
@@ -6679,6 +6702,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       decision: 'back',
       to: 'S1',
       trigger: 'command-denied',
+      expected: await expectedRollback(),
       reason: 'scope-commands-missing',
       note: '命令清单缺少：npm run build',
       evidence: ['npm run build'],
