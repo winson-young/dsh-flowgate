@@ -2619,6 +2619,19 @@ await check('S3 证据字符串、未核实原因、结论冲突与丢弃项均�
   assert.ok(findTags(tree, 'details').some((node) => node.props.className.includes('fg-finding-basis')))
 })
 
+await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷操作都显示补证据入口', async () => {
+  currentView = baseView('S3', {
+    revision: 42,
+    instanceId: 'n07-host',
+    artifactDefects: { stage: 'S3', items: ['评审发现缺少证据'] },
+  })
+  for (const component of [FlowDetail, stageHint]) {
+    const tree = (await render(component, {})).toJSON()
+    assert.match(flat(tree), /评审发现缺少证据/)
+    assert.ok(buttonByText(tree, '请评审补证据后重提'))
+  }
+})
+
 await check('快捷评审报告单列因缺少证据被丢弃的条目', async () => {
   currentView = baseView('S3', { waiting: true, waitingKind: 'gate', review: { blocking: 0, advisories: 0,
     angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [],

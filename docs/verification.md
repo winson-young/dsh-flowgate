@@ -102,7 +102,7 @@
 | 落地 | 做法 |
 | --- | --- |
 | 重提出口 | `lib/client.js` 的 `requestRevision`：S3 / S4 门禁与 dock 快捷入口都给出「请评审补证据后重提」，只发消息、只记账，**不动 `flow.review`**——重提的前提就是报告还在 |
-| 拦下时记账 | `submitGate` 被拦下时写 `flow.reviewDefects`（`stage` / `kind` / `items` / `at` / `attempts` / `repeats` / `lastAt` / `lastRequest`），视图投影成 `view.revision`，徽标显示「待补证据」 |
+| 拦下时记账 | `submitGate` 被拦下时写 `flow.reviewDefects`（`stage` / `kind` / `items` / `at` / `attempts` / `repeats` / `lastAt` / `lastRequest`），视图投影成 `view.artifactDefects`，徽标显示「待补证据」 |
 | 被拦下不算已交 | `gatePending` 加 `!flow.reviewDefects`：以前界面显示「等待确认」并给出可点按钮，点下去才 409——看着能办，实际办不了 |
 | 点不动要留原因 | `decideGate` 校验失败先 `recordGateRejected` 写一条 `gate.rejected`（阶段、决定、原因），再抛错；错误对象带 `flowgate.gateRejected`，路由层据此叫醒 Agent，按钮点击与等待器续体两条路径都覆盖 |
 | 连点不重复叫醒 | `attempts` 数「用户请求了几次」（按钮上写的就是它，连点也加），`repeat` / `lastRequest.ok` 单独记有没有真的投递——两件事混成一个数就再也分不清「用户点了三次」和「Agent 被叫了三次」 |

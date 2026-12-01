@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
@@ -23,7 +24,7 @@ async function check(name, fn) {
   }
 }
 
-function makeHost(cwd, sessionId, reviewFindingsFor) {
+function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/app.js\n---numstat---\n1\t0\tsrc/app.js\n') {
   const tools = new Map()
   const routes = []
   const handlers = new Map()
@@ -59,7 +60,7 @@ function makeHost(cwd, sessionId, reviewFindingsFor) {
         aborted: false,
         timeoutMs: spec.timeoutMs ?? 0,
         // 变更摘要必须带 numstat 段，否则插件判「git 没正常返回」，快照不完整、S2 不会自动放行。
-        stdout: { text: ' M src/app.js\n---numstat---\n1\t0\tsrc/app.js\n', truncated: false },
+        stdout: { text: gitStatus(), truncated: false },
         stderr: { text: '', truncated: false },
       }
     },
@@ -189,7 +190,12 @@ await check('strict 档默认每步确认', async () => {
   const host = makeHost(freshCwd(), 'sess-default-strict')
   const started = await host.tool('flowgate_start', { brief: '大改', preset: 'strict' })
   assert.equal(started.preset, 'strict')
-  assert.equal((await host.state()).gateMode, 'manual')
+  const first = await host.state()
+  const second = await host.state()
+  assert.equal(first.gateMode, 'manual')
+  assert.equal(typeof first.revision, 'number', 'S1 普通状态的视图排序版本必须是数字')
+  assert.ok(second.revision > first.revision, '同一宿主按生成顺序递增视图版本')
+  assert.equal(first.artifactDefects, null)
 })
 
 await check('自动通过模式下 S1 体检干净就直接冻结，不等用户', async () => {
@@ -369,7 +375,10 @@ for (const [index, sample] of reviewCases.entries()) {
     const expectedVerdicts = ['advisory', 'uncovered', 'advisory', 'pass', 'uncovered']
     assert.equal(current.review.angles[0].verdict, expectedVerdicts[index])
     if (sample.message?.source.includes('缺少证据字段')) {
-      assert.match(current.revision.items.join(' '), /缺少证据字段被丢弃/)
+      assert.ok(Number.isSafeInteger(current.revision))
+      assert.equal(current.artifactDefects.stage, 'S3')
+      assert.match(current.artifactDefects.items.join(' '), /缺少证据字段被丢弃/)
+      assert.ok((await host.state()).revision > current.revision)
       assert.deepEqual(current.review.angles[0].rejectedFindings[0].missing, ['counter.attempt', 'counter.survived'])
       assert.equal(Object.hasOwn(current.review.angles[0].rejectedFindings[0], 'summary'), false)
       assert.equal(Object.hasOwn(current.review.angles[0].rejectedFindings[0], 'file'), false)
@@ -532,6 +541,134 @@ for (const count of [201, 200]) {
     }
   })
 }
+
+await check('N07 严格档通过状态与动作路由完成四阶段，并保留持续发现轮次', async () => {
+  const cwd = freshCwd()
+  let value = 1
+  const host = makeHost(cwd, 'sess-n07-manual-lifecycle', undefined, () => [
+    ' M src/app.js', '---numstat---', '1	1	src/app.js', '---patch---',
+    'diff --git a/src/app.js b/src/app.js', '--- a/src/app.js', '+++ b/src/app.js',
+    '@@ -1 +1 @@', '-export const value = 1', '+export const value = ' + value, '',
+  ].join('\n'))
+  const timeline = []
+  const startAt = performance.now()
+  let lastRevision = -1
+  const state = async () => {
+    const view = await host.state()
+    assert.ok(Number.isSafeInteger(view.revision) && view.revision > lastRevision, '每次 GET 状态的 revision 应递增')
+    lastRevision = view.revision
+    assert.equal(view.artifactDefects, null)
+    return view
+  }
+  const sign = async (stage, tool, args, action, payload, expected) => {
+    const startedAt = performance.now()
+    assert.equal((await state()).stage, stage)
+    const submission = await host.tool(tool, args, { wait: false })
+    assert.equal(submission.decision, 'submitted', JSON.stringify(submission))
+    assert.ok(submission.gateId)
+    const ready = await state()
+    assert.equal(ready.waiting, false, '交件立即返回；调用 wait 前尚无等待器')
+    assert.equal(ready[action].pending, true)
+    assert.equal(ready[action].request.id, submission.gateId)
+
+    const controller = new AbortController()
+    const waitAt = performance.now()
+    const timeout = setTimeout(() => controller.abort(), 2000)
+    const pending = host.tool('flowgate_wait', { gateId: submission.gateId }, { signal: controller.signal })
+    void pending.catch(() => {})
+    try {
+      let waiting = await state()
+      let stateRetries = 0
+      while (!waiting.waiting && stateRetries < 20) {
+        await tick()
+        stateRetries += 1
+        waiting = await state()
+      }
+      assert.equal(waiting.waiting, true, stage + ' 的等待器应已注册')
+      assert.equal(waiting.waitingKind, action)
+      assert.ok(waiting[action].request.id)
+      const gateIdChanged = waiting[action].request.id !== submission.gateId
+      const response = await host.act(action, payload)
+      assert.equal(response.status, 200, JSON.stringify(response.body))
+      const outcome = await pending
+      assert.equal(outcome.decision, expected)
+      const after = await state()
+      assert.equal(after.waiting, false)
+      timeline.push({ stage, action: payload.decision, decision: outcome.decision, next: after.finished ? 'done' : after.stage,
+        stateRetries, gateIdChanged, waitMs: Math.round(performance.now() - waitAt), totalMs: Math.round(performance.now() - startedAt) })
+      return { beforeSign: waiting, after }
+    } finally {
+      clearTimeout(timeout)
+      controller.abort()
+      await pending.catch(() => {})
+    }
+  }
+
+  try {
+    const started = await host.tool('flowgate_start', { brief: '验证 N07 与门禁状态排序', preset: 'strict' })
+    assert.equal((await state()).gateMode, 'manual')
+    const { after: approved } = await sign('S1', 'flowgate_doc', { html: '<h1>N07 回归</h1>', scope: cleanScope() },
+      'doc', { decision: 'approve' }, 'approve')
+    assert.equal(approved.scope.frozen, true)
+
+    writeFileSync(join(cwd, 'test', 'app.test.mjs'), [
+      "import assert from 'node:assert/strict'",
+      "import { readFileSync } from 'node:fs'",
+      "assert.equal(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8').trim(), 'export const value = 4')",
+      '',
+    ].join('\n'))
+    let findingId
+    for (let round = 1; round <= 3; round += 1) {
+      value = round + 1
+      writeFileSync(join(cwd, 'src', 'app.js'), 'export const value = ' + value + '\n')
+      const { after: developed } = await sign('S2', 'flowgate_gate', { summary: '第 ' + round + ' 轮开发完成' },
+        'gate', { decision: 'pass' }, 'pass')
+      assert.equal(developed.stage, 'S3')
+      assert.deepEqual(developed.devChanges.hunks, [{ file: 'src/app.js', start: 1, lines: [
+        { kind: 'del', text: 'export const value = 1' }, { kind: 'add', text: 'export const value = ' + value },
+      ] }])
+
+      const payload = round < 3 ? { decision: 'back', to: 'S2', note: '再检查同一处发现' } : { decision: 'pass' }
+      const { beforeSign, after } = await sign('S3', 'flowgate_review', {
+        angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [reviewFinding()] }],
+      }, 'gate', payload, round < 3 ? 'reject' : 'pass')
+      const [finding] = beforeSign.review.angles[0].findings
+      findingId ??= finding.id
+      assert.ok(findingId)
+      assert.equal(finding.id, findingId)
+      assert.equal(finding.rounds, round)
+      assert.equal(beforeSign.reviewLedger.total, 1)
+      assert.equal(beforeSign.reviewLedger.counts.persisting, round === 1 ? 0 : 1)
+      assert.equal(after.stage, round < 3 ? 'S2' : 'S4')
+    }
+
+    const command = 'node --test test/app.test.mjs'
+    const execution = spawnSync(process.execPath, ['--test', 'test/app.test.mjs'], { cwd, encoding: 'utf8', timeout: 5000 })
+    assert.ifError(execution.error)
+    assert.equal(execution.status, 0, execution.stdout + execution.stderr)
+    const { directions } = await state()
+    const { after: closed } = await sign('S4', 'flowgate_test', {
+      directions: directions.map(({ id, name, pointPlan }) => ({ id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })) })),
+      acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command, exitCode: execution.status,
+        citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 4' }] }],
+    }, 'gate', { decision: 'pass' }, 'pass')
+    assert.equal(closed.finished, true)
+    assert.equal(closed.closure.kind, 'passed')
+    assert.equal(closed.skippedCount, 0)
+    assert.equal(closed.rollbacks.byReason['review-rejected'], 2)
+    assert.equal(closed.reviewLedger.worstStreak, 3)
+    assert.equal(closed.gate.pending, false)
+    assert.equal(closed.waitingKind, null)
+    assert.equal(closed.autoPassed, null)
+    const snapshot = JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'flows', started.flowId + '.json'), 'utf8'))
+    assert.equal(snapshot.finished, true)
+    assert.deepEqual(snapshot.findings.map(({ id, firstSeenRound, lastSeenRound, rounds, state }) => ({ id, firstSeenRound, lastSeenRound, rounds, state })),
+      [{ id: findingId, firstSeenRound: 1, lastSeenRound: 3, rounds: 3, state: 'persisting' }])
+    console.log('       N07 夹具操作记录 ' + JSON.stringify({ timeline, elapsedMs: Math.round(performance.now() - startAt) }))
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
 
 console.log('\n全部通过：' + passed + ' 项')
 if (failures.length) {

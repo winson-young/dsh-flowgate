@@ -241,10 +241,10 @@ async function blockedAtS3(sessionId) {
 
 await check('被拦下时视图给出「带风险越过」的判定，原因照旧留着', async () => {
   const { view } = await blockedAtS3('sess-n12-override')
-  const revision = view.revision
-  assert.ok(revision, '被拦下后 view.revision 不能是 null：' + JSON.stringify(view.revision))
+  const revision = view.artifactDefects
+  assert.ok(revision, '被拦下后 view.artifactDefects 不能是 null：' + JSON.stringify(view.artifactDefects))
   const override = revision.override
-  assert.ok(override, '被拦下时 view.revision.override 不能缺：' + JSON.stringify(revision))
+  assert.ok(override, '被拦下时 view.artifactDefects.override 不能缺：' + JSON.stringify(revision))
   assert.equal(override.allowed, true, '未核实的报告应当可以带风险越过：' + JSON.stringify(override))
   assert.equal(override.reason, '', '能越过时不该有拒绝原因：' + JSON.stringify(override))
   assert.ok(Array.isArray(revision.items) && revision.items.length > 0, '被拦下的原因不能因为能越过就丢掉：' + JSON.stringify(revision.items))
@@ -261,7 +261,7 @@ await check('accept-risk 越过：进入 S4，被越过的角度在流程记录�
   const accepted = after.review?.riskAcceptedUnverified
   assert.ok(Array.isArray(accepted), '越过要留下被越过的角度清单：' + JSON.stringify(after.review))
   assert.deepEqual(accepted, ['correctness'], '被越过的角度要逐个留名：' + JSON.stringify(accepted))
-  assert.equal(after.revision ?? null, null, '越过之后不能再显示「被拦下」的记录：' + JSON.stringify(after.revision))
+  assert.equal(after.artifactDefects ?? null, null, '越过之后不能再显示「被拦下」的记录：' + JSON.stringify(after.artifactDefects))
 })
 
 await check('越过写审计：gate.risk_accepted 带被越过的角度', async () => {
@@ -294,13 +294,13 @@ await check('新产物被拦下时旧门禁请求收尾：不能同时「被拦�
   assert.ok(hasEvent(events, 'gate.interrupted', { stage: 'S3', endKind: 'blocked' }), '审计流水要记这次收尾：' + JSON.stringify(events.map((e) => e.type)))
 })
 
-await check('报告站得住时没有越出口：revision 为 null，门禁正常开着', async () => {
+await check('报告站得住时没有越出口：artifactDefects 为 null，门禁正常开着', async () => {
   const host = makeHost(freshCwd(), 'sess-n12-clean')
   await reachS3(host)
   const clean = await host.tool('flowgate_review', { angles: [cleanAngle()] }, { wait: false })
   assert.equal(clean.decision, 'submitted', JSON.stringify(clean))
   const view = await host.state()
-  assert.equal(view.revision ?? null, null, '没有缺陷就不该有重提/越过的记录：' + JSON.stringify(view.revision))
+  assert.equal(view.artifactDefects ?? null, null, '没有缺陷就不该有重提/越过的记录：' + JSON.stringify(view.artifactDefects))
   assert.equal(view.gate?.pending, true, '门禁要正常开着：' + JSON.stringify(view.gate))
 })
 

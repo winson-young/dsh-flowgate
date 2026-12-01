@@ -135,7 +135,7 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 **拦下之后还得有人把它推回去。** 判据对了不等于路通了：0.2.11 只做到「不再假装成功」，被拦下的产物在界面上没有任何出口，用户手上唯一能点的「退回开发修复」会清空整份报告、重走一整轮 S3（N11）。现在两条路都补齐：
 
-- **补证据重提**：S3 / S4 门禁与 dock 快捷入口都有「请评审补证据后重提」（`requestRevision`）。它只做一件事——把「缺什么」发给 Agent 并记账，**不动 `flow.review`**：重提的前提就是报告还在，只是证据要补。被拦下时 `submitGate` 写 `flow.reviewDefects`（`stage` / `kind` / `items` / `at` / `attempts` / `repeats` / `lastAt` / `lastRequest`），视图投影成 `view.revision`，门禁徽标显示「待补证据」。
+- **补证据重提**：S3 / S4 门禁与 dock 快捷入口都有「请评审补证据后重提」（`requestRevision`）。它只做一件事——把「缺什么」发给 Agent 并记账，**不动 `flow.review`**：重提的前提就是报告还在，只是证据要补。被拦下时 `submitGate` 写 `flow.reviewDefects`（`stage` / `kind` / `items` / `at` / `attempts` / `repeats` / `lastAt` / `lastRequest`），视图投影成 `view.artifactDefects`，门禁徽标显示「待补证据」。
 - **点不动要留原因**：`decideGate` 校验失败先写一条 `gate.rejected`（阶段、决定、原因）再抛错，错误对象带 `flowgate.gateRejected`，路由层据此叫醒 Agent——按钮点击与等待器续体两条路径都覆盖。以前 409 只回到浏览器，Agent 那边一直睡着。
 - **被拦下的交件不算「已交」**：`gatePending` 加 `!flow.reviewDefects`。否则界面显示「等待确认」并给出可点按钮，点下去才 409——看着能办，实际办不了。
 - **连点不重复叫醒**：`attempts` 数的是「用户请求了几次」（按钮上写的就是它，连点也加），有没有真的投递由 `repeat` 与 `lastRequest.ok` 单独记。两件事混成一个数，就再也分不清「用户点了三次」和「Agent 被叫了三次」（G48）。现在 `artifactDefects` 是唯一判据，交件侧与签收侧共用同一份：交件时有缺陷就返回 `needs-revision` + `revisions` 数组，产物照常落盘（Agent 要能看到是哪一条对不上），但门禁请求不登记、`flowgate_wait` 也不挂起。交件时**不判**的只有两类：评审后代码已变（外部条件，交件那一刻还不知道）与验收缺口（要不要带缺口通过得用户拍板）。

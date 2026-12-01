@@ -10,7 +10,7 @@ import { apply } from '../lib/index.js'
 // 以前交件被产物缺陷拦下，只换来一个工具返回值：门禁不开、视图不记录、Agent 不知道，
 // 于是这份产物就永远停在那里。这一组用例钉住修复后的四件事：
 //   1) 拦下时 flowgate_review 回 needs-revision，门禁真的不开；
-//   2) 视图新增 view.revision，记下被拦下的阶段、原因和重提次数；
+//   2) 视图新增 view.artifactDefects，记下被拦下的阶段、原因和重提次数；
 //   3) requestRevision 把「重新提交」回传给 Agent，且不重复投递、不覆盖已有报告；
 //   4) 签收被拒（有阻塞发现）也要回传 Agent，并写审计。
 //
@@ -263,12 +263,12 @@ await check('交件被产物缺陷拦下：返回 needs-revision，门禁不开'
   assert.ok(!view.waiting, '被拦下时不该有人在等签收：' + JSON.stringify(view.waiting))
 })
 
-await check('view.revision 记录被拦下的阶段、原因与重提次数', async () => {
+await check('view.artifactDefects 记录被拦下的阶段、原因与重提次数', async () => {
   const { view } = await blockedAtS3('sess-n11-view')
-  const revision = view.revision
-  assert.ok(revision, '被拦下后 view.revision 不能是 null：' + JSON.stringify(view.revision))
+  const revision = view.artifactDefects
+  assert.ok(revision, '被拦下后 view.artifactDefects 不能是 null：' + JSON.stringify(view.artifactDefects))
   const missing = ['stage', 'items', 'at', 'attempts', 'lastAt', 'lastRequest'].filter((key) => !Object.hasOwn(revision, key))
-  assert.deepEqual(missing, [], 'view.revision 缺少字段：' + missing.join(', '))
+  assert.deepEqual(missing, [], 'view.artifactDefects 缺少字段：' + missing.join(', '))
   assert.equal(revision.stage, 'S3')
   assert.ok(Array.isArray(revision.items) && revision.items.length > 0, 'items 要写明被拦下的原因：' + JSON.stringify(revision.items))
   assert.ok(revision.items.every((item) => typeof item === 'string'), 'items 是字符串数组：' + JSON.stringify(revision.items))
@@ -283,8 +283,8 @@ await check('requestRevision：200、attempts 0→1、不清空已有报告、Ag
   host.followups.length = 0
   const response = await host.act('requestRevision', {})
   assert.equal(response.status, 200, JSON.stringify(response.body))
-  assert.ok(response.body.revision, '返回的视图里要有 revision：' + JSON.stringify(response.body.revision))
-  assert.equal(response.body.revision.attempts, 1, '请求一次之后 attempts 从 0 变 1')
+  assert.ok(response.body.artifactDefects, '返回的视图里要有 artifactDefects：' + JSON.stringify(response.body.artifactDefects))
+  assert.equal(response.body.artifactDefects.attempts, 1, '请求一次之后 attempts 从 0 变 1')
   assert.equal(response.body.review?.id, beforeId, '请求重提不能把已有报告清掉')
   assert.equal(host.followups.length, 1, 'Agent 要收到一条重提消息：' + JSON.stringify(host.followups))
   assert.match(host.followups[0], /重新提交/, '重提消息要说明动作：' + host.followups[0])
@@ -296,17 +296,17 @@ await check('10 秒内再点一次：仍 200、不重复投递、attempts 变 2'
   host.followups.length = 0
   const first = await host.act('requestRevision', {})
   assert.equal(first.status, 200, JSON.stringify(first.body))
-  assert.equal(first.body.revision?.attempts, 1, JSON.stringify(first.body.revision))
+  assert.equal(first.body.artifactDefects?.attempts, 1, JSON.stringify(first.body.artifactDefects))
   const second = await host.act('requestRevision', {})
   assert.equal(second.status, 200, JSON.stringify(second.body))
-  assert.equal(second.body.revision?.attempts, 2, '再点一次要记账：' + JSON.stringify(second.body.revision))
+  assert.equal(second.body.artifactDefects?.attempts, 2, '再点一次要记账：' + JSON.stringify(second.body.artifactDefects))
   assert.equal(host.followups.length, 1, '10 秒内连点不能重复投递：' + JSON.stringify(host.followups))
 })
 
 await check('没有被拦下的产物时 requestRevision 返回 409', async () => {
   const host = makeHost(freshCwd(), 'sess-n11-no-revision')
   await reachS3(host)
-  assert.equal((await host.state()).revision ?? null, null, 'S3 还没交件，revision 应该是 null')
+  assert.equal((await host.state()).artifactDefects ?? null, null, 'S3 还没交件，artifactDefects 应该是 null')
   const response = await host.act('requestRevision', {})
   assert.equal(response.status, 409, JSON.stringify(response.body))
   assert.match(String(response.body.error ?? ''), /没有被拦下的产物/, '错误文案要说明没有可重提的产物：' + JSON.stringify(response.body))
