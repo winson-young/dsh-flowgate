@@ -129,7 +129,7 @@ const fill = async (selector, text) => {
 }
 const saveScreenshot = async name => {
   if (verifyOnly || currentCase.width !== 1280 || currentCase.theme !== 'light') return
-  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: 1000, scale: 1 } })
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: name === 'home' ? 425 : 1000, scale: 1 } })
   const dest = new URL('./images/' + name + '.png', import.meta.url)
   await writeFile(dest, Buffer.from(shot.data, 'base64')); screenshots.push(fileURLToPath(dest))
 }
@@ -240,7 +240,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const scenarios = [
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
-    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc'].map(stage => ({ stage }))
+    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused'].map(stage => ({ stage }))
   ]
   const widths = [1280, 768, 390, 320, 264]
   const themes = ['light', 'dark']
@@ -264,9 +264,15 @@ try {
       } else if (!['home', 'empty'].includes(scenario.stage)) {
         await ready('document.querySelector(".fg-nav")')
       }
+      if (scenario.stage === 'home') await ready(button('添加目录…'))
+      if (scenario.stage === 'S1') await ready('[...document.querySelectorAll(".fg-decision-opt .fg-opt-label")].some(label=>label.textContent.includes("保留当前页面并展示重新登录入口"))')
+      if (scenario.stage === 'paused') await ready(button('恢复流程'))
       await inspectLayout('initial')
+      if (scenario.stage === 'home') await saveScreenshot('home')
+      if (scenario.stage === 'S1') await saveScreenshot('decision')
+      if (scenario.stage === 'paused') await saveScreenshot('paused')
       if (scenario.stage === 'S2') await saveScreenshot('gate-mode')
-      if (scenario.stage === 'S4') await saveScreenshot('acceptance')
+      if (scenario.stage === 'S4') await saveScreenshot('workbench')
       if (scenario.stage === 'closed') await saveScreenshot('closure')
       if (scenario.stage === 'workspace') {
         await inspectWorkspace(scenario.state)

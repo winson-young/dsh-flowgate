@@ -794,11 +794,11 @@ JSON 默认输出到标准输出，`--out` 可额外写入指定文件。没有 
 
 ### 维护说明插图
 
-README 的界面图来自真实插件组件与示例数据；[预览页](ui-preview.html) 以 `file:` 加载组件，不代表真实 DSH 已部署或加载新代码。[截图脚本](capture-ui.mjs) 在可用的独立 CDP 浏览器中更新 [工作区截图](images/workspace.png)、[规则截图](images/rules.png)，并生成自动门禁 `images/gate-mode.png`、验收账本 `images/acceptance.png` 和例外结项 `images/closure.png` 示例图。新图仅为组件预览，不能作为宿主实测证据。使用现有开发依赖与 Node 22 或更新版本（需要内置 WebSocket）：
+README 的界面图来自真实插件组件与示例数据；[预览页](ui-preview.html) 以 `file:` 加载组件，不代表真实 DSH 已部署或加载新代码。[截图脚本](capture-ui.mjs) 通过独立 CDP 浏览器更新 README 所用的界面图，并生成 [自动门禁](images/gate-mode.png)和[带缺口结项](images/closure.png)示例。验收证据见[工作台截图](images/workbench.png)，暂停状态见[恢复入口](images/paused.png)。使用现有开发依赖与 Node 22 或更新版本（需要内置 WebSocket）：
 
 1. 准备一个支持 CDP `PUT /json/new` 的独立 Chrome/Edge 实例，例如使用 `--headless=new --remote-debugging-port=9229 --allow-file-access-from-files --user-data-dir=<独立临时目录>`；不要使用日常浏览器用户目录。桌面端 Electron 的 `PUT /json/new` 可能返回 `Not supported`，此时截图脚本会安全退出，不能用它抓图。
 2. 在项目根运行 `npm run ui`；只验证、不改图片时运行 `npm run ui:verify`。调试地址通过 `FLOWGATE_CDP` 覆盖（默认 `http://127.0.0.1:9229`）。脚本必须通过 `PUT /json/new` 创建专用标签，完成后关闭；若浏览器不支持新建标签（例如 Electron 返回 HTTP 500 / `Not supported`），立即退出，不导航或覆盖已有页面。请使用独立临时用户目录启动 Chrome/Edge，切勿指向日常浏览器配置。整套用例接近 5 分钟，前台运行容易撞上工具超时，长跑请放到后台。
-3. 脚本在 264 / 320 / 390 / 768 / 1280 像素、明暗主题下检查空闲但有已结束历史、进行中、完成后与放弃后的布局，同时验证历史展开/收起、每页 10 条分页，以及键盘启动、继续和历史操作。预览可用 `?stage=workspace&state=idle|active|finished|cancelled&theme=light|dark` 切换；`?stage=S2` 展示自动门禁，`?stage=S4` 展示验收缺口，`?stage=closed` 展示例外结项。进行中样例位于历史第三页，用于检查主入口独立于分页。
+3. 脚本在 264 / 320 / 390 / 768 / 1280 像素、明暗主题下检查空闲但有已结束历史、进行中、完成后与放弃后的布局，同时验证历史展开/收起、每页 10 条分页，以及键盘启动、继续和历史操作。预览可用 `?stage=workspace&state=idle|active|finished|cancelled&theme=light|dark` 切换；`?stage=S2` 展示自动门禁，`?stage=S4` 展示验收缺口，`?stage=paused` 展示恢复入口，`?stage=closed` 展示带缺口结项。进行中样例位于历史第三页，用于检查主入口独立于分页。
 4. 同时验证四阶段规则切换、默认原文对照、恢复与统一保存、Esc 取消，以及标题和整理稿自动生成、迟到响应隔离与失败重试。人工核对生成的组件预览图；真实 DSH 仍需按宿主方式构建并刷新其原有 GUI 地址，再单独验证。
 
 **历史回归验证**（非本轮重跑）：源码语法检查及宿主、子代理、集成、客户端、安装五套测试全部通过。新增覆盖无工具预热的宿主重启恢复、目录扫描/文件签名/快照读取错误的连续重试与恢复，以及规则保存、分页、刷新、目录切换后的需求草稿保留和成功启动清理。
@@ -817,7 +817,7 @@ README 的界面图来自真实插件组件与示例数据；[预览页](ui-prev
 
 **轻量折叠改版验证记录**：根据轻量融入正文的方向，移除普通展开入口的整行边框与底色，使用左侧小箭头、紧凑文字和正文细竖线；原名未变时不重复显示标题，改名后仍保留内置原名。首轮五种宽度与明暗主题检查覆盖 130 个场景、260 次布局快照、712 项检查，均通过；随后专项发现长评审说明被原双列布局挤压，改成可换行的无框正文列表。最终客户端 237 项、折叠专项 140 项、语法与版本检查全部通过。更新 [规则截图](images/rules.png)，新增 [正常鼠标状态的展开近景](images/disclosure.png)。测试来自源码组件与模拟接口，不代表真实宿主已经加载。
 
-**本轮截图限制（2026-11-30）**：现有 README 引用的 `images/home.png`、`images/decision.png`、`images/workbench.png`、`images/workspace.png` 与 `images/rules.png` 是旧版采集，尚未随新架构重拍，不应据此判断新版自动门禁、验收账本和例外结项的实际显示。当前会话 9222 / 9229 没有 CDP 监听；隔离 Chrome 157 启动报 `crash server failed to launch, self-terminating`，隔离 Edge 启动报 `FATAL:platform_channel.cc(146) Check failed: . : 拒绝访问。 (0x5)`，独立端口均无法连接。因此本轮仅更新离线流程示意图、预览夹具与安全抓图脚本；界面 PNG 未重拍，也未进入或导航现有浏览器标签。待可用的隔离 CDP 环境中运行脚本并人工核对后，方可更新 README 所用图片。
+**README 配图更新（2026-12-02）**。使用独立的 Chrome 158.0.8127.88 加载当前插件组件和示例数据，重拍 README 所用截图并加入暂停状态。真实宿主的界面验证见[验证记录](verification.md)。
 
 流程示意图由 [render_images.py](render_images.py) 单独生成。安装 Python 3 和 Pillow 后运行 `python docs/render_images.py`；默认使用 Windows 微软雅黑，其他系统可用 `FLOWGATE_DOC_FONT` 和 `FLOWGATE_DOC_FONT_BOLD` 指定字体。该脚本不会覆盖界面截图。
 
