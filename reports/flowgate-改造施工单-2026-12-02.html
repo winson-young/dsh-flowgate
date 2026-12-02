@@ -113,12 +113,12 @@ tr:last-child td{border-bottom:none}
       <tr><td><b>C3</b></td><td>补录而不重来</td><td>开发中发现少批了范围，补录重批，不丢已有代码与轮次</td><td>C2</td><td>2</td></tr>
       <tr><td><b>C4</b></td><td>看到的 = 冻结的</td><td>界面展示的范围与 guard 判定用的范围，收敛成同一份数据</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>E1</b></td><td>变更摘要可读</td><td>S2 出口是「哪个文件、为什么改、动了多少」，不是原始 diff</td><td>C2</td><td>1.5</td></tr>
-      <tr><td><b>E2</b></td><td>验收逐条挂证据</td><td>没有证据指针的验收项无法标成通过，界面也不许代填</td><td>—</td><td>2.5</td></tr>
+      <tr><td><b>E2</b></td><td>验收逐条挂证据</td><td>缺证据项只能填原因并记为未覆盖，Agent 报通过会被后端拒收并指明 AC</td><td>—</td><td>2.5</td></tr>
       <tr><td><b>E3</b></td><td>评审报告结构化</td><td>S3 是发现清单不是长文；退回时带着可点的重做清单进 S2</td><td>E2</td><td>2</td></tr>
       <tr><td><b>E4</b></td><td>预览与导出同源</td><td>预览、导出文件、实际产物三者条目数一致</td><td>E3</td><td>1.5</td></tr>
       <tr><td><b>R1</b></td><td>暂停与恢复</td><td>任何阶段可主动暂停，回来一眼看到停在哪一步、下一步做什么</td><td>C4</td><td>2</td></tr>
       <tr><td><b>R2</b></td><td>约束的生命周期</td><td>结束、放弃、暂停、超时四种情形，约束各自何时解除</td><td>R1</td><td>1.5</td></tr>
-      <tr><td><b>R3</b></td><td>结项与清理</td><td>清理前先报数量与清单并等一次确认；证据链与审计事件保留</td><td>R2</td><td>1</td></tr>
+      <tr><td><b>R3</b></td><td>结项与清理</td><td>清理前展示统计与最多前 10 个流程标题，确认后使用本轮令牌，保留证据和审计事件</td><td>R2</td><td>1</td></tr>
     </table>
   </div>
   <div class="callout">
@@ -276,21 +276,21 @@ tr:last-child td{border-bottom:none}
     </div>
     <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
     <div class="cb"><dl class="kv">
-      <dt>目标</dt><dd>每条验收标准右侧固定显示证据状态（已核 / 缺失 / 环境受限），<b>缺证据的项在界面上点不成「通过」</b>，Agent 交件时也会被当场拦下。</dd>
-      <dt>现在</dt><dd>校验机制其实很完整，只是分散且太晚：<code>normalizeAc</code>（<code>lib/acceptance.js:24</code>）与 <code>scopeReadiness</code>（同文件 207）在 S1 就拦 <code>ac-without-method</code>、<code>procedure-file-outside-scope</code>、视觉验收没写测量方式等；<code>testTool</code> 在 S4 交件时校验 <code>citations</code> 的文件行号与 anchor、<code>command</code> 必须在命令清单里、<code>exitCode</code> 必须为 0。问题是这些结论只在交件那一刻出现一次，界面上没有把「这条缺证据」变成不可点击的状态。</dd>
+      <dt>目标</dt><dd>每条验收标准右侧固定显示证据状态（已核 / 缺失 / 环境受限），<b>缺证据项在界面中只能填写原因并记为未覆盖</b>。Agent 报通过时由后端拒收并指明 AC。</dd>
+      <dt>现在</dt><dd>校验机制其实很完整，只是分散且太晚：<code>normalizeAc</code>（<code>lib/acceptance.js:24</code>）与 <code>scopeReadiness</code>（同文件 207）在 S1 就拦 <code>ac-without-method</code>、<code>procedure-file-outside-scope</code>、视觉验收没写测量方式等；<code>testTool</code> 在 S4 交件时校验 <code>citations</code> 的文件行号与 anchor、<code>command</code> 必须在命令清单里、<code>exitCode</code> 必须为 0。此前证据缺口只在交件时提示，界面需要逐条显示缺口和未覆盖原因。</dd>
       <dt>改哪里</dt><dd><ul>
         <li><code>lib/acceptance.js</code>：把 <code>acceptanceRejections</code> 暴露成按 AC 编号索引的 <code>evidenceStateOf(flow)</code>：<code>{ id, status, reason }</code>。</li>
         <li><code>lib/index.js</code> · <code>testTool</code>（约 2418 行）：<code>pass</code> 缺 <code>citations</code> 或 <code>command/exitCode</code> 时直接返 <code>needs-revision</code>，不要等到门禁。</li>
-        <li><code>lib/routes.js</code> / <code>lib/client.js</code>：S4 的每条 AC 右侧显示证据状态；缺失的项禁用「标为通过」，只允许「记为未覆盖」并强制填原因。</li>
+        <li><code>lib/routes.js</code> / <code>lib/client.js</code>：S4 的每条 AC 右侧显示证据状态；缺证据项仅提供「记为未覆盖」的原因输入，原因不能为空。</li>
       </ul></dd>
       <dt>不做</dt><dd>不放松 <code>excluded</code> 必须带 <code>probe</code> 且 <code>exitCode</code> 非零；不提供「一键补证据」；不让人工写一句理由就变成 pass；不动 <code>citations</code> 的 anchor 容差（±3 行）。</dd>
-      <dt>验收</dt><dd>提交一条只有 <code>status: pass</code> 没有 <code>citations</code> 的验收项 → 交件即被拒，错误信息指名是哪条 AC；界面上下拉框里根本没有「通过」这个选项。</dd>
+      <dt>验收</dt><dd>在 S4 确认缺证据项没有「标为通过」入口，只能填写非空原因并记为未覆盖。Agent 提交缺 <code>citations</code> 的 <code>status: pass</code>，或为单元／集成验收提交缺 <code>command</code> 或 <code>exitCode</code> 的 <code>pass</code> 时，后端返回 <code>needs-revision</code>，并在错误信息中指明 AC 编号。</dd>
     </dl></div>
     <div class="dod"><b>完成定义：</b>「通过了」这三个字，在这套系统里只能由一次真实执行产生。</div>
     <div class="src">锚点：<code>lib/acceptance.js:24</code> normalizeAc · <code>lib/acceptance.js:207</code> scopeReadiness · <code>lib/acceptance.js:657</code> acceptanceLedger · <code>lib/index.js:2418</code> testTool</div>
     <div class="chk"><input type="checkbox"><span>evidenceStateOf 按 AC 编号产出状态，界面与交件共用</span></div>
-    <div class="chk"><input type="checkbox"><span>缺证据的 pass 在交件时即被拒</span></div>
-    <div class="chk"><input type="checkbox"><span>界面上缺证据项无法标成通过，只能记未覆盖</span></div>
+    <div class="chk"><input type="checkbox"><span>Agent 的缺证据 pass 在交件时由后端拒收并指明 AC</span></div>
+    <div class="chk"><input type="checkbox"><span>界面缺证据项仅能填写非空原因并记为未覆盖</span></div>
     <div class="chk"><input type="checkbox"><span><code>npm run test:acceptance</code>、<code>test:provenance</code>、<code>test:ledger</code> 通过</span></div>
   </div>
 
@@ -411,20 +411,20 @@ tr:last-child td{border-bottom:none}
     </div>
     <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
     <div class="cb"><dl class="kv">
-      <dt>目标</dt><dd>结束的流程有个干净收尾：一条命令告诉你存了多少条、占了多少空间，<b>打印「将删除 N 个流程」并等一次确认</b>之后才真删。单人前提下这是唯一需要的清理动作。</dd>
+      <dt>目标</dt><dd>结束的流程有个干净收尾：<code>flowgate_cleanup</code> 先预览终态快照统计和最多前 10 个流程标题。<b>用户确认后，用本轮预览返回的令牌执行清理。</b></dd>
       <dt>现在</dt><dd>已经有草稿清扫：<code>sweepDraftsFor</code>（<code>lib/index.js:256</code>）在服务启动时（447）清崩溃残留，<code>statusTool</code> 通过 <code>staleDrafts</code>（799）报出来，<code>auditNoticeLines</code>（960）写成一行提示。但已完成的流程本身没有任何清理入口——数据只增不减，也没有一条命令告诉你到底堆了多少。</dd>
       <dt>改哪里</dt><dd><ul>
-        <li><code>lib/index.js</code>：新增一条维护命令，先统计（条数、字节、最早与最晚时间），再要求确认，最后删。</li>
-        <li>删之前把要删的流程标题逐条打印出来（最多前 10 条），不让人盲删。</li>
+        <li><code>lib/index.js</code>：<code>flowgate_cleanup</code> 预览时返回条数、字节、最早与最晚时间。有候选时返回本轮 <code>confirmation</code> 令牌，用户确认后携带令牌再次调用。</li>
+        <li>预览摘要逐条列出实际候选的前 10 个流程标题，超过 10 条时注明候选总数。</li>
         <li>结项时把该流程的证据链（验收账本 + 提交的 diff 摘要）单独留一份小文件，删流程不删这一份。</li>
       </ul></dd>
       <dt>不做</dt><dd>不做自动清理（不许后台定时删）；不做归档与格式转换（单人前提下不做）；不删审计事件。</dd>
-      <dt>验收</dt><dd>命令不带确认参数时只打印统计与清单、什么都不删；带确认后条数归零；证据链小文件仍在。</dd>
+      <dt>验收</dt><dd>省略 <code>confirmation</code> 时，只返回统计和摘要，有候选时返回本轮令牌，删除数为 0。用 11 条候选验证摘要列出实际前 10 个标题，并注明总数 11。用户确认后携带本轮令牌，仅删除本次预览的终态快照。令牌不匹配或候选清单变更时应重新预览。活动流程、证据文件和审计事件仍可读取。</dd>
     </dl></div>
     <div class="dod"><b>完成定义：</b>清理这件事看得见、可拦住、删得干净，但不误删证据。</div>
     <div class="src">锚点：<code>lib/index.js:256</code> sweepDraftsFor · <code>lib/index.js:447</code> 启动清扫 · <code>lib/index.js:799</code> staleDrafts · <code>lib/index.js:960</code> auditNoticeLines</div>
-    <div class="chk"><input type="checkbox"><span>无确认参数时只统计不删除</span></div>
-    <div class="chk"><input type="checkbox"><span>删除前列出将删流程标题（最多 10 条）</span></div>
+    <div class="chk"><input type="checkbox"><span>无令牌只预览，确认后使用本轮令牌清理</span></div>
+    <div class="chk"><input type="checkbox"><span>预览摘要显示实际候选的前 10 个标题，超出时注明总数</span></div>
     <div class="chk"><input type="checkbox"><span>证据链小文件在删流程后仍保留</span></div>
     <div class="chk"><input type="checkbox"><span><code>npm run test:events</code>、<code>test:snapshot</code> 通过</span></div>
   </div>
@@ -484,7 +484,7 @@ tr:last-child td{border-bottom:none}
     <thead><tr><th>阶段</th><th>单子</th><th>做完之后你应该感觉到</th></tr></thead>
     <tbody>
       <tr><td>第 1 周</td><td>C1 → C2</td><td>开一条流程，从提交到批准不用再想字段名</td></tr>
-      <tr><td>第 2 周</td><td>E2 → C4</td><td>S4 的「通过」点不下去了，除非有证据；范围一次冻结</td></tr>
+      <tr><td>第 2 周</td><td>E2 → C4</td><td>S4 缺证据项只能填写原因并记为未覆盖，范围一次冻结</td></tr>
       <tr><td>第 3 周</td><td>C3 → E1</td><td>补录命令不用重来；S2 出口能一眼看改动范围</td></tr>
       <tr><td>第 4 周</td><td>E3 → E4</td><td>退回是「改这几条」；导出和预览是同一份</td></tr>
       <tr><td>第 5 周</td><td>R1 → R2</td><td>可以中途走开；约束有了明确的开关</td></tr>
@@ -737,13 +737,13 @@ dsh-flowgate，单人使用。目标态：一条流程默认只需点两次，�
 校验都在，但太散、太晚：
 - lib/acceptance.js:24 normalizeAc、207 scopeReadiness 在 S1 就拦 ac-without-method、procedure-file-outside-scope、视觉验收没写测量方式。
 - lib/index.js:2418 testTool 在 S4 交件时校验 citations 的文件行号与 anchor、command 必须在命令清单内、exitCode 必须为 0。
-这些问题只在交件那一刻出现一次，界面上没有把「这条缺证据」变成不可点击的状态——人还能把一条没有任何证据的验收项点成通过。
+此前证据缺口只在交件时提示，界面需要逐条显示缺口和未覆盖原因。
 
 ## 任务
 1. lib/acceptance.js 新增 evidenceStateOf(flow)：按 AC 编号产出 { id, status, reason }，status 取 verified / missing / excluded。复用现有的 acceptanceRejections 与验收记录，不新造存储结构。
-2. lib/index.js testTool：pass 缺 citations，或 unit/integration 缺 command 与 exitCode，立即返回 needs-revision，revisions 里指名哪条 AC、缺哪一项。
+2. lib/index.js testTool：pass 缺 citations，或 unit/integration 缺 command 或 exitCode，立即返回 needs-revision，revisions 里指名哪条 AC、缺哪一项。
 3. lib/routes.js：把 evidenceStateOf 放进 S4 阶段的 view。
-4. lib/client.js：每条 AC 右侧显示证据状态；missing 的项禁用「标为通过」，只能选「记为未覆盖」且必须填原因。
+4. lib/client.js：每条 AC 右侧显示证据状态；缺证据项仅提供「记为未覆盖」的原因输入，原因不能为空。
 
 前端约束与后端校验都要做，不能只靠前端。
 
@@ -755,9 +755,8 @@ dsh-flowgate，单人使用。目标态：一条流程默认只需点两次，�
 - 不缓存 evidenceStateOf 结果，每次重算。
 
 ## 验收
-- 构造只有 status: pass、无 citations 的验收项：交件返回 needs-revision 并指名 AC 编号。
-- 界面上 missing 项的选项里不存在「通过」。
-- 选「记为未覆盖」但不填原因：提交被拒。
+- 在 S4 核对缺证据项：界面无「标为通过」入口，仅能填写非空原因并记为未覆盖。留空或只填空白无法确认。
+- Agent 提交 status: pass 缺 citations，或 unit/integration 的 pass 缺 command 或 exitCode：后端返回 needs-revision，错误信息指明 AC 编号。
 - npm run test:acceptance、test:provenance、test:ledger、npm run check 通过。
 
 ## 交付
@@ -885,14 +884,14 @@ dsh-flowgate，单人使用。范围一旦批准就该一直生效，直到这�
 # 施工单 R3 · 结项与清理
 
 ## 背景
-dsh-flowgate，单人使用。结束的流程不该无限堆积，但也不该被悄悄删掉。唯一需要的清理动作是：先告诉你将删多少，等一次确认，再删。
+dsh-flowgate，单人使用。结束的流程不该无限堆积，但也不该被悄悄删掉。先预览候选统计和标题摘要。用户确认后，用本轮预览令牌清理。
 
 ## 问题
 草稿清扫已经有了：sweepDraftsFor（lib/index.js:256）在服务启动时（447）清崩溃残留，statusTool 通过 staleDrafts（799）报出，auditNoticeLines（960）写成一行提示。但已完成的流程本身没有任何清理入口，数据只增不减，也没有一条命令告诉你堆了多少。
 
 ## 任务
-1. lib/index.js：新增一条维护命令，先统计（条数、字节、最早与最晚时间），要求确认，再删。无确认参数时只统计不删。
-2. 删之前逐条打印将删流程的标题，最多前 10 条。
+1. lib/index.js 的 flowgate_cleanup 先返回候选条数、字节、最早与最晚时间。有候选时返回本轮 confirmation 令牌，用户确认后携带令牌再次调用。
+2. 预览摘要逐条列出实际候选的前 10 个流程标题，超过 10 条时注明候选总数。
 3. 结项时把该流程的证据链（验收账本 + 提交的 diff 摘要）单独留一份小文件，删流程不删这一份。
 
 ## 不要做
@@ -902,9 +901,9 @@ dsh-flowgate，单人使用。结束的流程不该无限堆积，但也不该�
 - 不在统计与确认之间省掉任何一步。
 
 ## 验收
-- 命令不带确认参数：只打印统计与清单，什么都不删。
-- 带确认后流程条数归零，证据链小文件仍在。
-- 列表超过 10 条时只打印前 10 条并说明总数。
+- 调用 flowgate_cleanup 时省略 confirmation：返回统计、摘要和有候选时的本轮令牌，删除数为 0。
+- 用 11 条候选验证摘要列出实际的前 10 个流程标题，并注明候选总数为 11。
+- 用户确认后携带本轮预览的 confirmation：仅删除本次预览的终态快照，活动流程、证据文件和审计事件保留。令牌与会话、工作区和候选清单绑定，不匹配时返回 stale，需重新预览。
 - npm run test:events、test:snapshot、npm run check 通过。
 
 ## 交付

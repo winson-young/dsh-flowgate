@@ -6707,6 +6707,56 @@ await check('N13：确认目标变化后可关闭，双入口同帧只能提交�
   }
 })
 
+await check('R1：工作台可暂停，暂停后两处可恢复，同会话共享忙碌状态与重试请求', async () => {
+  const sessionId = 'r1-pause-shared'
+  const expected = { flowId: 'flow-1', stage: 'S2', revision: 'r1', pauseRevision: null }
+  const descriptor = (action, pauseRevision) => ({ action, payload: { expected: { ...expected, pauseRevision } } })
+  const pause = { pausedAt: '2026-12-02T08:00:00Z', resumeHint: '核对开发摘要' }
+  const active = baseView('S2', { actions: { pauseControl: descriptor('pause', null) } })
+  const suspended = baseView('S2', { waiting: true, waitingKind: 'gate', pause,
+    actions: { pauseControl: descriptor('resume', 'pause-1') } })
+  currentView = active
+  posted = []
+  const workbench = await render(FlowDetail, { sessionId }, false)
+  const shortcut = await render(stageHint, { sessionId }, false)
+  const work = (label) => buttons(workbench.toJSON()).find((node) => flat(node).includes(label))
+  const quick = (label) => buttons(shortcut.toJSON()).find((node) => flat(node).includes(label))
+  let release
+  try {
+    currentView = suspended
+    await click(work('暂停流程'))
+    assert.equal(posted[0].action, 'pause')
+    assert.deepEqual(posted[0].payload.expected, expected)
+    assert.equal(work('暂停流程'), undefined)
+    assert.equal(work('放弃这次流程'), undefined)
+    assert.equal(quick('放弃这次流程'), undefined)
+    assert.match(JSON.stringify(workbench.toJSON()), /核对开发摘要/)
+    assert.match(JSON.stringify(shortcut.toJSON()), /核对开发摘要/)
+
+    actionHandler = () => new Promise((resolve) => { release = resolve })
+    await act(async () => {
+      work('恢复流程').props.onClick()
+      quick('恢复流程').props.onClick()
+    })
+    assert.equal(posted.length, 2)
+    assert.equal(posted[1].action, 'resume')
+    assert.equal(work('恢复流程').props.disabled, true)
+    assert.equal(quick('恢复流程').props.disabled, true)
+    await act(async () => { release({ ok: false, status: 503, json: async () => ({ error: '临时失败' }) }) })
+    assert.match(JSON.stringify(workbench.toJSON()), /临时失败/)
+    actionHandler = null
+    currentView = active
+    await click(work('恢复流程'))
+    assert.deepEqual(posted[2], posted[1])
+    assert.ok(work('暂停流程'))
+    assert.equal(quick('恢复流程'), undefined)
+  } finally {
+    actionHandler = null
+    release?.({ ok: true, status: 200, json: async () => currentView })
+    await act(async () => { workbench.unmount(); shortcut.unmount() })
+  }
+})
+
 await check('N14：工作台与快捷栏使用建议 ID，保留独立的重提语义', async () => {
   const expected = { flowId: 'flow-1', stage: 'S3', revision: 'rollback-1' }
   const advisory = { decision: 'accept-advisories', reviewId: 'review-n14', advisoryIds: ['adv-1', 'adv-2'], expected }

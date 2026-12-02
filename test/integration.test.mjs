@@ -760,8 +760,29 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   const pauseEvents = () => readEvents(CWD).events.filter((event) =>
     event.flowId === before.id && ['flow.paused', 'flow.resumed'].includes(event.type))
   const resumeHint = '恢复后先核对原开发摘要'
-
-  await call('flowgate_pause', { resumeHint })
+  const pause = before.actions.pauseControl
+  assert.equal(pause.action, 'pause')
+  const send = (descriptor, requestId, sessionId = SESSION, hint) => post({
+    sessionId, action: descriptor.action, requestId,
+    payload: { ...descriptor.payload, ...(hint ? { resumeHint: hint } : {}) },
+  })
+  const header = host.sessions.get(SESSION).header
+  try {
+    header.cwd = join(CWD, 'elsewhere')
+    assert.equal((await send(pause, 'wrong-workspace')).data.code, 'flow-context-mismatch')
+  } finally {
+    header.cwd = CWD
+  }
+  assert.equal((await send(pause, 'wrong-child', 'sess-review')).data.code, 'flow-context-mismatch')
+  assert.equal((await send(pause, 'wrong-session', 'sess-other')).data.code, 'action-stale')
+  assert.deepEqual(pauseEvents(), [])
+  const first = await send(pause, 'pause-via-http', SESSION, resumeHint)
+  assert.equal(first.status, 200, JSON.stringify(first.data))
+  assert.equal(first.data.pause.resumeHint, resumeHint)
+  assert.equal(first.data.actions.pauseControl.action, 'resume')
+  const repeated = await send(pause, 'pause-via-http', SESSION, resumeHint)
+  assert.deepEqual(first.data.actionReceipt, { id: 'pause-via-http', replayed: false })
+  assert.deepEqual(repeated.data.actionReceipt, { id: 'pause-via-http', replayed: true })
   const paused = await call('flowgate_status', {})
   assert.equal(paused.stage, 'S2')
   assert.equal(paused.scopeFrozen, true)
@@ -782,7 +803,18 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.match(blockedGate.data.error, /flowgate_resume/)
   await assertPreservedS2()
 
+  const oldResume = (await getState()).actions.pauseControl
   await call('flowgate_resume', {})
+  assert.equal((await send(pause, 'stale-pause')).data.code, 'action-stale')
+  await call('flowgate_pause', { resumeHint })
+  const current = await getState()
+  assert.notEqual(current.actions.pauseControl.payload.expected.pauseRevision, oldResume.payload.expected.pauseRevision)
+  assert.equal((await send(oldResume, 'stale-resume')).data.code, 'action-stale')
+  const second = await send(current.actions.pauseControl, 'resume-via-http')
+  assert.equal(second.status, 200, JSON.stringify(second.data))
+  assert.equal(second.data.pause, null)
+  assert.equal(second.data.actions.pauseControl.action, 'pause')
+  assert.ok(second.data.actionReceipt)
   await call('flowgate_resume', {})
   const resumed = await call('flowgate_status', {})
   assert.equal(resumed.pausedAt, undefined)
@@ -790,6 +822,7 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(resumed.resumeAction, undefined)
   assert.doesNotMatch(resumed.summary.split('\n')[0], /暂停/)
   assert.deepEqual(pauseEvents().map((event) => [event.type, event.stage]), [
+    ['flow.paused', 'S2'], ['flow.resumed', 'S2'],
     ['flow.paused', 'S2'], ['flow.resumed', 'S2'],
   ])
   await assertPreservedS2()
