@@ -1625,10 +1625,12 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   const withBrief = await briefCtx.request('/api/flowgate/action', {
     sessionId: 'sess-brief',
     action: 'start',
-    payload: { preset: 'fast', brief: '# 会话过期返回 401，并给出重新认证入口。\n\n第二段补充说明。' },
+    payload: { brief: '# 会话过期返回 401，并给出重新认证入口。\n\n第二段补充说明。' },
   })
   check('界面启动带需求描述时标题从第一行派生', () => {
     assert.equal(withBrief.status, 200)
+    assert.equal(withBrief.body.stage, 'S1')
+    assert.equal(withBrief.body.preset, 'fast')
     assert.equal(withBrief.body.title, '会话过期返回 401，并给出重新认证入口')
     assert.equal(withBrief.body.brief, '# 会话过期返回 401，并给出重新认证入口。\n\n第二段补充说明。')
   })
@@ -1680,7 +1682,8 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   })
   const briefStatus = await briefCtx.tool('flowgate_status', {})
   check('流程摘要里带上需求原文，Agent 不必再问用户要一遍', () => {
-    assert.match(briefStatus.summary, /需求描述：# 会话过期返回 401/)
+    assert.equal(briefStatus.preset, 'fast')
+    assert.ok(briefStatus.summary.includes('需求描述：' + withBrief.body.brief))
   })
   const longTitle = await makeHost(join(cwd, 'brief-long'), 'sess-brief-long').request('/api/flowgate/action', {
     sessionId: 'sess-brief-long',

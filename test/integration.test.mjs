@@ -297,7 +297,7 @@ await check('prepare 在没有模型能力时降级，不启动流程也不改�
 })
 
 await check('flowgate_start 启动流程并进入 S1', async () => {
-  const value = await call('flowgate_start', { title: '会话过期检测', preset: 'fast', brief: REQUIREMENT_BRIEF })
+  const value = await call('flowgate_start', { brief: REQUIREMENT_BRIEF })
   assert.equal(value.stage, 'S1')
   const view = await getState()
   assert.equal(view.active, true)

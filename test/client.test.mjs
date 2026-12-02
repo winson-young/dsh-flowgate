@@ -1155,6 +1155,8 @@ await check('快捷需求：按钮和Ctrl/Cmd+Enter正确提交当前会话、�
       const raw = '  新需求 "@file" 中文\n保留空格  '
       await changeValue(fieldByAria(quickDialog(renderer), '需求原文'), raw)
       await click(buttonByText(quickDialog(renderer), '大需求严格执行'))
+      const advanced = findTags(quickDialog(renderer), 'details').find((node) => node.props.className?.includes('fg-start-advanced'))
+      assert.equal(texts(findTags(advanced, 'summary')[0]).join(''), '高级：执行档位· 大需求严格执行')
       if (mode === 'click') await click(buttonByText(quickDialog(renderer), '开始需求分析'))
       else {
         assert.equal(await pressKey(fieldByAria(quickDialog(renderer), '需求原文'), { ctrlKey: mode === 'ctrl', metaKey: mode === 'meta' }), 1)
@@ -1506,7 +1508,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.ok(flat(renderer.toJSON()).includes('需求描述'))
     const found = areas()
     assert.equal(found.length, 1, '标题自动生成，表单里不再提供可编辑的标题或整理稿输入框')
-    assert.equal(found[0].props.rows, 4)
+    assert.equal(found[0].props.rows, 3)
     assert.equal(found[0].props.required, true)
     assert.equal(found[0].props['aria-required'], true)
     const label = findTags(renderer.toJSON(), 'label').find((node) => findTags(node, 'textarea').length)
@@ -1529,10 +1531,10 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.equal(posted.length, 0)
     assert.ok(flat(nodeByRole(renderer.toJSON(), 'alert')).includes('先写一句这次要做什么'))
   })
-  await check('需求描述普通 Enter 换行，不启动流程', async () => {
+  await check('需求描述 Shift + Enter 换行，不启动流程', async () => {
     await changeValue(areas()[0], '第一行需求\n第二行补充')
     const before = posted.length
-    assert.equal(await pressKey(areas()[0]), 0)
+    assert.equal(await pressKey(areas()[0], { shiftKey: true }), 0)
     assert.equal(posted.length, before)
     assert.equal(areas()[0].props.value, '第一行需求\n第二行补充')
   })
@@ -3708,8 +3710,10 @@ const resetHub = (members = []) => {
     const primary = nodeByClass(renderer.toJSON(), 'fg-workspace-primary')
     const start = findTags(primary, 'section').find((node) => node.props.className?.includes('fg-start-section'))
     assert.ok(start)
-    assert.equal(findTags(start, 'details').length, 0)
-    assert.ok(findTags(start, 'textarea').some((node) => node.props.required))
+    const [advanced] = findTags(start, 'details')
+    assert.ok(advanced.props.className.includes('fg-start-advanced'))
+    assert.ok(!advanced.props.open)
+    assert.ok(findTags(start, 'textarea').some((node) => node.props.required && node.props.autoFocus))
     assert.ok(hasButton(start, '开始需求分析'))
   })
 }
@@ -4482,15 +4486,20 @@ await check('恢复已采用的默认只提交当前阶段', async () => {
   } finally { await act(async () => { renderer.unmount() }) }
 })
 
-await check('输入需求原文时不发标题请求，点击启动才一次性生成标题', async () => {
+await check('输入需求原文时不发标题请求，按 Enter 才一次性生成标题', async () => {
   resetHub([emptyMember('prepare-on-start')]); posted = []
   prepareHandler = () => response({ title: '模型标题', status: 'ready' })
   const sessions = []
   const renderer = await renderHub({ sessionForWorkspace: async (path) => { sessions.push(path); return 'started-session' } })
   try {
     await click(buttonByText(renderer.toJSON(), 'prepare-on-start'))
+    const input = () => fieldByAria(renderer.toJSON(), '需求原文')
+    const advanced = findTags(renderer.toJSON(), 'details').find((node) => node.props.className?.includes('fg-start-advanced'))
+    assert.equal(input().props.autoFocus, true)
+    assert.ok(!advanced.props.open, '高级选项默认收起')
+    assert.equal(texts(findTags(advanced, 'summary')[0]).join(''), '高级：执行档位· 小功能快速开发')
     const raw = '  ## 规划需求。\r\n  - 保持缩进\r\n\r\n\r\n第三段  '
-    await changeValue(fieldByAria(renderer.toJSON(), '需求原文'), raw)
+    await changeValue(input(), raw)
     // 输入期间不请求标题，也不在表单里展示标题、预览、重新生成按钮或状态行。
     assert.equal(prepareCalls.length, 0)
     assert.equal(fieldByAria(renderer.toJSON(), '需求原文').props.value, raw)
@@ -4498,8 +4507,12 @@ await check('输入需求原文时不发标题请求，点击启动才一次性�
     assert.ok(!flat(renderer.toJSON()).includes('正在生成'))
     assert.ok(!flat(renderer.toJSON()).includes('重新生成'))
     assert.ok(!flat(renderer.toJSON()).includes('已自动生成'))
-    await click(buttonByText(renderer.toJSON(), '开始需求分析'))
-    // 点击时才带上完整原文请求一次标题，结果直接进 start payload。
+    assert.equal(await pressKey(input(), { shiftKey: true }), 0, 'Shift + Enter 交由浏览器插入换行')
+    assert.equal(await pressKey(input(), { nativeEvent: { keyCode: 229 } }), 0, '输入法确认不启动流程')
+    assert.deepEqual(posted, [])
+    assert.equal(await pressKey(input()), 1)
+    await settle()
+    // 提交时才带上完整原文请求一次标题，结果直接进 start payload。
     assert.deepEqual(prepareCalls, [{ workspaceId: hubId('prepare-on-start-member'), brief: raw }])
     assert.ok(prepareSignals[0] && typeof prepareSignals[0].addEventListener === 'function', '标题请求必须挂上可中止的 signal')
     assert.deepEqual(sessions, ['D:/repo/prepare-on-start'])
