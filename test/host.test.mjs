@@ -955,7 +955,7 @@ check('AC-3 scope 外 write 被拒且给出路径与指引', () => {
   assert.equal(denyOut.kind, 'deny')
   assert.match(denyOut.reason, /不在冻结 scope 内/)
   assert.match(denyOut.reason, /middleware\.ts/)
-  assert.match(denyOut.reason, /回到需求分析阶段更新 scope\.json/)
+  assert.match(denyOut.reason, /S2 工作台点击「补录范围」/)
 })
 const allowIn = await guard('edit', { file_path: join(cwd, 'src/auth/session.ts'), old_string: 'a', new_string: 'b' })
 check('scope 内 edit 放行', () => assert.equal(allowIn.kind, 'allow'))

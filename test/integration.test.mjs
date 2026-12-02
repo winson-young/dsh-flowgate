@@ -532,7 +532,8 @@ await check('S2 越界写被拒绝并给出回退指引', async () => {
   assert.equal(d.kind, 'deny')
   assert.match(d.reason, /不在冻结 scope 内/)
   assert.match(d.reason, /src\/auth\/session\.ts/)
-  assert.match(d.reason, /回到需求分析阶段更新 scope\.json/)
+  assert.match(d.reason, /在 S2 工作台点击「补录范围」/)
+  assert.match(d.reason, /删改现有条款.*退回需求分析阶段/)
 })
 
 // P0-2：数据目录由插件自己维护。以前是无条件放行，等于让 Agent 改自己的 scope 与状态快照。
@@ -992,6 +993,123 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     out_of_scope_explicitly: [],
     acceptance_criteria: [criterion],
   })
+})
+
+await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有门禁', async () => {
+  const sessionId = 'sess-c3-supplement-scope'
+  const scopeFile = join(CWD, '.dsh-flowgate', 'scope.json')
+  const originalFile = 'src/auth/session.ts'
+  const addedFile = 'src/auth/c3-added.ts'
+  const workdir = 'packages/web'
+  const command = 'pnpm run c3-supplement'
+  const commandEntry = command + ' [' + workdir + ']'
+  const action = async (name, payload) => {
+    const response = await actionRouteRef().fetch(new Request('http://host/api/flowgate/action', {
+      method: 'POST', body: JSON.stringify({ sessionId, action: name, payload }),
+    }))
+    return { status: response.status, data: await response.json() }
+  }
+  const submit = (name, args) => host.tools.get(name).execute(args, execFor(sessionId, name, args))
+  const state = () => getState(sessionId)
+  const snapshot = (flowId) => readSnapshots(CWD).find((flow) => flow.id === flowId)
+  const audit = (flowId) => readEvents(CWD).events.filter((event) => event.flowId === flowId)
+
+  await call('flowgate_start', { title: 'C3 冻结范围增量补录' }, sessionId)
+  const doc = await submit('flowgate_doc', {
+    restatement: '验证增量补录保留本轮开发门禁',
+    scope: {
+      files_expected_to_change: [originalFile], commands: [],
+      acceptance_criteria: [{ id: 'AC-1', when: '补录文件和命令', then: '保留已提交的开发门禁',
+        verification: { method: 'manual', procedure: '核对冻结范围和开发门禁记录' } }],
+    },
+  })
+  assert.equal(doc.decision, 'submitted')
+  const approved = await action('doc', { decision: 'approve', gateId: doc.gateId })
+  assert.equal(approved.status, 200, JSON.stringify(approved.data))
+  const docReceipt = await call('flowgate_wait', { gateId: doc.gateId }, sessionId)
+  assert.equal(docReceipt.decision, 'approve')
+  assert.equal((await guard('write', { file_path: addedFile }, sessionId)).kind, 'deny')
+  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'deny')
+
+  const dev = await submit('flowgate_gate', { summary: 'C3 补录前已经提交的开发摘要' })
+  assert.equal(dev.decision, 'submitted')
+  const before = await state()
+  assert.equal(before.stage, 'S2')
+  assert.equal(before.scope.frozen, true)
+  assert.ok(Number.isFinite(Date.parse(before.scope.frozenAt)))
+  assert.ok(before.devChanges)
+  assert.equal(before.gate.pending, true)
+  assert.equal(before.gate.request.id, dev.gateId)
+  const beforeSnapshot = snapshot(before.id)
+  assert.ok(beforeSnapshot.stages.S2.round > 0)
+  assert.equal(beforeSnapshot.stages.S2.gateRequested.id, dev.gateId)
+  assert.ok(beforeSnapshot.gateReceipts[doc.gateId])
+  const beforeScope = readFileSync(scopeFile, 'utf8')
+  assert.equal(JSON.parse(beforeScope).frozen_at, before.scope.frozenAt)
+  const beforeAudit = audit(before.id)
+  assert.ok(beforeAudit.some((event) => event.type === 'scope.frozen'))
+  assert.ok(beforeAudit.some((event) => event.type === 'dev.summary'))
+
+  async function rejectWithoutMutation(payload, currentView) {
+    const saved = snapshot(currentView.id)
+    const scope = readFileSync(scopeFile, 'utf8')
+    const events = audit(currentView.id)
+    const rejected = await action('supplement-scope', payload)
+    assert.equal(rejected.status, 409, JSON.stringify(rejected.data))
+    const after = await state()
+    assert.equal(after.stage, currentView.stage)
+    assert.deepEqual(after.scope, currentView.scope)
+    assert.deepEqual(after.devChanges, currentView.devChanges)
+    assert.deepEqual(after.gate, currentView.gate)
+    assert.deepEqual(snapshot(currentView.id), saved)
+    assert.equal(readFileSync(scopeFile, 'utf8'), scope)
+    assert.deepEqual(audit(currentView.id), events)
+  }
+  const extraCommand = { command, dir: workdir }
+  await rejectWithoutMutation({ files: [addedFile, '../c3-outside.ts'], commands: [extraCommand] }, before)
+  await rejectWithoutMutation({ files: [addedFile], commands: [extraCommand, { command: 'pnpm run c3-outside', dir: '../outside' }] }, before)
+
+  const supplemented = await action('supplement-scope', { files: [addedFile], commands: [extraCommand] })
+  assert.equal(supplemented.status, 200, JSON.stringify(supplemented.data))
+  const after = await state()
+  assert.equal(after.stage, 'S2')
+  assert.equal(after.scope.frozen, true)
+  assert.ok(Date.parse(after.scope.frozenAt) > Date.parse(before.scope.frozenAt), '成功补录应生成新的冻结时间')
+  assert.deepEqual(after.scope.lastSupplement, { files: [addedFile], commands: [commandEntry] })
+  assert.deepEqual(after.scope.data, {
+    ...before.scope.data,
+    in_scope: { ...before.scope.data.in_scope, files_expected_to_change: [originalFile, addedFile], commands: [commandEntry] },
+  })
+  assert.deepEqual(JSON.parse(readFileSync(scopeFile, 'utf8')), { ...after.scope.data, frozen_at: after.scope.frozenAt })
+  assert.deepEqual(after.devChanges, before.devChanges)
+  assert.deepEqual(after.gate, before.gate)
+  assert.deepEqual(after.rollbacks, before.rollbacks)
+  const afterSnapshot = snapshot(before.id)
+  assert.deepEqual(afterSnapshot.scope, after.scope)
+  assert.deepEqual(afterSnapshot.stages.S2, beforeSnapshot.stages.S2)
+  assert.deepEqual(afterSnapshot.devChanges, beforeSnapshot.devChanges)
+  assert.equal(afterSnapshot.gateNote, beforeSnapshot.gateNote)
+  assert.deepEqual(afterSnapshot.gateReceipts, beforeSnapshot.gateReceipts)
+  const afterAudit = audit(before.id)
+  assert.deepEqual(afterAudit.slice(0, beforeAudit.length), beforeAudit)
+  const supplementEvents = afterAudit.slice(beforeAudit.length)
+  assert.deepEqual(supplementEvents.map((event) => event.type), ['scope.supplemented'])
+  assert.deepEqual(supplementEvents[0].detail.files, [addedFile])
+  assert.deepEqual(supplementEvents[0].detail.commands, [commandEntry])
+
+  assert.equal((await guard('write', { file_path: originalFile }, sessionId)).kind, 'allow')
+  assert.equal((await guard('write', { file_path: addedFile }, sessionId)).kind, 'allow')
+  assert.equal((await guard('write', { file_path: '../c3-outside.ts' }, sessionId)).kind, 'deny')
+  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'allow')
+  assert.equal((await guard('ops_bash', { command }, sessionId)).kind, 'deny')
+  const passed = await action('gate', { decision: 'pass', gateId: dev.gateId })
+  assert.equal(passed.status, 200, JSON.stringify(passed.data))
+  const devReceipt = await call('flowgate_wait', { gateId: dev.gateId }, sessionId)
+  assert.equal(devReceipt.decision, 'pass')
+  assert.equal(devReceipt.next, 'S3')
+  const review = await state()
+  assert.equal(review.stage, 'S3')
+  await rejectWithoutMutation({ files: ['src/auth/c3-late.ts'], commands: [{ command: 'pnpm run c3-late' }] }, review)
 })
 
 await check('当前版本的逐 AC 实际执行证据才可正常验收通过', async () => {

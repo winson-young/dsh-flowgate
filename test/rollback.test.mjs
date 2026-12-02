@@ -288,7 +288,7 @@ test('N19 · S1 改需求开启新轮，保留已答追问和旧 gateId 回执',
   try {
     const flow = createFlow({ sessionId: 'n19-doc', cwd, preset: 'strict' })
     flow.grill = { pending: { id: 'pending', round: 1 }, answered: [{ questionId: 'answered', choice: '保留' }] }
-    flow.doc.html = '<p>需求</p>'
+    flow.doc.at = new Date().toISOString()
     const old = markGateRequested(flow, 'doc')
     decideDoc({}, flow, flow.sessionId, 'revise', { revisionNote: '修改范围' })
     assert.equal(stageRoundOf(flow, 'S1'), 2)
