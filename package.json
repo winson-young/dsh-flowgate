@@ -49,7 +49,7 @@
     "test:layout": "node docs/verify-layout.mjs --self-test",
     "test:checks": "node scripts/verify-checks.mjs",
     "test:layers": "node scripts/verify-layers.mjs",
-    "test:invariants": "node scripts/verify-invariants.mjs",
+    "test:invariants": "node scripts/verify-invariants.mjs && node --test test/verify-invariants.test.mjs",
     "test:references": "node scripts/verify-references.mjs",
     "test:busy": "node scripts/verify-busy.mjs",
     "test:schema": "node scripts/verify-tool-schema.mjs",

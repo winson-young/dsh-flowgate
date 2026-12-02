@@ -14,6 +14,7 @@
 1. 每个编号一行，写清**不变量本身**、**落点模块**、**守它的检查**；
 2. `scripts/verify-invariants.mjs` 双向核对——`lib/` 与 `test/` 里出现的编号必须在表里，
    表里的编号也必须在代码里还出现。两边只要有一边缺，`npm run check` 就红。
+3. `npm run test:invariants` 和 `npm run check` 都会从冻结流程生成实际的 scope 投影和服务视图，并逐项核对文件与命令。顺序可以变化，每项的出现次数必须一致。
 
 编号是历史锚点，不是编号体系。**退役的编号不删行**，把状态写进「不变量」那一格的开头
 （如「（已退役）」），并从代码里删掉引用——脚本看到代码里没有它，就不会再报 `[unused]`。
@@ -68,3 +69,4 @@
 | G50 | 账本对账里「hunk 判 fixed」与「本轮又重报」同时发生时以重报为准：算 `persisting`、`rounds` 累加、`firstSeenRound` 不被覆盖——否则「持续第 N 轮」永远从 1 开始，历史首次轮次永久丢失（N07） | ledger.js | test/ledger.test.mjs |
 | G52 | 「是不是流程根之外」只认路径段，不认字符前缀：第一段等于 `..` 才是越界，`..notes.txt`、`..缓存/说明.txt` 都是项目内的合法条目。按 `startsWith('..')` 判会把它们静默剔除，scope 收不进这个文件、写操作永远被拒，而拒绝理由还写着「不在冻结 scope 内」——与 scope 里明明声明了它自相矛盾（N09） | scope.js、guard.js | test/guard.test.mjs |
 | G51 | 「刚写了一份快照」的通知必须以写盘真的成功为前提：写失败（含超限不写）时不许通知观察者，否则列表缓存会用上一份快照的签名认领没落盘的内容，此后签名不变、永远跳过读盘——内存覆盖与磁盘摘要是两件事，前者只在当前服务持有该流程时生效（N08） | write.js、store.js、hub.js | test/n08-persist-cache.test.mjs |
+| G53 | 冻结 scope 后，`scopeViewOf` 和 `service.view` 给出的文件与命令都与 `scope.data.in_scope` 双向一致，忽略顺序并保留重复个数 | scope.js、index.js | scripts/verify-invariants.mjs、test/verify-invariants.test.mjs |

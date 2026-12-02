@@ -467,7 +467,7 @@ await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () 
   assert.deepEqual(view.doc.grill.assumptions, ['客户端会自己跳转登录页'])
   assert.deepEqual(view.doc.grill.openQuestions, [])
   assert.deepEqual(view.doc.grill.blockers, [])
-  assert.deepEqual(view.scope.data.in_scope.files_expected_to_change, ['src/auth/session.ts'])
+  assert.deepEqual(view.scope.files, ['src/auth/session.ts'])
 })
 
 await check('S2 无关会话或不完整父链放行，不污染所属流程台账', async () => {
@@ -588,7 +588,7 @@ await check('AC-10 补进清单时自动带上被拒时的目录后缀', async (
   assert.equal(reapproved.status, 200, JSON.stringify(reapproved.data))
   const after = await getState()
   assert.equal(after.stage, 'S2')
-  assert.deepEqual(after.scope.data.in_scope.commands, [command + ' [packages/web]'])
+  assert.deepEqual(after.scope.commands, [command + ' [packages/web]'])
 })
 
 // AC-7 的第二个入口：`ops_bash({ command, workdir })` 里的 workdir 才是真正决定跑哪个程序的东西。
@@ -959,7 +959,12 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     assert.equal(view.scope.frozen, true)
     const { frozen_at, ...terms } = JSON.parse(readFileSync(scopeFile, 'utf8'))
     assert.ok(Number.isFinite(Date.parse(frozen_at)))
-    assert.deepEqual(view.scope.data, terms)
+    assert.deepEqual(view.scope.files, terms.in_scope.files_expected_to_change)
+    assert.deepEqual(view.scope.commands, terms.in_scope.commands)
+    assert.deepEqual(view.scope.outOfScope, terms.out_of_scope_explicitly)
+    assert.deepEqual(view.scope.acceptance, terms.acceptance_criteria)
+    assert.equal(view.scope.frozenAt, frozen_at)
+    assert.equal('data' in view.scope, false)
     return { view, terms }
   }
   const actual = await approve(sessionId, submitted)
@@ -1076,16 +1081,19 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.equal(after.scope.frozen, true)
   assert.ok(Date.parse(after.scope.frozenAt) > Date.parse(before.scope.frozenAt), '成功补录应生成新的冻结时间')
   assert.deepEqual(after.scope.lastSupplement, { files: [addedFile], commands: [commandEntry] })
-  assert.deepEqual(after.scope.data, {
-    ...before.scope.data,
-    in_scope: { ...before.scope.data.in_scope, files_expected_to_change: [originalFile, addedFile], commands: [commandEntry] },
-  })
-  assert.deepEqual(JSON.parse(readFileSync(scopeFile, 'utf8')), { ...after.scope.data, frozen_at: after.scope.frozenAt })
+  assert.deepEqual(after.scope.files, [originalFile, addedFile])
+  assert.deepEqual(after.scope.commands, [commandEntry])
+  assert.deepEqual(after.scope.acceptance, before.scope.acceptance)
+  assert.deepEqual(after.scope.outOfScope, before.scope.outOfScope)
   assert.deepEqual(after.devChanges, before.devChanges)
   assert.deepEqual(after.gate, before.gate)
   assert.deepEqual(after.rollbacks, before.rollbacks)
   const afterSnapshot = snapshot(before.id)
-  assert.deepEqual(afterSnapshot.scope, after.scope)
+  assert.deepEqual(afterSnapshot.scope.data, {
+    ...beforeSnapshot.scope.data,
+    in_scope: { ...beforeSnapshot.scope.data.in_scope, files_expected_to_change: after.scope.files, commands: after.scope.commands },
+  })
+  assert.deepEqual(JSON.parse(readFileSync(scopeFile, 'utf8')), { ...afterSnapshot.scope.data, frozen_at: after.scope.frozenAt })
   assert.deepEqual(afterSnapshot.stages.S2, beforeSnapshot.stages.S2)
   assert.deepEqual(afterSnapshot.devChanges, beforeSnapshot.devChanges)
   assert.equal(afterSnapshot.gateNote, beforeSnapshot.gateNote)

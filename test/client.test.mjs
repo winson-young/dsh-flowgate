@@ -155,16 +155,11 @@ function baseView(stage, patch = {}) {
       frozen: true,
       frozenAt: '2026-11-17T10:00:00Z',
       withoutDocApproval: false,
-      data: {
-        version: 1,
-        in_scope: {
-          files_expected_to_change: ['src/auth/session.ts'],
-          capabilities: ['会话过期检测'],
-          shared_contracts: ['src/auth/session.ts 的 checkExpiry(session, now) 签名保持不变'],
-        },
-        out_of_scope_explicitly: ['OAuth 第三方登录'],
-        acceptance_criteria: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401' }],
-      },
+      files: ['src/auth/session.ts'],
+      capabilities: ['会话过期检测'],
+      sharedContracts: ['src/auth/session.ts 的 checkExpiry(session, now) 签名保持不变'],
+      outOfScope: ['OAuth 第三方登录'],
+      acceptance: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401' }],
     },
     doc: { html: null, recommendedPreset: 'fast', reason: '只改两个文件', at: null, pending: false },
     grill: { pending: null, answeredCount: 0, awaiting: false },
@@ -2103,22 +2098,14 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       frozen: true,
       frozenAt: '2026-11-17T10:00:00Z',
       withoutDocApproval: false,
-      data: {
-        version: 1,
-        in_scope: {
-          files_expected_to_change: ['test/host.test.mjs'],
-          commands: ['node test/host.test.mjs'],
-          capabilities: ['补集成测试'],
-          shared_contracts: [],
-        },
-        out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '跨模块联动', then: '夹具一起跑通' }],
-        scope_risks: {
-          accepted: true,
-          note: '夹具下一轮补，本轮先用主机测试兜底',
-          at: '2026-11-17T10:00:00Z',
-          risks: [{ code: 'procedure-file-outside-scope', acs: ['AC-1'], message: '验证步骤点名了 scope 之外的文件：test/fixtures/session.ts' }],
-        },
+      files: ['test/host.test.mjs'],
+      commands: ['node test/host.test.mjs'],
+      capabilities: ['补集成测试'],
+      acceptance: [{ id: 'AC-1', when: '跨模块联动', then: '夹具一起跑通' }],
+      scopeRisks: {
+        accepted: true,
+        note: '夹具下一轮补，本轮先用主机测试兜底',
+        risks: [{ code: 'procedure-file-outside-scope', acs: ['AC-1'], message: '验证步骤点名了 scope 之外的文件：test/fixtures/session.ts' }],
       },
     },
     waiting: false,
@@ -2235,14 +2222,9 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       frozen: true,
       frozenAt: '2026-11-17T10:00:00Z',
       withoutDocApproval: false,
-      data: {
-        version: 1,
-        in_scope: {
-          files_expected_to_change: ['src/auth/session.ts'],
-          commands: ['npm test', 'npm run *'],
-          capabilities: ['会话过期检测'],
-        },
-      },
+      files: ['src/auth/session.ts'],
+      commands: ['npm test', 'npm run *'],
+      capabilities: ['会话过期检测'],
     },
   })
   const tree = (await render(FlowDetail, {})).toJSON()
@@ -4949,7 +4931,7 @@ await check('验收表展示方法步骤、逐项状态、引用与产物', asyn
 
 await check('scope展示冻结的验证方法和步骤', async () => {
   currentView = baseView('S2')
-  currentView.scope.data.acceptance_criteria[0] = { ...currentView.scope.data.acceptance_criteria[0], method: 'API 请求', procedure: '先过期再请求接口' }
+  currentView.scope.acceptance[0] = { ...currentView.scope.acceptance[0], method: 'API 请求', procedure: '先过期再请求接口' }
   const text = flat((await render(FlowDetail, {})).toJSON())
   assert.ok(text.includes('验证方法：API 请求'))
   assert.ok(text.includes('验证步骤：先过期再请求接口'))

@@ -14,6 +14,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createFlow } from '../lib/flow.js'
+import { WorkbenchService } from '../lib/index.js'
+import { scopeViewOf } from '../lib/scope.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const libDir = join(root, 'lib')
@@ -91,6 +94,54 @@ function codeIds() {
   return [...found].sort()
 }
 
+/** 对比文件和命令的多重集，每一项的出现次数都要与冻结条款一致。 */
+function scopeProblems(inScope, projection, source) {
+  const problems = []
+  for (const [field, expected] of [['files', inScope.files_expected_to_change], ['commands', inScope.commands]]) {
+    const actual = projection?.[field]
+    const label = source + '.' + field
+    if (!Array.isArray(actual)) {
+      problems.push({ code: 'scope-shape', message: label + ' 必须是数组' })
+      continue
+    }
+    const delta = new Map()
+    for (const entry of expected) delta.set(entry, (delta.get(entry) ?? 0) - 1)
+    for (const entry of actual) delta.set(entry, (delta.get(entry) ?? 0) + 1)
+    for (const [entry, count] of delta) {
+      if (!count) continue
+      problems.push({
+        code: count > 0 ? 'scope-extra' : 'scope-missing',
+        message: label + (count > 0 ? ' 多出 ' : ' 缺少 ') + JSON.stringify(entry) + ' ×' + Math.abs(count),
+      })
+    }
+  }
+  return problems
+}
+
+function verifyFrozenScope() {
+  const flow = createFlow({ sessionId: 'verify-invariants', cwd: root, title: '冻结 scope 校验' })
+  flow.scope = {
+    frozen: true,
+    frozenAt: '2026-01-01T00:00:00.000Z',
+    withoutDocApproval: false,
+    data: {
+      in_scope: {
+        files_expected_to_change: ['src/入口.js', 'test/入口.test.mjs', 'src/入口.js'],
+        commands: ['npm run check', 'npm test [packages/web]', 'npm run check'],
+      },
+      out_of_scope_explicitly: [],
+      acceptance_criteria: [],
+    },
+  }
+  const inScope = structuredClone(flow.scope.data.in_scope)
+  const service = new WorkbenchService({})
+  service.flows.set(flow.sessionId, flow)
+  return [
+    ...scopeProblems(inScope, scopeViewOf(flow), 'scopeViewOf'),
+    ...scopeProblems(inScope, service.view(flow.sessionId).scope, 'service.view.scope'),
+  ]
+}
+
 /** 自检：每个问题码各喂一份假数据，必须各自报出来。 */
 function selfTest() {
   const ok = {
@@ -122,8 +173,22 @@ function selfTest() {
       console.error('自检失败：' + title + ' 应报 [' + (expected.join('/') || '无') + ']，实际 [' + (codes.join('/') || '无') + ']')
     }
   }
+  const inScope = { files_expected_to_change: ['a.js', 'b.js', 'a.js'], commands: ['npm test', 'npm run check'] }
+  const reordered = { files: ['b.js', 'a.js', 'a.js'], commands: ['npm run check', 'npm test'] }
+  const scopeCases = [
+    ['仅改变顺序', reordered, []],
+    ['界面多报一个已存在的文件', { ...reordered, files: [...reordered.files, 'a.js'] }, ['scope-extra']],
+    ['界面少报一个重复文件', { ...reordered, files: ['b.js', 'a.js'] }, ['scope-missing']],
+  ]
+  for (const [title, projection, expected] of scopeCases) {
+    const codes = scopeProblems(inScope, projection, '自检').map((problem) => problem.code)
+    if (codes.join('/') !== expected.join('/')) {
+      failed += 1
+      console.error('冻结 scope 自检失败：' + title + ' 应报 [' + expected.join('/') + ']，实际 [' + codes.join('/') + ']')
+    }
+  }
   if (failed) process.exit(1)
-  console.log('不变量索引自检通过：' + cases.length + ' 个用例。')
+  console.log('不变量索引与冻结 scope 自检通过：' + (cases.length + scopeCases.length) + ' 个用例。')
 }
 
 if (process.argv.includes('--self-test')) {
@@ -137,10 +202,12 @@ if (process.argv.includes('--self-test')) {
     moduleExists: (name) => existsSync(join(libDir, name.endsWith('.js') ? name : name + '.js')),
     fileExists: (path) => existsSync(join(root, path)),
   })
+  problems.push(...verifyFrozenScope())
   if (problems.length) {
     for (const problem of problems) console.error('[' + problem.code + '] ' + problem.message)
     console.error('不变量索引校验失败：' + problems.length + ' 处。')
     process.exit(1)
   }
   console.log('不变量索引通过：' + rows.length + ' 个编号，lib/ 与 test/ 里 ' + ids.length + ' 个引用全部登记。')
+  console.log('冻结 scope 校验通过：scopeViewOf 与服务视图的文件和命令均与冻结条款一致。')
 }

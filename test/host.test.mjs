@@ -936,7 +936,7 @@ check('scope.json 已落盘', () => {
 // flow.scope.data；但 scope.json 是给人看的凭据，落盘形态仍要带顶层 frozen_at。
 const frozenView = await getState()
 check('冻结后的 scope.data 不含时间戳元数据，落盘 scope.json 仍保留 frozen_at', () => {
-  const data = frozenView.body.scope.data
+  const data = storedSnapshot(cwd, frozenView.body.id).scope.data
   // 键集本身就是契约：多出 frozen_at，指纹就会把「什么时候冻的」也算进条款。
   assert.deepEqual(Object.keys(data).sort(), [
     'acceptance_criteria', 'in_scope', 'out_of_scope_explicitly', 'scope_frozen_without_doc_approval', 'version',
@@ -1564,7 +1564,8 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   })
   check('D4 回退 S1 后 scope 解冻，必须重新批准（不自动扩充）', () => {
     assert.equal(up4.body.scope.frozen, false)
-    assert.equal(up4.body.scope.data, null)
+    assert.deepEqual(up4.body.scope.files, [])
+    assert.deepEqual(up4.body.scope.commands, [])
   })
   // 解冻的意义：用户改文档重新批准前，S2 的写操作不能被旧白名单放行。
   const afterRollback = await ctx4.guard('write', { file_path: join(cwd, 'src/auth/session.ts'), content: 'x' })
@@ -1870,7 +1871,8 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.equal(v.scope.frozen, false)
     // 本用例的文档还挂在门禁上、scope 从未冻结，所以 data 本来就是 null：
     // 这行不证明「放弃保留 scope」，那份证据在下面 AC6 的已冻结用例里。
-    assert.equal(v.scope.data, null)
+    assert.deepEqual(v.scope.files, [])
+    assert.deepEqual(v.scope.commands, [])
     assert.equal(v.acceptance.counts.total, 0)
   })
   const afterCancel = await cx.guard('write', { file_path: join(cwd, 'src/a.ts'), content: 'x' })
@@ -2024,7 +2026,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     // 否则一条缺口流程在放弃后会显示成「0 条 · 全部通过」。
     check('取消已冻结的流程后验收标准仍在账本里，不归零', () => {
       assert.equal(gxCancel.body.scope.frozen, false)
-      assert.deepEqual(gxCancel.body.scope.data.acceptance_criteria.map((item) => item.id), ['AC-1'])
+      assert.deepEqual(gxCancel.body.scope.acceptance.map((item) => item.id), ['AC-1'])
       assert.equal(gxCancel.body.acceptance.counts.total, 1)
       assert.equal(gxCancel.body.acceptance.counts.pending, 1)
     })
@@ -2341,8 +2343,8 @@ rmSync(cwd, { recursive: true, force: true })
   check('重启后仍能批准，scope 与验收标准完整保留', () => {
     assert.equal(approved.status, 200)
     assert.equal(approved.body.stage, 'S2')
-    assert.deepEqual(approved.body.scope.data.in_scope.files_expected_to_change, ['src/auth/session.ts'])
-    assert.deepEqual(approved.body.scope.data.acceptance_criteria.map((item) => item.id), ['AC-1'])
+    assert.deepEqual(approved.body.scope.files, ['src/auth/session.ts'])
+    assert.deepEqual(approved.body.scope.acceptance.map((item) => item.id), ['AC-1'])
   })
   const repeat = await second.request('/api/flowgate/action', {
     sessionId: 'sess-reboot',
@@ -4388,7 +4390,7 @@ for (const [kind, reason, expected] of [
     const approvedCmd = await act('doc', { decision: 'approve' })
     await cmdDoc
     check('scope 命令清单规范化：去空、去重、保留原顺序', () => {
-      assert.deepEqual(approvedCmd.body.scope.data.in_scope.commands, ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'])
+      assert.deepEqual(approvedCmd.body.scope.commands, ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'])
     })
 
     const listExact = await cx.guard('bash', { command: 'npm test' })
@@ -4512,7 +4514,7 @@ for (const [kind, reason, expected] of [
       assert.equal(fixedState.body.doc.scopeRiskStrikes, null)
       assert.equal(fixedOk.status, 200)
       assert.equal(fixedOk.body.stage, 'S2')
-      assert.equal(fixedOk.body.scope.data.scope_risks, undefined)
+      assert.equal(fixedOk.body.scope.scopeRisks, null)
     })
 
     // 缺口补掉之后再退回补命令，重算结果应当仍是「没有缺口」：
@@ -5732,7 +5734,7 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     assert.equal(approved.status, 200, JSON.stringify(approved.body))
     await pending
     check('normalizePendingScope 保留合法 python -E 清单', () => {
-      assert.deepEqual(approved.body.scope.data.in_scope.commands, scope.commands)
+      assert.deepEqual(approved.body.scope.commands, scope.commands)
     })
 
     await cx.tool('flowgate_cancel', {})
