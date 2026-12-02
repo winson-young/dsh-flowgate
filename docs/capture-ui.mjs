@@ -72,10 +72,10 @@ const navigate = async (stage, state, theme) => {
     events.set('Page.loadEventFired', () => { clearTimeout(timer); events.delete('Page.loadEventFired'); resolve() })
   })
   await send('Page.navigate', { url: url.href }); await loaded
-  await ready('document.querySelector(".fg-root") && !document.body.textContent.includes("正在连接宿主端")')
+  await ready('document.querySelector(".fg-root,.fg-hint") && !document.body.textContent.includes("正在连接宿主端")')
 }
 const inspectLayout = async phase => {
-  const info = await evaluate('(()=>({overflow:[...document.querySelectorAll(".fg-root,.fg-content,.fg-head,.fg-card,.fg-opt,.fg-hub-ws,.fg-stage-list,.fg-gate,.fg-workspace-overview,.fg-workspace-primary,.fg-workspace-card,.fg-pagination,.fg-modal,.fg-workspace-rule-row,.fg-workspace-rule-body,.fg-workspace-rule-footer,.fg-requirement,.fg-disclosure,.fg-disclosure-body")].filter(el=>el.getClientRects().length&&el.scrollWidth>el.clientWidth+2).map(el=>({class:el.className,width:el.clientWidth,scroll:el.scrollWidth})),background:getComputedStyle(document.querySelector(".fg-root")).backgroundColor}))()')
+  const info = await evaluate('(()=>({overflow:[...document.querySelectorAll(".fg-root,.fg-content,.fg-head,.fg-card,.fg-opt,.fg-hint,.fg-hub-ws,.fg-stage-list,.fg-gate,.fg-workspace-overview,.fg-workspace-primary,.fg-workspace-card,.fg-pagination,.fg-modal,.fg-workspace-rule-row,.fg-workspace-rule-body,.fg-workspace-rule-footer,.fg-requirement,.fg-disclosure,.fg-disclosure-body")].filter(el=>el.getClientRects().length&&el.scrollWidth>el.clientWidth+2).map(el=>({class:el.className,width:el.clientWidth,scroll:el.scrollWidth})),background:getComputedStyle(document.querySelector(".fg-root,.fg-hint")).backgroundColor}))()')
   cases.push({ ...currentCase, phase, ...info })
 }
 const inspectWorkspace = async state => {
@@ -129,7 +129,7 @@ const fill = async (selector, text) => {
 }
 const saveScreenshot = async name => {
   if (verifyOnly || currentCase.width !== 1280 || currentCase.theme !== 'light') return
-  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: name === 'home' ? 425 : 1000, scale: 1 } })
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: { home: 425, 'quick-panel': 248 }[name] ?? 1000, scale: 1 } })
   const dest = new URL('./images/' + name + '.png', import.meta.url)
   await writeFile(dest, Buffer.from(shot.data, 'base64')); screenshots.push(fileURLToPath(dest))
 }
@@ -240,7 +240,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const scenarios = [
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
-    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused'].map(stage => ({ stage }))
+    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused', 'quick'].map(stage => ({ stage }))
   ]
   const widths = [1280, 768, 390, 320, 264]
   const themes = ['light', 'dark']
@@ -261,12 +261,17 @@ try {
         if (scenario.stage === 'rules') {
           await inspectRules()
         }
-      } else if (!['home', 'empty'].includes(scenario.stage)) {
+      } else if (!['home', 'empty', 'quick'].includes(scenario.stage)) {
         await ready('document.querySelector(".fg-nav")')
       }
       if (scenario.stage === 'home') await ready(button('添加目录…'))
       if (scenario.stage === 'S1') await ready('[...document.querySelectorAll(".fg-decision-opt .fg-opt-label")].some(label=>label.textContent.includes("保留当前页面并展示重新登录入口"))')
       if (scenario.stage === 'paused') await ready(button('恢复流程'))
+      if (scenario.stage === 'quick') {
+        await ready('document.querySelector(".fg-hint-stage") && ' + button('完成开发'))
+        check('session dock shows ready development actions', await evaluate('!(' + button('完成开发') + ').disabled && !!(' + button('暂停流程') + ')'))
+        await saveScreenshot('quick-panel')
+      }
       await inspectLayout('initial')
       if (scenario.stage === 'home') await saveScreenshot('home')
       if (scenario.stage === 'S1') await saveScreenshot('decision')

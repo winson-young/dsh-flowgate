@@ -15,7 +15,7 @@ if(query.get('theme')==='dark') document.body.setAttribute('data-ds-dark-theme',
 if(query.has('width')) document.getElementById('app').style.width=query.get('width')+'px';
 const mode=query.get('stage')||'workspace';
 const workspaceState=query.get('state')||'idle';
-const stage=mode==='paused'?'S2':mode==='doc'?'S1':(['home','workspace','rules','missing'].includes(mode)?'S2':mode==='closed'?'S4':mode);
+const stage=['paused','quick'].includes(mode)?'S2':mode==='doc'?'S1':(['home','workspace','rules','missing'].includes(mode)?'S2':mode==='closed'?'S4':mode);
 const ids=['S1','S2','S3','S4'];
 const angleCatalog=[{id:'correctness',name:'正确性',points:['核对核心逻辑与边界条件']},{id:'test-quality',name:'测试质量',points:['检查成功与失败路径的覆盖']},{id:'security',name:'安全',points:['核对敏感信息和访问控制']},{id:'style',name:'风格',points:['遵循项目已有代码约定']}];
 const directionCatalog=[{id:'functional',name:'功能验证',points:['按验收标准验证完整功能路径']},{id:'smoke',name:'冒烟验证',points:['核心使用路径可正常完成']},{id:'boundary',name:'边界与异常',points:['输入为空、超时与重试']},{id:'regression',name:'回归影响',points:['原有功能保持可用']}];
@@ -122,12 +122,19 @@ window.fetch=async(url,init)=>{
   if(route.endsWith('/hub/prepare'))window.fixturePreparePending--;
   return reply(200,data);
 };
-window.__ModuleLoader__={load(entry){const plugin=window.previewPlugin=entry.factory(name=>{if(name==='react')return React;throw Error(name)});plugin.apply({slots:{inject(_name,fn){fn()},register(options,component){if(options.name==='main') window.Workbench=component;return ()=>{}}}})}};
+window.__ModuleLoader__={load(entry){const plugin=window.previewPlugin=entry.factory(name=>{if(name==='react')return React;throw Error(name)});plugin.apply({slots:{inject(_name,fn){fn()},register(options,component){if(options.name==='main') window.Workbench=component;if(options.name==='conversation.input.dock') window.QuickDock=component;return ()=>{}}}})}};
 </script>
 <script>
 const bundle=document.createElement('script');bundle.src='../lib/client.js';bundle.onload=()=>{
 const h=React.createElement, hub=['home','workspace','rules','empty','missing'].includes(mode);
 const props={sessionId:'preview',useHubWorkspaces:()=>[],hubActions:{pickDirectory:async()=>null,sessionForWorkspace:async()=>'preview',openSession:()=>{}}};
-ReactDOM.createRoot(document.getElementById('app')).render(hub?h(window.Workbench,props):h('div',{className:'fg-root fg-hub'},h('div',{className:'fg-main'},h('div',{className:'fg-content'},h(window.previewPlugin.components.FlowDetail,{sessionId:'preview'})))));
+const root=ReactDOM.createRoot(document.getElementById('app'));
+if(mode==='quick'){
+  root.render(h('main',{style:{maxWidth:920,margin:'32px auto',padding:'0 16px',color:'var(--dsw-alias-label-primary)'}},
+    h(window.QuickDock,{session:{sessionId:'preview'}}),
+    h('textarea',{readOnly:true,placeholder:'输入消息…','aria-label':'会话输入框示意',style:{width:'100%',boxSizing:'border-box',marginTop:8,padding:12,border:'1px solid var(--dsw-alias-border-l2)',borderRadius:10,background:'var(--dsw-alias-bg-layer-1)',font:'inherit',resize:'none'}})));
+  return;
+}
+root.render(hub?h(window.Workbench,props):h('div',{className:'fg-root fg-hub'},h('div',{className:'fg-main'},h('div',{className:'fg-content'},h(window.previewPlugin.components.FlowDetail,{sessionId:'preview'})))));
 };document.body.appendChild(bundle);
 </script>
