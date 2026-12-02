@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flowgate 改造施工单 · 12 张可直接执行的工单</title>
+<title>flowgate 改造施工单 · 13 张可直接执行的工单</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfbfa;--card:#fff;--ink:#1c1c1a;--muted:#6b6b66;--line:#e4e3df;--accent:#2f6f4f;--warn:#8a5a12;--bad:#a33a2c;--soft:#f4f4f1;--code:#f0efeb}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1c1c1b;--ink:#e8e7e3;--muted:#9a9a94;--line:#2e2e2c;--accent:#7fc3a0;--warn:#d9a45b;--bad:#e08a7c;--soft:#232322;--code:#262625}}
@@ -68,11 +68,11 @@ tr:last-child td{border-bottom:none}
 
 <header class="hero">
   <h1>flowgate 改造施工单</h1>
-  <p>12 张可以直接执行的工单。每张都写清了改哪个文件、哪一步、怎么验、什么不算做完——复制按钮给出的是一段自足的 Markdown，丢给任何 Agent 都能照着开工。</p>
+  <p>13 张可以直接执行的工单。每张都写清了改哪个文件、哪一步、怎么验、什么不算做完——复制按钮给出的是一段自足的 Markdown，丢给任何 Agent 都能照着开工。</p>
   <div class="meta">
     <span>基线 <b>0.2.25</b></span>
     <span>前提 <b>单人使用 · 不兼容旧数据</b></span>
-    <span>工单 <b>12</b></span>
+    <span>工单 <b>13</b></span>
     <span>完成 <b id="overall">0 / 0</b></span>
   </div>
 </header>
@@ -103,7 +103,7 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <section id="overview">
-  <h2><span class="num">2</span>12 张单子，一张总表</h2>
+  <h2><span class="num">2</span>13 张单子，一张总表</h2>
   <p class="lead">「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。并行度写在依赖列：没有依赖的可以同时开。</p>
 <div class="tablewrap">
     <table>
@@ -113,6 +113,7 @@ tr:last-child td{border-bottom:none}
       <tr><td><b>C3</b></td><td>补录而不重来</td><td>开发中发现少批了范围，补录重批，不丢已有代码与轮次</td><td>C2</td><td>2</td></tr>
       <tr><td><b>C4</b></td><td>看到的 = 冻结的</td><td>界面展示的范围与 guard 判定用的范围，收敛成同一份数据</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>C5</b></td><td>提问：两个入口，一种答案</td><td>选项、推荐位、返回格式、多选能力四件事两个入口一致，任何阶段可问</td><td>—</td><td>4</td></tr>
+      <tr><td><b>C6</b></td><td>会话提问走宿主原生</td><td>会话里改用宿主的 ask_user_question，答案由插件捕获归一，工作台路径不变</td><td>C5</td><td>2</td></tr>
       <tr><td><b>E1</b></td><td>变更摘要可读</td><td>S2 出口是「哪个文件、为什么改、动了多少」，不是原始 diff</td><td>C2</td><td>1.5</td></tr>
       <tr><td><b>E2</b></td><td>验收逐条挂证据</td><td>缺证据项只能填原因并记为未覆盖，Agent 报通过会被后端拒收并指明 AC</td><td>—</td><td>2.5</td></tr>
       <tr><td><b>E3</b></td><td>评审报告结构化</td><td>S3 是发现清单不是长文；退回时带着可点的重做清单进 S2</td><td>E2</td><td>2</td></tr>
@@ -123,9 +124,9 @@ tr:last-child td{border-bottom:none}
     </table>
   </div>
   <div class="callout">
-    <p><strong>推荐顺序：C1 → C2 → E2 → C4 → C5 → C3 → E1 → E3 → E4 → R1 → R2 → R3。</strong></p>
+    <p><strong>推荐顺序：C1 → C2 → E2 → C4 → C5 → C6 → C3 → E1 → E3 → E4 → R1 → R2 → R3。</strong></p>
     <p>先把入口的成本降下来（C1、C2），你才会真的用它；接着把证据做实（E2），否则降下来的成本只是让你更快地拿到不可信的结果；然后锁死「看到的=冻结的」（C4），这是后面所有单子的地基；再补录、摘要、评审、导出；节奏线放最后，因为它们只在流程变长之后才痛。</p>
-    <p>合计约 <b>22 人日</b>。C1、C4、C5、E2 四者互不依赖。想并行也可以，但建议先做 C1——它是唯一一张你自己立刻能感觉到差别的单子。</p>
+    <p>合计约 <b>24 人日</b>。C1、C4、C5、E2 四者互不依赖；C6 依赖 C5（契约先对齐，才有「同一种答案」可归一）。想并行也可以，但建议先做 C1——它是唯一一张你自己立刻能感觉到差别的单子。</p>
   </div>
 </section>
 
@@ -259,7 +260,7 @@ tr:last-child td{border-bottom:none}
         <li><code>docs/development.md:596</code> 与 <code>docs/refactor-plan.md:110</code> 同步措辞（后者那条「在 S2 调 flowgate_ask 不报错」标记为已落地）。</li>
         <li>测试：新增 <code>test/ask.test.mjs</code>，<code>package.json</code> 加 <code>test:ask</code>，<code>scripts/run-tests.mjs</code> 的 <code>testSuites</code> 按 <code>conditional</code> 接入。</li>
       </ul></dd>
-      <dt>不做</dt><dd>不改宿主自己的 <code>ask_user_question</code>；不动 <code>lib/guard.js</code> 的白名单；不做批量多问（一次仍只问一个问题，批量是另一个议题）；不做「label 里编码推荐位或选中态再解析」的双向转换——工作台把推荐当视觉标记，返回的 <code>selected</code> 始终是 label 原文；不加「至少 N 项 / 最多 N 项」配置项，规则固定为至少 1 项、上限等于选项数；不为单选保留旧的 <code>choiceIndex</code> 分支；不做全选 / 反选（选项只有 2–4 个）。</dd>
+      <dt>不做</dt><dd>不改宿主自己的 <code>ask_user_question</code>；不动 <code>lib/guard.js</code> 的白名单；不做批量多问（一次仍只问一个问题，批量是另一个议题）；不做「label 里编码推荐位或选中态再解析」的双向转换——工作台把推荐当视觉标记，返回的 <code>selected</code> 始终是 label 原文；不加「至少 N 项 / 最多 N 项」配置项，规则固定为至少 1 项、上限等于选项数；不为单选保留旧的 <code>choiceIndex</code> 分支；不做全选 / 反选（选项只有 2–4 个）。<b>会话里改用宿主原生提问是另一张单子（C6），本单只对齐契约与多选。</b></dd>
       <dt>验收</dt><dd>在 S2 调 <code>flowgate_ask</code> 不报错且卡片显示当前阶段；把 <code>is_recommended</code> 从第 1 项挪到第 3 项，推荐徽标必须跟着走、不许回落到下标 0；单选路径仍是点一下即提交，行为与改造前逐字一致；勾 C 再勾 A，记录必须是 A、C（按选项原序，不是点击顺序）；同一项勾两次只记一项且不报错；一项不选时提交按钮禁用，绕过界面直接 POST 空数组被拒并说明「至少选 1 项」；越界 label 被拒并说明哪一项不在选项里；多选勾了 2 项后题目被换掉，新卡片不残留选中态；唤醒文案里两个 label 都在。</dd>
     </dl></div>
     <div class="dod"><b>完成定义：</b>「用户在哪儿点的、点了几项」都不再是 Agent 需要关心的事——两个入口给它的是同一种答案，且这组值在卡片、路由、记录、事件、唤醒五处是同一组。</div>
@@ -272,6 +273,38 @@ tr:last-child td{border-bottom:none}
     <div class="chk"><input type="checkbox"><span>记录、事件、唤醒文案都带全部选中项，顺序按选项原序</span></div>
     <div class="chk"><input type="checkbox"><span>0 项与越界 label 都被拒并说明原因，重复项去重不报错</span></div>
     <div class="chk"><input type="checkbox"><span><code>npm run test:ask</code>、<code>test:schema</code>、<code>test:contract</code>、<code>test:client</code>、<code>npm run check</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="C6">
+    <div class="ch">
+      <span class="rid">C6</span><span class="rt">会话提问走宿主原生</span>
+      <span class="rtags"><span class="tag">2 人日</span><span class="tag">依赖 C5</span><span class="tag p1">一致性</span></span>
+      <button class="copybtn" data-src="tpl-C6">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>用户在<b>会话里</b>被 Agent 问问题时，看到的是宿主原生的问答卡片，不是插件在输入框上方自建的那条快捷栏；用户在<b>工作台</b>被问时，看到的仍是工作台卡片。两条路径的答案落进同一份 <code>flow.grill.answered</code>，形状一致（<code>selected: string[]</code>、<code>custom: string</code>）。</dd>
+      <dt>现在</dt><dd>C5 把契约对齐了，但两个入口都是插件自建投影：工作台 <code>GrillCard</code>（<code>lib/client.js:1932</code>）与会话 dock 快捷条 <code>HintAnswer</code>（<code>lib/client.js:4299</code>，挂在 <code>conversation.input.dock</code>）。会话里从未调用宿主原生 <code>ask_user_question</code>——<code>lib/index.js:1610</code> 的 <code>askTool.execute</code> 只写 <code>flow.grill.pending</code>、<code>gates.wait</code>、读回执，没有任何转发宿主工具的路径。<code>ask_user_question</code> 在 <code>lib/</code> 里只出现于 <code>lib/guard.js:42</code> 的 <code>PASSIVE_TOOLS</code>（放行，不是接入点）。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><b>先认清边界。</b>插件服务端<b>不能</b>替 Agent 调工具：<code>ctx.inject(['connection','tools'])</code> 只给出 <code>tools.register</code> / <code>tools.guard</code> / <code>on('tools/pre-execute')</code> / <code>on('tools/result')</code>，没有 <code>tools.call</code>。所以 C6 不是「插件代调原生」，而是「<b>改 description 教 Agent 在会话里自己用原生</b>」+「<b>用 <code>tools/result</code> 捕获并归一化答案</b>」。这是软约束：Agent 仍可能调 <code>flowgate_ask</code>，两条路径都必须能工作。</li>
+        <li><code>lib/index.js</code> · <code>askTool.description</code>（<code>1538-1545</code>）：加一段分场景引导——「用户正在会话里对话时，优先调用宿主原生的 <code>ask_user_question</code>：推荐项在 label 末尾追加「（推荐）」，拿到答案后由插件剥离；需要工作台卡片时用 <code>flowgate_ask</code>。」</li>
+        <li><code>lib/index.js</code> · <code>tools/result</code> 钩子（<code>3348</code>）：新增 <code>if (exec.name === 'ask_user_question') auditAskResult(flow, exec, result)</code>。</li>
+        <li><code>lib/index.js</code>（或 <code>lib/guard.js</code> 新增导出）· <code>auditAskResult</code>：取 <code>result?.value?.answers</code>（宿主返回 <code>{ answers: [{ id, selected, custom }] }</code>）；对每个 answer 的 <code>selected</code> 逐项剥离末尾「（推荐）」后缀；按 <code>questionId</code> 去重后写进 <code>flow.grill.answered</code>（保留最近 100 条，与 <code>lib/routes.js:560</code> 一致）；<code>commitFlowChange</code> 里发 <code>EVENT.grill_answered</code>，detail 加 <code>source: 'native'</code>。answer 的 <code>id</code> 为空时生成 <code>q_</code> + 短 uuid。<code>result?.isError</code> 为真时只记一条 <code>grill_answered</code>（<code>selected: []</code>、<code>custom: ''</code>、<code>source: 'native'</code>、<code>skipped: true</code>），不写 answered。</li>
+        <li><code>lib/events.js</code> · <code>grill.answered</code> 登记表（<code>86</code>）：detail 增加可选 <code>source</code>（<code>'native' | 'card'</code>）与可选 <code>skipped</code>。工作台路径（<code>lib/routes.js:563</code>）补 <code>source: 'card'</code>。</li>
+        <li>测试：新增 <code>test/ask-native.test.mjs</code>（或扩 <code>test/ask.test.mjs</code>），构造 <code>exec = { name: 'ask_user_question', agent: { session: { header } } }</code> 与 <code>result = { isError: false, value: { answers: [{ id: 'q1', selected: ['B（推荐）'], custom: '' }] } }</code>，直接调 <code>auditAskResult</code> 断言：answered 里 <code>selected</code> 为 <code>['B']</code>、事件 detail <code>source === 'native'</code>；多选 <code>['B（推荐）','D']</code> → <code>['B','D']</code>；<code>result.isError</code> 为真 → 不写 answered、事件带 <code>skipped: true</code>。<code>package.json</code> 加 <code>test:ask-native</code>，<code>scripts/run-tests.mjs</code> 的 <code>testSuites</code> 按 <code>conditional</code> 接入。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改宿主自己的 <code>ask_user_question</code>（不在本仓库）；不把原生提问投影到工作台卡片——会话与工作台是两个场景，投影会造成「原生卡片还挂着、工作台又答了一次」的双答；不强制 Agent 用原生（description 是软约束）；不在插件里伪造原生 UI；不改 <code>gates.wait</code> 的阻塞模型；除了推荐位后缀，不做其他「label 编码—解析」转换；不为原生路径新增等待器。</dd>
+      <dt>验收</dt><dd>会话里 Agent 调 <code>ask_user_question</code> → 宿主原生卡片出现（人工确认一次，插件侧不参与渲染）；用户作答后 <code>flow.grill.answered</code> 多一条，<code>selected</code> 已剥离「（推荐）」后缀、<code>source</code> 为 <code>'native'</code>；推荐项 label「B（推荐）」→ answered 里是 <code>['B']</code>；原生 <code>multi_select: true</code> 返回 <code>['B（推荐）','D']</code> → answered 里是 <code>['B','D']</code> 且按选项原序；工作台 <code>flowgate_ask</code> 路径回归不变（卡片作答仍写 answered、<code>source</code> 为 <code>'card'</code>）；<code>result.isError</code> 为真（用户跳过）→ 不写 answered、事件带 <code>skipped: true</code>；<code>npm run test:ask</code>、<code>test:ask-native</code>、<code>test:schema</code>、<code>test:contract</code>、<code>test:client</code>、<code>npm run check</code> 通过。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>用户在会话里被问时看到的是宿主的问答卡片，在工作台被问时看到的是工作台卡片；两处答案在 <code>flow.grill.answered</code> 里是同一种形状、同一套字段，推荐位只有一处编码（label 后缀）、一处剥离（<code>tools/result</code>）。</div>
+    <div class="src">锚点：<code>lib/index.js:1538</code> askTool.description · <code>lib/index.js:1610</code> askTool.execute · <code>lib/index.js:3348</code> tools/result 钩子 · <code>lib/guard.js:42</code> PASSIVE_TOOLS · <code>lib/routes.js:521</code> answer 分支 · <code>lib/routes.js:244</code> deliverToAgent · <code>lib/client.js:1932</code> GrillCard · <code>lib/client.js:4299</code> HintAnswer · <code>lib/events.js:86</code> grill.answered</div>
+    <div class="chk"><input type="checkbox"><span>会话里 Agent 能调到宿主原生 <code>ask_user_question</code>，插件侧只做捕获</span></div>
+    <div class="chk"><input type="checkbox"><span><code>tools/result</code> 捕获 <code>ask_user_question</code> 结果并写进 <code>flow.grill.answered</code>，<code>source: 'native'</code></span></div>
+    <div class="chk"><input type="checkbox"><span>推荐位只在 label 后缀编码一次，<code>tools/result</code> 剥离一次，answered 里是 label 原文</span></div>
+    <div class="chk"><input type="checkbox"><span>原生多选答案按选项原序写进 answered，去重不丢项</span></div>
+    <div class="chk"><input type="checkbox"><span>工作台 <code>flowgate_ask</code> 路径零回归，<code>source: 'card'</code></span></div>
+    <div class="chk"><input type="checkbox"><span>跳过 / 取消（<code>isError</code>）不写 answered，但留一条 <code>skipped: true</code> 事件</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:ask-native</code> 与 <code>test:ask</code>、<code>test:events</code>、<code>npm run check</code> 通过</span></div>
   </div>
 
 </section>
@@ -499,6 +532,7 @@ tr:last-child td{border-bottom:none}
       <tr><td><code>npm run test:contract</code></td><td>C1、C2 落地后</td><td>需求复述与契约字段的约定被破坏</td></tr>
       <tr><td><code>npm run test:schema</code></td><td>改了任何工具入参/出参</td><td>工具 schema 与实际返回不一致</td></tr>
 <tr><td><code>npm run test:ask</code></td><td>C5 落地后</td><td>两个提问入口的选项、推荐位、返回形状漂移，或多项答案丢项、串序</td></tr>
+      <tr><td><code>npm run test:ask-native</code></td><td>C6 落地后</td><td>原生 ask_user_question 的答案没有被捕获，或「（推荐）」后缀没剥离、多选项丢失</td></tr>
       <tr><td><code>npm run test:wait</code></td><td>R1 落地后</td><td>等待登记与收尾（timeout / superseded / aborted）逻辑坏了</td></tr>
       <tr><td><code>npm run test:guard</code></td><td>C4、R2 落地后</td><td>范围守卫误放行或误拦</td></tr>
       <tr><td><code>npm run test:acceptance</code></td><td>E2 落地后</td><td>验收标准校验（method / procedure / 证据）失守</td></tr>
@@ -513,17 +547,17 @@ tr:last-child td{border-bottom:none}
       <tr><td><code>npm test</code></td><td>一批做完（C 线 / E 线 / R 线各一次）</td><td>整体回归</td></tr>
     </tbody>
   </table></div>
-  <div class="callout warn"><b>别自己造命令。</b>施工单里如果写了这张表以外的 <code>npm run xxx</code>，那是错的，照表改。<br><b>唯一的例外是 C5 的 <code>test:ask</code>：</b>它验证的是「两个提问入口给出同一个答案」，没有既有套件能承载。脚本本身与接入方式写在 C5 的「具体改动」第 5 条里，落地时必须同时改 <code>package.json</code> 与 <code>scripts/run-tests.mjs</code>，否则 <code>npm test</code> 不会跑到它。测不了的部分写进验收的「人工核对」里，不要为了让命令好看而新建脚本。</div>
+  <div class="callout warn"><b>别自己造命令。</b>施工单里如果写了这张表以外的 <code>npm run xxx</code>，那是错的，照表改。<br><b>例外是 C5 的 <code>test:ask</code> 与 C6 的 <code>test:ask-native</code>：</b>前者验证「两个提问入口给出同一个答案」，后者验证「原生 ask_user_question 的答案被捕获并归一化」，两者都没有既有套件能承载。脚本本身与接入方式写在 C5 的「具体改动」第 5 条里，落地时必须同时改 <code>package.json</code> 与 <code>scripts/run-tests.mjs</code>，否则 <code>npm test</code> 不会跑到它。测不了的部分写进验收的「人工核对」里，不要为了让命令好看而新建脚本。</div>
 </section>
 
 <section id="rhythm">
-  <h2><span class="num">8</span>单人节奏：怎么排这 12 张</h2>
-<p class="lead">12 张单子合计约 22 人日。按<strong>单人、每天 2–3 小时</strong>算，大约是 6 周。别按周计划，按<strong>一张一张计划</strong>。</p>
+  <h2><span class="num">8</span>单人节奏：怎么排这 13 张</h2>
+<p class="lead">13 张单子合计约 24 人日。按<strong>单人、每天 2–3 小时</strong>算，大约是 6 周。别按周计划，按<strong>一张一张计划</strong>。</p>
   <div class="tablewrap"><table>
     <thead><tr><th>阶段</th><th>单子</th><th>做完之后你应该感觉到</th></tr></thead>
     <tbody>
       <tr><td>第 1 周</td><td>C1 → C2</td><td>开一条流程，从提交到批准不用再想字段名</td></tr>
-      <tr><td>第 2 周</td><td>E2 → C4 → C5</td><td>S4 缺证据项只能填写原因并记为未覆盖，范围一次冻结；提问两个入口说同一句话，并且能一次选多项</td></tr>
+      <tr><td>第 2 周</td><td>E2 → C4 → C5 → C6</td><td>S4 缺证据项只能填写原因并记为未覆盖，范围一次冻结；提问两个入口说同一句话，并且能一次选多项；会话里用的是宿主自己的问答卡片</td></tr>
       <tr><td>第 3 周</td><td>C3 → E1</td><td>补录命令不用重来；S2 出口能一眼看改动范围</td></tr>
       <tr><td>第 4 周</td><td>E3 → E4</td><td>退回是「改这几条」；导出和预览是同一份</td></tr>
       <tr><td>第 5 周</td><td>R1 → R2</td><td>可以中途走开；约束有了明确的开关</td></tr>
@@ -877,6 +911,92 @@ lib/routes.js:332-343 的唤醒时机（文案要改，触发逻辑不动）。
 ## 交付
 提交信息用中文，写清两个入口如何变成同一份答案、多选如何改变提交时机（因此卡片、路由、
 记录、事件、唤醒五处一起动）、怎么验的；CHANGELOG.md 加一条。
+</script>
+
+<script type="text/plain" id="tpl-C6">
+# 工单 C6 · 会话提问走宿主原生
+
+## 背景
+仓库 D:/Projects/dsh-flowgate 是 DSH 插件 dsh-flowgate（Node ESM，无构建步骤）。
+C5 已把提问的契约对齐：选项带 is_recommended 布尔位、支持 multi_select、
+返回 { answers: [{ id, question, selected, custom }], waitReason }、任何阶段可问。
+但两个入口仍然是插件自建投影：工作台的 GrillCard（lib/client.js:1932）
+与会话 dock 的 HintAnswer（lib/client.js:4299）。会话里从未调用宿主原生的
+ask_user_question——用户看到的「会话问答」是插件自己画的一条快捷栏。
+
+## 现在的问题
+1. askTool.execute（lib/index.js:1610）只做三件事：写 flow.grill.pending →
+   await gates.wait(sessionId, 'answer', …) → 从 flow.grill.answered 取回执。
+   没有任何转发宿主工具的路径。
+2. ask_user_question 在 lib/ 里只出现于 lib/guard.js:42 的 PASSIVE_TOOLS
+   （放行 Agent 自行调用，不是接入点）。
+3. 宿主 ask_user_question 的 options 没有 is_recommended 字段（只有 label /
+   description），推荐位只能在 label 后缀编码。
+
+## 能力边界（先读这段）
+插件服务端不能替 Agent 调工具：ctx.inject(['connection','tools']) 只给出
+tools.register / tools.guard / on('tools/pre-execute') / on('tools/result')，
+没有 tools.call。插件唯一能驱动 Agent 的通道是 agents.get(sessionId).followup
+（lib/routes.js:244-264 的 deliverToAgent 已在用），而 followup 只是排一条
+user 消息，不是调工具。
+所以 C6 的形态是：改 description 教 Agent 在会话里自己用原生 +
+用 tools/result 捕获并归一化答案。这是软约束，Agent 仍可能调 flowgate_ask，
+两条路径都必须能工作。
+
+## 任务
+1. lib/index.js · askTool.description（1538-1545）加一段分场景引导：
+   「用户正在会话里对话时，优先调用宿主原生的 ask_user_question：推荐项在
+   label 末尾追加「（推荐）」，拿到答案后由插件剥离；需要工作台卡片时用
+   flowgate_ask。」
+2. lib/index.js · tools/result 钩子（3348）：新增
+   if (exec.name === 'ask_user_question') auditAskResult(flow, exec, result)
+3. lib/index.js（或 lib/guard.js 新增导出）· auditAskResult：
+   - 取 result?.value?.answers（宿主返回 { answers: [{ id, selected, custom }] }）。
+   - 对每个 answer 的 selected 逐项剥离末尾「（推荐）」后缀。
+   - 按 questionId 去重后写进 flow.grill.answered（保留最近 100 条，与
+     lib/routes.js:560 一致）；commitFlowChange 里发 EVENT.grill_answered，
+     detail 加 source: 'native'。
+   - answer 的 id 为空时生成 'q_' + 短 uuid。
+   - result?.isError 为真时只记一条 grill_answered（selected: []、
+     custom: ''、source: 'native'、skipped: true），不写 answered。
+4. lib/events.js · grill.answered 登记表（86）：detail 增加可选 source
+   （'native' | 'card'）与可选 skipped。工作台路径（lib/routes.js:563）
+   补 source: 'card'。
+5. 测试：新增 test/ask-native.test.mjs（或扩 test/ask.test.mjs），构造
+   exec = { name: 'ask_user_question', agent: { session: { header } } } 与
+   result = { isError: false, value: { answers: [{ id: 'q1',
+   selected: ['B（推荐）'], custom: '' }] } }，直接调 auditAskResult 断言：
+   - answered 里 selected 为 ['B']、事件 detail source === 'native'；
+   - 多选 ['B（推荐）','D'] → ['B','D']；
+   - result.isError 为真 → 不写 answered、事件带 skipped: true。
+   package.json 加 "test:ask-native": "node scripts/node-test.mjs test/ask-native.test.mjs"，
+   scripts/run-tests.mjs 的 testSuites 按 conditional 接入。
+
+## 不要做
+- 不改宿主的 ask_user_question（不在本仓库）。
+- 不把原生提问投影到工作台卡片：会话与工作台是两个场景，投影会造成
+  「原生卡片还挂着、工作台又答了一次」的双答。
+- 不强制 Agent 用原生（description 是软约束）。
+- 不在插件里伪造原生 UI。
+- 不改 gates.wait 的阻塞模型。
+- 除了推荐位后缀，不做其他「label 编码—解析」转换。
+- 不为原生路径新增等待器。
+
+## 验收
+1. 会话里 Agent 调 ask_user_question → 宿主原生卡片出现（人工确认一次）。
+2. 用户作答后 flow.grill.answered 多一条，selected 已剥离「（推荐）」后缀、
+   source 为 'native'。
+3. 推荐项 label「B（推荐）」→ answered 里是 ['B']。
+4. 原生 multi_select: true 返回 ['B（推荐）','D'] → answered 里是 ['B','D']，
+   按选项原序。
+5. 工作台 flowgate_ask 路径回归不变（卡片作答仍写 answered、source 为 'card'）。
+6. result.isError 为真（用户跳过）→ 不写 answered、事件带 skipped: true。
+7. npm run test:ask、test:ask-native、test:schema、test:contract、test:client、
+   npm run check 通过。
+
+## 交付
+提交信息用中文，写清：插件为什么不能代调原生、为什么只能「引导 + 捕获」、
+推荐位为什么只能在 label 后缀编码、两条路径怎么归一化；CHANGELOG.md 加一条。
 </script>
 
 <script type="text/plain" id="tpl-E1">
