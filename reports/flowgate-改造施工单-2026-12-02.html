@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flowgate 改造施工单 · 11 张可直接执行的工单</title>
+<title>flowgate 改造施工单 · 12 张可直接执行的工单</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfbfa;--card:#fff;--ink:#1c1c1a;--muted:#6b6b66;--line:#e4e3df;--accent:#2f6f4f;--warn:#8a5a12;--bad:#a33a2c;--soft:#f4f4f1;--code:#f0efeb}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1c1c1b;--ink:#e8e7e3;--muted:#9a9a94;--line:#2e2e2c;--accent:#7fc3a0;--warn:#d9a45b;--bad:#e08a7c;--soft:#232322;--code:#262625}}
@@ -68,11 +68,11 @@ tr:last-child td{border-bottom:none}
 
 <header class="hero">
   <h1>flowgate 改造施工单</h1>
-  <p>11 张可以直接执行的工单。每张都写清了改哪个文件、哪一步、怎么验、什么不算做完——复制按钮给出的是一段自足的 Markdown，丢给任何 Agent 都能照着开工。</p>
+  <p>12 张可以直接执行的工单。每张都写清了改哪个文件、哪一步、怎么验、什么不算做完——复制按钮给出的是一段自足的 Markdown，丢给任何 Agent 都能照着开工。</p>
   <div class="meta">
     <span>基线 <b>0.2.25</b></span>
     <span>前提 <b>单人使用 · 不兼容旧数据</b></span>
-    <span>工单 <b>11</b></span>
+    <span>工单 <b>12</b></span>
     <span>完成 <b id="overall">0 / 0</b></span>
   </div>
 </header>
@@ -103,7 +103,7 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <section id="overview">
-  <h2><span class="num">2</span>11 张单子，一张总表</h2>
+  <h2><span class="num">2</span>12 张单子，一张总表</h2>
   <p class="lead">「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。并行度写在依赖列：没有依赖的可以同时开。</p>
 <div class="tablewrap">
     <table>
@@ -112,6 +112,7 @@ tr:last-child td{border-bottom:none}
       <tr><td><b>C2</b></td><td>契约最小化</td><td>S1 只交四样：复述、文件清单、命令清单、验收项；文档改为可选留痕</td><td>C1</td><td>2</td></tr>
       <tr><td><b>C3</b></td><td>补录而不重来</td><td>开发中发现少批了范围，补录重批，不丢已有代码与轮次</td><td>C2</td><td>2</td></tr>
       <tr><td><b>C4</b></td><td>看到的 = 冻结的</td><td>界面展示的范围与 guard 判定用的范围，收敛成同一份数据</td><td>—</td><td>1.5</td></tr>
+      <tr><td><b>C5</b></td><td>提问：两个入口，一种答案</td><td>选项、推荐位、返回格式、多选能力四件事两个入口一致，任何阶段可问</td><td>—</td><td>4</td></tr>
       <tr><td><b>E1</b></td><td>变更摘要可读</td><td>S2 出口是「哪个文件、为什么改、动了多少」，不是原始 diff</td><td>C2</td><td>1.5</td></tr>
       <tr><td><b>E2</b></td><td>验收逐条挂证据</td><td>缺证据项只能填原因并记为未覆盖，Agent 报通过会被后端拒收并指明 AC</td><td>—</td><td>2.5</td></tr>
       <tr><td><b>E3</b></td><td>评审报告结构化</td><td>S3 是发现清单不是长文；退回时带着可点的重做清单进 S2</td><td>E2</td><td>2</td></tr>
@@ -122,15 +123,16 @@ tr:last-child td{border-bottom:none}
     </table>
   </div>
   <div class="callout">
-    <p><strong>推荐顺序：C1 → C2 → E2 → C4 → C3 → E1 → E3 → E4 → R1 → R2 → R3。</strong></p>
+    <p><strong>推荐顺序：C1 → C2 → E2 → C4 → C5 → C3 → E1 → E3 → E4 → R1 → R2 → R3。</strong></p>
     <p>先把入口的成本降下来（C1、C2），你才会真的用它；接着把证据做实（E2），否则降下来的成本只是让你更快地拿到不可信的结果；然后锁死「看到的=冻结的」（C4），这是后面所有单子的地基；再补录、摘要、评审、导出；节奏线放最后，因为它们只在流程变长之后才痛。</p>
-    <p>合计约 <b>18 人日</b>。C1 与 C4、E2 三者互不依赖，想并行也可以，但建议先做 C1——它是唯一一张你自己立刻能感觉到差别的单子。</p>
+    <p>合计约 <b>22 人日</b>。C1、C4、C5、E2 四者互不依赖。想并行也可以，但建议先做 C1——它是唯一一张你自己立刻能感觉到差别的单子。</p>
   </div>
 </section>
 
 <section id="line-c">
   <h2><span class="num">3</span>C 契约线：让「批准范围」变轻</h2>
   <p class="lead">这条线只回答一个问题：<strong>凭什么 Agent 知道该改什么、不该改什么，而且你也知道它知道。</strong>现在的答案是「让人填一份完整的 PRD」，代价太大。目标是「一句话 + 一份清单，中途还能补」。</p>
+  <p class="lead">还有一处契约要在同一批里对齐：<strong>提问</strong>。工作台用自建卡片、会话里用原生提问，两个入口的选项、推荐位与返回格式必须是同一件事——否则同一个答案在两处会变成两个值。答案本身还得能从「一个值」变成「一组值」，而这两件事改的是同一批函数的同一批行，拆开做等于同一段代码改两遍、中间态还留个「契约说数组、界面只送一项」的半成品，所以合成一张（C5）。</p>
 
   <div class="card" id="C1">
     <div class="ch">
@@ -147,7 +149,7 @@ tr:last-child td{border-bottom:none}
         <li><code>lib/index.js</code> · <code>startTool</code>（约 1298–1352 行）：<code>args.preset</code> 缺省回落 <code>fast</code>；description 补一句「只给需求原文即可启动，档位随时可改」。</li>
         <li><code>lib/routes.js</code> · <code>action === 'start'</code> 分支（约 341–352 行）：<code>payload.preset</code> 缺失时回落 <code>fast</code>，不抛错。</li>
       </ul></dd>
-      <dt>不做</dt><dd>不新增模板、收藏、历史需求快选；不改 S1 追问逻辑；不动 <code>PRESETS</code> 定义；不写兼容旧数据的分支；不引入依赖。</dd>
+      <dt>不做</dt><dd>不新增模板、收藏、历史需求快选；不改 S1 追问逻辑（提问的改动见 C5）；不动 <code>PRESETS</code> 定义；不写兼容旧数据的分支；不引入依赖。</dd>
       <dt>验收</dt><dd>不选档位、只输入一句话回车 → 进入 S1 且 <code>preset</code> 为 <code>fast</code>、<code>brief</code> 等于原文；折叠区显示值必须跟着 <code>state.preset</code> 走，不能硬编码文案。</dd>
     </dl></div>
     <div class="dod"><b>完成定义：</b>一个从没用过这个插件的人，打开工作台看到的是一个输入框，不是一张表单。</div>
@@ -236,6 +238,42 @@ tr:last-child td{border-bottom:none}
     <div class="chk"><input type="checkbox"><span>不变量脚本注入式反例验证通过（两条方向都要试）</span></div>
     <div class="chk"><input type="checkbox"><span><code>npm run test:guard</code> 与 <code>npm run test:invariants</code> 通过</span></div>
   </div>
+
+  <div class="card" id="C5">
+    <div class="ch">
+      <span class="rid">C5</span><span class="rt">提问：两个入口，一种答案</span>
+      <span class="rtags"><span class="tag">4 人日</span><span class="tag ok">无依赖</span><span class="tag p1">一致性</span></span>
+      <button class="copybtn" data-src="tpl-C5">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>同一个问题，用户在工作台点「B」和在会话里回「B」，Agent 拿到的<b>是同一个值</b>；用户勾「B」和「D」，Agent 拿到的就是这两项——顺序跟选项一致，不丢、不重、不串题。选项结构、推荐位、返回格式、多选能力四件事，两个入口一致。</dd>
+      <dt>现在</dt><dd>两个入口各写一套。工作台的 <code>flowgate_ask</code> 用外部下标 <code>recommended</code> 表达推荐，选项上没有布尔位；没有多选；只在 S1 能问（<code>lib/index.js:1594</code> 直接抛错）；返回是扁平的 <code>{ answered, choice, custom, reason, waitReason }</code>。会话里的原生 <code>ask_user_question</code> 是 <code>questions</code> 数组、推荐在选项上、有 <code>multi_select</code>、返回 <code>{ answers: [{ id, selected, custom }] }</code>。底层的阻塞等待与题号校验本来就是同一份（<code>gates.wait</code>），差的只是契约层与表现层。<b>这两件事必须一起做</b>：多选不是「加个复选框」，是把提交时机从「点击瞬间」改成「显式提交」——这一改，卡片、快捷栏、校验、落盘、事件、唤醒六处都要跟着动，而它们正好是契约对齐也要动的那六处。分开做等于同一批函数改两遍，中间态还留着一个「契约说数组、界面只送一项」的半成品。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><b>第一步 · 契约。</b><code>lib/index.js</code> · <code>askTool</code>（<code>1533</code> 起）：删掉 <code>1594–1596</code> 的阶段判断；选项加 <code>is_recommended</code>（布尔位），删掉顶层 <code>recommended</code>；<code>pending.round</code> 改用 <code>stageRoundOf(flow, flow.stage)</code>；返回改为 <code>{ answers: [{ id, question, selected, custom }], waitReason }</code>，<code>render</code> 从 <code>answers</code> 派生；<code>description</code>（<code>1536-1543</code>）删掉「推荐由下标表达」，改为推荐写在选项上、label 里不写「（推荐）」。</li>
+        <li><b>第二步 · 多选。</b>同一个 <code>askTool</code>：<code>parameters</code> 加 <code>multi_select: { type: 'boolean' }</code>（与宿主同名同义，缺省 false）；<code>pending</code>（<code>1612-1620</code>）加 <code>multiSelect</code>；返回的 <code>selected</code> 是 label 数组，<b>去重后按选项原下标升序</b>；<code>render</code>（<code>1582</code>）多选时输出「用户选择了：A、C」。</li>
+        <li><code>lib/routes.js</code> · <code>case 'answer'</code>（<code>521</code> 起）：入参改 <code>selected</code>（<code>string[]</code>）替代 <code>choiceIndex</code>；单选必须恰 1 项、多选至少 1 项且不超过选项数；每项必须是当前 <code>pending.options</code> 的 label，重复项去重而不是报错；与 <code>customText</code> 互斥的规则不变；<code>record</code> 统一为 <code>{ questionId, round, question, selected, custom, at }</code>，<b>单选也写 <code>selected: [label]</code></b>，不为单选留另一个形状；<code>gates.notify</code> 载荷同步；<code>askWakeText</code>（<code>332</code>）用 <code>record.selected.join('、')</code>。</li>
+        <li><code>lib/client.js</code> · <code>GrillCard</code>（<code>1856</code>）：推荐位读 <code>option.is_recommended</code>，删掉 <code>1875</code> 与 <code>4322</code> 两处「（推荐）」拼接；卡片标题徽标读当前阶段，不再硬编码「S1 需求分析」；单选路径一字不改（点一项即 <code>submit([label], '')</code>）；<code>multiSelect</code> 为真时改用本地 <code>picked</code> 数组，选项按钮加 <code>aria-pressed</code>，点击只切换不提交，底部出现「提交选择（已选 N 项）」，N 为 0 时禁用并显示「至少选 1 项」；换题 effect（<code>1866</code>）要清 <code>picked</code>，否则上一题的选中态会带到下一题；进入自定义时清空 <code>picked</code>，反之亦然。</li>
+        <li><code>lib/client.js</code> · 快捷栏（<code>4308</code>）：同样改读 <code>is_recommended</code>、删「（推荐）」；多选时切换 + 提交；宽度不够时选项区横向滚动，不要把提交按钮挤出视口。</li>
+        <li><code>lib/events.js</code> · <code>grill.answered</code> 登记表（<code>86</code>）：字段 <code>choiceIndex</code> 换成 <code>selected</code>。</li>
+        <li><code>docs/development.md:596</code> 与 <code>docs/refactor-plan.md:110</code> 同步措辞（后者那条「在 S2 调 flowgate_ask 不报错」标记为已落地）。</li>
+        <li>测试：新增 <code>test/ask.test.mjs</code>，<code>package.json</code> 加 <code>test:ask</code>，<code>scripts/run-tests.mjs</code> 的 <code>testSuites</code> 按 <code>conditional</code> 接入。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改宿主自己的 <code>ask_user_question</code>；不动 <code>lib/guard.js</code> 的白名单；不做批量多问（一次仍只问一个问题，批量是另一个议题）；不做「label 里编码推荐位或选中态再解析」的双向转换——工作台把推荐当视觉标记，返回的 <code>selected</code> 始终是 label 原文；不加「至少 N 项 / 最多 N 项」配置项，规则固定为至少 1 项、上限等于选项数；不为单选保留旧的 <code>choiceIndex</code> 分支；不做全选 / 反选（选项只有 2–4 个）。</dd>
+      <dt>验收</dt><dd>在 S2 调 <code>flowgate_ask</code> 不报错且卡片显示当前阶段；把 <code>is_recommended</code> 从第 1 项挪到第 3 项，推荐徽标必须跟着走、不许回落到下标 0；单选路径仍是点一下即提交，行为与改造前逐字一致；勾 C 再勾 A，记录必须是 A、C（按选项原序，不是点击顺序）；同一项勾两次只记一项且不报错；一项不选时提交按钮禁用，绕过界面直接 POST 空数组被拒并说明「至少选 1 项」；越界 label 被拒并说明哪一项不在选项里；多选勾了 2 项后题目被换掉，新卡片不残留选中态；唤醒文案里两个 label 都在。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「用户在哪儿点的、点了几项」都不再是 Agent 需要关心的事——两个入口给它的是同一种答案，且这组值在卡片、路由、记录、事件、唤醒五处是同一组。</div>
+    <div class="src">锚点：<code>lib/index.js:1533</code> askTool · <code>lib/index.js:1544</code> parameters · <code>lib/index.js:1582</code> render · <code>lib/index.js:1594</code> 阶段判断 · <code>lib/index.js:1612</code> pending · <code>lib/index.js:1634</code> gates.wait · <code>lib/routes.js:521</code> answer 分支 · <code>lib/routes.js:332</code> askWakeText · <code>lib/client.js:1856</code> GrillCard · <code>lib/client.js:4308</code> 快捷栏 · <code>lib/guard.js:42</code> PASSIVE_TOOLS · <code>lib/events.js:86</code> grill.answered</div>
+    <div class="chk"><input type="checkbox"><span>任何阶段都能调 <code>flowgate_ask</code>，卡片徽标跟着阶段走</span></div>
+    <div class="chk"><input type="checkbox"><span>推荐位改为选项级 <code>is_recommended</code>，两处界面都不再拼「（推荐）」</span></div>
+    <div class="chk"><input type="checkbox"><span>返回形状统一为 <code>answers</code> 数组，<code>render</code> 与唤醒文案都从它派生</span></div>
+    <div class="chk"><input type="checkbox"><span><code>multi_select</code> 与宿主同名同义，缺省 false 时单选路径零改动</span></div>
+    <div class="chk"><input type="checkbox"><span>多选是「先勾再提交」，选中态可撤销，换题即清空</span></div>
+    <div class="chk"><input type="checkbox"><span>记录、事件、唤醒文案都带全部选中项，顺序按选项原序</span></div>
+    <div class="chk"><input type="checkbox"><span>0 项与越界 label 都被拒并说明原因，重复项去重不报错</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:ask</code>、<code>test:schema</code>、<code>test:contract</code>、<code>test:client</code>、<code>npm run check</code> 通过</span></div>
+  </div>
+
 </section>
 
 <section id="line-e">
@@ -460,6 +498,7 @@ tr:last-child td{border-bottom:none}
       <tr><td><code>npm run check</code></td><td>每张单子收尾必跑</td><td>语法、布局、事件、tool schema、分层、不变量、引用有一处不成立</td></tr>
       <tr><td><code>npm run test:contract</code></td><td>C1、C2 落地后</td><td>需求复述与契约字段的约定被破坏</td></tr>
       <tr><td><code>npm run test:schema</code></td><td>改了任何工具入参/出参</td><td>工具 schema 与实际返回不一致</td></tr>
+<tr><td><code>npm run test:ask</code></td><td>C5 落地后</td><td>两个提问入口的选项、推荐位、返回形状漂移，或多项答案丢项、串序</td></tr>
       <tr><td><code>npm run test:wait</code></td><td>R1 落地后</td><td>等待登记与收尾（timeout / superseded / aborted）逻辑坏了</td></tr>
       <tr><td><code>npm run test:guard</code></td><td>C4、R2 落地后</td><td>范围守卫误放行或误拦</td></tr>
       <tr><td><code>npm run test:acceptance</code></td><td>E2 落地后</td><td>验收标准校验（method / procedure / 证据）失守</td></tr>
@@ -474,17 +513,17 @@ tr:last-child td{border-bottom:none}
       <tr><td><code>npm test</code></td><td>一批做完（C 线 / E 线 / R 线各一次）</td><td>整体回归</td></tr>
     </tbody>
   </table></div>
-  <div class="callout warn"><b>别自己造命令。</b>施工单里如果写了这张表以外的 <code>npm run xxx</code>，那是错的，照表改。测不了的部分写进验收的「人工核对」里，不要为了让命令好看而新建脚本。</div>
+  <div class="callout warn"><b>别自己造命令。</b>施工单里如果写了这张表以外的 <code>npm run xxx</code>，那是错的，照表改。<br><b>唯一的例外是 C5 的 <code>test:ask</code>：</b>它验证的是「两个提问入口给出同一个答案」，没有既有套件能承载。脚本本身与接入方式写在 C5 的「具体改动」第 5 条里，落地时必须同时改 <code>package.json</code> 与 <code>scripts/run-tests.mjs</code>，否则 <code>npm test</code> 不会跑到它。测不了的部分写进验收的「人工核对」里，不要为了让命令好看而新建脚本。</div>
 </section>
 
 <section id="rhythm">
-  <h2><span class="num">8</span>单人节奏：怎么排这 11 张</h2>
-<p class="lead">11 张单子合计约 18 人日。按<strong>单人、每天 2–3 小时</strong>算，大约是 6 周。别按周计划，按<strong>一张一张计划</strong>。</p>
+  <h2><span class="num">8</span>单人节奏：怎么排这 12 张</h2>
+<p class="lead">12 张单子合计约 22 人日。按<strong>单人、每天 2–3 小时</strong>算，大约是 6 周。别按周计划，按<strong>一张一张计划</strong>。</p>
   <div class="tablewrap"><table>
     <thead><tr><th>阶段</th><th>单子</th><th>做完之后你应该感觉到</th></tr></thead>
     <tbody>
       <tr><td>第 1 周</td><td>C1 → C2</td><td>开一条流程，从提交到批准不用再想字段名</td></tr>
-      <tr><td>第 2 周</td><td>E2 → C4</td><td>S4 缺证据项只能填写原因并记为未覆盖，范围一次冻结</td></tr>
+      <tr><td>第 2 周</td><td>E2 → C4 → C5</td><td>S4 缺证据项只能填写原因并记为未覆盖，范围一次冻结；提问两个入口说同一句话，并且能一次选多项</td></tr>
       <tr><td>第 3 周</td><td>C3 → E1</td><td>补录命令不用重来；S2 出口能一眼看改动范围</td></tr>
       <tr><td>第 4 周</td><td>E3 → E4</td><td>退回是「改这几条」；导出和预览是同一份</td></tr>
       <tr><td>第 5 周</td><td>R1 → R2</td><td>可以中途走开；约束有了明确的开关</td></tr>
@@ -493,7 +532,7 @@ tr:last-child td{border-bottom:none}
   </table></div>
   <div class="cb" style="margin-top:14px"><dl class="kv">
     <dt>一条铁律</dt><dd>手上永远只有<strong>一张</strong>没做完的单子。做不下去就停在那儿，不要「先开下一张试试」——半成品并行是这类改造最常见的死法。</dd>
-    <dt>什么时候可以跳</dt><dd>C1、C2、E2、C4 是地基，不许跳。E1、E3、E4、R3 可以先不做，但要知道它们各自对应一种痛（改不动、退不回去、对不上、清不掉）。</dd>
+    <dt>什么时候可以跳</dt><dd>C1、C2、C5、E2、C4 是地基，不许跳。E1、E3、E4、R3 可以先不做，但要知道它们各自对应一种痛（改不动、退不回去、对不上、清不掉）。</dd>
     <dt>做完一张怎么记</dt><dd>这张单子页面上的四个勾打掉，然后写一行：改了什么文件、跑了哪条命令、结果如何。写在提交信息里就够，不用另立文档。</dd>
   </dl></div>
 </section>
@@ -545,7 +584,7 @@ tr:last-child td{border-bottom:none}
 
 ## 不要做
 - 不新增模板 / 收藏 / 历史需求快选。
-- 不改 S1 追问逻辑，不改 flowgate_ask。
+- 不改 S1 追问逻辑，不改 flowgate_ask（提问的改动见 C5）。
 - 不写兼容旧数据的分支（本项目明确不兼容旧数据：旧 flows/ 直接清空）。
 - 不引入新依赖，不改 lib/stages.js 里 PRESETS 的定义。
 
@@ -698,6 +737,148 @@ lib/routes.js 负责给工作台组装展示用的 view。
 ## 交付
 提交信息用中文，说明为什么这个收敛值得单独一张单子（一致性是这套插件的立身之本）。
 </script>
+<script type="text/plain" id="tpl-C5">
+# 工单 C5 · 提问：两个入口，一种答案
+
+## 背景
+仓库 D:/Projects/dsh-flowgate 是 DSH 插件 dsh-flowgate（Node ESM，无构建步骤）。
+它有两套提问入口：工作台的 flowgate_ask（自建卡片 GrillCard，lib/client.js:1856，
+另有会话 dock 快捷答题条 lib/client.js:4308）与会话里的宿主原生 ask_user_question。
+报告《Flowgate 产品优化研究报告》第 539–577 行的要求是一句话：
+两个入口，一个功能集——选项结构、推荐位、多选、返回格式必须一样。
+
+## 为什么合成一张单
+契约对齐与多选改的是同一批函数的同一批行：askTool、routes 的 answer 分支、
+GrillCard、快捷栏、events 登记表、test/ask.test.mjs。拆成两张的代价是：
+同一段代码改两遍；中间态留下一个「契约说 selected 是数组、界面永远只送一项、
+路由校验写死恰一项」的半成品，第二张单子又要把这些校验全部改回来；
+两次都要跑 test:ask / test:schema / test:contract / test:client / npm run check。
+合并不增加总量，只少一遍返工。
+
+## 现在的问题
+1. 阶段限制：lib/index.js:1594-1596
+   if (flow.stage !== 'S1') { throw new Error('追问只在 S1 需求分析阶段进行，当前阶段是 ' + flow.stage + '。') }
+   报告第 547 行要求「任何阶段都能问」。
+2. 推荐位是外部下标：schema lib/index.js:1562 recommended: { type: 'number' }；
+   pending lib/index.js:1617；渲染 lib/client.js:1875 取 recommended、1910 拼「（推荐）」；
+   快捷栏 lib/client.js:4322 同样。选项本身没有布尔位，推荐只能由下标表达。
+3. 没有多选：schema（lib/index.js:1544-1567）只有 question / context /
+   options[{label,tradeoff}] / recommended / allowCustom；GrillCard 只渲染按钮。
+   原生 ask_user_question 有 multi_select。
+4. 返回形状不同：lib/index.js:1568-1581 返回 { answered, choice, custom, reason, waitReason }
+   （required 全列）；原生返回 { answers: [{ id, selected, custom }] }。
+5. 答案落盘只有单选下标：lib/routes.js:521 case 'answer' 收 choiceIndex，
+   554-562 记 { questionId, round, question, choiceIndex, choice, custom, at }。
+6. 提交时机是「点击瞬间」：lib/client.js:1902-1912 每个选项是一个 button，
+   onClick 直接 submit(index)。多选必须改成「先切换、再提交」。
+7. 唤醒文案只拼一个 label：lib/routes.js:332 askWakeText。
+
+已经对的、本单不要动的三处：gates.wait(sessionId, 'answer', …) 的阻塞等待与题号校验
+（lib/index.js:1634-1646）、lib/guard.js:42 的 PASSIVE_TOOLS 白名单里有 ask_user_question、
+lib/routes.js:332-343 的唤醒时机（文案要改，触发逻辑不动）。
+
+## 任务
+让两个入口在「一问之内」的四件事上完全一致：选项结构、推荐位表达、多选能力、返回格式；
+并让 flowgate_ask 在任何阶段可用。
+
+## 第一步 · 契约对齐
+1. lib/index.js · askTool（1533 起）
+   - 删除 1594-1596 的阶段判断；render（1582-1586）里「流程停在 S1」改为「流程停在当前阶段」。
+   - options.items.properties 增加 is_recommended: { type: 'boolean' }，required 仍为 ['label','tradeoff']。
+   - 删除顶层 recommended（1562）。
+   - description（1536-1543）删掉「推荐由 recommended 下标表达」，改为：推荐写在选项的
+     is_recommended 上，label 里不要写「（推荐）」。并补一句：若改用宿主原生 ask_user_question，
+     把 is_recommended 的那一项 label 末尾追加「（推荐）」，拿到答案后剥离后缀再使用。
+   - pending（1612-1620）：去掉 recommended，选项原样保留 is_recommended；记 stage: flow.stage，
+     round 用 stageRoundOf(flow, flow.stage)。
+   - 等待循环（1634-1646）：isCurrentStageRound(flow, 'S1', pending.round) 改为按 pending.stage 判定。
+   - 返回 { answers: [{ id, question, selected, custom }], waitReason }。
+     单选时 selected 长度为 1；自定义时 selected 为空数组且 custom 非空；未回答时 answers 为空数组。
+     render 从 answers 派生文案，不再读扁平字段。
+2. lib/routes.js · case 'answer'（521-573）
+   - 入参改 selected（string[]）；record 改为 { questionId, round, question, selected, custom, at }。
+   - EVENT.grill_answered 的 detail 换 selected（lib/events.js:86 的字段登记表同步）。
+   - gates.notify(..., { decision: 'answer', selected, customText }, 'answer', pending.id)。
+   - askWakeText（332-343）改用 record.selected.join('、')。
+3. lib/client.js · GrillCard（1856-1931）
+   - 推荐：读 option.is_recommended，className 与徽标都从它来；删掉 1875 的 recommended 变量
+     与 1910 的「（推荐）」拼接。
+   - 单选：点一项即提交，act(sessionId, 'answer', { questionId, selected: [label], customText: '' })。
+   - 卡片标题徽标（1894）由常量 'S1 需求分析' 改为当前阶段名。
+4. lib/client.js · 快捷栏（4308-4323）：同样删掉 index === recommended 与「（推荐）」拼接，改读 is_recommended。
+5. lib/events.js:86：grill.answered 字段列表 choiceIndex 换成 selected。
+6. docs/development.md:596 与 docs/refactor-plan.md:110 同步措辞（后者那条「在 S2 调
+   flowgate_ask 不报错」标记为已落地）。
+
+## 第二步 · 多选
+1. lib/index.js · askTool
+   - parameters.properties 增加 multi_select: { type: 'boolean' }，
+     description 写明：为真时用户可选多项，缺省 false。与宿主 ask_user_question 同名同义。
+   - pending（1612-1620）增加 multiSelect: args.multi_select === true。
+   - 返回的 selected 是 label 数组：去重后按选项原下标升序，不按点击顺序。
+     多选时长度 >= 1；单选时恒为 1；自定义时为空数组且 custom 非空。
+   - render（1582-1586）多选时输出「用户选择了：A、C」（用「、」连接）。
+2. lib/routes.js · case 'answer'
+   - selected 校验：
+     · 单选（!pending.multiSelect）必须恰好 1 项；
+     · 多选至少 1 项，且不超过 pending.options.length；
+     · 每项必须是当前 pending.options 里的 label；重复项去重，不报错；
+     · 与 customText 互斥的规则不变；customText 上限 2000 不变。
+   - record 单选也写 selected: [label]，不为单选保留另一个形状。
+3. lib/client.js · GrillCard
+   - 单选路径一字不改：multiSelect 为假时仍是点一项即 submit([label], '')。
+   - 多选：本地 picked 数组（useState）。选项按钮：
+     · aria-pressed={picked.includes(option.label)}
+     · 点击只切换 picked，不提交
+     · className 加选中态（复用现有 fg-opt 的选中样式，没有就补一条）
+   - 底部按钮：「提交选择（已选 N 项）」，disabled={busy || picked.length === 0}；
+     N 为 0 时旁边显示「至少选 1 项」。
+   - 换题 effect（1866-1873）里清 picked：上一题的选中态不能带到下一题。
+   - 进入自定义（showCustom 为真）时清空 picked；勾了选项时关掉自定义并清空 custom 文本。
+   - 提交 payload：{ questionId, selected: picked, customText: '' }。
+4. lib/client.js · 快捷栏（4308-4323）
+   - 同上：multiSelect 为真时选项按钮切换本地数组，出现「提交（N）」按钮。
+   - 选项区 flex-wrap: nowrap + overflow-x: auto，窄屏不把提交按钮挤出视口。
+5. 测试（test/ask.test.mjs）
+   - schema：parameters 有 is_recommended 与 multi_select，缺省 false；顶层无 recommended。
+   - 返回形状为 { answers, waitReason }；假 flow 分别在 S2/S3/S4 调 execute 不抛错。
+   - 路由：selected 为 [] 且多选 → 报错；['A'] → 通过；['A','C'] → 通过；
+     ['C','A'] → 记录里是 ['A','C']（按选项原序）；['A','A'] → 记录里只有一项；
+     ['X']（不在选项里）→ 报错；selected 非空且 customText 非空 → 报错。
+   - 单选回归：multiSelect 为假时 selected 传两项 → 报错「这道题只收一项」。
+   - 事件与唤醒：多选答案后 grill_answered 的 detail.selected 有全部项，
+     askWakeText 里出现两个 label。
+   - package.json scripts 加 "test:ask": "node scripts/node-test.mjs test/ask.test.mjs"。
+   - scripts/run-tests.mjs 的 testSuites 加 ...conditional('test/ask.test.mjs', ['ask', 'test:ask', tap])。
+
+## 不要做
+- 不改宿主的 ask_user_question（不在本仓库）。
+- 不动 lib/guard.js:42 的 PASSIVE_TOOLS 白名单。
+- 不做批量多问：一次仍只问一个问题（批量是另一个议题，见 docs/ecosystem-research.md:150）。
+- 不做「label 编码推荐位或选中态再解析」的双向转换：工作台把推荐当视觉标记，
+  selected 永远是 label 原文。
+- 不加「至少 N 项 / 最多 N 项」配置项：规则固定为至少 1 项、上限等于选项数。
+- 不为单选保留旧的 choiceIndex 分支：record 的形状只有一种。
+- 不做全选 / 反选这类快捷操作：选项只有 2–4 个。
+- 不写兼容旧数据的分支：旧的 grill.answered 记录不需要能读。
+
+## 验收
+1. npm run test:ask 通过。
+2. npm run test:schema、test:contract、test:client、npm run check 通过。
+3. 行为：S2 阶段调 flowgate_ask → 不报错，卡片徽标显示 S2。
+4. 行为：multi_select 为真的卡片上勾 2 项 → 提交 → 流程记录里 selected 长度 2、顺序按选项原序。
+5. 行为：multi_select 缺省时点一项立即提交，与改造前逐字一致。
+6. 反例：把 is_recommended 从第 1 项挪到第 3 项 → 推荐徽标跟着走，不许回落到下标 0。
+7. 反例：一项不选 → 提交按钮禁用；绕过界面直接 POST selected: [] → 被拒并说明「至少选 1 项」。
+8. 反例：POST selected: ['不存在的选项'] → 被拒并说明哪一项不在选项里。
+9. 反例：单选时 selected 传两项 → 被拒并说明这道题只收一项。
+10. 串题：多选勾了 2 项后题目被换掉 → 新卡片无残留选中。
+
+## 交付
+提交信息用中文，写清两个入口如何变成同一份答案、多选如何改变提交时机（因此卡片、路由、
+记录、事件、唤醒五处一起动）、怎么验的；CHANGELOG.md 加一条。
+</script>
+
 <script type="text/plain" id="tpl-E1">
 # 施工单 E1 · 变更摘要可读
 
