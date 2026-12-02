@@ -3003,6 +3003,100 @@ rmSync(cwd, { recursive: true, force: true })
   })
 }
 
+// E2E-02（G55）：手工交件时，一条证据对得上的发现不该把整个角度判成「没评审」。
+// 以前 deriveAngleVerdict 把「提交的发现都没核实」也算未覆盖，于是提交方唯一能交上去的
+// 形态是零发现——报告要么说没问题，要么根本交不了。未覆盖现在只认显式声明。
+{
+  const sid = 'sess-review-minor-verified'
+  const cwd = join(testRoot, sid)
+  const cx = makeHost(cwd, sid)
+  await cx.tool('flowgate_start', { title: '已核实发现', preset: 'fast' })
+  const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
+  const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>已核实发现</p></body></html>', scope })
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+  await docCall
+  const devCall = cx.tool('flowgate_gate', {})
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
+  await devCall
+  seedReviewSource(cwd)
+  const reviewCall = cx.tool('flowgate_review', {
+    angles: [{
+      id: 'correctness',
+      name: '正确性',
+      verdict: 'advisory',
+      findings: [{
+        file: 'src/auth/session.ts',
+        line: 1,
+        severity: 'MINOR',
+        ac: 'AC-1',
+        summary: '时区没有显式归一',
+        kind: 'design',
+        evidence: 'expiresAt',
+        basis: { quote: REVIEW_SOURCE.trim(), conflict: '时间比较前没有把两侧归一到同一时区' },
+      }],
+    }],
+  })
+  await tick()
+  const reported = await cx.request('/api/flowgate/state?sessionId=' + sid)
+  check('已核实的 MINOR/design 发现不会把角度判成未覆盖', () => {
+    const stored = readSnapshots(cwd).find((flow) => flow.review)
+    const angle = stored.review.angles[0]
+    assert.equal(angle.verdict, 'advisory')
+    assert.equal(angle.coverage, undefined)
+    assert.equal(angle.findings.length, 1)
+    assert.equal(angle.findings[0].unverified, undefined)
+    assert.equal(reported.body.review.blocking, 0)
+    assert.equal(reported.body.actions.passReview.allowed, true, reported.body.actions.passReview.reason)
+  })
+  const passAction = reported.body.actions.passReview
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: passAction.action, payload: passAction.payload })
+  const receipt = await reviewCall
+  check('带一条已核实发现时评审能正常交件并通过门禁', () => {
+    assert.equal(receipt.decision, 'pass')
+    const stage = (readSnapshots(cwd).find((flow) => flow.review) ?? {}).stages?.S3
+    assert.equal(stage.status, 'passed')
+  })
+}
+
+// 未覆盖的另一半：真的没评审完时必须能说出来，而且文案要点名哪个角度、为什么。
+{
+  const sid = 'sess-review-uncovered-declared'
+  const cwd = join(testRoot, sid)
+  const cx = makeHost(cwd, sid)
+  await cx.tool('flowgate_start', { title: '声明未覆盖', preset: 'fast' })
+  const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
+  const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>声明未覆盖</p></body></html>', scope })
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+  await docCall
+  const devCall = cx.tool('flowgate_gate', {})
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
+  await devCall
+  seedReviewSource(cwd)
+  const result = await cx.tool('flowgate_review', {
+    angles: [{
+      id: 'correctness',
+      name: '正确性',
+      verdict: 'pass',
+      findings: [],
+      coverage: 'uncovered',
+      executionError: 'src/auth/session.ts 只读到第 1 段，后面的分支没有读全',
+    }],
+  })
+  check('显式声明未覆盖时交件被拒且文案点名角度与原因', () => {
+    assert.equal(result.decision, 'needs-revision')
+    const text = result.revisions.join('\n')
+    assert.match(text, /正确性/)
+    assert.match(text, /只读到第 1 段/)
+    assert.ok(!/证据字段不完整/.test(text), text)
+  })
+}
+
 for (const [kind, reason, expected] of [
   ['ascii', 'x'.repeat(2001), 'x'.repeat(2000) + '…（超长已截断）'],
   ['unicode', 'x'.repeat(1999) + '😀', 'x'.repeat(1999) + '…（超长已截断）'],

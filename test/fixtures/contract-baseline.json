@@ -767,6 +767,12 @@
               ],
               "additionalProperties": false,
               "properties": {
+                "coverage": {
+                  "type": "string"
+                },
+                "executionError": {
+                  "type": "string"
+                },
                 "findings": {
                   "type": "array",
                   "items": {

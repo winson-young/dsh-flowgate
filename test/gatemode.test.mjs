@@ -391,7 +391,9 @@ for (const [index, sample] of reviewCases.entries()) {
     const review = host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: sample.findings }] })
     await tick()
     const current = await host.state()
-    const expectedVerdicts = ['advisory', 'uncovered', 'advisory', 'pass', 'uncovered']
+    // 未覆盖只来自显式声明（G55）：全未核实与严重缺字段都只是「这条发现不可信」，
+    // 角度仍算有内容（advisory）；真正挡住门禁的是 flow.js 的 unverified / dropped 信号。
+    const expectedVerdicts = ['advisory', 'advisory', 'advisory', 'pass', 'advisory']
     assert.equal(current.review.angles[0].verdict, expectedVerdicts[index])
     if (sample.message?.source.includes('缺少证据字段')) {
       assert.ok(Number.isSafeInteger(current.revision))
@@ -471,7 +473,7 @@ await check('评审证据门禁：多角度只拦未核实的那个并只记它�
   await tick()
   const blocked = await host.act('gate', { decision: 'pass' })
   assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
-  assert.match(blocked.body.error, /：正确性；/)
+  assert.match(blocked.body.error, /：正确性（/)
   assert.ok(!/、安全/.test(blocked.body.error), blocked.body.error)
   assert.ok(!/：安全/.test(blocked.body.error), blocked.body.error)
   const skipped = await host.act('gate', { decision: 'skip' })
@@ -525,8 +527,8 @@ for (const count of [201, 200]) {
         assert.equal(state.autoPassed?.S3, undefined)
         const blocked = await host.act('gate', { decision: 'pass' })
         assert.equal(blocked.status, 409, JSON.stringify(blocked.body))
-        const uncoveredDiagnostic = '评审角度仍有目标文件未检查、读取失败或证据字段不完整'
-        const reviewAdvice = '请重新评审，不能通过评审'
+        const uncoveredDiagnostic = '这些评审角度声明了未覆盖，不能通过评审'
+        const reviewAdvice = '请把没读到的目标文件读完、按实际结论重新评审后再提交'
         assert.ok(state.gateBlockers?.items.some((reason) => reason.includes(uncoveredDiagnostic) && reason.includes(reviewAdvice)),
           '自动通过拒绝理由必须包含既有未覆盖角度诊断与重评建议')
         assert.ok(blocked.body.error.includes(uncoveredDiagnostic), '普通通过拒绝理由必须包含既有未覆盖角度诊断')

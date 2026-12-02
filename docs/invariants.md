@@ -70,4 +70,5 @@
 | G52 | 「是不是流程根之外」只认路径段，不认字符前缀：第一段等于 `..` 才是越界，`..notes.txt`、`..缓存/说明.txt` 都是项目内的合法条目。按 `startsWith('..')` 判会把它们静默剔除，scope 收不进这个文件、写操作永远被拒，而拒绝理由还写着「不在冻结 scope 内」——与 scope 里明明声明了它自相矛盾（N09） | scope.js、guard.js | test/guard.test.mjs |
 | G51 | 「刚写了一份快照」的通知必须以写盘真的成功为前提：写失败（含超限不写）时不许通知观察者，否则列表缓存会用上一份快照的签名认领没落盘的内容，此后签名不变、永远跳过读盘——内存覆盖与磁盘摘要是两件事，前者只在当前服务持有该流程时生效（N08） | write.js、store.js、hub.js | test/n08-persist-cache.test.mjs |
 | G53 | 冻结 scope 后，`scopeViewOf` 和 `service.view` 给出的文件与命令都与 `scope.data.in_scope` 双向一致，忽略顺序并保留重复个数 | scope.js、index.js | scripts/verify-invariants.mjs、test/verify-invariants.test.mjs |
+| G55 | 评审角度的「未覆盖」只能来自显式声明（提交方填 `coverage: uncovered`，或子代理产出缺字段），不能由「提交的发现都没核实」推出：发现不可信与角度没评审是两件事，混成一件会让「报了一条能对上的 MINOR」被判成整份报告没做完 | findings.js、flow.js | test/host.test.mjs |
 | G54 | 流程根目录必须等于 Agent 实际工作目录：会话头里的 `cwd` 是会话创建时的绑定值，Agent 换过目录之后它只是历史。流程若继续跟着它走，scope 与证据会落到另一个仓库，而 S4 是拿实际目录里的文件去核对——门禁说通过、账本说全未覆盖。目录不一致时 `flowgate_start` 拒绝启动并念出两个路径各是什么，`flowgate_status` 回显流程根并在漂移时指出后果 | session.js、index.js | test/host.test.mjs |

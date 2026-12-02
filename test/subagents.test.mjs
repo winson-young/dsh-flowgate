@@ -545,7 +545,7 @@ await test('并行读取没碰到目标文件时仍判未覆盖', async () => {
     assert.ok(report.angles.every((angle) => angle.coverage === 'uncovered' && angle.verdict !== 'pass'), JSON.stringify(report.angles))
     const rejected = await host.requestAction('gate', { decision: 'pass' })
     assert.equal(rejected.status, 409)
-    assert.match(rejected.body.error, /读取失败|未检查/)
+    assert.match(rejected.body.error, /声明了未覆盖/)
     await host.complete('review', pending, { decision: 'skip' })
   })
 })
@@ -584,7 +584,7 @@ for (const [name, options] of [
       assert.ok(report.angles.every((angle) => angle.coverage === 'uncovered' && angle.verdict !== 'pass'))
       const rejected = await host.requestAction('gate', { decision: 'pass' })
       assert.equal(rejected.status, 409)
-      assert.match(rejected.body.error, /读取失败|未检查/)
+      assert.match(rejected.body.error, /声明了未覆盖/)
       assert.equal((await host.state()).stage, 'S3')
       await host.complete('review', pending, { decision: 'skip' })
     })
@@ -1120,7 +1120,7 @@ for (const sample of [
     file: 'src/auth/session.ts', kind: 'design', severity: 'MAJOR', evidence: 'notInSource', summary: '定位符号不存在',
     basis: { quote: 'fixture source', conflict: '缺少失败路径的注释' },
     counter: { attempt: '我尝试证明存在对应标识符', survived: true },
-  }] }), verdict: 'uncovered', declared: 'blocking', unverified: true },
+  }] }), verdict: 'advisory', declared: 'blocking', unverified: true },
   { name: '缺字段不丢掉同角度合格发现', change: (report) => ({ ...report, findings: [
     { ...report.findings[0], kind: undefined }, report.findings[0],
   ] }), verdict: 'advisory', rejected: true },
