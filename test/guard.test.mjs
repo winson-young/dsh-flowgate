@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import {
   isToolAllowlisted,
   normalizeTarget,
@@ -390,10 +390,21 @@ test('AC-2 / AC-4 / AC-5 目录后缀与 workdir 决定执行目录', (t) => {
   assert.ok(shellDenial(scopedDir, { command: 'npm run build' }, join(cwd, 'packages')), '父目录不匹配')
   assert.ok(shellDenial(scopedDir, { command: 'npm run build' }, tmpdir()), '流程根之外')
 
+  // E2E-03：越界时文案必须同时念出「流程根是 X，你请求的是 Y」。
+  // 只给一个相对路径（`../other`）时，Agent 判断不出是目录写错了，还是流程根
+  // 根本不是它以为的那个仓库——它想显式指定正确目录自救，却只读到一句「不在流程根之内」。
+  const outside = shellDenial(rootOnly, { command: 'npm run build', workdir: tmpdir() })
+  assert.ok(outside.includes('流程根 ' + realpathSync.native(cwd)), outside)
+  assert.ok(outside.includes('请求 ' + tmpdir()), outside)
+
   // AC-4 / AC-7：ops_bash 的 workdir 才是真正决定跑哪个程序的东西。
   // 只看会话 header.cwd 等于把目录绑定交回给调用方。
   assert.equal(shellDenial(rootOnly, { command: 'npm run build', workdir: '.' }), null)
   assert.equal(shellDenial(rootOnly, { command: 'npm run build', workdir: cwd }), null)
+  // E2E-03：显式传流程根自己的绝对路径必须放行——换目录本身是被允许的，只有真的越界才拒。
+  // 尾随分隔符与 `.` 这类写法要能归一化，否则「指定正确目录自救」会被路径写法挡掉。
+  assert.equal(shellDenial(rootOnly, { command: 'npm run build', workdir: cwd + sep }), null)
+  assert.equal(shellDenial(rootOnly, { command: 'npm run build', workdir: join(cwd, '.') }), null)
   assert.ok(shellDenial(rootOnly, { command: 'npm run build', workdir: dir }), '带 workdir 换到子目录必须按子目录判定')
   assert.ok(shellDenial(rootOnly, { command: 'npm run build', workdir: 'packages/web' }), '相对 workdir 一样')
   // 审计流水要能自己说清「到底在哪儿跑的」：detail 同时记相对目录与绝对路径。

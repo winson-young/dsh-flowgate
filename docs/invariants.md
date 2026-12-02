@@ -72,3 +72,4 @@
 | G53 | 冻结 scope 后，`scopeViewOf` 和 `service.view` 给出的文件与命令都与 `scope.data.in_scope` 双向一致，忽略顺序并保留重复个数 | scope.js、index.js | scripts/verify-invariants.mjs、test/verify-invariants.test.mjs |
 | G55 | 评审角度的「未覆盖」只能来自显式声明（提交方填 `coverage: uncovered`，或子代理产出缺字段），不能由「提交的发现都没核实」推出：发现不可信与角度没评审是两件事，混成一件会让「报了一条能对上的 MINOR」被判成整份报告没做完 | findings.js、flow.js | test/host.test.mjs |
 | G54 | 流程根目录必须等于 Agent 实际工作目录：会话头里的 `cwd` 是会话创建时的绑定值，Agent 换过目录之后它只是历史。流程若继续跟着它走，scope 与证据会落到另一个仓库，而 S4 是拿实际目录里的文件去核对——门禁说通过、账本说全未覆盖。目录不一致时 `flowgate_start` 拒绝启动并念出两个路径各是什么，`flowgate_status` 回显流程根并在漂移时指出后果 | session.js、index.js | test/host.test.mjs |
+| G56 | 拒绝执行目录时文案必须同时念出流程根与请求目录两个绝对路径：只给相对路径（`../other`）时，Agent 判断不出是自己写错了 workdir，还是流程根本身不是它以为的仓库——与流程根漂移叠加时它想显式指定正确目录自救，却只读到一句「不在流程根之内」，只能删掉 workdir 在错的根里跑。显式传流程根自己的绝对路径（含尾随分隔符、`./` 写法）必须放行 | scope.js、guard.js | test/guard.test.mjs |
