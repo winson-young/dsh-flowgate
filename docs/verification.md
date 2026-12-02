@@ -23,14 +23,16 @@
 | `npm test` | 0 | 34 套全部通过，包括客户端与宿主 HTTP 集成回归。 |
 | `npm run check` | 0 | 模块指纹、语法、事件、写操作契约、分层及范围约束等静态检查全部通过。 |
 | `git -c core.whitespace=cr-at-eol diff --check` | 0 | 差异格式检查通过。 |
-| `npm run test:gatemode` | 0 | 25 项通过，N06 和 N07 均成功运行。 |
+| `npm run test:gatemode` | 0 | 当时在允许启动子进程的终端执行，25 项通过，含 N06 和 N07。 |
 | `npm run test:acceptance` | 0 | 53 项通过。 |
 | `npm run test:provenance` | 0 | 25 项通过。 |
 | `npm run test:ledger` | 0 | 12 项通过。 |
 | `npm run test:events` | 0 | 8 项通过。 |
 | `npm run test:snapshot` | 0 | 16 项通过。 |
 
-专项复跑未复现先前的 `spawnSync C:\nvm4w\nodejs\node.exe EPERM`。N06 和 N07 经正式动作路由执行，覆盖严格档的报告交件、回退与重交、持续发现轮次和结项。[严格档回归](../test/gatemode.test.mjs)
+旧版在禁止启动子进程的沙箱中可能报 `spawnSync C:\nvm4w\nodejs\node.exe EPERM`。N06 和 N07 经正式动作路由执行，覆盖严格档的报告交件、回退与重交、持续发现轮次和结项。
+
+后续复核（`0a7d67a`）将 N06、N07 的验收夹具改为由 `node:test` 在当前进程执行。`npm run test:gatemode` 与 `node --permission --allow-fs-read="*" --allow-fs-write="*" test/gatemode.test.mjs` 均退出 0，分别通过 25 项。后一个命令显式启用 Node 权限模型且未授权子进程，用于验证这套用例可直接运行。该模式同时禁用 `fsync`，结项证据文件的写入由正常模式的测试覆盖。[严格档回归](../test/gatemode.test.mjs)
 
 真实 GUI 未覆盖。浏览器调试端口 9229 无法连接，现有宿主的状态接口对未认证请求返回 HTTP 401。[客户端交互测试](../test/client.test.mjs)覆盖主卡与快捷栏共用忙碌状态，以及失败后重复使用同一请求。[宿主路由集成测试](../test/integration.test.mjs)覆盖旧操作失效、工作区与会话校验、重复请求回执，以及恢复后沿用原门禁。
 
