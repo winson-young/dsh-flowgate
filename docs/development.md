@@ -797,7 +797,7 @@ JSON 默认输出到标准输出，`--out` 可额外写入指定文件。没有 
 README 的界面图来自真实插件组件与示例数据；[预览页](ui-preview.html) 以 `file:` 加载组件，不代表真实 DSH 已部署或加载新代码。[截图脚本](capture-ui.mjs) 通过独立 CDP 浏览器更新 README 所用的界面图，并生成 [自动门禁](images/gate-mode.png)和[带缺口结项](images/closure.png)示例。验收证据见[工作台截图](images/workbench.png)，暂停状态见[恢复入口](images/paused.png)。使用现有开发依赖与 Node 22 或更新版本（需要内置 WebSocket）：
 
 1. 准备一个支持 CDP `PUT /json/new` 的独立 Chrome/Edge 实例，例如使用 `--headless=new --remote-debugging-port=9229 --allow-file-access-from-files --user-data-dir=<独立临时目录>`；不要使用日常浏览器用户目录。桌面端 Electron 的 `PUT /json/new` 可能返回 `Not supported`，此时截图脚本会安全退出，不能用它抓图。
-2. 在项目根运行 `npm run ui`；只验证、不改图片时运行 `npm run ui:verify`。调试地址通过 `FLOWGATE_CDP` 覆盖（默认 `http://127.0.0.1:9229`）。脚本必须通过 `PUT /json/new` 创建专用标签，完成后关闭；若浏览器不支持新建标签（例如 Electron 返回 HTTP 500 / `Not supported`），立即退出，不导航或覆盖已有页面。请使用独立临时用户目录启动 Chrome/Edge，切勿指向日常浏览器配置。整套用例接近 5 分钟，前台运行容易撞上工具超时，长跑请放到后台。
+2. 在项目根运行 `npm run ui`；只验证、不改图片时运行 `npm run ui:verify`。如只更新追问配图，运行 `npm run ui -- --questions-only`，可与 `--verify-only` 一起使用。它覆盖 S1 单选、S2 工作台多选和 S2 会话快捷栏多选。调试地址通过 `FLOWGATE_CDP` 覆盖（默认 `http://127.0.0.1:9229`）。脚本必须通过 `PUT /json/new` 创建专用标签，完成后关闭；若浏览器不支持新建标签（例如 Electron 返回 HTTP 500 / `Not supported`），立即退出，不导航或覆盖已有页面。请使用独立临时用户目录启动 Chrome/Edge，切勿指向日常浏览器配置。整套用例接近 5 分钟，前台运行容易撞上工具超时，长跑请放到后台。
 3. 脚本在 264 / 320 / 390 / 768 / 1280 像素、明暗主题下检查空闲但有已结束历史、进行中、完成后与放弃后的布局，同时验证历史展开/收起、每页 10 条分页，以及键盘启动、继续和历史操作。预览可用 `?stage=workspace&state=idle|active|finished|cancelled&theme=light|dark` 切换；`?stage=S2` 展示自动门禁，`?stage=S4` 展示验收缺口，`?stage=paused` 展示恢复入口，`?stage=closed` 展示带缺口结项。进行中样例位于历史第三页，用于检查主入口独立于分页。
 4. 同时验证四阶段规则切换、默认原文对照、恢复与统一保存、Esc 取消，以及标题和整理稿自动生成、迟到响应隔离与失败重试。人工核对生成的组件预览图；真实 DSH 仍需按宿主方式构建并刷新其原有 GUI 地址，再单独验证。
 

@@ -1,7 +1,7 @@
 /**
  * Verify plugin components with file: fixtures; this does not verify deployed DSH.
  * Node 22+ and existing React dev dependencies are required. Connect Chrome CDP
- * with file access enabled, then run: node docs/capture-ui.mjs [--verify-only]
+ * with file access enabled, then run: node docs/capture-ui.mjs [--verify-only] [--questions-only]
  * FLOWGATE_CDP overrides http://127.0.0.1:9229. The workspace, rules, gate
  * mode, acceptance and closure images are written only during capture mode.
  * A dedicated tab is created and closed without navigating existing tabs. Browsers
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url'
 const cdpAddress = process.env.FLOWGATE_CDP || 'http://127.0.0.1:9229'
 const endpoint = cdpAddress.endsWith('/') ? cdpAddress.slice(0, -1) : cdpAddress
 const verifyOnly = process.argv.includes('--verify-only')
+const questionsOnly = process.argv.includes('--questions-only')
+const questionStages = ['S1', 'decision-multi', 'quick-answer']
 const json = async (path, options) => {
   const response = await fetch(endpoint + path, { ...options, signal: AbortSignal.timeout(10000) })
   if (!response.ok) throw Error('CDP HTTP ' + response.status + ': ' + path)
@@ -129,7 +131,7 @@ const fill = async (selector, text) => {
 }
 const saveScreenshot = async name => {
   if (verifyOnly || currentCase.width !== 1280 || currentCase.theme !== 'light') return
-  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: { home: 425, 'quick-panel': 248 }[name] ?? 1000, scale: 1 } })
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: { x: 0, y: 0, width: currentCase.width, height: { home: 425, 'quick-panel': 248, 'quick-answer': 420 }[name] ?? 1000, scale: 1 } })
   const dest = new URL('./images/' + name + '.png', import.meta.url)
   await writeFile(dest, Buffer.from(shot.data, 'base64')); screenshots.push(fileURLToPath(dest))
 }
@@ -240,8 +242,8 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const scenarios = [
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
-    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused', 'quick'].map(stage => ({ stage }))
-  ]
+    ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused', 'quick', 'decision-multi', 'quick-answer'].map(stage => ({ stage }))
+  ].filter(({ stage }) => !questionsOnly || questionStages.includes(stage))
   const widths = [1280, 768, 390, 320, 264]
   const themes = ['light', 'dark']
   for (const width of widths) for (const theme of themes) for (const scenario of scenarios) {
@@ -261,7 +263,7 @@ try {
         if (scenario.stage === 'rules') {
           await inspectRules()
         }
-      } else if (!['home', 'empty', 'quick'].includes(scenario.stage)) {
+      } else if (!['home', 'empty', 'quick', 'quick-answer'].includes(scenario.stage)) {
         await ready('document.querySelector(".fg-nav")')
       }
       if (scenario.stage === 'home') await ready(button('添加目录…'))
@@ -271,6 +273,30 @@ try {
         await ready('document.querySelector(".fg-hint-stage") && ' + button('完成开发'))
         check('session dock shows ready development actions', await evaluate('!(' + button('完成开发') + ').disabled && !!(' + button('暂停流程') + ')'))
         await saveScreenshot('quick-panel')
+      }
+      if (['decision-multi', 'quick-answer'].includes(scenario.stage)) {
+        const compact = scenario.stage === 'quick-answer'
+        const selector = compact ? '.fg-hint-answer-opt' : '.fg-decision-opt'
+        const submit = count => compact ? '提交（' + count + '）' : '提交选择（已选 ' + count + ' 项）'
+        await ready('document.querySelectorAll(' + JSON.stringify(selector) + ').length === 3')
+        check('multi-select requires a choice before submitting', await evaluate(button(submit(0)) + '.disabled'))
+        for (const index of [1, 0]) {
+          await focus(selector + ':nth-child(' + (index + 1) + ')')
+          await key('Enter')
+        }
+        await ready('document.querySelectorAll(' + JSON.stringify(selector + '[aria-pressed=true]') + ').length === 2')
+        check('selecting options has not sent an answer', await evaluate('window.fixtureActions.length === 0'))
+        await evaluate('document.activeElement.blur()')
+        await ready(button(submit(2)))
+        if (width === 1280 && theme === 'light') {
+          const bounds = await evaluate('(' + button(submit(2)) + ').getBoundingClientRect().toJSON()')
+          check('submit button fits the screenshot', bounds.top >= 0 && bounds.bottom <= (compact ? 420 : 1000), bounds)
+        }
+        await saveScreenshot(scenario.stage)
+        await click(submit(2))
+        await ready('window.fixtureActions.some(entry => entry.action === "answer")')
+        const answers = await evaluate('window.fixtureActions.filter(entry => entry.action === "answer").map(entry => entry.payload)')
+        check('multi-select sends both choices in one answer', answers.length === 1 && answers[0].questionId === 'question-development' && Array.isArray(answers[0].selected) && answers[0].selected.length === 2 && ['未提交的表单草稿', '当前页面的位置'].every(label => answers[0].selected.includes(label)), answers)
       }
       await inspectLayout('initial')
       if (scenario.stage === 'home') await saveScreenshot('home')
