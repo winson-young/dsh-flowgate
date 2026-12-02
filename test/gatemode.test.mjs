@@ -286,8 +286,19 @@ await check('全部 AC 声明人工核验时自动通过会停下', async () => 
   await tick()
   const state = await host.state()
   assert.ok(state.gateBlockers?.items?.some((item) => item.includes('人工核验')), '要说明全是人工核验')
+  // G57：自动模式遇到阻塞项当场返回，不挂到超时——阻塞项逐条带回，用户回来也看得见原因。
+  const stopped = await pending
+  assert.equal(stopped.decision, 'halt')
+  assert.equal(stopped.waitReason, 'auto-blocked')
+  assert.equal(stopped.willWake, false, '这次调用根本没有等待器')
+  assert.ok(stopped.blockers?.some((item) => item.includes('人工核验')), JSON.stringify(stopped.blockers))
+  assert.equal(stopped.blockers.length, state.gateBlockers.items.length)
+  // 按钮仍然可点：用户批准之后流程照常冻结 scope 进入 S2。
   await host.act('doc', { decision: 'approve' })
-  assert.equal((await pending).frozen, true)
+  const approved = await host.tool('flowgate_wait', { gateId: stopped.gateId })
+  assert.equal(approved.decision, 'approve')
+  assert.equal(approved.frozen, true)
+  assert.equal((await host.state()).stage, 'S2')
 })
 
 await check('自动通过模式下 S2 快照完整就直接进入 S3', async () => {
@@ -332,15 +343,26 @@ await check('自动通过因阻塞项停下后切回每步确认仍然等用户'
       ],
     }),
   })
-  await tick()
-  assert.ok((await host.state()).gateBlockers?.items?.length)
+  // 自动模式先当场停下：没有进入等待，阻塞项在返回值里。
+  const stopped = await pending
+  assert.equal(stopped.decision, 'halt')
+  assert.equal(stopped.waitReason, 'auto-blocked')
+  assert.ok(stopped.blockers?.length)
   await host.act('setGateMode', { mode: 'manual' })
   await tick()
   const state = await host.state()
   assert.equal(state.gateMode, 'manual')
   assert.equal(state.doc.pending, true, '切回手动不能顺手放行')
+  // 切回手动之后重新等签收：这一关必须真的等用户点按钮，而不是又一次当场返回。
+  let settled = null
+  const waiting = host.tool('flowgate_wait', {}).then((value) => { settled = value; return value })
+  await tick()
+  await tick()
+  assert.equal(settled, null, '手动模式下要真的挂起')
   await host.act('doc', { decision: 'approve' })
-  assert.equal((await pending).frozen, true)
+  const approved = await waiting
+  assert.equal(approved.decision, 'approve')
+  assert.equal(approved.frozen, true)
 })
 
 await check('非法门禁模式被拒绝且不改流程', async () => {

@@ -226,7 +226,7 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 | S3 | `gateValidation` 通过：无阻塞发现、角度均已覆盖、快照一致 |
 | S4 | `gateValidation` 通过：无失败要点，验收账本无缺口（`excluded` 不算缺口） |
 
-自动放行会记进流程：`autoPassed[阶段] = { at, snapshot }`，并写 `gate.auto_passed` 事件；没自动放行时把原因写进 `gateBlockers`，界面据此回答「这一关为什么没自动过」。模式切换写 `gate.mode.changed`，并唤醒正在等待的门禁重新判定——所以挂起时切到自动通过会当场放行。
+自动放行会记进流程：`autoPassed[阶段] = { at, snapshot }`，并写 `gate.auto_passed` 事件；没自动放行时把原因写进 `gateBlockers`，界面据此回答「这一关为什么没自动过」。自动模式遇到阻塞项时不挂起：`awaitGate` 当场返回阻塞项（`waitReason: auto-blocked` + `blockers`），门禁按钮照样可点（G57）——挂到超时的那段时间里 Agent 既做不了下一阶段的事，也不知道该修什么。模式切换写 `gate.mode.changed`，并唤醒正在等待的门禁重新判定——所以手动模式挂起时切到自动通过会当场放行。
 
 **按钮可点 ≠ Agent 还在等。** 门禁等待挂在工具调用上，工具超时、宿主重启或被新的等待取代时等待器就没了（`GateHub.wait` 收到 abort 会 `finish({ kind: 'aborted' })`），但产物已经落地，所以按钮继续可点、`gate.interrupted` 为真——这是为了不剥夺用户的批准权，不是允许 Agent 自己往下做。两边必须同时成立：
 
@@ -470,6 +470,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `gate.advisories_accepted` | active | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
 | `gate.accepted_with_gaps` | active | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
 | `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage` |
+| `gate.auto_blocked` | active | 自动模式下这一关有阻塞项，没有自动通过，也没有进入等待 | `stage`、`items`、`pending` |
 | `gate.timeout` | active | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |
 | `gate.interrupted` | active | 门禁等待被中断（不是超时） | `gateId`、`kind`、`stage`、`endKind` |
 | `gate.mode.changed` | active | 用户切换门禁模式 auto / manual | `mode`、`stage` |
@@ -607,6 +608,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_pause` | 暂停当前流程，可用 `resumeHint` 记录恢复后的下一步 |
 | `flowgate_resume` | 恢复当前会话暂停的流程，无参数 |
 | `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照并保留证据与审计 |
+| `flowgate_commands` | 对被拒的变更性命令表态：`supplement` 补进清单（解冻 scope、退回 S1 等批准），`decline` 明确不补（之后仍然被拒） |
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
 

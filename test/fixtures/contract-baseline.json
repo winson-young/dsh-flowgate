@@ -189,6 +189,71 @@
       }
     },
     {
+      "name": "flowgate_commands",
+      "descriptionHead": "对被拒的变更性命令表态：action=supplement 补进 scope 清单，action=decline 明确不补。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "action",
+          "changed",
+          "commands",
+          "message",
+          "remaining"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "rolledBack": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "name": "flowgate_doc",
       "descriptionHead": "提交 S1 的四项产出：需求复述、具体文件清单、命令清单和验收项。",
       "parameters": {
@@ -1821,6 +1886,12 @@
               "version": {
                 "type": "string"
               }
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "blocking": {

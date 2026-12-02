@@ -396,8 +396,8 @@ check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
 check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, [
-    'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_doc', 'flowgate_gate', 'flowgate_pause',
-    'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
+    'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_gate',
+    'flowgate_pause', 'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
     'flowgate_status', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
   for (const name of names) {
@@ -7388,6 +7388,84 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     rmSync(rootDir, { recursive: true, force: true })
     rmSync(otherDir, { recursive: true, force: true })
   }
+}
+
+// ---------------------------------------------------------------------------
+// G58：Agent 对被拒命令的表态不越权
+//
+// 命令被拒之后，Agent 是唯一知道「这条命令为什么需要」的一方，但它不能自己给自己
+// 发授权：supplement 只是把命令补进清单并解冻 scope，仍然要用户重新批准；decline
+// 只是记下「不补」，之后照样被拒、相关 AC 按未覆盖记账。两条都要写审计，by 记
+// agent——事后追「这条命令是谁认下的」必须能分清是用户点的还是 Agent 自己认的。
+// ---------------------------------------------------------------------------
+{
+  const ws = g40Workspace('g58-decline')
+  const sid = 'g58-decline'
+  try {
+    const { cx } = await startCommandGapHost(ws, sid)
+    const service = currentService()
+    assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
+    await checkAsync('G58-1 decline 只记账不补：命令仍在清单外，之后照样被拒', async () => {
+      // 空数组与未知 action 都是误用：省略才是「全部」，写空数组等于要求处理零条。
+      await assert.rejects(cx.tool('flowgate_commands', { action: 'decline', commands: [] }), /commands 传了空数组/)
+      await assert.rejects(cx.tool('flowgate_commands', { action: 'approve' }), /action 只能是/)
+      const declined = await cx.tool('flowgate_commands', { action: 'decline', reason: '构建脚本还没写好' })
+      assert.equal(declined.action, 'decline')
+      assert.equal(declined.changed, true)
+      assert.deepEqual(declined.commands, [N02_COMMAND])
+      assert.equal(declined.remaining, 0, '处理过的条目要出队')
+      assert.match(declined.message, /仍然会被拒绝/)
+      assert.match(declined.message, /构建脚本还没写好/, '理由要念给用户看')
+      const state = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.deepEqual(state.pendingCommands, [])
+      assert.deepEqual(state.declinedCommands.map((item) => item.command), [N02_COMMAND])
+      assert.equal(state.stage, 'S2', 'decline 不动阶段')
+      assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny', '不补就是不补：再撞仍然拒绝')
+      const flowId = service.get(sid).id
+      const record = readEvents(ws).events.find((event) => event.type === 'scope.command_gap_decided' && event.flowId === flowId)
+      assert.ok(record, '要写审计')
+      assert.equal(record.detail.choice, 'decline')
+      assert.equal(record.detail.by, 'agent')
+      assert.equal(record.detail.auto, false)
+      // 队列空了再表态没有可处理的东西：不能变成「顺手加一条」的旁路。
+      await assert.rejects(cx.tool('flowgate_commands', { action: 'supplement' }), /当前没有待补的命令/)
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
+{
+  const ws = g40Workspace('g58-supplement')
+  const sid = 'g58-supplement'
+  try {
+    const { cx } = await startCommandGapHost(ws, sid)
+    const service = currentService()
+    assert.equal((await cx.guard('bash', { command: 'npm run build' })).kind, 'deny')
+    assert.equal((await cx.guard('bash', { command: 'npm run lint' })).kind, 'deny')
+    await checkAsync('G58-2 supplement 只补进清单：退回 S1、scope 解冻、仍等用户批准', async () => {
+      const pending = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.pendingCommands
+      assert.equal(pending.length, 2)
+      const target = pending.find((item) => item.command === 'npm run lint')
+      assert.ok(target?.selectionKey, '每条待补命令都要带 selectionKey，否则 Agent 点不到具体那一条')
+      const supplemented = await cx.tool('flowgate_commands', { action: 'supplement', commands: [target.selectionKey] })
+      assert.equal(supplemented.action, 'supplement')
+      assert.equal(supplemented.changed, true)
+      assert.equal(supplemented.rolledBack, true, 'S2 补录要退回 S1')
+      assert.deepEqual(supplemented.commands, ['npm run lint'])
+      assert.equal(supplemented.remaining, 1, '没选的那条还留在待补清单')
+      assert.match(supplemented.message, /退回 S1/)
+      assert.match(supplemented.message, /批准前这些命令仍然不能用/)
+      const flow = service.get(sid)
+      assert.equal(flow.stage, 'S1')
+      assert.notEqual(flow.scope?.frozen, true, '补录不会替用户批准 scope')
+      assert.deepEqual(flow.scopeCycle.draft.commands, ['npm test', 'npm run lint'], '命令要进清单，没选的那条不能顺手加进去')
+      assert.equal((await cx.guard('bash', { command: 'npm run lint' })).kind, 'deny', '批准前仍然不能用')
+      const record = readEvents(ws).events.find((event) => event.type === 'scope.command_supplemented' && event.flowId === flow.id)
+      assert.ok(record, '要写审计')
+      assert.equal(record.detail.by, 'agent')
+      assert.equal(record.detail.auto, false)
+      assert.deepEqual(record.detail.commands, ['npm run lint'])
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
 console.log('\n全部通过：' + passed.length + ' 项')

@@ -94,6 +94,9 @@ test('采用校验候选版本及流程阶段轮次，原子重开 S1 并唤醒�
   flow.stage = 'S2'
   flow.stages.S2.status = 'active'
   flow.stages.S2.gate = 'pending'
+  // fast 档默认自动通过：auto 模式下这一关有阻塞项会当场返回（G57），根本不会挂起，
+  // 也就没有「旧门禁被唤醒」这件事可验。这条用例要的是挂起 + 唤醒，所以显式切回每步确认。
+  flow.gateMode = 'manual'
   const before = Object.fromEntries(STAGES.map((stage) => [stage, stageRoundOf(flow, stage)]))
   service.setWorkspaceStages(cwd, stageDefaults('第二版'))
   const stale = service.view('adopt').ruleConfig.adoption
