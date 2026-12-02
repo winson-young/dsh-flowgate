@@ -429,8 +429,9 @@ test('追问体检：未决问题没问完、决策缺半边、什么都没澄�
   assert.deepEqual(grillReadiness([], [], []).blockers.map((item) => item.code), ['nothing-clarified'])
   // 只写假设、一条决策都没有也算澄清过：确实无需追问时允许这么提交。
   assert.deepEqual(grillReadiness([], ['沿用现有门禁语义'], []).blockers, [])
-  // 空白条目不算数，别让空字符串把 open_questions 骗成已问清。
-  assert.deepEqual(grillReadiness([{ question: '问', answer: '答' }], [], ['  ']).blockers, [])
+  // 未决清单必须真正为空，空白条目也不视为已解决。
+  assert.deepEqual(grillReadiness([{ question: '问', answer: '答' }], [], ['  ']).blockers.map((item) => item.code), ['open-questions-remain'])
+  assert.deepEqual(grillReadiness([], [], [], { requireClarification: false }).blockers, [])
 })
 
 test('id 缺失或重复是硬阻塞，不是风险', () => {

@@ -108,14 +108,10 @@
     },
     {
       "name": "flowgate_doc",
-      "descriptionHead": "提交 S1 的产出：自包含单文件 HTML 需求文档 + scope.json 等价内容 + 推荐档位。",
+      "descriptionHead": "提交 S1 的四项产出：需求复述、具体文件清单、命令清单和验收项。",
       "parameters": {
         "type": "object",
         "required": [
-          "assumptions",
-          "decisions",
-          "html",
-          "open_questions",
           "scope"
         ],
         "additionalProperties": false,
@@ -160,14 +156,15 @@
           "recommendedPreset": {
             "type": "string"
           },
+          "restatement": {
+            "type": "string"
+          },
           "scope": {
             "type": "object",
             "required": [
               "acceptance_criteria",
-              "capabilities",
               "commands",
-              "files_expected_to_change",
-              "out_of_scope_explicitly"
+              "files_expected_to_change"
             ],
             "additionalProperties": false,
             "properties": {
@@ -178,6 +175,7 @@
                   "required": [
                     "id",
                     "then",
+                    "verification",
                     "when"
                   ],
                   "additionalProperties": false,

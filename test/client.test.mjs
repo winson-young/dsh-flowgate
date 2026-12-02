@@ -1027,15 +1027,23 @@ await check('阶段提示：左右列自适应、按钮换排且颜色区分（�
   assert.equal(flat(title), currentView.title)
 })
 
-await check('快捷文档：提交后才可点击独立预览，关闭不触发门禁', async () => {
-  currentView = baseView('S1', { doc: { html: '<h1>验收标准</h1>', pending: true } }); posted = []
+await check('快捷文档：弹窗先展示复述和清单，留痕按需加载，关闭不触发门禁', async () => {
+  currentView = baseView('S1', { scope: null, doc: {
+    html: '<h1>验收标准</h1>', pending: true, restatement: '核对会话失效行为',
+    pendingScope: { files_expected_to_change: ['src/shortcut.js'], commands: ['npm run shortcut'] },
+  } }); posted = []
   const renderer = await render(stageHint, {})
   assert.equal(quickDialog(renderer), null, '报告完成后不自动弹窗')
   await click(buttonByText(renderer.toJSON(), '需求文档'))
   const dialog = quickDialog(renderer)
   assert.equal(dialog.props['aria-modal'], 'true')
-  assert.equal(findTags(dialog, 'iframe')[0].props.srcDoc, currentView.doc.html)
-  await click(buttonByText(dialog, '关闭'))
+  assert.match(flat(dialog), /需求复述.*核对会话失效行为.*src\/shortcut\.js.*npm run shortcut/)
+  assert.equal(findTags(dialog, 'iframe').length, 0)
+  await click(buttonByText(dialog, '查看留痕文档'))
+  const [iframe] = findTags(quickDialog(renderer), 'iframe')
+  assert.equal(iframe.props.srcDoc, currentView.doc.html)
+  assert.equal(iframe.props.sandbox, '')
+  await click(buttonByText(quickDialog(renderer), '关闭'))
   assert.equal(quickDialog(renderer), null)
   assert.equal(posted.length, 0)
   currentView = baseView('S1')
@@ -1727,8 +1735,16 @@ const HubPanelIcon = componentOf('sidebar.panellist')
 {
   posted = []
   currentView = baseView('S1', {
+    brief: '起始原文',
+    scope: null,
     doc: {
       html: '<html><body>需求文档</body></html>',
+      restatement: '核对 <script>字面文本</script>\n保留换行',
+      pendingScope: {
+        files_expected_to_change: ['src/alignment.js'],
+        commands: ['npm run alignment'],
+        acceptance_criteria: [{ id: 'AC-4', when: '需求已复述', then: '确认入口可用' }],
+      },
       recommendedPreset: 'fast',
       reason: '只改两个文件，一个验收标准',
       at: '2026-11-17T09:20:00Z',
@@ -1741,10 +1757,25 @@ const HubPanelIcon = componentOf('sidebar.panellist')
   const tree = renderer.toJSON()
   const text = flat(tree)
 
-  await check('需求文档以 iframe 预览渲染', () => {
-    const iframe = JSON.stringify(tree)
-    assert.ok(iframe.includes('iframe'))
-    assert.ok(iframe.includes('需求文档'))
+  await check('S1 文档卡默认展示复述和文件、命令、验收清单，按需挂载受限预览', async () => {
+    const card = findTags(tree, 'section').find((node) => flat(node).includes('需求复述'))
+    assert.ok(card)
+    assert.ok(findTags(card, 'p').some((node) => flat(node) === currentView.doc.restatement))
+    assert.equal(findTags(card, 'script').length, 0)
+    assert.match(flat(card), /src\/alignment\.js.*npm run alignment.*AC-4.*确认入口可用/)
+    assert.equal(findTags(tree, 'iframe').length, 0)
+    const trigger = buttonByText(card, '查看留痕文档')
+    assert.equal(trigger.props['aria-expanded'], false)
+    await click(trigger)
+    const [iframe] = findTags(renderer.toJSON(), 'iframe')
+    assert.equal(iframe.props.srcDoc, currentView.doc.html)
+    assert.equal(iframe.props.sandbox, '')
+    const close = buttonByText(renderer.toJSON(), '收起留痕文档')
+    assert.equal(close.props['aria-expanded'], true)
+    assert.equal(close.props['aria-controls'], trigger.props['aria-controls'])
+    await click(close)
+    assert.equal(findTags(renderer.toJSON(), 'iframe').length, 0)
+    assert.equal(posted.length, 0)
   })
 
   await check('文档底部给出档位选择与推荐理由', () => {
@@ -5447,7 +5478,8 @@ await check('阶段提示：自己有流程时不念邻居，只显示自己的�
 
 await check('历史详情按 flowId 取，只读渲染，不出现当前流程的门禁', async () => {
   const sessionId = 'detail-history-' + (++seq)
-  currentView = baseView('S1', { doc: { html: '<p>当初的文档</p>', pending: true, interrupted: false } })
+  currentView = baseView('S1', { brief: '历史流程的原始需求', doc: { html: '<p>当初的文档</p>', pending: true, interrupted: false } })
+  posted = []
   const urls = []
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => { urls.push(String(url)); return originalFetch(url, init) }
@@ -5462,8 +5494,15 @@ await check('历史详情按 flowId 取，只读渲染，不出现当前流程�
     assert.ok(text.includes('这条流程已不在当前会话上'), '历史详情要说明只能看')
     assert.ok(!text.includes('出口门禁'), '历史详情不给当前流程的门禁面板')
     assert.ok(text.includes('历史记录：需求文档只可查看'), '历史里的文档不给批准与换预设')
+    assert.match(text, /需求复述.*历史流程的原始需求.*冻结 scope.*src\/auth\/session\.ts/)
+    assert.equal(findTags(renderer.toJSON(), 'iframe').length, 0)
+    await click(buttonByText(renderer.toJSON(), '查看留痕文档'))
+    const [iframe] = findTags(renderer.toJSON(), 'iframe')
+    assert.equal(iframe.props.srcDoc, currentView.doc.html)
+    assert.equal(iframe.props.sandbox, '')
     assert.equal(hasButton(renderer.toJSON(), '批准并冻结 scope'), false)
     assert.ok(!hasButton(renderer.toJSON(), '开始需求分析'), '历史详情不暴露新建入口')
+    assert.equal(posted.length, 0)
   } finally { globalThis.fetch = originalFetch }
 })
 

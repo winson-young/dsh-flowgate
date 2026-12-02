@@ -748,7 +748,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['体积校验'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '体积超限', then: '提交被拒绝' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '体积超限', then: '提交被拒绝', verification: { method: 'manual', procedure: '提交超限文档并检查返回的错误' } }],
   }
   const emptyHtml = await runTool('flowgate_doc', { html: '   ', scope: minimalScope }).catch((error) => error)
   const bigHtml = await runTool('flowgate_doc', { html: '<p>' + 'x'.repeat(400001) + '</p>', scope: minimalScope }).catch((error) => error)
@@ -767,7 +767,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
   const grillScope = {
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['追问门槛'], out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '追问没问到共识', then: '提交被拒绝' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '追问没问到共识', then: '提交被拒绝', verification: { method: 'manual', procedure: '提交含未决问题的草稿并检查返回的错误' } }],
   }
   const askDoc = (overrides) =>
     runTool('flowgate_doc', {
@@ -790,7 +790,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
   const missingScope = {
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['追问门槛'], out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '清单缺失', then: '提交被拒绝' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '清单缺失', then: '提交被拒绝', verification: { method: 'manual', procedure: '分别省略追问清单并检查缺失字段提示' } }],
   }
   // 夹具默认会补一份清单，这里显式给 undefined 覆盖掉，模拟调用方根本没传这个字段。
   const dropDoc = (key) => runTool('flowgate_doc', {
@@ -877,8 +877,8 @@ const scopeInput = {
   capabilities: ['会话过期检测', '过期后返回 401'],
   out_of_scope_explicitly: ['OAuth 第三方登录', '前端 UI 改动'],
   acceptance_criteria: [
-    { id: 'AC-1', when: 'session 超过 30 分钟未活动', then: '下一次请求返回 401' },
-    { id: 'AC-2', when: '并发刷新令牌', then: '只产生一次刷新请求' },
+    { id: 'AC-1', when: 'session 超过 30 分钟未活动', then: '下一次请求返回 401', verification: { method: 'manual', procedure: '用过期会话请求并核对响应状态码' } },
+    { id: 'AC-2', when: '并发刷新令牌', then: '只产生一次刷新请求', verification: { method: 'manual', procedure: '并发刷新令牌并统计实际刷新请求数' } },
   ],
   // 影响面：评审发现的归属与「这次会动哪些共用契约」都靠它，冻结后原样落进 scope.json。
   shared_contracts: ['lib/auth/token.ts 的刷新入口参数保持 (sessionId, now) 不变'],
@@ -1518,7 +1518,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
       commands: [], files_expected_to_change: ['src/auth/session.ts'],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: ['OAuth'],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   })
   await tick()
@@ -1768,7 +1768,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
       commands: [], files_expected_to_change: ['a.txt'],
       capabilities: ['改 a.txt'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '改完', then: '能采到变更' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '改完', then: '能采到变更', verification: { method: 'manual', procedure: '改动范围内的样例文件并查看变更摘要' } }],
     },
   })
   await tick()
@@ -1845,7 +1845,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
       commands: [], files_expected_to_change: ['src/a.ts'],
       capabilities: ['改 a.ts'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   })
   await tick()
@@ -1908,7 +1908,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
         commands: [], files_expected_to_change: ['src/a.ts'],
         capabilities: ['改 a.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
       },
     })
   } catch (err) {
@@ -1965,7 +1965,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
       commands: [], files_expected_to_change: ['src/a.ts'],
       capabilities: ['改 a.ts'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   })
   await tick()
@@ -2007,7 +2007,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
         commands: [], files_expected_to_change: ['src/g.ts'],
         capabilities: ['改 g.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '授权后放弃', then: '开关清空' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '授权后放弃', then: '开关清空', verification: { method: 'manual', procedure: '放弃流程并检查授权开关的状态' } }],
       },
     })
     await tick()
@@ -2082,7 +2082,7 @@ rmSync(cwd, { recursive: true, force: true })
       commands: [], files_expected_to_change: ['src/auth/session.ts'],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   })
   await tick()
@@ -2136,7 +2136,7 @@ rmSync(cwd, { recursive: true, force: true })
       commands: [], files_expected_to_change: ['src/auth/session.ts'],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   }
 
@@ -2261,7 +2261,7 @@ rmSync(cwd, { recursive: true, force: true })
       commands: [], files_expected_to_change: ['src/auth/session.ts'],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   }, { signal: controller.signal })
   await tick()
@@ -2306,7 +2306,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   // 故意不 await：重启会丢掉内存里的等待器，这次调用永远不会结算。
   void first.tool('flowgate_doc', { html: '<html><body><h1>重启</h1></body></html>', scope }).catch(() => {})
@@ -2364,7 +2364,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const staleSignal = new AbortController()
   const freshSignal = new AbortController()
@@ -2404,7 +2404,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docSignal = new AbortController()
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>门禁</p></body></html>', scope }, { signal: docSignal.signal })
@@ -2495,7 +2495,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>撞车</p></body></html>', scope })
   await tick()
@@ -2561,7 +2561,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>跳过门禁</p></body></html>', scope })
   await tick()
@@ -2616,7 +2616,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docSignal = new AbortController()
   const docCall = cx.tool(
@@ -2673,7 +2673,7 @@ rmSync(cwd, { recursive: true, force: true })
     files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const liveCall = cx.tool('flowgate_doc', { html: '<html><body><p>待改</p></body></html>', scope })
   await tick()
@@ -2710,7 +2710,7 @@ rmSync(cwd, { recursive: true, force: true })
     files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const emptyCall = cx.tool('flowgate_doc', { html: '<html><body><p>待改</p></body></html>', scope })
   await tick()
@@ -2735,7 +2735,7 @@ rmSync(cwd, { recursive: true, force: true })
     files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const longCall = cx.tool('flowgate_doc', { html: '<html><body><p>待改</p></body></html>', scope })
   await tick()
@@ -2758,7 +2758,7 @@ rmSync(cwd, { recursive: true, force: true })
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>退回</p></body></html>', scope })
   await tick()
@@ -2801,7 +2801,7 @@ rmSync(cwd, { recursive: true, force: true })
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '阻塞评审中断', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
-    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }] }
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>阻塞评审</p></body></html>', scope })
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
@@ -2855,7 +2855,7 @@ rmSync(cwd, { recursive: true, force: true })
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '建议可接受', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
-    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }] }
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>建议可接受</p></body></html>', scope })
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
@@ -2922,7 +2922,7 @@ for (const [kind, reason, expected] of [
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '风险理由边界 ' + kind, preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
-    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }] }
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>风险理由边界</p></body></html>', scope })
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
@@ -2962,7 +2962,7 @@ for (const [kind, reason, expected] of [
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>退回</p></body></html>', scope })
   await tick()
@@ -3015,7 +3015,7 @@ for (const [kind, reason, expected] of [
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['会话过期检测'],
     out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
   }
   const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>结束</p></body></html>', scope })
   await tick()
@@ -3765,7 +3765,7 @@ for (const [kind, reason, expected] of [
       const doc = call('flowgate_doc', { html: '<html><body>清单</body></html>', scope: {
         commands: ['npm test'], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['清单放行'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '清单命中', then: '放行' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '清单命中', then: '放行', verification: { method: 'manual', procedure: '执行清单内的命令并检查守卫结果' } }],
       } }, id)
       await tick(); assert.equal((await act('doc', { decision: 'approve' }, id)).status, 200); await doc
       const dev = call('flowgate_gate', {}, id)
@@ -4162,7 +4162,7 @@ for (const [kind, reason, expected] of [
       commands: [], files_expected_to_change: ['src/auth/session.ts'],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: ['OAuth'],
-      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
     },
   })
   await tick()
@@ -4256,7 +4256,7 @@ for (const [kind, reason, expected] of [
         commands: [], files_expected_to_change: ['src/s1.ts'],
         capabilities: ['改 s1.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '退回 S1', then: '变更性命令仍被拒' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '退回 S1', then: '变更性命令仍被拒', verification: { method: 'manual', procedure: '在退回需求分析后尝试执行变更性命令并检查拒绝结果' } }],
       },
     })
     await tick()
@@ -4340,7 +4340,7 @@ for (const [kind, reason, expected] of [
       commands,
       capabilities: ['改 cmd.ts'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'manual', procedure: '执行已登记命令，检查是否直接放行' } }],
     })
     // 无效条目包括空、超长、含逃逸或换行、后缀含控制字符、超量。
     // 全部在提交时拒绝，不留待批准文档。
@@ -4381,7 +4381,7 @@ for (const [kind, reason, expected] of [
         commands: ['  npm test  ', 'npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'],
         capabilities: ['改 cmd.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'manual', procedure: '执行已登记命令，检查是否直接放行' } }],
       },
     })
     await tick()
@@ -4700,7 +4700,7 @@ for (const [kind, reason, expected] of [
         commands: [], files_expected_to_change: ['src/gate.ts'],
         capabilities: ['改 gate.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '并发调用', then: '只刷新一次令牌' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '并发调用', then: '只刷新一次令牌', verification: { method: 'manual', procedure: '并发发出请求并核对令牌刷新次数' } }],
         shared_contracts: ['src/gate.ts 导出的 gate(x) 签名不变'],
       },
     })
@@ -5504,7 +5504,7 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     const host = makeHost(ws, sid)
     await host.tool('flowgate_start', { title: '清单结构验证' })
     const base = { files_expected_to_change: ['src/gate.ts'], commands: listedCommands, capabilities: [],
-      out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '提交', then: '冻结正确清单' }] }
+      out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '提交', then: '冻结正确清单', verification: { method: 'manual', procedure: '批准后核对冻结的文件和命令条目' } }] }
     const html = '<html><body><p>清单校验</p></body></html>'
     const invalid = [
       [{ in_scope: { files_expected_to_change: base.files_expected_to_change, commands: listedCommands },
@@ -5721,7 +5721,7 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     const wrappers = ['mvnw --version', 'gradlew -v']
     const scope = { files_expected_to_change: ['src/a.js'], commands: ['python -E test/check.py', 'php -F test/check.php', ...wrappers],
       capabilities: [], out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '清单批准后', then: 'python -E 正常放行' }] }
+      acceptance_criteria: [{ id: 'AC-1', when: '清单批准后', then: 'python -E 正常放行', verification: { method: 'manual', procedure: '请求执行已批准的 python -E 命令并检查守卫结果' } }] }
     for (const command of ['perl -E "say 1"', 'python -c "print(1)"', 'node -e "1"',
       'php -r "echo 1;"', 'php -E "echo 1;"', 'php -nE1', 'ruby -e "puts 1"', 'bash -c "touch x"']) {
       await assert.rejects(cx.tool('flowgate_doc', { html: '<p>inline</p>', scope: { ...scope, commands: [command] } }), /永远不会被放行/)

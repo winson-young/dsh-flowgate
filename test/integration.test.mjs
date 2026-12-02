@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { clientFactoryRevision } from '../lib/runtime.js'
 import { readEvents } from '../lib/store.js'
+import { readSnapshots } from '../lib/snapshot.js'
 import { join } from 'node:path'
 
 // 假宿主：只实现 flowgate 用到的 ctx 能力（inject/effect/on/get/tools/connection/workingDirectory），
@@ -446,7 +447,8 @@ await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () 
       commands: [],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: ['OAuth 第三方登录'],
-      acceptance_criteria: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401',
+        verification: { method: 'manual', procedure: '用未活动超过 30 分钟的会话发送请求，核对响应状态码' } }],
     },
   }), 'flowgate_doc')
   await tick()
@@ -888,6 +890,110 @@ await check('scope.json 冻结后落盘', async () => {
   assert.equal(scope.in_scope.files_expected_to_change[0], 'src/auth/session.ts')
 })
 
+await check('C2 最小需求参数生成安全文档，并按旧结构批准冻结 scope', async () => {
+  const sessionId = 'sess-c2-minimum-doc'
+  const legacySessionId = 'sess-c2-explicit-doc'
+  // 绕过会注入追问清单并自动等待的 call 夹具，实际提交最小参数。
+  const submit = (id, args) => host.tools.get('flowgate_doc').execute(args, execFor(id, 'flowgate_doc', args))
+  const scopeFile = join(CWD, '.dsh-flowgate', 'scope.json')
+  const commands = ['node test/integration.test.mjs', 'node test/host.test.mjs']
+  const criterion = {
+    id: 'AC-1', when: '提交需求 <c2-condition> & 等待批准', then: '冻结范围 <c2-result>',
+    verification: { method: 'integration', procedure: '执行两条测试命令并核对冻结授权', commands },
+  }
+  const scope = {
+    files_expected_to_change: ['lib/index.js', 'test/integration.test.mjs', 'test/host.test.mjs'],
+    commands,
+    acceptance_criteria: [criterion],
+  }
+  const restatement = '核对 <script>c2Sentinel</script> & 保留原文'
+  const minimum = { restatement, scope }
+  await call('flowgate_start', { title: 'C2 最小提交', brief: '独立的用户需求原文' }, sessionId)
+  const originalScopeFile = readFileSync(scopeFile, 'utf8')
+  const assertNoDocGate = async () => {
+    const view = await getState(sessionId)
+    assert.equal(view.stage, 'S1')
+    assert.equal(view.doc.pending, false)
+    assert.equal(view.doc.request, null)
+    assert.equal(view.doc.restatement, null)
+    assert.ok(!view.doc.html)
+    assert.equal(view.doc.pendingScope, null)
+    assert.equal(view.waiting, false)
+    assert.equal(view.scope.frozen, false)
+    assert.equal(readFileSync(scopeFile, 'utf8'), originalScopeFile)
+  }
+  await assert.rejects(() => submit(sessionId, { ...minimum, open_questions: ['是否仍有未决事项？'] }), /是否仍有未决事项|未决问题|open_questions/)
+  await assertNoDocGate()
+  await assert.rejects(() => submit(sessionId, {
+    ...minimum,
+    scope: { ...scope, acceptance_criteria: [{ ...criterion, verification: { method: 'integration', commands } }] },
+  }), /procedure|验证步骤/)
+  await assertNoDocGate()
+
+  const submitted = await submit(sessionId, minimum)
+  assert.equal(submitted.decision, 'submitted')
+  assert.ok(submitted.gateId)
+  const pending = await getState(sessionId)
+  assert.equal(pending.doc.pending, true)
+  assert.equal(pending.doc.request.id, submitted.gateId)
+  assert.deepEqual(pending.doc.pendingScopeRisks, [])
+  assert.equal(pending.doc.restatement, restatement)
+  assert.match(pending.doc.html, /<!doctype html>\s*<html\b[\s\S]*<\/html>/i)
+  assert.match(pending.doc.html, /<style\b[^>]*>[\s\S]+<\/style>/i)
+  assert.match(pending.doc.html, /&lt;script&gt;c2Sentinel&lt;\/script&gt; &amp; 保留原文/)
+  assert.match(pending.doc.html, /&lt;c2-condition&gt; &amp; 等待批准/)
+  assert.match(pending.doc.html, /&lt;c2-result&gt;/)
+  assert.doesNotMatch(pending.doc.html, /<(?:script|link|c2-condition|c2-result)\b|\b(?:src|href)\s*=\s*["'](?:https?:)?\/\/|@import\b/i)
+
+  const approve = async (id, receipt) => {
+    const res = await post({ sessionId: id, action: 'doc', payload: { decision: 'approve', gateId: receipt.gateId } })
+    assert.equal(res.status, 200, JSON.stringify(res.data))
+    // 批准后用真实门禁 ID 读取回执，避免依赖计时等待。
+    const result = await within(call('flowgate_wait', { gateId: receipt.gateId }, id), 'C2 需求批准回执')
+    assert.equal(result.decision, 'approve')
+    assert.equal(result.frozen, true)
+    const view = await getState(id)
+    assert.equal(view.stage, 'S2')
+    assert.equal(view.doc.pending, false)
+    assert.equal(view.scope.frozen, true)
+    const { frozen_at, ...terms } = JSON.parse(readFileSync(scopeFile, 'utf8'))
+    assert.ok(Number.isFinite(Date.parse(frozen_at)))
+    assert.deepEqual(view.scope.data, terms)
+    return { view, terms }
+  }
+  const actual = await approve(sessionId, submitted)
+  assert.equal(actual.view.doc.restatement, restatement)
+  assert.equal(actual.view.doc.html, pending.doc.html)
+  const saved = readSnapshots(CWD).find((flow) => flow.id === actual.view.id)
+  assert.equal(saved?.doc.restatement, restatement)
+  assert.equal(saved.doc.html, pending.doc.html)
+
+  await call('flowgate_start', { title: 'C2 传统 HTML 对照' }, legacySessionId)
+  const legacyHtml = '<!doctype html><html><body><h1>传统 HTML 文档</h1></body></html>'
+  const legacySubmitted = await submit(legacySessionId, {
+    ...DEFAULT_GRILL,
+    html: legacyHtml,
+    scope: { ...scope, capabilities: [], shared_contracts: [], out_of_scope_explicitly: [] },
+  })
+  assert.equal(legacySubmitted.decision, 'submitted')
+  assert.ok(legacySubmitted.gateId)
+  const legacy = await approve(legacySessionId, legacySubmitted)
+  assert.equal(legacy.view.doc.html, legacyHtml)
+  assert.deepEqual(actual.terms, legacy.terms)
+  assert.deepEqual(actual.terms, {
+    version: 1,
+    scope_frozen_without_doc_approval: false,
+    in_scope: {
+      files_expected_to_change: scope.files_expected_to_change,
+      commands,
+      capabilities: [],
+      shared_contracts: [],
+    },
+    out_of_scope_explicitly: [],
+    acceptance_criteria: [criterion],
+  })
+})
+
 await check('当前版本的逐 AC 实际执行证据才可正常验收通过', async () => {
   const S = 'sess-proof'
   const sample = join(CWD, 'proof.txt')
@@ -1175,7 +1281,8 @@ await check('flowgate_review_run 为每个角度 spawn 只读子代理并带上�
       commands: [],
       capabilities: ['会话过期检测'],
       out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '会话过期', then: '返回 401' }],
+      acceptance_criteria: [{ id: 'AC-1', when: '会话过期', then: '返回 401',
+        verification: { method: 'manual', procedure: '用已过期的会话发送请求，核对响应状态码' } }],
     },
   }, S), 'flowgate_doc 子代理流程')
   await tick()

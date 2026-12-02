@@ -296,7 +296,7 @@ function makeHost(options = {}) {
         open_questions: [],
         scope: {
           files_expected_to_change: ['src/auth/session.ts'], commands, capabilities: ['fixture'],
-          out_of_scope_explicitly: [], acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '运行', then: '可验证' }],
+          out_of_scope_explicitly: [], acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '运行', then: '可验证', verification: { method: 'manual', procedure: '运行夹具并查看执行结果' } }],
         },
       })
       await eventually(async () => (await host.state()).waitingKind === 'doc', '文档待确认')
@@ -1058,7 +1058,7 @@ await test('AC-3 子代理仅隔离超过发现上限的角度，恰好 200 条�
     const findings = activation.spec.label === '评审：正确性' ? overflowing : atLimit
     return { stopReason: 'completed', structured: { ...report, verdict: 'blocking', findings }, output: [] }
   } }, async (host) => {
-    await host.advance('S3', { criteria: [{ id: 'AC-3', when: '提交角度结果', then: '检查发现条数' }] })
+    await host.advance('S3', { criteria: [{ id: 'AC-3', when: '提交角度结果', then: '检查发现条数', verification: { method: 'manual', procedure: '提交角度结果并核对发现总数' } }] })
     const manual = host.call('flowgate_review', {
       angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking', findings: overflowing }],
     })
