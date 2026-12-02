@@ -61,7 +61,15 @@ S2 的 shell 默认只允许只读命令（`pwd`、`ls`、`cat`、`git status/di
 
 纯解析、版本探测和内联执行分别声明边界，不能共享任意尾参或跨解释器标志并集。`node --check` 的文件前后都不能夹带 `--require`、`--import`、`--loader`；`php -l -r`、`bash -n -c`、`bash -n +n` 不属于免授权纯解析。`tsc --noEmit` / `deno check` 可能隐式读取配置或写缓存，统一要求 S2 / S4 匹配批准命令。版本通道只允许逐条声明的完整安全参数。`mvnw` / `gradlew` 是项目提供的包装脚本，版本查询也要走批准清单。`python -E` 是忽略环境变量，可作为普通命令批准执行；`perl -E` 是内联执行，仍拒绝。守卫字段从严匹配，体检的测试命令、生态及依赖识别继续采用各自的宽松字段。
 
+### 清理已结束流程
+
+在当前工作区的主会话调用 `flowgate_cleanup {}` 预览可清理的已结束流程。预览列出条数、快照字节数、最早和最晚结项时间，以及前十条标题。用户确认清单后，再按输出使用本次 `confirmation` 令牌调用。令牌绑定本会话、本工作区和本次快照集合。候选变化或宿主重启后需重新预览。
+
+证据文件保存在 `.dsh-flowgate/evidence/`，包含验收账本和已提交的 diff 摘要。清理前会补齐旧流程的证据，审计事件及证据文件继续保留。
+
 ### 命令清单是唯一的执行权限
+
+冻结范围在流程存活期间生效。正常结项、主动放弃或未暂停的当前门禁等满既有上限时，范围约束随流程结束立即解除，历史条款仍用于查看产物和验收账本。回到 S1 重审时，旧范围解除，后续需重新批准。主动暂停期间，原等待超时只收尾这次等待，恢复后仍可确认原门禁。
 
 测试可能需要跑构建、迁移、回滚等变更性命令。它们只有一条通道：写进需求文档的 `scope.commands` 清单，由用户在 S1 批准 scope 时一并过目。清单命中的命令在 S2 / S4 直接执行；清单外的变更性命令一律拒绝，没有「本次授权」「方向级写权限」之类的补丁开关。
 
@@ -446,6 +454,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | 事件名 | 状态 | 什么时候写 | detail 字段 |
 | --- | --- | --- | --- |
 | `flow.started` | active | 一条流程被创建，进入 S1 | `preset`、`title` |
+| `flow.paused` | active | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint` |
+| `flow.resumed` | active | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint` |
 | `flow.finished` | active | 最后一个阶段通过，流程结束 | `skipped`、`closure`、`counts?`、`pointCounts?` |
 | `flow.cancelled` | active | 用户取消流程 | `stage`、`reason` |
 | `flow.rollback` | active | 阶段被退回（正常退回，带完整退回单） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence`、`redirected` |
@@ -592,6 +602,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_test_run` | 宿主按测试方向启动子代理并汇总结果，随后在同一次调用里挂起等签收（中断时返回 `halt` 与提交回执） |
 | `flowgate_test` | 当前 Agent 提交结构化测试报告，交件立即返回 |
 | `flowgate_cancel` | 放弃流程、解冻 scope、记录事件并通知当前等待门禁 |
+| `flowgate_pause` | 暂停当前流程，可用 `resumeHint` 记录恢复后的下一步 |
+| `flowgate_resume` | 恢复当前会话暂停的流程，无参数 |
+| `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照并保留证据与审计 |
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
 
@@ -609,8 +622,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | 结构 | `shellchain.js` `ledger.js` `provenance.js` `acceptance.js` `scope.js` `stages.js` `store.js` `workspace.js` `snapshot.js` `rollback.js` | 命令链解析、发现账本、内容指纹、验收判据、scope 口径、阶段常量、落盘、工作区配置、快照代数、退回单 |
 | 判定与写入 | `guard.js` `write.js` | 一次调用能不能碰项目外（三条通道共用一份实现）、一次状态变化的唯一出口 |
 | 领域 | `flow.js` `progress.js` `notes.js` `profile.js` `findings.js` `subagents.js` | 流程是什么、坏了怎么修、进度怎么算、文案怎么说、体检报告、只读子代理 |
-| 编排 | `decisions.js` `hub.js` `routes.js` | 用户点下去之后流程变成什么、左侧栏面板怎么读盘、9 条 HTTP 路由 |
-| 装配 | `index.js` | 注册 11 个工具、9 条路由、插件生命周期。唯一的「认识所有人」的模块 |
+| 编排 | `decisions.js` `hub.js` `routes.js` | 用户点下去之后流程变成什么、左侧栏面板怎么读盘、8 条 HTTP 路由 |
+| 装配 | `index.js` | 注册 13 个工具、8 条路由、插件生命周期。唯一的「认识所有人」的模块 |
 | 页面产物 | `client.js` | 单文件单闭包，不在 `HOST_MODULES` 里，独立用 factory 指纹核对 |
 
 ### 分层由检查守住，不靠自觉
@@ -845,7 +858,7 @@ npm run test:client        # React 渲染与按钮行为、布局契约、主题
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
-npm run test:schema        # 工具 schema 体检：按宿主接受的子集核对 11 个工具与 9 条路由（additionalProperties 只收布尔，见 G43）
+npm run test:schema        # 工具 schema 体检：按宿主接受的子集核对 13 个工具与 8 条路由（additionalProperties 只收布尔，见 G43）
 npm run test:layers        # 分层校验：模块清单一致、无反向依赖、每人有修订戳、底层依赖不出白名单、依赖无环
 npm run test:invariants    # 不变量索引：lib/ 与 test/ 里出现的 G 编号、docs/invariants.md 里登记的，双向对账
 npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上

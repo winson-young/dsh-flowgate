@@ -10,6 +10,12 @@ import { readEvents } from '../lib/store.js'
 const WAIT_MS = 2500
 // 交件工具（立即返回）与等签收工具（挂起）已拆开，夹具按旧语义把它们串起来。
 const SUBMIT_TOOLS = new Set(['flowgate_doc', 'flowgate_gate', 'flowgate_review', 'flowgate_test'])
+function uncoveredReasonsOf(view) {
+  return Object.fromEntries(view.evidenceState
+    .filter(({ status }) => status === 'missing')
+    .map(({ id, reason }) => [id, reason || '测试夹具未提交验收标准执行证据']))
+}
+
 const defer = () => {
   let resolve, reject
   const promise = new Promise((yes, no) => { resolve = yes; reject = no })
@@ -323,7 +329,11 @@ function makeHost(options = {}) {
       await eventually(async () => Boolean((await host.state())[field]), field + '报告落盘')
       const before = await host.state()
       const closure = kind === 'test' && ['pass', 'skip'].includes(payload.decision)
-        ? { testId: before.closureDecision.testId, ...(before.test.excluded ? { acceptExcluded: true } : {}) }
+        ? {
+            testId: before.closureDecision.testId,
+            ...(before.test.excluded ? { acceptExcluded: true } : {}),
+            ...(payload.acceptUncovered ? { uncoveredReasons: uncoveredReasonsOf(before) } : {}),
+          }
         : {}
       await host.action('gate', { ...closure, ...payload })
       const value = await within(promise, field + '运行返回')
@@ -1431,7 +1441,9 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       assert.equal(before.test.directions[0].id, direction.id)
       assert.deepEqual(before.test.directions[0].points.map(({ id, point, result }) => ({ id, point, result })),
         [{ ...frozen, result: 'pass' }])
-      const closure = await host.requestAction('gate', { decision: 'skip', testId: before.closureDecision.testId, acceptUncovered: true })
+      const closure = await host.requestAction('gate', {
+        decision: 'skip', testId: before.closureDecision.testId, acceptUncovered: true, uncoveredReasons: uncoveredReasonsOf(before),
+      })
       assert.equal(closure.status, 200, JSON.stringify(closure.body))
       await within(running.promise, '签收按已采用规则生成的测试报告')
     } finally {

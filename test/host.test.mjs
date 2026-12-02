@@ -129,7 +129,7 @@ function makeHost(cwd, sessionId, options = {}) {
         // 真实宿主会在工具返回后按 output.schema 校验；mock 以前只存定义、从不校验，
         // 于是 0.2.2 的 last: null 一路漏过整份用例。这里补上同一道闸：假宿主也拒收坏值。
         const execute = definition.execute
-        // AC-5：包装后的 execute 打上标记，用例才能遍历证明「11 个工具一个没漏」都套了这道闸，
+        // AC-5：包装后的 execute 打上标记，用例才能逐一检查全部注册工具，
         // 而不是只抽查到 status 一个。
         const guarded = async (args, exec) => assertToolOutput(definition.name, definition, await execute.call(definition, args, exec))
         guarded.schemaGuarded = true
@@ -305,12 +305,21 @@ async function guard(name, args) {
   return handler(execOf(name, args), async () => ({ kind: 'allow' }))
 }
 
+function testClosurePayload(view, acceptUncovered, reason) {
+  return {
+    testId: view.closureDecision.testId,
+    ...(acceptUncovered ? { uncoveredReasons: Object.fromEntries(
+      view.evidenceState.filter(({ status }) => status === 'missing').map(({ id }) => [id, reason]),
+    ) } : {}),
+  }
+}
+
 // 门禁工具会挂起等按钮：先让 execute 跑到 wait()，再模拟用户点击。
 async function gateRound(name, args, payload) {
   const pending = runTool(name, args)
   await tick()
-  const testId = payload.acceptUncovered || payload.acceptExcluded ? (await getState()).body.test?.id : undefined
-  const result = await postAction('gate', { ...payload, testId })
+  const closure = payload.acceptUncovered || payload.acceptExcluded ? testClosurePayload((await getState()).body, payload.acceptUncovered, '此夹具仅验证授权回收') : {}
+  const result = await postAction('gate', { ...closure, ...payload })
   assert.equal(result.status, 200, JSON.stringify(result.body))
   return pending
 }
@@ -376,16 +385,15 @@ check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
     /tool "flowgate_status" returned invalid output: "value\.rollbacks\.last" must be an object/,
   )
 })
-// AC-5：11 个工具一个不落都要套 output.schema 校验——只抽查 status 时，
+// AC-5：所有注册工具都要套 output.schema 校验——只抽查 status 时，
 // review_run / test_run 这类长尾工具漏装校验也发现不了（0.2.2 就是这么漏的）。
-check('AC-5 全部 11 个注册工具都套了 output.schema 校验', () => {
+check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, [
-    'flowgate_ask', 'flowgate_cancel', 'flowgate_doc', 'flowgate_gate', 'flowgate_review',
-    'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_test',
-    'flowgate_test_run', 'flowgate_wait',
+    'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_doc', 'flowgate_gate', 'flowgate_pause',
+    'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
+    'flowgate_status', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
-  assert.equal(names.length, 11)
   for (const name of names) {
     const definition = host.tools.get(name)
     assert.ok(definition.output?.schema, name + ' 没声明 output.schema')
@@ -409,7 +417,13 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   assert.ok(schema.properties.testPlan, '缺少 S4 测试计划契约')
   assert.equal(schema.required.includes('testPlan'), false)
-  assert.deepEqual(Object.keys(schema.properties).filter((key) => key !== 'testPlan').sort(), Object.keys(status0).sort())
+  const pauseFields = ['pausedAt', 'resumeHint', 'resumeAction']
+  for (const key of pauseFields) {
+    assert.equal(schema.properties[key]?.type, 'string', '暂停状态字段类型不符：' + key)
+    assert.equal(schema.required.includes(key), false, '暂停状态字段应为可选：' + key)
+  }
+  const optional = new Set(['testPlan', ...pauseFields])
+  assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
   const internal = ['expectedClientRevision', 'clientReason', 'clientExpired', 'clientRejectedReason', 'clientReportedWithoutRevision', 'hostRevision', 'diskHostRevision', 'stale', 'hostStatus', 'pageId', 'viewport', 'layoutEvidence']
@@ -1398,9 +1412,21 @@ check('S4 显式跳过后流程结束', () => assert.equal(testResult.next, 'don
 
 // AC-8：审计流水完整、跳过计数正确。
 const finalState = await getState()
+const finalStatus = await host.tool('flowgate_status', {})
 check('AC-8 流程结束且显式跳过 S4 的计数为 1', () => {
   assert.equal(finalState.body.finished, true)
+  assert.equal(finalState.body.scope.frozen, false)
+  assert.equal(finalStatus.scopeFrozen, false)
+  assert.match(finalStatus.summary, /约束当前：已解除（流程已结项）/)
   assert.equal(finalState.body.skippedCount, 1)
+})
+check('结项时生成独立证据文件并记录账本和 diff 摘要', () => {
+  const file = join(cwd, '.dsh-flowgate', 'evidence', finalState.body.id + '.json')
+  const evidence = JSON.parse(readFileSync(file, 'utf8'))
+  assert.equal(evidence.flowId, finalState.body.id)
+  assert.equal(evidence.acceptance.source, 'closure')
+  assert.deepEqual(evidence.acceptance.counts, finalState.body.acceptance.counts)
+  assert.ok(Array.isArray(evidence.diff?.files))
 })
 check('AC6 流程结束后视图不再有授权字段', () => {
   assert.equal('shellGrant' in finalState.body, false)
@@ -1473,9 +1499,10 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.equal(statusS2.runtimeStatus, 'verified')
   assert.ok(['verified', 'mismatch', 'absent', 'unverified'].includes(statusS2.clientStatus))
   assert.ok(Array.isArray(statusS2.staleModules))
-  // 键集合必须与 schema 全等：只在有流程分支多给字段时，additionalProperties:false 会在宿主侧拒收。
+  // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => key !== 'testPlan').sort())
+  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction'])
+  assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
 const ruleOff = await postAction('toggleRule', { id: 'no-debug-leftovers', enabled: false })
@@ -1756,17 +1783,20 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   git(['config', 'user.name', 'test'])
   git(['config', 'commit.gpgsign', 'false'])
   writeFileSync(join(repo, 'a.txt'), 'one\n')
+  writeFileSync(join(repo, '范围内.txt'), 'before\n')
+  writeFileSync(join(repo, '.gitignore'), '/.dsh-flowgate/\n')
   git(['add', '.'])
   git(['commit', '-q', '-m', 'init'])
   writeFileSync(join(repo, 'a.txt'), 'one\ntwo\nthree\n')
-  writeFileSync(join(repo, 'b.txt'), 'new\n')
+  writeFileSync(join(repo, 'b.txt'), 'new\nsecond line\n')
+  writeFileSync(join(repo, '范围内.txt'), 'after\n')
 
   const noShellCtx = makeHost(repo, 'sess-noshell', { noShell: true })
   await noShellCtx.tool('flowgate_start', { title: '兜底采集', preset: 'fast' })
   const docNoShell = noShellCtx.tool('flowgate_doc', {
     html: '<!doctype html><html><body><h1>兜底采集</h1></body></html>',
     scope: {
-      commands: [], files_expected_to_change: ['a.txt'],
+      commands: [], files_expected_to_change: ['a.txt', '范围内.txt'],
       capabilities: ['改 a.txt'],
       out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '改完', then: '能采到变更', verification: { method: 'manual', procedure: '改动范围内的样例文件并查看变更摘要' } }],
@@ -1776,7 +1806,10 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   await noShellCtx.request('/api/flowgate/action', { sessionId: 'sess-noshell', action: 'doc', payload: { decision: 'approve' } })
   await docNoShell
 
-  const gateNoShell = noShellCtx.tool('flowgate_gate', { summary: '改完了 a.txt' })
+  const gateNoShell = noShellCtx.tool('flowgate_gate', {
+    summary: '改完了 a.txt',
+    fileIntents: [{ path: './a.txt', intent: '补上第二、三行' }],
+  })
   // 等真实 Git 采集完成、门禁注册后再模拟点击。
   const deadline = performance.now() + 15_000
   for (;;) {
@@ -1799,7 +1832,17 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.ok(changes.files.includes('a.txt'), '应包含已跟踪的修改')
     assert.ok(changes.files.includes('b.txt'), '应包含未跟踪的新文件')
     assert.ok(changes.untracked.includes('b.txt'))
-    assert.equal(changes.added, 2)
+    assert.equal(changes.added, 3)
+  })
+  check('S2 工作台逐文件显示声明、冻结顺序和范围外新增行数', () => {
+    assert.deepEqual(gateReply.body.devChanges.rows, [
+      { path: 'b.txt', intent: '未声明', added: 2, removed: 0, isNew: true, inScope: false },
+      { path: 'a.txt', intent: '补上第二、三行', added: 2, removed: 0, isNew: false, inScope: true },
+      { path: '范围内.txt', intent: '冻结范围第 2 项', added: 1, removed: 1, isNew: false, inScope: true },
+    ])
+    assert.deepEqual(gateReply.body.devChanges.hunks.map(({ file, intent }) => [file, intent]), [
+      ['a.txt', '补上第二、三行'], ['范围内.txt', '冻结范围第 2 项'], ['b.txt', '未声明'],
+    ])
   })
   rmSync(repo, { recursive: true, force: true })
   }
@@ -1985,10 +2028,14 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.match(gateResult.message, /放弃/)
   })
   const v = await gx.request('/api/flowgate/state?sessionId=sess-cancel-gate')
+  const afterCancelStatus = await gx.tool('flowgate_status', {})
   check('取消后阶段不再推进，S2 保持原状', () => {
     assert.equal(v.body.stage, 'S2')
     assert.equal(v.body.finished, true)
     assert.equal(v.body.cancelled, true)
+    assert.equal(v.body.scope.frozen, false)
+    assert.equal(afterCancelStatus.scopeFrozen, false)
+    assert.match(afterCancelStatus.summary, /约束当前：已解除（流程已放弃）/)
   })
   const { events } = readEvents(cwd)
   check('放弃写了一条 flow.cancelled 审计事件', () => {
@@ -2276,6 +2323,7 @@ rmSync(cwd, { recursive: true, force: true })
   const interrupted = await pending
   check('调用中断后工具返回 halt 而不是 timeout，并说清文档已保存、不要重提', () => {
     assert.equal(interrupted.decision, 'halt')
+    assert.equal(interrupted.waitReason, 'aborted')
     assert.equal(interrupted.frozen, false)
     assert.match(interrupted.message, /已经提交并保存/)
     assert.match(interrupted.message, /不要再调用 flowgate_doc/)
@@ -2334,6 +2382,16 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(restored.body.finished, false)
     assert.equal(restored.body.doc.pending, true)
     assert.equal(restored.body.doc.interrupted, true)
+  })
+  const coldStatus = await second.tool('flowgate_status', {})
+  check('G40-6/7 冷恢复保留原门禁，状态和界面均能识别宿主重启', () => {
+    const request = restored.body.doc.request
+    assert.equal(restored.body.doc.recovered.gateId, request.id)
+    assert.deepEqual(coldStatus.waiting, { gateId: request.id, kind: 'doc', since: request.at })
+    assert.match(coldStatus.summary, /宿主重启过/)
+    const recovered = readEvents(cwd).events.filter((event) => event.type === 'flow.gate.recovered')
+    assert.equal(recovered.length, 1)
+    assert.equal(recovered[0].detail.gateId, request.id)
   })
   const approved = await second.request('/api/flowgate/action', {
     sessionId: 'sess-reboot',
@@ -3045,7 +3103,7 @@ for (const [kind, reason, expected] of [
   const done = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'pass', testId: (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.test.id, acceptUncovered: true, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
+    payload: { decision: 'pass', testId: (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.test.id, acceptUncovered: true, uncoveredReasons: { 'AC-1': '夹具没有生成核验凭据' }, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
   })
   check('无等待器时显式接受证据缺口后说明流程已结束', () => {
     assert.equal(done.status, 200)
@@ -4207,7 +4265,10 @@ for (const [kind, reason, expected] of [
     assert.equal(uncoveredGate.status, 409)
     assert.match(uncoveredGate.body.error, /acceptUncovered/)
   })
-  const doneGate = await act('gate', { decision: 'pass', testId: (await state()).body.closureDecision.testId, acceptUncovered: true, acceptExcluded: true, acceptanceNote: '环境受限项已确认，其余要点通过' })
+  const doneGate = await act('gate', {
+    ...testClosurePayload((await state()).body, true, '测试报告仅提供了方向要点，缺少验收标准的执行证据'),
+    decision: 'pass', acceptUncovered: true, acceptExcluded: true, acceptanceNote: '环境受限项已确认，其余要点通过',
+  })
   await excludedTest
   check('环境受限的点显式排除并单独计数', () => {
     assert.equal(doneGate.status, 200)
@@ -4944,12 +5005,18 @@ for (const [kind, reason, expected] of [
 // ---------------------------------------------------------------------------
 // 内容、规则与执行证据必须通过真实宿主工具与 HTTP 门禁串起来，不能只测纯函数。
 // ---------------------------------------------------------------------------
-async function provenanceFixture(label) {
+async function provenanceFixture(label, criteria) {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-provenance-' + label + '-'))
   const sid = 'provenance-' + label
+  const files = ['src/session.mjs', 'src/helper.mjs']
   mkdirSync(join(ws, 'src'))
   writeFileSync(join(ws, 'src/session.mjs'), 'export const response = (expired) => expired ? 401 : 200\n')
   writeFileSync(join(ws, 'src/helper.mjs'), 'export const unchanged = true\n')
+  if (criteria?.some(({ verification }) => verification.method === 'integration')) {
+    mkdirSync(join(ws, 'test'))
+    writeFileSync(join(ws, 'test/session.test.mjs'), "import assert from 'node:assert/strict'\nimport { response } from '../src/session.mjs'\nassert.equal(response(true), 401)\n")
+    files.push('test/session.test.mjs')
+  }
   const px = makeHost(ws, sid)
   px.shell.run = async () => ({
     exitCode: 0, signal: null, timedOut: false, aborted: false,
@@ -4961,7 +5028,12 @@ async function provenanceFixture(label) {
   const round = async (name, args, payload) => {
     const pending = px.tool(name, args)
     await tick()
-    const result = await act('gate', payload)
+    const view = await state()
+    const confirmation = view.stage === 'S2' && payload.decision === 'pass' && view.reviewDefects?.length ? {
+      reviewDefectRound: view.reviewDefectRound,
+      resolvedReviewDefectIds: view.reviewDefects.map(({ id }) => id),
+    } : {}
+    const result = await act('gate', { ...payload, ...confirmation })
     assert.equal(result.status, 200, JSON.stringify(result.body))
     await pending
     return result
@@ -4974,9 +5046,9 @@ async function provenanceFixture(label) {
     scope: {
       // 验收方案体检会拦住「声明了 unit 验收却没有测试命令」：这个夹具要走完整条流程，
       // 所以补一条真实可用的测试命令，而不是每次批准都接受缺口。
-      commands: ['npm test'], files_expected_to_change: ['src/session.mjs', 'src/helper.mjs'],
+      commands: ['npm test'], files_expected_to_change: files,
       capabilities: ['过期请求拒绝'], out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '会话过期后发请求', then: '返回 401', verification: { method: 'unit', procedure: '调用 response(true) 并断言状态码', commands: ['npm test'] } }],
+      acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '会话过期后发请求', then: '返回 401', verification: { method: 'unit', procedure: '调用 response(true) 并断言状态码', commands: ['npm test'] } }],
     },
   })
   await tick()
@@ -5403,6 +5475,64 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
 }
 
 
+{
+  const criteria = ['unit', 'integration', 'manual', 'visual'].map((method, index) => {
+    const automated = method === 'unit' || method === 'integration'
+    return {
+      id: 'AC-' + (index + 1), when: '验证会话过期行为', then: '返回 401',
+      verification: {
+        method,
+        procedure: method === 'visual'
+          ? '用 inspectLayout 测量真实宿主的提示元素和参考元素的左右边界'
+          : '调用 response(true) 并断言状态码',
+        ...(automated ? { commands: ['npm test'] } : {}),
+      },
+    }
+  })
+  const { ws, px, act, state, round, angles, directions } = await provenanceFixture('evidence-methods', criteria)
+  try {
+    await round('flowgate_review', { angles }, { decision: 'pass' })
+    const { snapshot } = await state()
+    const acceptance = criteria.map(({ id, verification: { method, commands } }) => ({
+      ac: id, status: 'pass', method, version: snapshot.id,
+      ...(commands ? { command: commands[0], exitCode: 0 } : {}),
+    }))
+    const rejected = await px.tool('flowgate_test', { directions, acceptance })
+    const afterRejection = await state()
+    check('S4 手工交件的四种方法缺引用均退回，保持原有门禁', () => {
+      assert.equal(rejected.decision, 'needs-revision')
+      assert.deepEqual(rejected.revisions, criteria.map(({ id }) => id + ' 缺少 citations'))
+      assert.equal(afterRejection.stage, 'S4')
+      assert.equal(afterRejection.test ?? null, null)
+      assert.equal(afterRejection.gate.pending, false)
+    })
+
+    const citations = [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }]
+    const pending = px.tool('flowgate_test', {
+      directions,
+      acceptance: acceptance.map((entry) => ({
+        ...entry,
+        citations: entry.method === 'integration' ? [{ ...citations[0], anchor: '不存在的片段' }] : citations,
+      })),
+    })
+    await tick()
+    const submitted = await state()
+    check('S4 核对引用片段，并为视觉验收单独核对 DOM 测量', () => {
+      const evidence = Object.fromEntries(submitted.evidenceState.map((item) => [item.id, item]))
+      assert.equal(evidence['AC-1'].status, 'verified')
+      assert.equal(evidence['AC-2'].status, 'missing')
+      assert.match(evidence['AC-2'].reason, /证据引用对不上/)
+      assert.equal(evidence['AC-3'].status, 'verified')
+      assert.equal(evidence['AC-4'].status, 'missing')
+      assert.match(evidence['AC-4'].reason, /视觉|宿主|DOM/)
+    })
+    assert.equal((await act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    await pending
+  } finally {
+    rmSync(ws, { recursive: true, force: true })
+  }
+}
+
 for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
   const { ws, px, act, state, round, angles, directions } = await provenanceFixture('evidence-' + evidenceCase)
   try {
@@ -5427,7 +5557,16 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
     const reportedDirections = evidenceCase === 'nonpass-point'
       ? [{ ...directions[0], points: [{ point: '未验证的额外边界', result: 'uncovered' }] }]
       : directions
-    const pending = px.tool('flowgate_test', { directions: reportedDirections, acceptance })
+    if (evidenceCase === 'uncited') {
+      const rejected = await px.tool('flowgate_test', { directions: reportedDirections, acceptance: [{ ac: 'AC-1', status: 'pass' }] })
+      check('S4 缺证据字段时退回原交件并逐项指名', () => {
+        assert.equal(rejected.decision, 'needs-revision')
+        assert.deepEqual(rejected.revisions, ['AC-1 缺少 citations、command、exitCode'])
+      })
+      const status = await state()
+      assert.equal(status.test ?? null, null)
+    }
+    const pending = px.tool('flowgate_test', { directions: reportedDirections, acceptance: evidenceCase === 'uncited' ? [] : acceptance })
     await tick()
     const submitted = await state()
     const first = await act('gate', { decision: 'pass' })
@@ -5453,7 +5592,15 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
         assert.equal(stillPending.gate.pending, true)
         assert.equal(stillPending.acceptance.counts.pass, evidenceCase === 'nonpass-point' ? 1 : 0)
       })
-      const accepted = await act('gate', { decision: 'pass', testId: stillPending.test.id, acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' })
+      const payload = { decision: 'pass', testId: stillPending.test.id, acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' }
+      if (evidenceCase !== 'nonpass-point') {
+        assert.equal(stillPending.evidenceState[0].status, 'missing')
+        const withoutReason = await act('gate', { ...payload, uncoveredReasons: { 'AC-1': '  ' } })
+        assert.equal(withoutReason.status, 409)
+        assert.match(withoutReason.body.error, /AC-1.*未覆盖原因/)
+        payload.uncoveredReasons = { 'AC-1': '当前没有文件引用' }
+      }
+      const accepted = await act('gate', payload)
       await pending
       const finished = await state()
       check(evidenceCase + '：显式例外记录 accepted-with-gaps，AC 原状态与验证要点不被改写', () => {
@@ -5742,8 +5889,8 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
 }
 
 // ---------------------------------------------------------------------------
-// G40：门禁等待器只活在进程内存里，而且不设超时。
-// 上限在 GateHub 一个入口解析，用例用测试注入压到毫秒级，不用真等十分钟。
+// G40：门禁等待器随进程消失，真正等满上限与中断必须区别处理。
+// 用例用毫秒级注入驱动真实定时器。
 // ---------------------------------------------------------------------------
 function g40Workspace(label) {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-g40-' + label + '-'))
@@ -5786,86 +5933,143 @@ async function keepAlive(promise) {
   }
 }
 
-// 用例 A：上限在等待入口生效，超时只给请求收尾、不清空记录。
+async function openG40DevelopmentGate(cx, ws, sid, title) {
+  await cx.tool('flowgate_start', { title, preset: 'fast' })
+  const pendingDoc = cx.tool('flowgate_doc', { html: '<p>等待上限</p>', scope: G40_SCOPE })
+  await tick()
+  const approved = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  await pendingDoc
+  const args = { summary: '开发摘要已交件' }
+  const dev = await cx.tools.get('flowgate_gate').execute(args, {
+    name: 'flowgate_gate', arguments: args, agent: { session: { header: { id: sid, cwd: ws } } },
+  })
+  assert.equal(dev.decision, 'submitted', JSON.stringify(dev))
+  assert.match(dev.gateId, /^gate_[0-9a-f]{8}$/)
+  return dev.gateId
+}
+
+// 用例 A：S2 已冻结且有门禁等待器，实际等满后立即结束并解冻。
 {
   const ws = g40Workspace('timeout')
   const sid = 'g40-timeout'
   try {
     const cx = makeHost(ws, sid)
     const service = currentService()
-    // 生产路径是分钟粒度（默认 10 分钟）；注入毫秒级才能让用例跑得动。
-    service.gateWaitOverrideMs = 60
-    await cx.tool('flowgate_start', { title: '门禁等待上限', preset: 'fast' })
-    const pendingDoc = cx.tool('flowgate_doc', { html: '<p>等待上限</p>', scope: G40_SCOPE })
-    await tick()
+    const gateId = await openG40DevelopmentGate(cx, ws, sid, '门禁等待上限')
     const flow = service.get(sid)
-    const during = flow.stages.S1.gateRequested
-    const snapshotDuring = storedSnapshot(ws, flow.id)
-    const statusDuring = await cx.tool('flowgate_status', {})
-    check('G40-1 挂起时请求记录带 id，status.waiting 报得出同一个 id', () => {
-      assert.ok(during && typeof during === 'object', '请求记录必须是对象，不能还是布尔值')
-      assert.match(during.id, /^gate_[0-9a-f]{8}$/)
-      assert.equal(during.kind, 'doc')
-      assert.equal(during.endedAt, null)
-      assert.deepEqual(statusDuring.waiting, { gateId: during.id, kind: 'doc', since: during.at })
-      assert.ok(statusDuring.summary.includes('门禁等待：id ' + during.id), statusDuring.summary)
+    const edit = { file_path: join(ws, 'src', 'outside.mjs'), content: 'x' }
+    const denied = await cx.guard('write', edit)
+    check('G40-1 S2 冻结后，scope 外写入确实被拒', () => {
+      assert.equal(flow.scope.frozen, true)
+      assert.equal(denied.kind, 'deny')
+      assert.match(denied.reason, /不在冻结 scope 内/)
     })
-    const outcome = await keepAlive(pendingDoc)
-    check('G40-2 等满上限返回 halt 而不是报错，并说清点按钮不会唤醒 Agent', () => {
+    service.gateWaitOverrideMs = 200
+    const pending = cx.tool('flowgate_wait', { gateId })
+    await tick()
+    const during = flow.stages.S2.gateRequested
+    const statusDuring = await cx.tool('flowgate_status', {})
+    check('G40-1 挂起时 status 显示同一门禁和冻结状态', () => {
+      assert.equal(during.id, gateId)
+      assert.equal(during.endedAt, null)
+      assert.equal(statusDuring.scopeFrozen, true)
+      assert.deepEqual(statusDuring.waiting, { gateId, kind: 'gate', since: during.at })
+    })
+    const outcome = await keepAlive(pending)
+    const statusAfter = await cx.tool('flowgate_status', {})
+    const after = await cx.guard('write', edit)
+    check('G40-2 等满返回 halt，原调用报出超时和解除范围约束', () => {
       assert.equal(outcome.decision, 'halt')
       assert.equal(outcome.waitReason, 'timeout')
       assert.equal(outcome.willWake, false)
-      assert.equal(outcome.gateId, during.id)
-      assert.equal(outcome.frozen, false)
+      assert.equal(outcome.gateId, gateId)
       assert.match(outcome.message, /等待超时/)
-      assert.match(outcome.message, /不会叫醒你/)
-      assert.ok(outcome.message.includes('门禁 id 是 ' + during.id), outcome.message)
+      assert.match(outcome.message, /范围约束已解除/)
     })
-    check('G40-3 超时只给请求收尾，不清空记录，门禁仍然 pending', () => {
-      const record = flow.stages.S1.gateRequested
-      assert.equal(record.id, during.id)
+    check('G40-3 超时返回时范围已解冻，原本被拒的写入立即放行', () => {
+      assert.equal(statusAfter.finished, true)
+      assert.equal(statusAfter.stage, 'S2')
+      assert.equal(statusAfter.scopeFrozen, false)
+      assert.deepEqual(statusAfter.waiting, {})
+      assert.match(statusAfter.summary, /约束当前：已解除（门禁等待超时）/)
+      assert.equal(after.kind, 'allow')
+    })
+    const stored = storedSnapshot(ws, flow.id)
+    check('G40-4 超时后的结束状态、门禁收尾与事件均已落盘', () => {
+      assert.equal(stored.finished, true)
+      assert.equal(stored.scope.frozen, false)
+      assert.equal(stored.closure.kind, 'timed_out')
+      assert.equal(stored.stages.S2.gate, null)
+      const record = stored.stages.S2.gateRequested
+      assert.equal(record.id, gateId)
       assert.ok(record.endedAt, '必须写下收尾时间')
       assert.equal(record.endKind, 'timeout')
-      assert.equal(flow.stages.S1.gate, 'pending')
-      assert.equal(flow.scope.frozen, false)
-      assert.equal(flow.gateWaitReason, 'timeout')
-    })
-    check('G40-4 追加一条 gate.timeout 事件', () => {
       const timeouts = g40Events(ws).filter((event) => event.type === 'gate.timeout')
       assert.equal(timeouts.length, 1)
-      assert.equal(timeouts[0].detail.gateId, during.id)
+      assert.equal(timeouts[0].detail.gateId, gateId)
       assert.equal(timeouts[0].detail.endKind, 'timeout')
-      assert.equal(timeouts[0].detail.stage, 'S1')
+      assert.equal(timeouts[0].detail.stage, 'S2')
     })
-    const statusAfter = await cx.tool('flowgate_status', {})
     const viewAfter = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
-    check('G40-5 收尾之后 status.waiting 清空，但界面仍说门禁开着', () => {
-      assert.deepEqual(statusAfter.waiting, {})
-      assert.ok(statusAfter.summary.includes('这次等待已经结束'), statusAfter.summary)
-      // S1 的门禁产物是需求文档：可确认状态在 doc 段，gate.pending 恒为 false。
-      assert.equal(viewAfter.doc.pending, true)
-      assert.equal(viewAfter.doc.interrupted, true)
-      assert.equal(viewAfter.doc.waitReason, 'timeout')
-      assert.equal(viewAfter.doc.request.id, during.id)
+    const staleWait = await cx.tool('flowgate_wait', { gateId })
+    const late = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { gateId, decision: 'pass' } })
+    check('G40-5 结束后的门禁不可继续等待或签收', () => {
+      assert.equal(viewAfter.finished, true)
+      assert.equal(viewAfter.closure.kind, 'timed_out')
       assert.equal(viewAfter.waiting, false)
+      assert.equal(viewAfter.gate.pending, false)
+      assert.equal(staleWait.decision, 'stale')
+      assert.equal(late.status, 409, JSON.stringify(late.body))
     })
-    // 冷恢复：把快照退回「请求还没收尾」的样子，模拟重启前正挂着的那一刻。
-    replaceStoredBody(ws, flow.id, snapshotDuring)
-    const revived = makeHost(ws, sid)
-    const statusRevived = await revived.tool('flowgate_status', {})
-    check('G40-6 冷恢复补写「门禁仍在等待，但宿主重启过」', () => {
-      assert.deepEqual(statusRevived.waiting, { gateId: during.id, kind: 'doc', since: during.at })
-      assert.ok(statusRevived.summary.includes('宿主重启过'), statusRevived.summary)
-      const recovered = g40Events(ws).filter((event) => event.type === 'flow.gate.recovered')
-      assert.equal(recovered.length, 1)
-      assert.equal(recovered[0].detail.gateId, during.id)
+    const started = await cx.tool('flowgate_start', { title: '超时后开始新流程', preset: 'fast' })
+    check('G40-5 同一会话可开始新流程', () => {
+      assert.notEqual(started.flowId, flow.id)
+      assert.equal(started.stage, 'S1')
+      assert.equal(service.get(sid).finished, false)
+      assert.equal(service.get(sid).scope.frozen, false)
     })
-    const viewRevived = (await revived.request('/api/flowgate/state?sessionId=' + sid)).body
-    check('G40-7 同一工作区再查一次不重复写恢复事件，界面读得到 recovered', () => {
-      assert.equal(g40Events(ws).filter((event) => event.type === 'flow.gate.recovered').length, 1)
-      // S1 的门禁产物是需求文档，可确认状态在 doc 段；gate.pending 这个阶段恒为 false。
-      assert.equal(viewRevived.doc.recovered.gateId, during.id)
-      assert.equal(viewRevived.doc.interrupted, true)
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
+// 暂停已有等待后，让定时器自然到期，恢复流程后仍可签收原门禁。
+{
+  const ws = g40Workspace('paused-timeout')
+  const sid = 'g40-paused-timeout'
+  try {
+    const cx = makeHost(ws, sid)
+    const service = currentService()
+    const gateId = await openG40DevelopmentGate(cx, ws, sid, '暂停等待上限')
+    service.gateWaitOverrideMs = 200
+    const pending = cx.tool('flowgate_wait', { gateId })
+    await tick()
+    assert.equal(service.gates.kindOf(sid), 'gate', '必须先进入等待再暂停')
+    const paused = await cx.tool('flowgate_pause', {})
+    assert.equal(paused.paused, true)
+    const outcome = await keepAlive(pending)
+    const status = await cx.tool('flowgate_status', {})
+    const view = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+    check('G40 暂停中的实际超时仅收尾等待，保留冻结范围和原门禁', () => {
+      assert.equal(outcome.decision, 'halt')
+      assert.equal(outcome.waitReason, 'timeout')
+      assert.equal(outcome.willWake, false)
+      assert.equal(outcome.gateId, gateId)
+      assert.equal(status.finished, false)
+      assert.equal(status.scopeFrozen, true)
+      assert.ok(status.pausedAt)
+      assert.deepEqual(status.waiting, {})
+      assert.equal(view.gate.pending, true)
+      assert.equal(view.gate.request.id, gateId)
+      assert.equal(view.gate.waitReason, 'timeout')
+    })
+    const resumed = await cx.tool('flowgate_resume', {})
+    const applied = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { gateId, decision: 'pass' } })
+    check('G40 暂停等待超时后，恢复即可签收原门禁', () => {
+      assert.equal(resumed.changed, true)
+      assert.equal(resumed.paused, false)
+      assert.equal(applied.status, 200, JSON.stringify(applied.body))
+      assert.equal(applied.body.stage, 'S3')
+      assert.equal(applied.body.scope.frozen, true)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
@@ -5899,6 +6103,8 @@ async function keepAlive(promise) {
     })
     const viewAfterTimeout = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
     check('G40-9 超时不清 grill.pending：卡片还在，只是没有等待器接着', () => {
+      assert.equal(viewAfterTimeout.active, true)
+      assert.equal(viewAfterTimeout.finished, false)
       assert.equal(flow.grill.pending.id, questionId)
       assert.equal(viewAfterTimeout.grill.pending.id, questionId)
       assert.equal(viewAfterTimeout.grill.awaiting, false)
@@ -6119,13 +6325,9 @@ async function keepAlive(promise) {
 {
   const ws = g40Workspace('host-superseded')
   const sid = 'g40-hostsup'
-  let service
   try {
     const cx = makeHost(ws, sid)
-    service = currentService()
-    // 生产上限是 10 分钟；这条用例只需要第二个等待收尾，注入毫秒级，
-    // 否则整套宿主测试会被这一个等待拖满十分钟，聚合器的 3 分钟超时直接判 FAIL。
-    service.gateWaitOverrideMs = 60
+    const service = currentService()
     await cx.tool('flowgate_start', { title: '宿主路径被取代', preset: 'fast' })
     const first = cx.tool('flowgate_doc', { html: '<p>第一次等待</p>', scope: G40_SCOPE })
     await tick()
@@ -6143,9 +6345,15 @@ async function keepAlive(promise) {
       const onDisk = service.get(sid).stages.S1.gateRequested
       assert.notEqual(onDisk.id, firstResult.gateId)
     })
-    await keepAlive(second).catch(() => {})
+    const gateId = service.get(sid).stages.S1.gateRequested.id
+    const signed = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { gateId, decision: 'approve' } })
+    check('G40-20 等待被取代后当前门禁仍可签收', () => {
+      assert.equal(signed.status, 200, JSON.stringify(signed.body))
+      assert.equal(signed.body.stage, 'S2')
+      assert.equal(signed.body.scope.frozen, true)
+    })
+    if (signed.status === 200) await second
   } finally {
-    if (service) service.gateWaitOverrideMs = null
     rmSync(ws, { recursive: true, force: true })
   }
 }

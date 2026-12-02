@@ -11,6 +11,7 @@ import {
   parseSingleToolCall,
   readonlyDenial,
   runCodeDenial,
+  scopeCommandMatches,
   scopeDenial,
   shellDenial,
   shellDirectory,
@@ -207,6 +208,35 @@ const cmdFlow = (cwd, stage, commands, files = ['src/a.ts']) => ({
   events: [],
   scope: { frozen: true, data: { in_scope: { files_expected_to_change: files, commands, capabilities: [] } } },
   scopeCycle: { epoch: 1, draft: null, dropped: [], risks: [], riskLast: [], strikes: null, requests: [], pendingCommands: [], declinedCommands: [] },
+})
+
+test('暂停期间只允许读取和恢复，范围写入与命令补录均被拦截', (t) => {
+  const cwd = stageRoot(t)
+  const flow = { ...cmdFlow(cwd, 'S2', ['npm test']), pausedAt: '2026-12-02T00:00:00.000Z' }
+  assert.equal(scopeDenial(flow, 'flowgate_pause', {}), null)
+  assert.equal(scopeDenial(flow, 'flowgate_resume', {}), null)
+  assert.match(readonlyDenial('flowgate_resume', {}), /只读/u)
+  assert.equal(scopeDenial(flow, 'read', { file_path: 'src/a.ts' }), null)
+  assert.equal(scopeDenial(flow, 'ops_bash', { command: 'git status' }), null)
+  assert.match(scopeDenial(flow, 'write', { file_path: 'src/a.ts' }), /flowgate_resume/u)
+  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm test' }), /flowgate_resume/u)
+  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm run build' }), /flowgate_resume/u)
+  assert.deepEqual(flow.scopeCycle.requests, [])
+  assert.equal(flow.stage, 'S2')
+})
+
+test('结束流程放行普通写入，历史冻结 scope 不再授权命令', (t) => {
+  const cwd = stageRoot(t)
+  const live = cmdFlow(cwd, 'S2', ['npm test'])
+  const finished = { ...live, finished: true }
+  const write = { file_path: 'src/outside.ts' }
+  const directory = shellDirectory(cwd, cwd, '')
+  const segments = [{ base: 'npm test' }]
+
+  assert.match(scopeDenial(live, 'write', write), /不在冻结 scope 内/u)
+  assert.equal(scopeCommandMatches(live, segments, directory), true)
+  assert.equal(scopeDenial(finished, 'write', write), null)
+  assert.equal(scopeCommandMatches(finished, segments, directory), false)
 })
 
 test('清单命中只在 S2 / S4 放行，S1 与 S3 照样拒；前缀通配只认开头', (t) => {

@@ -5,11 +5,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FLOW_SNAPSHOT_VERSION, migrateSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
-import { createFlow } from '../lib/flow.js'
+import { createFlow, ensureTerminalEvidence, repairFlow } from '../lib/flow.js'
 import { EVENT } from '../lib/events.js'
-import { DATABASE_NAME } from '../lib/sqlite-store.js'
-import { dataRoot, readEvents } from '../lib/store.js'
+import { DATABASE_NAME, saveFlow } from '../lib/sqlite-store.js'
+import { dataRoot, readEvents, recordEvent } from '../lib/store.js'
 import { commitFlowChange } from '../lib/write.js'
+import { collectContract } from '../scripts/collect-contract.mjs'
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-snapshot-'))
@@ -87,6 +88,9 @@ test('冷恢复把旧快照升到当前代，未来版本的单独登记且不�
   assert.equal(out.length, 1)
   assert.equal(out[0].id, 'f_legacy')
   assert.equal(out[0].schemaVersion, FLOW_SNAPSHOT_VERSION)
+  const repaired = repairFlow(out[0])
+  assert.equal(repaired.pausedAt, null)
+  assert.equal(repaired.resumeHint, null)
   const reasons = problems.map((item) => item.reason).sort()
   assert.deepEqual(reasons, ['bad-json', 'future-version'])
   // 每一条跳过都要能说清「哪个文件、为什么」——悄悄少一个流程比报错更糟。
@@ -108,6 +112,39 @@ test('落盘时写入当前代数，读回来无需迁移', (t) => {
     assert.equal(JSON.parse(row.body).schemaVersion, FLOW_SNAPSHOT_VERSION)
   } finally {
     db.close()
+  }
+})
+
+test('新流程的暂停字段默认为空，有效值落盘后可恢复', (t) => {
+  const cwd = temp(t)
+  const flow = createFlow({ sessionId: 'sess_pause', cwd, title: '暂停' })
+  assert.equal(flow.pausedAt, null)
+  assert.equal(flow.resumeHint, null)
+
+  const pausedAt = '2026-12-02T06:32:00.000Z'
+  const resumeHint = '继续当前阶段'
+  assert.equal(commitFlowChange(flow, (draft) => {
+    draft.pausedAt = pausedAt
+    draft.resumeHint = resumeHint
+  }).ok, true)
+  const [saved] = readSnapshots(cwd)
+  const restored = repairFlow(saved)
+  assert.equal(restored.pausedAt, pausedAt)
+  assert.equal(restored.resumeHint, resumeHint)
+})
+
+test('恢复时分别处理暂停时间和恢复提示的缺失或坏值', (t) => {
+  const cwd = temp(t)
+  const flow = createFlow({ sessionId: 'sess_pause_repair', cwd, title: '修复暂停字段' })
+  const pausedAt = '2026-12-02T06:32:00.000Z'
+  const resumeHint = '继续当前阶段'
+  for (const bad of [undefined, null, '', '  ', 42, {}, []]) {
+    const withoutPause = repairFlow({ ...flow, pausedAt: bad, resumeHint })
+    assert.equal(withoutPause.pausedAt, null)
+    assert.equal(withoutPause.resumeHint, resumeHint)
+    const withoutHint = repairFlow({ ...flow, pausedAt, resumeHint: bad })
+    assert.equal(withoutHint.pausedAt, pausedAt)
+    assert.equal(withoutHint.resumeHint, null)
   }
 })
 
@@ -188,4 +225,202 @@ test('第二条审计写入失败回滚快照和本事务全部事件', (t) => {
   assert.deepEqual(readSnapshots(cwd, problems).map(({ id }) => id), [seed.id])
   assert.deepEqual(problems, [])
   assert.deepEqual(readEvents(cwd).events, [])
+})
+
+const cleanupSession = 'sess_cleanup'
+const cleanupFields = [
+  'status', 'message', 'count', 'bytes', 'earliest', 'latest', 'titles', 'skipped', 'deleted', 'confirmation',
+].sort()
+
+function cleanupTool(cwd) {
+  const tool = collectContract().tools.get('flowgate_cleanup')
+  assert.equal(typeof tool?.execute, 'function', '通过宿主注册入口取到清理工具')
+  return (params = {}, header = { id: cleanupSession, cwd }) => tool.execute(params, { agent: { session: { header } } })
+}
+
+function seedCleanupFlow(cwd, title, fields = {}) {
+  const flow = Object.assign(createFlow({ sessionId: cleanupSession, cwd, title }), fields)
+  const event = recordEvent(flow, EVENT.flow_started, { title })
+  saveFlow(dataRoot(cwd), flow, flow, [event])
+  return flow
+}
+
+function storedFlowBytes(cwd, flows) {
+  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME), { readOnly: true })
+  try {
+    const read = db.prepare('SELECT length(CAST(body AS BLOB)) AS bytes FROM flows WHERE id = ?')
+    return flows.reduce((sum, flow) => sum + read.get(flow.id).bytes, 0)
+  } finally {
+    db.close()
+  }
+}
+
+function cleanupExample(label, value) {
+  if (process.env.FLOWGATE_CLEANUP_EXAMPLE === '1') console.log(label, JSON.stringify(value))
+}
+
+test('清理工具先预览，再按确认令牌删除 11 条终态快照并完整保留审计证据', async (t) => {
+  const cwd = temp(t)
+  const terminal = []
+  const timestamp = (day) => '2026-11-' + String(day).padStart(2, '0') + 'T08:00:00.000Z'
+  for (let index = 1; index <= 9; index++) {
+    terminal.push(seedCleanupFlow(cwd, '历史流程 ' + index, {
+      finished: true,
+      closure: { kind: 'passed', at: timestamp(index) },
+      updatedAt: timestamp(29),
+      createdAt: '2026-10-01T08:00:00.000Z',
+    }))
+  }
+  terminal.push(seedCleanupFlow(cwd, '旧版已完成', {
+    finished: true, updatedAt: timestamp(10), createdAt: '2026-10-01T08:00:00.000Z',
+  }))
+  terminal.push(seedCleanupFlow(cwd, '旧版已放弃', {
+    cancelled: true, updatedAt: null, createdAt: timestamp(11),
+  }))
+  const active = seedCleanupFlow(cwd, '进行中的流程')
+  const auditBefore = readEvents(cwd)
+  assert.equal(auditBefore.events.length, 12)
+  const evidenceDir = join(dataRoot(cwd), 'evidence')
+  const evidence = join(evidenceDir, terminal[0].id + '.json')
+  assert.equal(ensureTerminalEvidence(terminal[0]), evidence)
+  const evidenceBytes = readFileSync(evidence, 'utf8')
+  assert.equal(JSON.parse(evidenceBytes).flowId, terminal[0].id)
+  const cleanup = cleanupTool(cwd)
+
+  const preview = await cleanup()
+  assert.deepEqual(Object.keys(preview).sort(), cleanupFields)
+  assert.equal(preview.status, 'preview', preview.message)
+  assert.ok(preview.message)
+  assert.equal(preview.count, 11)
+  assert.equal(preview.bytes, storedFlowBytes(cwd, terminal))
+  assert.equal(preview.earliest, timestamp(1), '有 closure.at 时优先于 updatedAt 和 createdAt')
+  assert.equal(preview.latest, timestamp(11), '缺少 closure.at 时回退到 updatedAt，再回退到 createdAt')
+  assert.deepEqual(preview.titles, terminal.slice(0, 10).map(({ title }) => title))
+  assert.equal(preview.skipped, 0, '进行中的流程正常排除，不计为无法确认')
+  assert.equal(preview.deleted, 0)
+  assert.equal(typeof preview.confirmation, 'string')
+  assert.ok(preview.confirmation)
+  assert.equal(readSnapshots(cwd).length, 12, '预览不会删除任何快照')
+  cleanupExample('flowgate_cleanup preview', preview)
+
+  const deleted = await cleanup({ confirmation: preview.confirmation })
+  assert.deepEqual(Object.keys(deleted).sort(), cleanupFields)
+  assert.equal(deleted.status, 'deleted', deleted.message)
+  assert.equal(deleted.deleted, 11)
+  assert.deepEqual(readSnapshots(cwd).map(({ id }) => id), [active.id])
+  assert.deepEqual(readEvents(cwd), auditBefore)
+  assert.equal(readFileSync(evidence, 'utf8'), evidenceBytes)
+  for (const { id } of terminal) {
+    const archived = JSON.parse(readFileSync(join(evidenceDir, id + '.json'), 'utf8'))
+    assert.equal(archived.flowId, id)
+  }
+  assert.equal(existsSync(join(evidenceDir, active.id + '.json')), false)
+  cleanupExample('flowgate_cleanup deleted', deleted)
+  const remaining = await cleanup()
+  assert.equal(remaining.status, 'preview')
+  assert.equal(remaining.count, 0)
+  assert.equal(remaining.bytes, 0)
+  assert.equal(remaining.confirmation, '')
+  cleanupExample('flowgate_cleanup remaining', remaining)
+})
+
+test('证据目录不能写入时，确认清理保留快照与审计', async (t) => {
+  const cwd = temp(t)
+  const terminal = seedCleanupFlow(cwd, '等待保存证据', { finished: true })
+  const auditBefore = readEvents(cwd)
+  const evidencePath = join(dataRoot(cwd), 'evidence')
+  writeFileSync(evidencePath, '占用证据目录的文件')
+  const cleanup = cleanupTool(cwd)
+  const preview = await cleanup()
+  assert.equal(preview.count, 1, preview.message)
+  const failed = await cleanup({ confirmation: preview.confirmation })
+  assert.equal(failed.status, 'error', failed.message)
+  assert.equal(failed.deleted, 0)
+  assert.deepEqual(readSnapshots(cwd).map(({ id }) => id), [terminal.id])
+  assert.deepEqual(readEvents(cwd), auditBefore)
+  assert.equal(readFileSync(evidencePath, 'utf8'), '占用证据目录的文件')
+  rmSync(evidencePath)
+  const refreshed = await cleanup()
+  const completed = await cleanup({ confirmation: refreshed.confirmation })
+  assert.equal(completed.status, 'deleted', completed.message)
+  assert.deepEqual(readSnapshots(cwd), [])
+  assert.equal(existsSync(join(evidencePath, terminal.id + '.json')), true)
+})
+
+test('清理令牌绑定会话和工作区，候选更新使预览令牌失效', async (t) => {
+  const cwd = temp(t)
+  const otherCwd = temp(t)
+  const terminal = seedCleanupFlow(cwd, '原终态', {
+    finished: true, closure: { kind: 'passed', at: '2026-11-01T08:00:00.000Z' },
+  })
+  const cleanup = cleanupTool(cwd)
+  const preview = await cleanup()
+  assert.equal(preview.status, 'preview', preview.message)
+  const params = { confirmation: preview.confirmation }
+  assert.equal((await cleanup(params, { id: 'sess_other', cwd })).status, 'stale')
+  assert.equal((await cleanup(params, { id: cleanupSession, cwd: otherCwd })).status, 'stale')
+  assert.deepEqual(readSnapshots(cwd).map(({ title }) => title), ['原终态'])
+
+  const beforeChange = await cleanup()
+  assert.equal(beforeChange.status, 'preview', beforeChange.message)
+  assert.ok(beforeChange.confirmation)
+  assert.equal(commitFlowChange(terminal, (next) => { next.title = '终态已改' }).ok, true)
+  const stale = await cleanup({ confirmation: beforeChange.confirmation })
+  assert.deepEqual(Object.keys(stale).sort(), cleanupFields)
+  assert.equal(stale.status, 'stale', stale.message)
+  assert.equal(stale.deleted, 0)
+  assert.deepEqual(readSnapshots(cwd).map(({ title }) => title), ['终态已改'])
+  cleanupExample('flowgate_cleanup stale', stale)
+
+  const refreshed = await cleanup()
+  assert.equal(refreshed.status, 'preview', refreshed.message)
+  assert.notEqual(refreshed.confirmation, beforeChange.confirmation)
+  assert.deepEqual(refreshed.titles, ['终态已改'])
+  assert.equal((await cleanup({ confirmation: refreshed.confirmation })).status, 'deleted')
+  assert.deepEqual(readSnapshots(cwd), [])
+
+  const error = await cleanup({}, { id: cleanupSession })
+  assert.deepEqual(Object.keys(error).sort(), cleanupFields)
+  assert.equal(error.status, 'error', error.message)
+  assert.equal(error.deleted, 0)
+  cleanupExample('flowgate_cleanup error', error)
+})
+
+test('清理保留未知格式和未知影子，合并可识别的 SQLite 与旧 JSON 影子', async (t) => {
+  const cwd = temp(t)
+  const dir = flowsDir(cwd)
+  const terminal = { finished: true, closure: { kind: 'passed', at: '2026-11-01T08:00:00.000Z' } }
+  const known = seedCleanupFlow(cwd, '已知终态', terminal)
+  const protectedByShadow = seedCleanupFlow(cwd, '含未知影子的终态', terminal)
+  const future = seedCleanupFlow(cwd, '未知格式的 SQLite 终态', {
+    ...terminal, schemaVersion: FLOW_SNAPSHOT_VERSION + 1,
+  })
+  const knownFile = join(dir, known.id + '.json')
+  const knownBytes = JSON.stringify({ id: known.id, sessionId: known.sessionId, cwd, finished: false })
+  writeFileSync(knownFile, knownBytes)
+  const futureShadowFile = join(dir, protectedByShadow.id + '.json')
+  const futureShadowBytes = JSON.stringify({
+    id: protectedByShadow.id, sessionId: protectedByShadow.sessionId, cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 1,
+  })
+  writeFileSync(futureShadowFile, futureShadowBytes)
+  const malformedFile = join(dir, 'f_unreadable.json')
+  writeFileSync(malformedFile, '{not json')
+  const cleanup = cleanupTool(cwd)
+
+  const preview = await cleanup()
+  assert.equal(preview.status, 'preview', preview.message)
+  assert.equal(preview.count, 1, '同一流程的两份快照只计为一个候选')
+  assert.equal(preview.bytes, storedFlowBytes(cwd, [known]) + Buffer.byteLength(knownBytes))
+  assert.equal(preview.skipped, 3)
+  assert.deepEqual(preview.titles, ['已知终态'])
+  const deleted = await cleanup({ confirmation: preview.confirmation })
+  assert.equal(deleted.status, 'deleted', deleted.message)
+  assert.equal(deleted.deleted, 1)
+  assert.equal(existsSync(knownFile), false, 'SQLite 删除后，已知 JSON 影子不能重新出现')
+  assert.equal(readFileSync(futureShadowFile, 'utf8'), futureShadowBytes)
+  assert.equal(readFileSync(malformedFile, 'utf8'), '{not json')
+  assert.ok(storedFlowBytes(cwd, [protectedByShadow, future]) > 0)
+  const problems = []
+  assert.deepEqual(readSnapshots(cwd, problems).map(({ id }) => id), [protectedByShadow.id])
+  assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })

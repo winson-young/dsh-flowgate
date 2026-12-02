@@ -210,9 +210,9 @@ const check = async (name, fn) => {
   console.log('ok   ' + name)
 }
 
-await check('apply 注册 11 个工具与 8 条路由', () => {
+await check('apply 注册 14 个工具与 8 条路由', () => {
   assert.deepEqual([...host.tools.keys()].sort(), [
-    'flowgate_ask', 'flowgate_cancel', 'flowgate_doc', 'flowgate_gate', 'flowgate_review',
+    'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_doc', 'flowgate_gate', 'flowgate_pause', 'flowgate_resume', 'flowgate_review',
     'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_test', 'flowgate_test_run',
     'flowgate_wait',
   ])
@@ -722,11 +722,81 @@ await check('数据目录不接受工具写入（含 S2 内部台账）', async 
   }
 })
 
-await check('「完成开发」门禁自动采集变更摘要并进入 S3', async () => {
-  const pending = within(call('flowgate_gate', { summary: '改完了' }), 'flowgate_gate S2')
+await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发摘要并进入 S3', async () => {
+  // 直接交件，暂停前先拿到真实且可签收的门禁编号。
+  const submitDev = (summary) => {
+    const args = { summary }
+    return host.tools.get('flowgate_gate').execute(args, execFor(SESSION, 'flowgate_gate', args))
+  }
+  const dev = await submitDev('改完了')
+  assert.equal(dev.decision, 'submitted')
+  assert.ok(dev.gateId)
+  const before = await getState()
+  assert.equal(before.stage, 'S2')
+  assert.equal(before.scope.frozen, true)
+  assert.equal(before.gate.pending, true)
+  assert.equal(before.gate.request.id, dev.gateId)
+  const snapshot = () => readSnapshots(CWD).find((flow) => flow.id === before.id)
+  const beforeSnapshot = snapshot()
+  const beforeRound = beforeSnapshot.stages.S2.round
+  assert.equal(beforeSnapshot.gateNote, '改完了')
+  const scopeFile = join(CWD, '.dsh-flowgate', 'scope.json')
+  const beforeScope = readFileSync(scopeFile, 'utf8')
+  assert.ok(beforeRound > 0)
+
+  const assertPreservedS2 = async () => {
+    const current = await getState()
+    assert.equal(current.id, before.id)
+    assert.equal(current.stage, 'S2')
+    const saved = snapshot()
+    assert.equal(saved.stages.S2.round, beforeRound)
+    assert.equal(saved.gateNote, beforeSnapshot.gateNote)
+    assert.deepEqual(current.scope, before.scope)
+    assert.equal(readFileSync(scopeFile, 'utf8'), beforeScope)
+    assert.deepEqual(current.devChanges, before.devChanges)
+    assert.equal(current.gate.request.id, dev.gateId)
+  }
+  const gate = () => post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', gateId: dev.gateId } })
+  const pauseEvents = () => readEvents(CWD).events.filter((event) =>
+    event.flowId === before.id && ['flow.paused', 'flow.resumed'].includes(event.type))
+  const resumeHint = '恢复后先核对原开发摘要'
+
+  await call('flowgate_pause', { resumeHint })
+  const paused = await call('flowgate_status', {})
+  assert.equal(paused.stage, 'S2')
+  assert.equal(paused.scopeFrozen, true)
+  assert.ok(Number.isFinite(Date.parse(paused.pausedAt)))
+  assert.equal(paused.resumeHint, resumeHint)
+  assert.equal(paused.resumeAction, 'flowgate_resume')
+  assert.match(paused.summary.split('\n')[0], /暂停/)
+  assert.match(paused.summary, /flowgate_resume/)
+  await call('flowgate_pause', { resumeHint })
+  assert.equal((await call('flowgate_status', {})).pausedAt, paused.pausedAt)
+  assert.deepEqual(pauseEvents().map((event) => event.type), ['flow.paused'])
+  await assertPreservedS2()
+
+  await assert.rejects(submitDev('暂停期间尝试替换开发摘要'), /flowgate_resume/)
+  await assert.rejects(call('flowgate_wait', { gateId: dev.gateId }), /flowgate_resume/)
+  const blockedGate = await gate()
+  assert.equal(blockedGate.status, 409, JSON.stringify(blockedGate.data))
+  assert.match(blockedGate.data.error, /flowgate_resume/)
+  await assertPreservedS2()
+
+  await call('flowgate_resume', {})
+  await call('flowgate_resume', {})
+  const resumed = await call('flowgate_status', {})
+  assert.equal(resumed.pausedAt, undefined)
+  assert.equal(resumed.resumeHint, undefined)
+  assert.equal(resumed.resumeAction, undefined)
+  assert.doesNotMatch(resumed.summary.split('\n')[0], /暂停/)
+  assert.deepEqual(pauseEvents().map((event) => [event.type, event.stage]), [
+    ['flow.paused', 'S2'], ['flow.resumed', 'S2'],
+  ])
+  await assertPreservedS2()
+
+  const pending = within(call('flowgate_wait', { gateId: dev.gateId }), 'flowgate_wait S2')
   await tick()
-  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass' } })
-  assert.equal(res.status, 200)
+  assert.equal((await gate()).status, 200)
   const value = await pending
   assert.equal(value.decision, 'pass')
   assert.equal(value.next, 'S3')
@@ -836,13 +906,23 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   assert.ok(testId)
   const falseFlag = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: 'true' } })
   assert.equal(falseFlag.status, 409, '字符串不能冒充明确的布尔确认')
-  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
+  const missingState = await getState()
+  assert.equal(missingState.evidenceState.find(({ id }) => id === 'AC-1')?.status, 'missing')
+  assert.equal(missingState.acceptance.counts.pass, 0)
+  for (const uncoveredReasons of [undefined, { 'AC-1': '' }, { 'AC-1': '   ' }]) {
+    const invalid = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, uncoveredReasons } })
+    assert.equal(invalid.status, 409)
+    assert.match(invalid.data.error, /AC-1.*未覆盖原因/)
+    assert.equal((await getState()).waiting, true)
+  }
+  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, uncoveredReasons: { 'AC-1': '没有执行会话请求' }, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
   assert.equal(res.status, 200)
   const value = await pending
   assert.equal(value.decision, 'pass')
   const view = await getState()
   assert.equal(view.finished, true)
   assert.equal(view.acceptanceDecision.status, 'accepted-with-gaps')
+  assert.deepEqual(view.acceptanceDecision.uncoveredReasons, [{ id: 'AC-1', reason: '没有执行会话请求' }])
   assert.equal(view.acceptanceDecision.note, '接受本次未执行会话请求的验证缺口')
   assert.equal(view.acceptance.counts.uncovered, 1, '接受例外不能把未覆盖项改成通过')
   // 结束方式要三处同口径：阶段记录、审计事件、closure。
@@ -1168,6 +1248,81 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   assert.equal(done.acceptanceDecision.counts.pass, 1)
 })
 
+await check('E4：两条实际流程分别导出与预览一致的 Markdown，并拦截条目差异', async () => {
+  const stage = 'S4'
+  const exportDir = mkdtempSync(join(CWD, 'report-exports-'))
+  const exportReport = (sessionId, view, previewEntryIds, reportRevision = view.reportRevision) => post({
+    sessionId, action: 'export-report', payload: { flowId: view.id, stage, previewEntryIds, reportRevision },
+  })
+  const assertConflict = (response, code) => {
+    assert.equal(response.status, 409, JSON.stringify(response.data))
+    assert.equal(response.data.code, code)
+    assert.equal(typeof response.data.error, 'string')
+    assert.equal(Object.hasOwn(response.data, 'filename'), false)
+    assert.equal(Object.hasOwn(response.data, 'content'), false)
+  }
+  const files = []
+  for (const sessionId of [SESSION, 'sess-proof']) {
+    const view = await getState(sessionId)
+    assert.equal(view.finished, true)
+    assert.equal(view.stage, stage)
+    const entries = view.reportEntries
+    assert.ok(Array.isArray(entries) && entries.length >= 2, '预览必须提供多个可比较的条目')
+    assert.equal(typeof view.reportRevision, 'string')
+    assert.ok(view.reportRevision)
+    const previewEntryIds = entries.map(({ id }) => id)
+    assert.equal(new Set(previewEntryIds).size, entries.length, '预览条目 ID 必须唯一')
+    const exported = await exportReport(sessionId, view, previewEntryIds)
+    assert.equal(exported.status, 200, JSON.stringify(exported.data))
+    const { filename, content } = exported.data
+    assert.equal(filename, `flowgate-${view.id}-${stage}.md`)
+    assert.equal(typeof content, 'string')
+    const path = join(exportDir, filename)
+    writeFileSync(path, Buffer.from(content, 'utf8'))
+    const markdown = readFileSync(path, 'utf8')
+    assert.equal(markdown, content)
+    const markers = [...markdown.matchAll(/^<!-- flowgate-entry: ([^\r\n]+) -->$/gm)]
+    assert.deepEqual(markers.map((marker) => marker[1]), previewEntryIds, '文件条目和预览必须逐项同序一致')
+    for (const [index, { id, title, text }] of entries.entries()) {
+      const section = markdown.slice(markers[index].index, markers[index + 1]?.index)
+      const heading = section.match(/^## (.+)$/m)?.[1]
+      assert.ok(heading, `文件条目 ${id} 应包含预览标题`)
+      assert.equal(heading.replace(/&#(\d+);/g, (_, codePoint) => String.fromCodePoint(Number(codePoint))), title)
+      const body = section.split('\n').filter((line) => line.startsWith('    ')).map((line) => line.slice(4)).join('\n')
+      assert.equal(body, text.replace(/\r\n?/g, '\n'), `文件条目 ${id} 应包含完整预览正文`)
+    }
+    files.push({ filename, markdown })
+
+    const missing = entries.at(-1)
+    const remaining = previewEntryIds.slice(0, -1)
+    const foreignId = 'e4-entry-from-another-preview'
+    assert.ok(!previewEntryIds.includes(foreignId))
+    const omitted = await exportReport(sessionId, view, remaining)
+    assertConflict(omitted, 'report-preview-mismatch')
+    assert.deepEqual(omitted.data.missing, [missing.id])
+    assert.deepEqual(omitted.data.extra, [])
+    assert.ok(omitted.data.error.includes(missing.id) || omitted.data.error.includes(missing.title), omitted.data.error)
+    const extra = await exportReport(sessionId, view, [...previewEntryIds, foreignId])
+    assertConflict(extra, 'report-preview-mismatch')
+    assert.deepEqual(extra.data.missing, [])
+    assert.deepEqual(extra.data.extra, [foreignId])
+    assert.ok(extra.data.error.includes(foreignId), extra.data.error)
+    const replacement = [...remaining, foreignId]
+    assert.equal(replacement.length, previewEntryIds.length)
+    const replaced = await exportReport(sessionId, view, replacement)
+    assertConflict(replaced, 'report-preview-mismatch')
+    assert.deepEqual(replaced.data.missing, [missing.id])
+    assert.deepEqual(replaced.data.extra, [foreignId])
+    assertConflict(await exportReport(sessionId, view, previewEntryIds, 'stale-revision'), 'report-preview-stale')
+  }
+  assert.notEqual(files[0].filename, files[1].filename, '不同流程的同阶段报告文件名必须不同')
+  assert.ok(files[0].markdown.includes('过期后请求返回 401'))
+  assert.ok(!files[0].markdown.includes('读取样例并断言精确文本'))
+  assert.ok(files[1].markdown.includes('读取样例并断言精确文本'))
+  assert.ok(!files[1].markdown.includes('过期后请求返回 401'))
+  console.log('FLOWGATE_E4_EXPORTS ' + files.map(({ filename }) => filename).join(' '))
+})
+
 await check('N16：S2 未交件可退回，缺失或过期确认不能清空当前范围', async () => {
   const sessionId = 'sess-n16-rollback'
   const state = () => getState(sessionId)
@@ -1278,9 +1433,12 @@ await check('页面参与了轮询却没有指纹可报时念成源码标记缺�
 await check('布局采集回执绑定内容、页面实例和视口，视口变化会使证据失效', async () => {
   // 此处是宿主 API 契约夹具；矩形来自测试替身，不是实际桌面布局结果。
   const S = 'sess-layout-proof'
+  const fixture = 'layout-proof.html'
+  const anchor = '<div class="fixture-row">布局回执样例</div>'
+  writeFileSync(join(CWD, fixture), anchor, 'utf8')
   await call('flowgate_start', { title: '布局回执契约', preset: 'fast' }, S)
   const doc = within(call('flowgate_doc', { html: '<html><body>对齐采集契约</body></html>',
-    scope: { files_expected_to_change: ['proof.txt'], commands: [], capabilities: [], out_of_scope_explicitly: [],
+    scope: { files_expected_to_change: [fixture], commands: [], capabilities: [], out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '显示样例行', then: '与参照左右对齐',
         verification: { method: 'visual', procedure: '从已核对页面采集实际左右边界' } }] },
   }, S), '布局回执文档')
@@ -1314,6 +1472,7 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   const test = within(call('flowgate_test', { directions: [{ id: 'smoke', name: '布局取证契约', points: [{ point: '验证回执绑定', result: 'pass' }] }],
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'visual', version: view.snapshot.id,
       evidence: '宿主 API 契约夹具已核验采集回执绑定，不代表真实桌面测量。', evidenceId: receipt.id,
+      citations: [{ file: fixture, line: 1, anchor }],
       runtime: { hostRevision: view.runtime.hostRevision, clientRevision: digest, pageId, viewport }, measurements }],
   }, S), '布局回执验收')
   await tick()
@@ -1323,7 +1482,15 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   assert.equal((await page()).acceptance.counts.pass, 1)
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
   await test
-  assert.equal((await page()).acceptanceDecision.status, 'passed')
+  const done = await page()
+  assert.equal(done.acceptanceDecision.status, 'passed')
+  assert.ok(done.reportEntries.some(({ title }) => title === 'AC 已验证 · AC-1'))
+  const exported = await post({ sessionId: S, action: 'export-report', payload: {
+    flowId: done.id, stage: done.stage, reportRevision: done.reportRevision,
+    previewEntryIds: done.reportEntries.map(({ id }) => id),
+  } })
+  assert.equal(exported.status, 200, JSON.stringify(exported.data))
+  assert.ok(exported.data.content.includes('## AC 已验证 &#183; AC&#45;1'))
 })
 
 // G19 情况三：回执按时间滚动淘汰时，第 21 张采集之后第一张悄悄失效，
@@ -1331,11 +1498,14 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
 // 规则改成「引用保护」：还挂在验收记录上的回执一条都不丢，只有没人引用的旧回执才让位。
 await check('视觉回执按引用保护：采集超过上限也不让已通过的验收倒退回未覆盖', async () => {
   const S = 'sess-layout-retention'
+  const fixture = 'layout-retention.html'
+  const anchor = '<div class="fixture-row">保留回执样例</div>'
+  writeFileSync(join(CWD, fixture), anchor, 'utf8')
   await call('flowgate_start', { title: '回执保留策略', preset: 'fast' }, S)
   const doc = within(call('flowgate_doc', {
     html: '<html><body>回执保留策略</body></html>',
     scope: {
-      files_expected_to_change: ['proof.txt'], commands: [], capabilities: [], out_of_scope_explicitly: [],
+      files_expected_to_change: [fixture], commands: [], capabilities: [], out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '显示样例行', then: '与参照左右对齐',
         verification: { method: 'visual', procedure: '从已核对页面采集实际左右边界' } }],
     },
@@ -1371,6 +1541,7 @@ await check('视觉回执按引用保护：采集超过上限也不让已通过�
     directions: [{ id: 'smoke', name: '回执保留', points: [{ point: '视觉验收先通过', result: 'pass' }] }],
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'visual', version: view.snapshot.id,
       evidence: '夹具核验了首张回执与当前页面实例一致。', evidenceId: pinned,
+      citations: [{ file: fixture, line: 1, anchor }],
       runtime: { hostRevision: view.runtime.hostRevision, clientRevision: digest, pageId, viewport }, measurements }],
   }, S)
   await tick()

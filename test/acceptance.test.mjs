@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -64,6 +64,21 @@ test('N05 手工报告入口收录格式变体并只拒绝问题证据', () => {
   ])
   flow.test = report(acceptance)
   assert.equal(statusOf(flow), 'pass')
+})
+
+test('证据状态沿用当次账本，引用拒收与快照变化均可见', () => {
+  const flow = flowOf()
+  const currentState = (current = snapshot) => evidenceStateOf(flow, acceptanceLedger(flow, current, runtime))[0]
+  const malformed = evidence('AC-1', { citations: 'invalid' })
+  flow.test = report(reportAcceptance(flow, [], [malformed], snapshot))
+  assert.deepEqual(currentState(), { id: 'AC-1', status: 'missing', reason: '文件引用必须是数组' })
+  flow.test = report(reportAcceptance(flow, [], [evidence()], snapshot))
+  assert.equal(currentState().status, 'verified')
+  assert.equal(currentState({ ...snapshot, id: 'b'.repeat(64) }).status, 'missing')
+  flow.test = report(reportAcceptance(flow, [], [evidence('AC-1', {
+    status: 'excluded', excludeReason: '缺少运行环境', probe: { command: 'node test/ui.test.mjs', exitCode: 1, failure: '环境不可用' },
+  })], snapshot))
+  assert.equal(currentState().status, 'excluded')
 })
 
 test('自动报告汇总保留子报告的逐项拒收出处与已声明的旧版本', () => {

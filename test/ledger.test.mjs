@@ -44,6 +44,17 @@ test('第一轮新增，第二轮同一处变 persisting 并累计轮数', () =>
   assert.equal(ledgerSummary(second.entries).worstStreak, 2)
 })
 
+test('同轮重复发现只更新位置、不增加持续轮数', () => {
+  const finding = { file: 'a.js', line: 10, summary: '没有校验', severity: 'MAJOR' }
+  const first = reconcileLedger({ submitted: [finding, finding], round: 1 })
+  const revised = reconcileLedger({ entries: first.entries, submitted: [{ ...finding, line: 11 }], round: 1 })
+  assert.equal(revised.entries.length, 1)
+  assert.equal(revised.entries[0].line, 11)
+  assert.equal(revised.entries[0].rounds, 1)
+  assert.equal(revised.entries[0].state, 'open')
+  assert.deepEqual(revised.persisting, [])
+})
+
 test('本轮 hunk 覆盖了它所在的行就判 fixed', () => {
   const finding = { file: 'a.js', line: 10, summary: '[run] 没校验', severity: 'MAJOR' }
   const first = reconcileLedger({ entries: [], submitted: [finding], hunks: [], round: 1 })

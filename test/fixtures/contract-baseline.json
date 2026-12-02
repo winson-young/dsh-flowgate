@@ -107,6 +107,70 @@
       }
     },
     {
+      "name": "flowgate_cleanup",
+      "descriptionHead": "预览当前工作区已结束流程的清理清单。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "bytes",
+          "confirmation",
+          "count",
+          "deleted",
+          "earliest",
+          "latest",
+          "message",
+          "skipped",
+          "status",
+          "titles"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "type": "number"
+          },
+          "confirmation": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "deleted": {
+            "type": "number"
+          },
+          "earliest": {
+            "type": "string"
+          },
+          "latest": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "flowgate_doc",
       "descriptionHead": "提交 S1 的四项产出：需求复述、具体文件清单、命令清单和验收项。",
       "parameters": {
@@ -347,6 +411,25 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "fileIntents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "intent",
+                "path"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "intent": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "summary": {
             "type": "string"
           }
@@ -411,6 +494,76 @@
             "type": "string"
           },
           "willWake": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_pause",
+      "descriptionHead": "主动暂停当前流程，可记下一步。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "resumeHint": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "changed",
+          "flowId",
+          "message",
+          "paused"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "flowgate_resume",
+      "descriptionHead": "恢复当前暂停的流程，并提示原阶段的下一步。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "changed",
+          "flowId",
+          "message",
+          "paused"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "paused": {
             "type": "boolean"
           }
         }
@@ -1019,7 +1172,16 @@
           "moduleRevision": {
             "type": "string"
           },
+          "pausedAt": {
+            "type": "string"
+          },
           "preset": {
+            "type": "string"
+          },
+          "resumeAction": {
+            "type": "string"
+          },
+          "resumeHint": {
             "type": "string"
           },
           "rollbacks": {

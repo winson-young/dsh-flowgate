@@ -40,12 +40,13 @@ const ALLOWED_EDGES = {
   'scope.js': ['acceptance', 'revisions', 'shellchain'],
   'stages.js': ['revisions', 'scope'],
   'store.js': ['events', 'revisions', 'scope', 'sqlite-store'],
+  'evidence.js': ['revisions', 'store'],
   'sqlite-store.js': ['revisions'],
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
   'snapshot.js': ['revisions', 'sqlite-store', 'store'],
   'write.js': ['revisions', 'snapshot', 'sqlite-store', 'store'],
   'tool-forwarding.js': ['revisions'],
-  'guard.js': ['events', 'revisions', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding', 'write'],
+  'guard.js': ['events', 'flow', 'revisions', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding', 'write'],
 }
 
 /** 从源码里抓 `from './x.js'` 形式的本地依赖。 */

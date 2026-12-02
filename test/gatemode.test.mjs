@@ -413,7 +413,7 @@ await check('N20 测试报告覆盖后旧确认失效，环境受限单独确认
     directions: plan.map(({ id, name, pointPlan }, i) => ({ id, name, points: pointPlan.map((point, j) =>
       i === 0 && j === 0 ? { ...point, result: 'excluded', excludeReason: reason } : { ...point, result: 'pass' }) })),
     acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command: 'node --test test/app.test.mjs', exitCode: 0,
-      citations: [{ file: 'src/app.js', line: 1, anchor: 'value' }] }, { ac: 'AC-999', method: 'unit', status: 'pass' }],
+      citations: [{ file: 'src/app.js', line: 1, anchor: 'value' }] }, { ac: 'AC-999', method: 'unit', status: 'pass', command: 'node --test test/app.test.mjs', exitCode: 0, citations: [{ file: 'src/app.js', line: 1, anchor: 'value' }] }],
   }, { wait: false })
   const first = await submit('缺少浏览器')
   assert.equal(first.acceptanceRejections[0].rejection.code, 'unknown-ac')
@@ -560,7 +560,7 @@ function strictSignFixture(host) {
     assert.equal(view.artifactDefects, null)
     return view
   }
-  const sign = async (stage, tool, args, action, payload, expected) => {
+  const sign = async (stage, tool, args, action, payload, expected, beforeDecision) => {
     const startedAt = performance.now()
     assert.equal((await state()).stage, stage)
     const submission = await host.tool(tool, args, { wait: false })
@@ -590,7 +590,12 @@ function strictSignFixture(host) {
       const waitingGateId = waiting[action].request.id
       const gateIdChanged = waitingGateId !== submission.gateId
       assert.equal(gateIdChanged, false)
-      const response = await host.act(action, payload)
+      await beforeDecision?.(waiting)
+      const confirmation = stage === 'S2' && waiting.reviewDefects?.length ? {
+        reviewDefectRound: waiting.reviewDefectRound,
+        resolvedReviewDefectIds: waiting.reviewDefects.map(({ id }) => id),
+      } : {}
+      const response = await host.act(action, { ...payload, ...confirmation })
       assert.equal(response.status, 200, JSON.stringify(response.body))
       const outcome = await pending
       assert.equal(outcome.decision, expected)
@@ -641,7 +646,7 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
       const { after: developed } = await sign('S2', 'flowgate_gate', { summary: '第 ' + round + ' 轮开发完成' },
         'gate', { decision: 'pass' }, 'pass')
       assert.equal(developed.stage, 'S3')
-      assert.deepEqual(developed.devChanges.hunks, [{ file: 'src/app.js', start: 1, lines: [
+      assert.deepEqual(developed.devChanges.hunks, [{ file: 'src/app.js', start: 1, intent: '冻结范围第 1 项', lines: [
         { kind: 'del', text: 'export const value = 1' }, { kind: 'add', text: 'export const value = ' + value },
       ] }])
 
@@ -760,7 +765,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     assert.equal(approved.scope.frozen, true)
     const persisted = () => readSnapshots(cwd).find(({ id }) => id === started.flowId)
     assert.equal(persisted().brief, brief)
-    assert.deepEqual(approved.scope.data.acceptance_criteria.map(({ id }) => id), ['AC-1', 'AC-2', 'AC-3'])
+    assert.deepEqual(approved.scope.acceptance.map(({ id }) => id), ['AC-1', 'AC-2', 'AC-3'])
     console.log('       N06 S1 操作记录 ' + JSON.stringify({ briefBytes: Buffer.byteLength(brief), scopeRisks: beforeSign.doc.pendingScopeRisks.length, timeline }))
 
     value = 2
@@ -771,9 +776,17 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     const first = await sign('S2', 'flowgate_gate', { summary: '第一轮开发' }, 'gate', { decision: 'pass' }, 'pass')
     assert.equal(first.after.stage, 'S3')
     const firstSnapshot = persisted().snapshot.id
-    const rejected = await sign('S3', 'flowgate_review', {
-      angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [reviewFinding()] }],
-    }, 'gate', { decision: 'back', to: 'S2', note: '旧开发产物必须失效' }, 'reject')
+    const finding = reviewFinding({ severity: 'MAJOR', counter: { attempt: '检查上游是否已处理', survived: true } })
+    const report = { angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking', findings: [finding] }] }
+    const submitted = await host.tool('flowgate_review', report, { wait: false })
+    assert.equal(submitted.decision, 'submitted')
+    const rejected = await sign('S3', 'flowgate_review', report, 'gate',
+      { decision: 'back', to: 'S2', note: '旧开发产物必须失效' }, 'reject')
+    const [{ id }] = rejected.after.reviewDefects
+    assert.deepEqual(rejected.after.reviewDefects, [{ id, file: finding.file, line: finding.line,
+      severity: finding.severity, ac: finding.ac, summary: finding.summary }])
+    assert.equal(persisted().findings[0].rounds, 1)
+    assert.deepEqual(persisted().stages.S2.reviewDefects, rejected.after.reviewDefects)
     assert.equal(rejected.after.stage, 'S2')
     assert.equal(rejected.after.gate.pending, false)
     assert.equal(rejected.after.devChanges, null)
@@ -810,7 +823,16 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
       "assert.equal(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8').trim(), 'export const value = 3')",
       '',
     ].join('\n'))
-    const second = await sign('S2', 'flowgate_gate', { summary: '第二轮重新交件' }, 'gate', { decision: 'pass' }, 'pass')
+    const second = await sign('S2', 'flowgate_gate', { summary: '第二轮重新交件' }, 'gate', { decision: 'pass' }, 'pass', async (view) => {
+      const missing = await host.act('gate', { decision: 'pass' })
+      assert.equal(missing.status, 409)
+      assert.match(missing.body.error, /还有 1 条评审问题未勾选/)
+      const stale = await host.act('gate', { decision: 'skip', reviewDefectRound: view.reviewDefectRound - 1, resolvedReviewDefectIds: [id] })
+      assert.equal(stale.status, 409)
+      assert.match(stale.body.error, /还有 1 条评审问题未勾选/)
+      assert.match(gateBlockers(persisted(), 'S2').join(' '), /还有 1 条评审问题未勾选/)
+    })
+    assert.equal(second.after.reviewDefects, undefined)
     assert.equal(second.after.stage, 'S3')
     assert.notEqual(second.beforeSign.gate.request.id, first.beforeSign.gate.request.id)
     const secondSnapshot = persisted().snapshot.id

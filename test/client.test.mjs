@@ -1469,6 +1469,69 @@ const FlowDetail = plugin.components.FlowDetail
 assert.equal(typeof FlowDetail, 'function', '面板内嵌的流程详情要能被单测直接渲染')
 const HubPanelIcon = componentOf('sidebar.panellist')
 
+{
+  const originalFetch = globalThis.fetch
+  const originalCreate = document.createElement
+  const originalAppend = document.body.appendChild
+  const originalCreateUrl = URL.createObjectURL
+  const originalRevokeUrl = URL.revokeObjectURL
+  const downloads = []
+  const blobs = []
+  const ids = ['review:a', 'test:b']
+  let mountedIds = ids.slice(0, 1)
+  let submitted = null
+  let renderer
+  currentView = { active: true, id: 'f_e4', stage: 'S4', finished: true, reportRevision: 'report-e4',
+    reportEntries: ids.map((id) => ({ id, title: id, text: '记录 ' + id })) }
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/action')) return originalFetch(url, init)
+    submitted = JSON.parse(init.body)
+    if (submitted.payload.previewEntryIds.length !== ids.length) return response({ error: '预览缺少 1 条：test:b' }, 409)
+    return response({ filename: 'flowgate-f_e4-S4.md', content: '# 流程报告\n\nreview:a\n\ntest:b\n' })
+  }
+  document.createElement = (tag) => tag === 'a'
+    ? { click() { downloads.push(this.download) }, remove() {} }
+    : originalCreate(tag)
+  document.body.appendChild = () => {}
+  URL.createObjectURL = (blob) => { blobs.push(blob); return 'blob:flowgate-report' }
+  URL.revokeObjectURL = () => {}
+  try {
+    await act(async () => {
+      renderer = TestRenderer.create(h(FlowDetail, { sessionId: 's' + (++seq), allowStart: false }), {
+        createNodeMock: ({ props }) => props['aria-label'] === '报告预览条目' ? {
+          querySelectorAll(selector) {
+            assert.equal(selector, '[data-report-entry-id]')
+            return mountedIds.map((id) => ({ getAttribute: () => id }))
+          },
+        } : null,
+      })
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    })
+    await check('报告下载提交实际挂载的条目，缺项后不创建文件，完整后按宿主文件名下载', async () => {
+      const tree = () => renderer.toJSON()
+      assert.deepEqual(findTags(nodeByLabel(tree(), '报告预览条目'), 'li').map((node) => node.props['data-report-entry-id']), ids)
+      await click(buttonByText(tree(), '导出报告'))
+      assert.deepEqual(submitted.payload, { flowId: 'f_e4', stage: 'S4', reportRevision: 'report-e4', previewEntryIds: ['review:a'] })
+      assert.match(flat(tree()), /预览缺少 1 条：test:b/)
+      assert.deepEqual(downloads, [])
+      assert.deepEqual(blobs, [])
+      mountedIds = ids
+      await click(buttonByText(tree(), '导出报告'))
+      assert.deepEqual(submitted.payload.previewEntryIds, ids)
+      assert.deepEqual(downloads, ['flowgate-f_e4-S4.md'])
+      assert.match(await blobs[0].text(), /review:a[\s\S]*test:b/)
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    document.createElement = originalCreate
+    if (originalAppend === undefined) delete document.body.appendChild
+    else document.body.appendChild = originalAppend
+    URL.createObjectURL = originalCreateUrl
+    URL.revokeObjectURL = originalRevokeUrl
+    await act(async () => { renderer?.unmount() })
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 2. 空态
 // ---------------------------------------------------------------------------
@@ -2507,6 +2570,69 @@ await check('只有运行中的 S2 冻结 scope 能补录', async () => {
   })
 }
 
+await check('S2 评审退回清单：主卡和快捷栏逐项确认，换轮次后重置并提交当前轮', async () => {
+  const defects = [
+    { id: 'defect-1', file: 'src/auth/session.ts', line: 17, severity: 'MAJOR', ac: 'AC-1', summary: '修复过期分支' },
+    { id: 'defect-2', file: 'src/auth/clock.ts', line: 34, severity: 'CRITICAL', ac: 'AC-2', summary: '补齐计时边界' },
+  ]
+  currentView = baseView('S2', {
+    gate: { pending: true, request: { id: 'gate-s2-review-defects' } },
+    reviewDefects: defects,
+    reviewDefectRound: 1,
+  })
+  posted = []
+  const main = await render(FlowDetail, {})
+  const quick = await render(stageHint, {})
+  const checklist = (renderer) => nodeByLabel(renderer.toJSON(), '评审退回问题')
+  const finish = (renderer) => buttonByText(renderer.toJSON(), '完成开发')
+  const checkboxes = (renderer) => checkboxNodes(checklist(renderer))
+  const toggle = async (renderer, index, checked) => {
+    await act(async () => { checkboxes(renderer)[index].props.onChange({ target: { checked } }) })
+  }
+  try {
+    const card = nodeByLabel(main.toJSON(), '出口门禁')
+    assert.equal(card.children[1].props['aria-label'], '评审退回问题', '清单紧跟门禁标题')
+    assert.equal(finish(quick).props.disabled, true)
+    await click(buttonByText(quick.toJSON(), '评审退回问题（剩余 2 项）'))
+    for (const renderer of [main, quick]) {
+      const text = flat(checklist(renderer))
+      for (const fragment of ['defect-1', 'src/auth/session.ts:17', 'MAJOR', 'AC-1', '修复过期分支', 'defect-2', 'src/auth/clock.ts:34', 'CRITICAL', 'AC-2', '补齐计时边界', '剩余 2 项']) {
+        assert.ok(text.includes(fragment), text)
+      }
+      assert.equal(finish(renderer).props.disabled, true)
+      await click(finish(renderer))
+      await toggle(renderer, 0, true)
+      assert.match(flat(checklist(renderer)), /剩余 1 项/)
+      assert.equal(finish(renderer).props.disabled, true)
+      await toggle(renderer, 1, true)
+      assert.equal(finish(renderer).props.disabled, false)
+      await toggle(renderer, 0, false)
+      assert.equal(finish(renderer).props.disabled, true)
+      await toggle(renderer, 0, true)
+    }
+    assert.equal(posted.length, 0, '全勾确认前没有发出门禁请求')
+
+    // 同一流程下一轮复用同样的 ID，也要重新勾选。
+    currentView = { ...currentView, reviewDefectRound: 2 }
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
+    for (const renderer of [main, quick]) {
+      assert.deepEqual(checkboxes(renderer).map((node) => node.props.checked), [false, false])
+      assert.match(flat(checklist(renderer)), /剩余 2 项/)
+      assert.equal(finish(renderer).props.disabled, true)
+      await toggle(renderer, 1, true)
+      await toggle(renderer, 0, true)
+      await click(finish(renderer))
+      assert.deepEqual(posted.at(-1).payload, {
+        decision: 'pass', gateId: 'gate-s2-review-defects',
+        resolvedReviewDefectIds: ['defect-1', 'defect-2'], reviewDefectRound: 2,
+      })
+    }
+    assert.deepEqual(posted.map(({ action }) => action), ['gate', 'gate'])
+  } finally {
+    await act(async () => { main.unmount(); quick.unmount() })
+  }
+})
+
 // G40：等待器随进程一起没了，来路要分别说清，不能一律说「被中断了」。
 {
   posted = []
@@ -2673,27 +2799,37 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
   })
 }
 
-// 未跟踪文件是开发阶段的常态：git diff --numstat 看不见它们，摘要必须单独标出来。
 {
   currentView = baseView('S2', {
     devChanges: {
-      files: ['src/auth/session.ts', 'src/auth/new-helper.ts'],
-      untracked: ['src/auth/new-helper.ts'],
-      added: 42,
-      removed: 7,
-      at: '2026-11-17T09:40:00Z',
+      rows: [
+        { path: 'src/auth/session.ts', intent: '处理会话过期', added: 42, removed: 7, isNew: false, inScope: true },
+        { path: 'docs/new.md', intent: '补充说明', added: null, removed: null, isNew: true, inScope: false },
+        { path: 'src/auth/types.ts', intent: '调整类型', added: 0, removed: 3, isNew: false, inScope: true },
+        { path: 'docs/old.md', intent: null, added: 2, removed: 0, isNew: false, inScope: false },
+      ],
     },
     waiting: true,
     waitingKind: 'gate',
   })
   const renderer = await render(FlowDetail, {})
   const tree = renderer.toJSON()
-  const text = flat(tree)
 
-  await check('S2 摘要把未跟踪文件标为新增', () => {
-    assert.ok(text.includes('1 个新增'))
-    assert.ok(text.includes('新增'))
-    assert.ok(text.includes('src/auth/new-helper.ts'))
+  await check('S2 按文件展示变更，范围外置顶标红，新增和未知行数有标识', () => {
+    const table = findTags(tree, 'table').find((node) => node.props['aria-label'] === '开发文件变更')
+    assert.ok(table)
+    assert.deepEqual(findTags(table, 'th').map(flat), ['文件', '改动意图', '新增行', '删除行'])
+    const [body] = findTags(table, 'tbody')
+    const rows = findTags(body, 'tr')
+    assert.deepEqual(rows.map((row) => findTags(row, 'td').map(flat)), [
+      ['docs/new.md 范围外 新增', '补充说明', '—', '—'],
+      ['docs/old.md 范围外', '—', '2', '0'],
+      ['src/auth/session.ts', '处理会话过期', '42', '7'],
+      ['src/auth/types.ts', '调整类型', '0', '3'],
+    ])
+    assert.deepEqual(rows.map((row) => row.props.className === 'fg-dev-out-of-scope'), [true, true, false, false])
+    assert.ok(flat(tree).includes('4 个文件'))
+    assert.ok(flat(tree).includes('1 个新增'))
   })
 }
 
@@ -2701,11 +2837,7 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
 {
   currentView = baseView('S2', {
     devChanges: {
-      files: [],
-      untracked: [],
-      added: 0,
-      removed: 0,
-      at: '2026-11-17T09:40:00Z',
+      rows: [],
       error: '宿主没有可用的 shell 服务，无法自动采集变更摘要。',
     },
     waiting: true,
@@ -2715,7 +2847,8 @@ await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 
   const text = flat(renderer.toJSON())
 
   await check('S2 采集失败时显示宿主给的原因', () => {
-    assert.ok(text.includes('无法自动采集变更摘要'))
+    assert.ok(text.includes('宿主没有可用的 shell 服务，无法自动采集变更摘要。'))
+    assert.ok(!text.includes('git 未报告任何改动。'))
   })
 }
 
@@ -4969,6 +5102,44 @@ await check('S4未全通过时按钮标出需确认，两步确认后才提交�
     assert.equal(payload.acceptanceNote, undefined)
     assert.deepEqual(currentView.acceptance.items.map((item) => item.status), statuses)
   }
+})
+
+await check('S4 缺少证据时逐条填写非空原因才能带缺口结束', async () => {
+  currentView = baseView('S4', {
+    waiting: true,
+    acceptance: acceptanceOf(['pass', 'uncovered']),
+    evidenceState: [
+      { id: 'AC-1', status: 'verified' },
+      { id: 'AC-2', status: 'missing', reason: '未取得当前版本的布局回执' },
+    ],
+    test: { id: 'test-missing-evidence' },
+    closureDecision: { testId: 'test-missing-evidence', kind: 'accepted_with_gaps', requiresUncovered: true, requiresExcluded: false },
+  })
+  posted = []
+  const renderer = await render(FlowDetail, {})
+  const tree = () => renderer.toJSON()
+  assert.match(flat(tree()), /缺少证据/)
+  assert.equal(buttons(tree()).some((node) => flat(node) === '结束流程'), false, '有缺证条目时不能直接通过验收')
+  await click(buttonByText(tree(), '结束流程（需确认）'))
+  assert.equal(posted.length, 0)
+  assert.match(flat(tree()), /这些项目不会被标记为通过/)
+  const confirm = () => buttonByText(tree(), '确认结束流程')
+  const reasonFields = () => findTags(tree(), 'input').filter((node) => node.props['aria-label']?.endsWith('未覆盖原因'))
+  assert.deepEqual(reasonFields().map((node) => node.props['aria-label']), ['AC-2 未覆盖原因'])
+  assert.equal(reasonFields()[0].props.value, '')
+  assert.equal(confirm().props.disabled, true)
+  await changeValue(reasonFields()[0], '   ')
+  assert.equal(confirm().props.disabled, true)
+  assert.equal(posted.length, 0)
+  await changeValue(reasonFields()[0], '当前宿主无法采集布局回执')
+  assert.equal(confirm().props.disabled, false)
+  await click(confirm())
+  const actions = posted.filter((item) => item.action === 'gate')
+  assert.equal(actions.length, 1)
+  assert.equal(actions[0].payload.decision, 'pass')
+  assert.equal(actions[0].payload.testId, 'test-missing-evidence')
+  assert.equal(actions[0].payload.acceptUncovered, true)
+  assert.deepEqual(actions[0].payload.uncoveredReasons, { 'AC-2': '当前宿主无法采集布局回执' })
 })
 
 await check('AC全通过但测试要点未通过时仍明确接受例外', async () => {
