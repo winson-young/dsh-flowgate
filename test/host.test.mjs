@@ -145,6 +145,12 @@ function makeHost(cwd, sessionId, options = {}) {
         },
       },
     },
+    // 真实宿主的 workingDirectory.ensure 返回该 Agent 此刻真正的工作目录（缺失时会真的建目录），
+    // 与会话头里的 cwd 是两个独立来源：Agent 换过目录之后头里的值不会跟着变（G54）。
+    // 夹具默认让两者一致；要模拟漂移的用例传 options.workingDirectory。
+    workingDirectory: options.workingDirectory ?? {
+      ensure: async (agent) => agent?.session?.header?.cwd ?? cwd,
+    },
   }
   // 便捷入口：一个宿主实例自带 session 上下文，多流程用例不必各自拼 exec 与 Request。
   // opts.signal 用来模拟工具调用被中断：真实宿主在执行超时时会中止这个 signal。
@@ -7230,4 +7236,64 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
+// ---------------------------------------------------------------------------
+// G54：流程根目录必须等于 Agent 实际工作目录
+//
+// 断点很安静：会话头里的 cwd 只在会话创建时写过一次，Agent 用 working_directory 换过目录
+// 之后它还是旧值。流程根继续跟着它走，scope 与证据就落到另一个仓库，而 S4 是拿实际目录里
+// 的文件去核对——门禁说通过、账本说全未覆盖。这里把两条出路（拒绝启动、status 念出两个路径）
+// 各自钉住。
+// ---------------------------------------------------------------------------
+{
+  const rootDir = mkdtempSync(join(tmpdir(), 'flowgate-g54-'))
+  const otherDir = mkdtempSync(join(tmpdir(), 'flowgate-g54-other-'))
+  try {
+    const aligned = makeHost(rootDir, 'g54-aligned')
+    const alignedStart = await aligned.tool('flowgate_start', { title: '流程根一致', preset: 'fast' })
+    check('G54-1 start 回显流程根绝对路径，数据落在流程根下', () => {
+      assert.equal(alignedStart.cwd, rootDir)
+      assert.match(alignedStart.message, /流程根目录：/)
+      assert.ok(existsSync(join(rootDir, '.dsh-flowgate')), 'scope 与证据必须落在流程根下')
+    })
+    const alignedStatus = await aligned.tool('flowgate_status', {})
+    check('G54-2 status 念出流程根，一致时不给警告', () => {
+      assert.equal(alignedStatus.cwd, rootDir)
+      assert.match(alignedStatus.summary, /流程根目录：/)
+      assert.equal(alignedStatus.summary.includes('不是同一个位置'), false)
+    })
+
+    // Agent 换过目录：会话头仍停在 rootDir，ensure 报出 otherDir。
+    const probe = { current: otherDir }
+    const drifting = makeHost(rootDir, 'g54-drift', { workingDirectory: { ensure: async () => probe.current } })
+    let rejection = null
+    try {
+      await drifting.tool('flowgate_start', { title: '目录分叉', preset: 'fast' })
+    } catch (error) {
+      rejection = error
+    }
+    check('G54-3 目录不一致时拒绝启动，并说清两个路径各是什么', () => {
+      assert.ok(rejection, '目录不一致必须拒绝启动')
+      assert.match(rejection.message, /流程根目录与当前工作目录不一致/)
+      assert.ok(rejection.message.includes(rootDir), '要念出会话绑定目录')
+      assert.ok(rejection.message.includes(otherDir), '要念出 Agent 当前工作目录')
+      assert.equal(currentService().get('g54-drift') ?? null, null, '被拒绝时不能留下流程')
+    })
+
+    probe.current = rootDir
+    await drifting.tool('flowgate_start', { title: '回到流程根', preset: 'fast' })
+    probe.current = otherDir
+    const driftedStatus = await drifting.tool('flowgate_status', {})
+    check('G54-4 目录漂移后 status 念出两个路径并指出后果', () => {
+      assert.equal(driftedStatus.cwd, rootDir, '流程根不随 Agent 换目录而改变')
+      assert.match(driftedStatus.summary, /流程根目录：/)
+      assert.ok(driftedStatus.summary.includes(rootDir))
+      assert.ok(driftedStatus.summary.includes(otherDir))
+      assert.match(driftedStatus.summary, /不是同一个位置/)
+    })
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true })
+    rmSync(otherDir, { recursive: true, force: true })
+  }
+}
+
 console.log('\n全部通过：' + passed.length + ' 项')

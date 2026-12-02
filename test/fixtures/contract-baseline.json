@@ -1072,6 +1072,7 @@
       "output": {
         "type": "object",
         "required": [
+          "cwd",
           "flowId",
           "message",
           "preset",
@@ -1079,6 +1080,9 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "cwd": {
+            "type": "string"
+          },
           "flowId": {
             "type": "string"
           },
@@ -1109,6 +1113,7 @@
           "auditFailures",
           "clientRevision",
           "clientStatus",
+          "cwd",
           "diskModuleRevision",
           "finished",
           "loadProblems",
@@ -1150,6 +1155,9 @@
             "type": "string"
           },
           "clientStatus": {
+            "type": "string"
+          },
+          "cwd": {
             "type": "string"
           },
           "diskModuleRevision": {
