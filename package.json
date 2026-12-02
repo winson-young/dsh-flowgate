@@ -37,6 +37,7 @@
     "test:acceptance": "node scripts/node-test.mjs test/acceptance.test.mjs",
     "test:contract": "node scripts/node-test.mjs test/contract-baseline.test.mjs",
     "test:ask": "node scripts/node-test.mjs test/ask.test.mjs",
+    "test:ask-native": "node scripts/node-test.mjs test/ask-native.test.mjs",
     "test:identity": "node scripts/node-test.mjs test/command-identity.test.mjs",
     "test:ledger": "node scripts/node-test.mjs test/ledger.test.mjs",
     "test:guard": "node scripts/node-test.mjs test/guard.test.mjs test/scope-append.test.mjs",

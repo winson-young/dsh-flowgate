@@ -27,6 +27,8 @@ const testSuites = [
   // 硬接会让那个回归测试的汇总多出一套必挂的 contract。
   ...conditional('test/contract-baseline.test.mjs', ['contract', 'test:contract', tap]),
   ...conditional('test/ask.test.mjs', ['ask', 'test:ask', tap]),
+  // 会话内原生提问：宿主弹卡片、插件只在 tools/result 里收回答案，两条路径归一化。
+  ...conditional('test/ask-native.test.mjs', ['ask-native', 'test:ask-native', tap]),
   ['provenance', 'test:provenance', tap],
   ['acceptance', 'test:acceptance', tap],
   // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
