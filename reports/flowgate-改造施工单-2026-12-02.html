@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flowgate 改造施工单 · 11 张可直接执行的工单</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfbfa;--card:#fff;--ink:#1c1c1a;--muted:#6b6b66;--line:#e4e3df;--accent:#2f6f4f;--warn:#8a5a12;--bad:#a33a2c;--soft:#f4f4f1;--code:#f0efeb}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1c1c1b;--ink:#e8e7e3;--muted:#9a9a94;--line:#2e2e2c;--accent:#7fc3a0;--warn:#d9a45b;--bad:#e08a7c;--soft:#232322;--code:#262625}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,"Segoe UI","Noto Sans SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px 120px}
+header.hero{padding:56px 0 28px;border-bottom:1px solid var(--line);margin-bottom:32px}
+header.hero h1{font-size:30px;line-height:1.3;margin:0 0 10px;letter-spacing:-.01em}
+header.hero p{margin:0;color:var(--muted);font-size:15px;max-width:74ch}
+.meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px}
+.meta span{font-size:12.5px;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:3px 11px}
+.meta b{color:var(--ink);font-weight:600}
+h2{font-size:22px;margin:52px 0 14px;padding-top:8px;letter-spacing:-.01em}
+h2 .num{display:inline-block;min-width:30px;color:var(--accent);font-variant-numeric:tabular-nums}
+h3{font-size:17px;margin:30px 0 10px}
+p{margin:0 0 12px}
+.lead{color:var(--muted);font-size:15px;max-width:78ch}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+a{color:var(--accent)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:600;font-size:13px;color:var(--muted);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.callout{border-left:3px solid var(--accent);background:var(--card);border:1px solid var(--line);border-left-width:3px;border-radius:8px;padding:14px 18px;margin:16px 0}
+.callout p:last-child{margin-bottom:0}
+.callout.warn{border-left-color:var(--warn)}
+.callout.bad{border-left-color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:18px 0;overflow:hidden}
+.ch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--soft)}
+.rid{font:600 13px ui-monospace,Menlo,monospace;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+.rt{font-weight:650;font-size:15.5px;flex:1 1 320px}
+.rtags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:nowrap}
+.tag.p0{border-color:var(--bad);color:var(--bad)}
+.tag.p1{border-color:var(--warn);color:var(--warn)}
+.tag.ok{border-color:var(--accent);color:var(--accent)}
+.cb{padding:16px 18px}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:6px 16px;margin:0;font-size:14.5px}
+.kv dt{color:var(--muted);font-size:13px;padding-top:3px}
+.kv dd{margin:0}
+.kv dd ul,.kv dd ol{margin:0;padding-left:20px}
+.kv dd li{margin:2px 0}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:9px 18px;border-top:1px solid var(--line);font-size:14.5px}
+.chk input{margin:5px 0 0;flex:0 0 auto;accent-color:var(--accent)}
+.chk span{flex:1}
+.dod{margin:14px 18px 0;padding:12px 14px;background:var(--soft);border-radius:8px;font-size:14px}
+.dod b{color:var(--accent)}
+.src{font-size:12.5px;color:var(--muted);margin-top:10px}
+.progress{height:5px;background:var(--soft);border-radius:99px;overflow:hidden;margin:0 18px}
+.bar{height:5px;background:var(--soft);border-radius:99px;overflow:hidden;margin:12px 0}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease}
+.pn{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.copybtn{font:13px inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.copybtn:hover{border-color:var(--accent);color:var(--accent)}
+.copybtn.done{border-color:var(--accent);color:var(--accent)}
+.foot{margin-top:64px;padding-top:20px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>flowgate 改造施工单</h1>
+  <p>11 张可以直接执行的工单。每张都写清了改哪个文件、哪一步、怎么验、什么不算做完——复制按钮给出的是一段自足的 Markdown，丢给任何 Agent 都能照着开工。</p>
+  <div class="meta">
+    <span>基线 <b>0.2.25</b></span>
+    <span>前提 <b>单人使用 · 不兼容旧数据</b></span>
+    <span>工单 <b>11</b></span>
+    <span>完成 <b id="overall">0 / 0</b></span>
+  </div>
+</header>
+
+<section id="how">
+  <h2><span class="num">0</span>怎么用这份文档</h2>
+  <p class="lead">这不是一份路线说明，是一叠工单。它的验收标准是：你把某张卡右上角的「复制施工单」贴给一个从没见过这个仓库的 Agent，它能不反问就开工。</p>
+  <div class="callout">
+    <p><strong>每张卡的三段式：</strong><b>为什么</b>（现在的系统是怎么工作的、卡在哪）→ <b>改什么</b>（文件与函数，逐条）→ <b>怎么算做完</b>（可执行命令 + 可观察行为 + 反例）。</p>
+    <p>「不做」这一段和「改什么」一样重要。Agent 最常见的失败不是做不到，是顺手做了你没要的事——加一层缓存、加一个配置项、加一段兼容分支。每张卡都写明了这次不碰什么。</p>
+  </div>
+  <p>勾选框会存在浏览器里，页头进度跟着走。同一张卡分几次做也可以，勾到哪算到哪。</p>
+</section>
+
+<section id="target">
+  <h2><span class="num">1</span>目标态：它应该变成什么</h2>
+  <p class="lead">一句话：<strong>默认只要求你点两次——批准范围一次，核对证据一次。其余全部由系统自动完成并留痕。</strong></p>
+  <p>现在的 flowgate 是一个四阶段审批流：S1 交需求文档、S2 完成开发、S3 通过评审、S4 验收通过。四次点击，四次往返，中间还有一堆必填字段。对单人开发，这套编排的成本经常超过它带来的收益，于是它被绕过——而绕过之后，真正有价值的东西（范围护栏、证据留存）也一起没了。</p>
+  <p>改造的方向不是「让审批更顺」，是<strong>把重心从审批挪回约束</strong>。审批是补偿手段，约束才是根本。这个插件真正不可替代的只有两条：</p>
+  <div class="tablewrap">
+    <table>
+      <tr><th>性质</th><th>含义</th><th>怎么证明它成立</th></tr>
+      <tr><td><b>范围可证</b></td><td>Agent 只能改你批准过的文件和命令，改不了别的</td><td>越界时它拿到的是一句拒绝和一条补录路径，不是一个静默通过</td></tr>
+      <tr><td><b>证据可核</b></td><td>每条验收结论都指向一次真实执行，不是一个形容词</td><td>没有证据的验收项无法被标成通过，界面也不允许你替它补</td></tr>
+    </table>
+  </div>
+  <p>三条线都围绕这两条性质展开：<b>C 契约线</b>让「批准范围」变轻，<b>E 证据线</b>让「核对结果」变实，<b>R 节奏线</b>让流程能停能续、约束有始有终。</p>
+</section>
+
+<section id="overview">
+  <h2><span class="num">2</span>11 张单子，一张总表</h2>
+  <p class="lead">「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。并行度写在依赖列：没有依赖的可以同时开。</p>
+<div class="tablewrap">
+    <table>
+      <tr><th>编号</th><th>单子</th><th>解决什么</th><th>依赖</th><th>人日</th></tr>
+      <tr><td><b>C1</b></td><td>一句话开工</td><td>启动不再需要填表：一句话 + 回车，档位收进高级选项</td><td>—</td><td>1.5</td></tr>
+      <tr><td><b>C2</b></td><td>契约最小化</td><td>S1 只交四样：复述、文件清单、命令清单、验收项；文档改为可选留痕</td><td>C1</td><td>2</td></tr>
+      <tr><td><b>C3</b></td><td>补录而不重来</td><td>开发中发现少批了范围，补录重批，不丢已有代码与轮次</td><td>C2</td><td>2</td></tr>
+      <tr><td><b>C4</b></td><td>看到的 = 冻结的</td><td>界面展示的范围与 guard 判定用的范围，收敛成同一份数据</td><td>—</td><td>1.5</td></tr>
+      <tr><td><b>E1</b></td><td>变更摘要可读</td><td>S2 出口是「哪个文件、为什么改、动了多少」，不是原始 diff</td><td>C2</td><td>1.5</td></tr>
+      <tr><td><b>E2</b></td><td>验收逐条挂证据</td><td>没有证据指针的验收项无法标成通过，界面也不许代填</td><td>—</td><td>2.5</td></tr>
+      <tr><td><b>E3</b></td><td>评审报告结构化</td><td>S3 是发现清单不是长文；退回时带着可点的重做清单进 S2</td><td>E2</td><td>2</td></tr>
+      <tr><td><b>E4</b></td><td>预览与导出同源</td><td>预览、导出文件、实际产物三者条目数一致</td><td>E3</td><td>1.5</td></tr>
+      <tr><td><b>R1</b></td><td>暂停与恢复</td><td>任何阶段可主动暂停，回来一眼看到停在哪一步、下一步做什么</td><td>C4</td><td>2</td></tr>
+      <tr><td><b>R2</b></td><td>约束的生命周期</td><td>结束、放弃、暂停、超时四种情形，约束各自何时解除</td><td>R1</td><td>1.5</td></tr>
+      <tr><td><b>R3</b></td><td>结项与清理</td><td>清理前先报数量与清单并等一次确认；证据链与审计事件保留</td><td>R2</td><td>1</td></tr>
+    </table>
+  </div>
+  <div class="callout">
+    <p><strong>推荐顺序：C1 → C2 → E2 → C4 → C3 → E1 → E3 → E4 → R1 → R2 → R3。</strong></p>
+    <p>先把入口的成本降下来（C1、C2），你才会真的用它；接着把证据做实（E2），否则降下来的成本只是让你更快地拿到不可信的结果；然后锁死「看到的=冻结的」（C4），这是后面所有单子的地基；再补录、摘要、评审、导出；节奏线放最后，因为它们只在流程变长之后才痛。</p>
+    <p>合计约 <b>18 人日</b>。C1 与 C4、E2 三者互不依赖，想并行也可以，但建议先做 C1——它是唯一一张你自己立刻能感觉到差别的单子。</p>
+  </div>
+</section>
+
+<section id="line-c">
+  <h2><span class="num">3</span>C 契约线：让「批准范围」变轻</h2>
+  <p class="lead">这条线只回答一个问题：<strong>凭什么 Agent 知道该改什么、不该改什么，而且你也知道它知道。</strong>现在的答案是「让人填一份完整的 PRD」，代价太大。目标是「一句话 + 一份清单，中途还能补」。</p>
+
+  <div class="card" id="C1">
+    <div class="ch">
+      <span class="rid">C1</span><span class="rt">一句话开工</span>
+      <span class="rtags"><span class="tag">1.5 人日</span><span class="tag ok">无依赖</span><span class="tag p0">先做这个</span></span>
+      <button class="copybtn" data-src="tpl-C1">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>启动一次流程退化成「说一句话，按回车」。档位不再是启动前的必答题。</dd>
+      <dt>现在</dt><dd>工作台首页要求：选工作区 → 在表单里填需求 → 选执行档位（两个并排单选）→ 点「开始需求分析」。表单在 <code>lib/client.js</code> 的 <code>StartPanel</code>（约 3886 行），档位默认已是 <code>fast</code>，但它和需求原文同等显眼，让人以为必须先做一次选择。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/client.js</code> · <code>StartPanel</code>：输入框升为视觉主体（自动增高、autofocus）；档位收进「高级：执行档位」折叠区，收起时显示当前值；Enter 提交、Ctrl/Cmd+Enter 也提交。</li>
+        <li><code>lib/index.js</code> · <code>startTool</code>（约 1298–1352 行）：<code>args.preset</code> 缺省回落 <code>fast</code>；description 补一句「只给需求原文即可启动，档位随时可改」。</li>
+        <li><code>lib/routes.js</code> · <code>action === 'start'</code> 分支（约 341–352 行）：<code>payload.preset</code> 缺失时回落 <code>fast</code>，不抛错。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不新增模板、收藏、历史需求快选；不改 S1 追问逻辑；不动 <code>PRESETS</code> 定义；不写兼容旧数据的分支；不引入依赖。</dd>
+      <dt>验收</dt><dd>不选档位、只输入一句话回车 → 进入 S1 且 <code>preset</code> 为 <code>fast</code>、<code>brief</code> 等于原文；折叠区显示值必须跟着 <code>state.preset</code> 走，不能硬编码文案。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>一个从没用过这个插件的人，打开工作台看到的是一个输入框，不是一张表单。</div>
+    <div class="src">锚点：<code>lib/client.js:3886</code> StartPanel · <code>lib/index.js:1298</code> startTool · <code>lib/routes.js:341</code> start 分支</div>
+    <div class="chk"><input type="checkbox"><span>输入框成为主视觉，档位默认收起且显示当前值</span></div>
+    <div class="chk"><input type="checkbox"><span>三条启动路径（界面 / 工具 / 路由）在 preset 缺失时都回落 fast</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:client</code> 与 <code>npm run check</code> 通过</span></div>
+    <div class="chk"><input type="checkbox"><span>实测：只输入一句话回车即可进 S1</span></div>
+  </div>
+
+  <div class="card" id="C2">
+    <div class="ch">
+      <span class="rid">C2</span><span class="rt">契约最小化：S1 只交四样</span>
+      <span class="rtags"><span class="tag">2 人日</span><span class="tag">依赖 C1</span></span>
+      <button class="copybtn" data-src="tpl-C2">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>S1 的产物 = <b>需求复述</b> + <b>文件清单</b> + <b>命令清单</b> + <b>验收项</b>。需求文档 HTML 从「必交」变成「需要留痕时才生成」。</dd>
+      <dt>现在</dt><dd><code>flowgate_doc</code> 必须带 <code>html</code>；<code>decideDoc</code> 里有 <code>if (!flow.doc?.html) throw</code> 的硬校验。于是「改一个函数」的需求也要先产出一份自包含 HTML 文档——这份文档的成本经常超过代码改动本身，结果就是要么被草草写、要么整个流程被绕过。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/index.js</code> · <code>docTool</code>（约 1493 行起）：<code>html</code> 改为可选。省略时由复述 + 清单 + 验收项合成一份最小文档落盘（保持 <code>flow.doc.html</code> 非空，下游不必改）。</li>
+        <li><code>lib/decisions.js</code> · <code>decideDoc</code>（约 1429 行）：<code>if (!flow.doc?.html) throw new Error('当前还没有提交需求文档。')</code> 改为接受「已由最小文档合成」的标记。</li>
+        <li>界面：S1 门禁卡上，文档区展示复述与清单，HTML 只给一个「查看留痕文档」链接。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不放松 <code>open_questions</code> 必须清零的校验；不放松「验收标准每条要有 method 与 procedure」；不删 HTML 生成能力（只是不再强制）；不为主观判断加字段。</dd>
+      <dt>验收</dt><dd>只交复述 + 文件清单 + 命令清单 + 一条带 verification 的验收项，也能提交成功并冻结 scope；冻结后的 <code>scope.json</code> 结构与现在完全一致。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>一个「改一个函数」的需求，从输入到 scope 冻结，Agent 只需要一次 <code>flowgate_ask</code> 加一次 <code>flowgate_doc</code>。</div>
+    <div class="src">锚点：<code>lib/index.js:1493</code> docTool · <code>lib/decisions.js:1429</code> decideDoc</div>
+    <div class="chk"><input type="checkbox"><span>html 可选，省略时自动合成最小文档且 flow.doc.html 仍非空</span></div>
+    <div class="chk"><input type="checkbox"><span>decideDoc 不再因为缺 html 卡住</span></div>
+    <div class="chk"><input type="checkbox"><span>不放松 open_questions 与验收项校验（反例要测）</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:acceptance</code> 与 <code>npm run test:contract</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="C3">
+    <div class="ch">
+      <span class="rid">C3</span><span class="rt">补录而不重来</span>
+      <span class="rtags"><span class="tag">2 人日</span><span class="tag">依赖 C2</span></span>
+      <button class="copybtn" data-src="tpl-C3">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>开发到一半发现「还得多改一个文件」或「还得跑一条命令」，能在 S2 就地补录并重新批准，<b>不丢已经改好的代码，也不把阶段打回第一轮</b>。</dd>
+      <dt>现在</dt><dd>补录能力其实是有的：<code>scope.js</code> 的 <code>pendingScopeFromFrozen</code>（约 302 行）能从冻结条款重建一份待批 scope，<code>decisions.js</code> 的 <code>supplementScopeCommands</code>（约 1258 行）能补命令并重新开闸。但入口只有一个——<b>命令被拒之后</b>那张门禁卡上的「补进清单并重新批准」。主动发现范围不够时没有路径，只能退回 S1 重写方案，而退回会清掉 <code>scopeCycle.draft</code> 与已做的开发摘要。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/scope.js</code>：新增 <code>appendScopeEntries(frozen, { files, commands })</code> —— 在已有条款上追加，<b>只增不删</b>，返回一份新的 pending scope。</li>
+        <li><code>lib/decisions.js</code>：新增 <code>supplementScopeEntries(service, flow, sessionId, entries)</code>，复用 <code>pendingScopeFromFrozen</code> + 冻结逻辑，只重冻 scope；<b>不动</b> <code>flow.doc.decision</code>、不动 <code>stageRoundOf</code>。</li>
+        <li><code>lib/routes.js</code>：S2 阶段的门禁动作里增加 <code>supplement-scope</code>；payload 带待追加的文件与命令。</li>
+        <li><code>lib/client.js</code>：S2 门禁卡多一个「补录范围」按钮，展开后是文件/命令两个输入区，提交后走同一个动作。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不允许删除既有条目（补录只能追加，删范围要走退回 S1）；S3 / S4 不开放补录；不写版本号协商；不做「撤销补录」。</dd>
+      <dt>验收</dt><dd>S2 中途补一个文件 → scope 重冻、<code>frozen_at</code> 更新、阶段仍是 S2 且轮次不变、已有开发摘要与评审依据不丢；补录后 guard 立即放行新文件写入，未补录的文件仍然被拒。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「范围批少了」不再等于「重头来一遍」。这是单人或小范围需求里最常发生的一种偏差，它必须便宜。</div>
+    <div class="src">锚点：<code>lib/scope.js:302</code> pendingScopeFromFrozen · <code>lib/decisions.js:1258</code> supplementScopeCommands · <code>lib/guard.js:582</code> supplementedCommandList</div>
+    <div class="chk"><input type="checkbox"><span>appendScopeEntries 只增不删，且有单测覆盖「尝试删条目」的反例</span></div>
+    <div class="chk"><input type="checkbox"><span>补录重冻后阶段与轮次不变</span></div>
+    <div class="chk"><input type="checkbox"><span>guard 对新文件立即放行、对旧范围外文件继续拒绝</span></div>
+    <div class="chk"><input type="checkbox"><span>界面入口可用，不需要命令被拒也能补录</span></div>
+  </div>
+
+  <div class="card" id="C4">
+    <div class="ch">
+      <span class="rid">C4</span><span class="rt">看到的 = 冻结的</span>
+      <span class="rtags"><span class="tag">1.5 人日</span><span class="tag ok">无依赖</span><span class="tag p1">地基</span></span>
+      <button class="copybtn" data-src="tpl-C4">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>你在界面上看到的那份范围清单，和 guard 判定放行时用的那份，<b>是同一个函数算出来的同一份数据</b>。不是「大致一致」，是同一个来源。</dd>
+      <dt>现在</dt><dd>范围存在 <code>flow.scope.data</code>（冻结条款）里，外面还包着 <code>frozen_at</code>、<code>scope_risks.at</code> 等元数据；<code>scope.js</code> 的 <code>frozenTermsOf</code>（约 318 行）负责剥掉元数据算指纹。界面侧的 view 在 <code>routes.js</code> 里另行组装，guard 侧在 <code>guard.js</code> 里直接读 <code>flow.scope</code>。三处各自取值，于是「清单里有、放行不了」或反过来这种漂移只能靠人工发现。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/scope.js</code>：新增导出 <code>scopeViewOf(flow)</code>，返回唯一一份可读视图 <code>{ files, commands, outOfScope, acceptance, frozenAt }</code>。</li>
+        <li><code>lib/guard.js</code>：<code>scopeDenial</code>（约 246 行）、<code>scopeCommandMatches</code>（约 327 行）、<code>supplementedCommandList</code> 都改为经 <code>scopeViewOf</code> 取条目。</li>
+        <li><code>lib/routes.js</code>：工作台 view 里的范围区块改用 <code>scopeViewOf</code>。</li>
+        <li><code>scripts/verify-invariants.mjs</code>：加一条不变量，断言 <code>scopeViewOf</code> 的条目与 <code>flow.scope.data.in_scope</code> 一一对应，任何一侧多一条都失败。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改冻结的数据结构（<code>scope.json</code> 形状不变）；不为了对齐而放宽 guard；不在客户端缓存一份范围副本。</dd>
+      <dt>验收</dt><dd>注入一条「只在界面出现、不在冻结条款里」的条目，<code>npm run test:invariants</code> 必须失败；反过来也一样。这个反例证明了不变量真的在管。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「我批准的是什么」这个问题，全仓库只有一个函数能回答。</div>
+    <div class="src">锚点：<code>lib/scope.js:318</code> frozenTermsOf · <code>lib/guard.js:246</code> scopeDenial · <code>lib/guard.js:327</code> scopeCommandMatches · <code>scripts/verify-invariants.mjs</code></div>
+    <div class="chk"><input type="checkbox"><span>scopeViewOf 成为唯一取值入口，guard 与界面都改用它</span></div>
+    <div class="chk"><input type="checkbox"><span>不变量脚本注入式反例验证通过（两条方向都要试）</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:guard</code> 与 <code>npm run test:invariants</code> 通过</span></div>
+  </div>
+</section>
+
+<section id="line-e">
+  <h2><span class="num">4</span>E 证据线：让「核对结果」变实</h2>
+  <p class="lead">这条线只回答一个问题：<strong>你怎么在不重读一遍代码的前提下相信它做对了。</strong>现在的答案是「看一份报告」，而报告是 Agent 写的文字。目标是把答案换成「指向一次真实执行的指针」——命令、退出码、文件行。</p>
+
+  <div class="card" id="E1">
+    <div class="ch">
+      <span class="rid">E1</span><span class="rt">变更摘要可读</span>
+      <span class="rtags"><span class="tag">1.5 人日</span><span class="tag">依赖 C2</span></span>
+      <button class="copybtn" data-src="tpl-E1">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>S2 出口是一张表：每个文件一行，<b>路径 + 一句话为什么改 + 增删行数 + 是否新建</b>。不是一段 diff，也不是一份摘要文本。</dd>
+      <dt>现在</dt><dd><code>collectChanges</code>（<code>lib/index.js:2148</code>）跑 <code>git status --porcelain</code> 加 diff，<code>parseChanges</code>（同文件 2065）解析成 hunks，未跟踪文件按整文件新增补进去。数据很全，但产物是原始 hunk 列表——读的人得自己从 diff 里反推「这个文件为什么被改」。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/index.js</code> · <code>collectChanges</code>：每个 hunk 带上 <code>intent</code> 字段。来源优先取 S2 提交时声明的改动说明，其次取 scope 里 <code>files_expected_to_change</code> 的顺序位置（第几个被批准的文件），都没有时写「未声明」而不是编一句话。</li>
+        <li><code>lib/routes.js</code>：S2 出口 view 里给出 <code>{ path, intent, added, removed, isNew, inScope }</code> 数组。</li>
+        <li><code>lib/client.js</code>：渲染成表；<code>inScope</code> 为假的文件单独标红并置顶。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改 diff 采集方式（shell 与 child_process 两条路径都别动）；不做语法高亮；不引入 diff 库；不为 intent 做 AI 生成——宁可写「未声明」。</dd>
+      <dt>验收</dt><dd>S2 出口能看到每个文件一行且 <code>intent</code> 非空；手动在 scope 外改一个文件，它出现在表里并标红。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>你在 S2 出口花 10 秒就能判断「改动范围对不对」，而不是滚 300 行 diff。</div>
+    <div class="src">锚点：<code>lib/index.js:2148</code> collectChanges · <code>lib/index.js:2065</code> parseChanges · <code>lib/index.js:2044</code> gitSummaryText</div>
+    <div class="chk"><input type="checkbox"><span>每个文件带 intent，缺失时写「未声明」而非编造</span></div>
+    <div class="chk"><input type="checkbox"><span>scope 外文件标红且置顶</span></div>
+    <div class="chk"><input type="checkbox"><span>未跟踪文件与二进制跳过逻辑保持原样</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:snapshot</code> 与 <code>npm run check</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="E2">
+    <div class="ch">
+      <span class="rid">E2</span><span class="rt">验收逐条挂证据</span>
+      <span class="rtags"><span class="tag">2.5 人日</span><span class="tag ok">无依赖</span><span class="tag p1">地基</span></span>
+      <button class="copybtn" data-src="tpl-E2">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>每条验收标准右侧固定显示证据状态（已核 / 缺失 / 环境受限），<b>缺证据的项在界面上点不成「通过」</b>，Agent 交件时也会被当场拦下。</dd>
+      <dt>现在</dt><dd>校验机制其实很完整，只是分散且太晚：<code>normalizeAc</code>（<code>lib/acceptance.js:24</code>）与 <code>scopeReadiness</code>（同文件 207）在 S1 就拦 <code>ac-without-method</code>、<code>procedure-file-outside-scope</code>、视觉验收没写测量方式等；<code>testTool</code> 在 S4 交件时校验 <code>citations</code> 的文件行号与 anchor、<code>command</code> 必须在命令清单里、<code>exitCode</code> 必须为 0。问题是这些结论只在交件那一刻出现一次，界面上没有把「这条缺证据」变成不可点击的状态。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/acceptance.js</code>：把 <code>acceptanceRejections</code> 暴露成按 AC 编号索引的 <code>evidenceStateOf(flow)</code>：<code>{ id, status, reason }</code>。</li>
+        <li><code>lib/index.js</code> · <code>testTool</code>（约 2418 行）：<code>pass</code> 缺 <code>citations</code> 或 <code>command/exitCode</code> 时直接返 <code>needs-revision</code>，不要等到门禁。</li>
+        <li><code>lib/routes.js</code> / <code>lib/client.js</code>：S4 的每条 AC 右侧显示证据状态；缺失的项禁用「标为通过」，只允许「记为未覆盖」并强制填原因。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不放松 <code>excluded</code> 必须带 <code>probe</code> 且 <code>exitCode</code> 非零；不提供「一键补证据」；不让人工写一句理由就变成 pass；不动 <code>citations</code> 的 anchor 容差（±3 行）。</dd>
+      <dt>验收</dt><dd>提交一条只有 <code>status: pass</code> 没有 <code>citations</code> 的验收项 → 交件即被拒，错误信息指名是哪条 AC；界面上下拉框里根本没有「通过」这个选项。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「通过了」这三个字，在这套系统里只能由一次真实执行产生。</div>
+    <div class="src">锚点：<code>lib/acceptance.js:24</code> normalizeAc · <code>lib/acceptance.js:207</code> scopeReadiness · <code>lib/acceptance.js:657</code> acceptanceLedger · <code>lib/index.js:2418</code> testTool</div>
+    <div class="chk"><input type="checkbox"><span>evidenceStateOf 按 AC 编号产出状态，界面与交件共用</span></div>
+    <div class="chk"><input type="checkbox"><span>缺证据的 pass 在交件时即被拒</span></div>
+    <div class="chk"><input type="checkbox"><span>界面上缺证据项无法标成通过，只能记未覆盖</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:acceptance</code>、<code>test:provenance</code>、<code>test:ledger</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="E3">
+    <div class="ch">
+      <span class="rid">E3</span><span class="rt">评审报告结构化可退回</span>
+      <span class="rtags"><span class="tag">2 人日</span><span class="tag">依赖 E2</span></span>
+      <button class="copybtn" data-src="tpl-E3">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>S3 是<b>发现清单</b>而不是长文：每条 <code>file:line</code> + severity + 所属 AC + 证据，按 AC 分组；点「退回开发修复」之后，这份清单直接出现在 S2 门禁卡上，逐条可勾。</dd>
+      <dt>现在</dt><dd><code>reviewTool</code>（<code>lib/index.js:2222</code>）已经做了相当硬的校验：<code>evidence</code> 必须是目标文件里真实出现的标识符、<code>basis.quote</code> 必须逐字一致、<code>repro</code> 的 expected 与 actual 不能同句、CRITICAL/MAJOR 必须写 counter 且 survived 为真。报告是结构化的，但退回之后，这份清单没有被落到 S2 的操作面上——Agent 拿到的是一条消息，你看到的是另一处文本。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/index.js</code> · <code>reviewTool</code> 的退回分支：<code>reviewDefects</code> 写成带 <code>id / file / line / severity / ac / summary</code> 的结构化数组并落进流程快照。</li>
+        <li><code>lib/routes.js</code>：S2 阶段的 view 里带上 <code>reviewDefects</code>。</li>
+        <li><code>lib/client.js</code>：S2 门禁卡顶部渲染这份清单，每条可勾；全部勾完之前，「完成开发」按钮不可用并说明还差几条。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改四个评审角度的定义与 prompt；不做自动修复；不为「已勾掉」写新的持久化结构——复用阶段轮次即可。</dd>
+      <dt>验收</dt><dd>S3 退回后，S2 门禁卡逐条列出问题且能勾；勾满之前提交会被拒并提示剩余条数；重新评审时旧清单不重复计数。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「退回」不再是「再跑一遍 S2」，而是「把这几条改掉」。</div>
+    <div class="src">锚点：<code>lib/index.js:2222</code> reviewTool · <code>lib/index.js:2211</code> acceptanceDiagnostics · <code>lib/ledger.js</code> findingId/visibleEntries</div>
+    <div class="chk"><input type="checkbox"><span>reviewDefects 落进快照且带稳定 id</span></div>
+    <div class="chk"><input type="checkbox"><span>S2 门禁卡逐条可勾，未勾满时提交被拒</span></div>
+    <div class="chk"><input type="checkbox"><span>重新评审不重复计数旧发现</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:plan</code>、<code>test:quote</code>、<code>test:ledger</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="E4">
+    <div class="ch">
+      <span class="rid">E4</span><span class="rt">预览与导出同源</span>
+      <span class="rtags"><span class="tag">1.5 人日</span><span class="tag">依赖 E3</span></span>
+      <button class="copybtn" data-src="tpl-E4">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>界面预览、导出文件、实际落盘产物三者<b>条目数与内容一致</b>；不一致时导出直接失败并指出差在哪，不产出半份报告。</dd>
+      <dt>现在</dt><dd>报告有两条生成路径：界面渲染一份，导出再生成一份。两条路径各自遍历一遍数据，条目数的差异没有任何断言保护——导出的文件和你刚看过的预览可以不是同一份。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li>抽一个 <code>reportEntriesOf(flow)</code>，预览与导出都只从这里取条目。</li>
+        <li>导出前断言 <code>entries.length</code> 与预览渲染的记录数相等，不等就抛错并说明差异条数。</li>
+        <li>导出文件名带流程 id 与阶段，避免同目录覆盖。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不改导出格式与样式；不引入打包或模板引擎；不做「导出为 PDF」这类新能力。</dd>
+      <dt>验收</dt><dd>同一条流程，预览条目数 = 导出文件条目数；人为让预览少渲染一条，导出必须失败并说明少了哪条。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「我看到的」和「我存下来的」是同一份东西。</div>
+    <div class="src">锚点：<code>lib/routes.js</code> 导出路由 · <code>lib/client.js</code> 报告渲染</div>
+    <div class="chk"><input type="checkbox"><span>reportEntriesOf 成为唯一条目来源</span></div>
+    <div class="chk"><input type="checkbox"><span>条目数不一致时导出失败而非静默产出</span></div>
+    <div class="chk"><input type="checkbox"><span>导出文件名带流程 id 与阶段</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:integration</code> 通过</span></div>
+  </div>
+</section>
+
+<section id="line-r">
+  <h2><span class="num">5</span>R 节奏线：能停能续，约束有始有终</h2>
+  <p class="lead">C 线和 E 线解决「批得快、核得实」。这条线解决一个更朴素的问题：<strong>你不可能一口气干完一条流程。</strong>中间会去吃饭、会开会、会隔两天回来。现在的系统不太知道「暂停」这件事——你没点按钮，它就只是一直在那儿等。约束（已冻结的范围、已授权的命令）也从开始一直锁到流程结束，没有中途解除的说法。</p>
+
+  <div class="card" id="R1">
+    <div class="ch">
+      <span class="rid">R1</span><span class="rt">暂停与恢复</span>
+      <span class="rtags"><span class="tag">2 人日</span><span class="tag">依赖 C4</span></span>
+      <button class="copybtn" data-src="tpl-R1">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>任何时候都能明确「现在停在这里」，下次回来一眼看到<b>停在哪一步、恢复要做的第一件事是什么</b>。不是靠回忆，是系统告诉你。</dd>
+      <dt>现在</dt><dd>等待本身是有的：<code>markGateRequested</code>（<code>lib/flow.js:107</code>）登记等待、<code>endGateRequest</code>（同文件 143）收尾，<code>lib/flow.js:225</code> 明确记着「最近一次等待是怎么结束的：timeout / superseded / aborted / restart」。<code>flowgate_status</code> 也会把 <code>waiting</code> 和 <code>waitReason</code> 带出来。缺的是「暂停」这个主动语义：你没点按钮时，系统只知道「在等」，不知道「你主动不做了」，所以恢复时也没有一句明确的下一步。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/flow.js</code>：新增 <code>pausedAt</code> 与 <code>resumeHint</code> 两个字段，随 <code>repairFlow</code>（315）一起兼容缺字段的旧流程。</li>
+        <li><code>lib/index.js</code> · <code>statusTool</code>（977）：<code>pausedAt</code> 非空时，summary 第一句写「已暂停于 S2 第 2 轮，恢复后先做：…」，并给出恢复动作名。</li>
+        <li>新增 <code>flowgate_pause</code> / <code>flowgate_resume</code> 两个轻量工具（只改字段 + 落一条事件，不做其它副作用）。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不做自动暂停（空闲多久自动停）；不因暂停而解锁 scope；不在暂停期间允许改产物。</dd>
+      <dt>验收</dt><dd>在 S2 中途暂停，<code>flowgate_status</code> 首句说明停在哪、下一步做什么；恢复后阶段与轮次不变；暂停期间提交产物被拒并提示先恢复。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>隔三天回来，你不用读历史也能知道下一步。</div>
+    <div class="src">锚点：<code>lib/flow.js:107</code> markGateRequested · <code>lib/flow.js:143</code> endGateRequest · <code>lib/flow.js:225</code> 等待结束原因 · <code>lib/flow.js:315</code> repairFlow · <code>lib/index.js:977</code> statusTool</div>
+    <div class="chk"><input type="checkbox"><span>pausedAt / resumeHint 进快照且旧流程兼容</span></div>
+    <div class="chk"><input type="checkbox"><span>status 首句给出停在哪 + 下一步</span></div>
+    <div class="chk"><input type="checkbox"><span>暂停期间提交被拒，恢复后阶段轮次不变</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:wait</code>、<code>test:snapshot</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="R2">
+    <div class="ch">
+      <span class="rid">R2</span><span class="rt">约束的生命周期</span>
+      <span class="rtags"><span class="tag">1.5 人日</span><span class="tag">依赖 R1</span><span class="tag p1">高危</span></span>
+      <button class="copybtn" data-src="tpl-R2">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>一句话写死规则：<b>范围冻结后一直生效，直到流程结束（完成 / 取消 / 超时）为止；结束那一刻立即解除，不留残余授权。</b></dd>
+      <dt>现在</dt><dd><code>canEnter</code>（<code>lib/flow.js:534</code>）管阶段推进，<code>gateValidation</code>（721）管门禁，<code>closureDecisionOf</code>（663）管结项。但「约束什么时候解除」没有单一出口——流程取消、超时、重开各有路径，每条路径各自处理 scope，容易留下一条已经结束的流程还在拦人。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/flow.js</code>：把「流程是否还活着」收敛成一个 <code>isLive(flow)</code>，所有 scope 判定（<code>lib/guard.js:246</code> scopeDenial、<code>lib/guard.js:327</code> scopeCommandMatches）先问它。</li>
+        <li>结束路径（cancel / 超时 / 重开）统一调 <code>releaseScope(flow)</code>，一处解除，不再各写各的。</li>
+        <li><code>flowgate_status</code> 显示「约束当前：生效中 / 已解除（原因）」。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不做按时间自动解除（不给「N 小时后失效」这种配置）；不在流程存活期间允许手动解冻范围；不引入权限模型——单人不需要。</dd>
+      <dt>验收</dt><dd>取消一条流程后，同一工作区里再改任意文件都不再被拦；超时后同理；流程存活期间改 scope 外文件仍然被拒。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>「约束」这件事只有一个开和一个关，都发生在确定的时刻。</div>
+    <div class="src">锚点：<code>lib/flow.js:534</code> canEnter · <code>lib/flow.js:663</code> closureDecisionOf · <code>lib/flow.js:721</code> gateValidation · <code>lib/guard.js:246</code> scopeDenial · <code>lib/guard.js:327</code> scopeCommandMatches</div>
+    <div class="chk"><input type="checkbox"><span>isLive 成为 scope 判定的唯一前置</span></div>
+    <div class="chk"><input type="checkbox"><span>三条结束路径都走 releaseScope</span></div>
+    <div class="chk"><input type="checkbox"><span>status 显示约束当前状态与解除原因</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:guard</code>、<code>test:rollback</code>、<code>test:events</code> 通过</span></div>
+  </div>
+
+  <div class="card" id="R3">
+    <div class="ch">
+      <span class="rid">R3</span><span class="rt">结项与清理</span>
+      <span class="rtags"><span class="tag">1 人日</span><span class="tag">依赖 R2</span></span>
+      <button class="copybtn" data-src="tpl-R3">复制施工单</button>
+    </div>
+    <div class="progress"><div class="bar"><i></i></div><div class="pn">0 / 0</div></div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>结束的流程有个干净收尾：一条命令告诉你存了多少条、占了多少空间，<b>打印「将删除 N 个流程」并等一次确认</b>之后才真删。单人前提下这是唯一需要的清理动作。</dd>
+      <dt>现在</dt><dd>已经有草稿清扫：<code>sweepDraftsFor</code>（<code>lib/index.js:256</code>）在服务启动时（447）清崩溃残留，<code>statusTool</code> 通过 <code>staleDrafts</code>（799）报出来，<code>auditNoticeLines</code>（960）写成一行提示。但已完成的流程本身没有任何清理入口——数据只增不减，也没有一条命令告诉你到底堆了多少。</dd>
+      <dt>改哪里</dt><dd><ul>
+        <li><code>lib/index.js</code>：新增一条维护命令，先统计（条数、字节、最早与最晚时间），再要求确认，最后删。</li>
+        <li>删之前把要删的流程标题逐条打印出来（最多前 10 条），不让人盲删。</li>
+        <li>结项时把该流程的证据链（验收账本 + 提交的 diff 摘要）单独留一份小文件，删流程不删这一份。</li>
+      </ul></dd>
+      <dt>不做</dt><dd>不做自动清理（不许后台定时删）；不做归档与格式转换（单人前提下不做）；不删审计事件。</dd>
+      <dt>验收</dt><dd>命令不带确认参数时只打印统计与清单、什么都不删；带确认后条数归零；证据链小文件仍在。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义：</b>清理这件事看得见、可拦住、删得干净，但不误删证据。</div>
+    <div class="src">锚点：<code>lib/index.js:256</code> sweepDraftsFor · <code>lib/index.js:447</code> 启动清扫 · <code>lib/index.js:799</code> staleDrafts · <code>lib/index.js:960</code> auditNoticeLines</div>
+    <div class="chk"><input type="checkbox"><span>无确认参数时只统计不删除</span></div>
+    <div class="chk"><input type="checkbox"><span>删除前列出将删流程标题（最多 10 条）</span></div>
+    <div class="chk"><input type="checkbox"><span>证据链小文件在删流程后仍保留</span></div>
+    <div class="chk"><input type="checkbox"><span><code>npm run test:events</code>、<code>test:snapshot</code> 通过</span></div>
+  </div>
+</section>
+
+<section id="conventions">
+<h2><span class="num">6</span>所有单子共用的约定</h2>
+  <p class="lead">下面这些不是某一张单子的要求，是<strong>每一张都成立</strong>。复制施工单时它们已经写在各自的「不要做」里了，这里集中说一次为什么。</p>
+
+  <div class="grid g3">
+    <div class="panel"><h3>不给旧数据留兼容</h3><p>只有你一个人在用。升级时旧数据直接清空，不写迁移、不写格式转换、不写版本协商。清空之前必须先打印「将删除 N 个流程」并等一次确认。</p></div>
+    <div class="panel"><h3>不加配置项</h3><p>能用固定值就别做开关。真要加，必须有默认值、有测试、并且界面上永远不出现——配置项是给「很多人用」准备的东西。</p></div>
+    <div class="panel"><h3>不加缓存</h3><p>所有读到的东西每次重读。慢一点无所谓，读到旧值再据此做决定代价太大。这一条尤其要盯住 Agent：它最爱顺手加一层缓存。</p></div>
+  </div>
+
+  <div class="cb" style="margin-top:14px"><dl class="kv">
+    <dt>报错必须带下一步</dt><dd>错误信息里要写「你该做什么」。「失败」「无效」这类词单独出现等于没写。可以对照现有的好例子：<code>lib/index.js:77</code> 的 stale 说明就明确写了「先读 flowgate_status，按提示做」。</dd>
+    <dt>不引入新依赖</dt><dd><code>package.json</code> 的 <code>dependencies</code> 一行都不许变。需要什么都用 Node 22 自带的能力写。</dd>
+    <dt>改界面必须同时改 view</dt><dd>界面要显示的数据必须由 <code>lib/routes.js</code> 的 view 提供，不许前端自己拼、自己算、自己兜底。做不到就说明 view 没设计好。</dd>
+    <dt>注释写「为什么」</dt><dd>中文注释，一句话说明这段代码为什么必须这么写（尤其是看起来绕的地方）。不写「这里是做什么的」——看代码就知道。</dd>
+    <dt>一次只做一张单子</dt><dd>做完一张，跑完这张单子点名的验收命令，提交，再开下一张。不要顺手改另一张单子里的文件。</dd>
+    <dt>收尾必跑</dt><dd>每张单子落地后都要跑一次 <code>npm run check</code>。它串起了语法、布局、事件、工具 schema、分层、不变量、引用等一整套静态检查，是最便宜的一道网。</dd>
+  </dl></div>
+</section>
+
+<section id="verify">
+  <h2><span class="num">7</span>验收命令：仓库里真实存在的那些</h2>
+  <p class="lead">下面每一条都来自 <code>package.json</code> 的 <code>scripts</code>，不是示意。跑不动说明环境没装好，不是命令写错。</p>
+<p class="lead">下面每一条都来自 <code>package.json</code> 的 <code>scripts</code>，<strong>不是编的</strong>。施工单里提到的验收命令只允许从这张表里选。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>命令</th><th>什么时候跑</th><th>它失败说明什么</th></tr></thead>
+    <tbody>
+      <tr><td><code>npm run check</code></td><td>每张单子收尾必跑</td><td>语法、布局、事件、tool schema、分层、不变量、引用有一处不成立</td></tr>
+      <tr><td><code>npm run test:contract</code></td><td>C1、C2 落地后</td><td>需求复述与契约字段的约定被破坏</td></tr>
+      <tr><td><code>npm run test:schema</code></td><td>改了任何工具入参/出参</td><td>工具 schema 与实际返回不一致</td></tr>
+      <tr><td><code>npm run test:wait</code></td><td>R1 落地后</td><td>等待登记与收尾（timeout / superseded / aborted）逻辑坏了</td></tr>
+      <tr><td><code>npm run test:guard</code></td><td>C4、R2 落地后</td><td>范围守卫误放行或误拦</td></tr>
+      <tr><td><code>npm run test:acceptance</code></td><td>E2 落地后</td><td>验收标准校验（method / procedure / 证据）失守</td></tr>
+      <tr><td><code>npm run test:provenance</code></td><td>E2 落地后</td><td>证据来源快照被污染或丢失</td></tr>
+      <tr><td><code>npm run test:ledger</code></td><td>E2、E3 落地后</td><td>验收账本与发现账本对不上</td></tr>
+      <tr><td><code>npm run test:plan</code></td><td>E3 落地后</td><td>评审计划与角度/方向解析坏了</td></tr>
+      <tr><td><code>npm run test:quote</code></td><td>E3 落地后</td><td>引文逐字校验（basis.quote）被放松</td></tr>
+      <tr><td><code>npm run test:rollback</code></td><td>R2 落地后</td><td>退回与范围回滚路径出错</td></tr>
+      <tr><td><code>npm run test:events</code></td><td>R2、R3 落地后</td><td>审计事件漏写或写坏</td></tr>
+      <tr><td><code>npm run test:snapshot</code></td><td>凡是动了流程字段</td><td>快照与旧流程兼容修复（repairFlow）出问题</td></tr>
+      <tr><td><code>npm run test:integration</code></td><td>E4、R3 落地后</td><td>端到端链路断开</td></tr>
+      <tr><td><code>npm test</code></td><td>一批做完（C 线 / E 线 / R 线各一次）</td><td>整体回归</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><b>别自己造命令。</b>施工单里如果写了这张表以外的 <code>npm run xxx</code>，那是错的，照表改。测不了的部分写进验收的「人工核对」里，不要为了让命令好看而新建脚本。</div>
+</section>
+
+<section id="rhythm">
+  <h2><span class="num">8</span>单人节奏：怎么排这 11 张</h2>
+<p class="lead">11 张单子合计约 18 人日。按<strong>单人、每天 2–3 小时</strong>算，大约是 6 周。别按周计划，按<strong>一张一张计划</strong>。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>阶段</th><th>单子</th><th>做完之后你应该感觉到</th></tr></thead>
+    <tbody>
+      <tr><td>第 1 周</td><td>C1 → C2</td><td>开一条流程，从提交到批准不用再想字段名</td></tr>
+      <tr><td>第 2 周</td><td>E2 → C4</td><td>S4 的「通过」点不下去了，除非有证据；范围一次冻结</td></tr>
+      <tr><td>第 3 周</td><td>C3 → E1</td><td>补录命令不用重来；S2 出口能一眼看改动范围</td></tr>
+      <tr><td>第 4 周</td><td>E3 → E4</td><td>退回是「改这几条」；导出和预览是同一份</td></tr>
+      <tr><td>第 5 周</td><td>R1 → R2</td><td>可以中途走开；约束有了明确的开关</td></tr>
+      <tr><td>第 6 周</td><td>R3 + 全量回归</td><td>能清；<code>npm test</code> 全绿</td></tr>
+    </tbody>
+  </table></div>
+  <div class="cb" style="margin-top:14px"><dl class="kv">
+    <dt>一条铁律</dt><dd>手上永远只有<strong>一张</strong>没做完的单子。做不下去就停在那儿，不要「先开下一张试试」——半成品并行是这类改造最常见的死法。</dd>
+    <dt>什么时候可以跳</dt><dd>C1、C2、E2、C4 是地基，不许跳。E1、E3、E4、R3 可以先不做，但要知道它们各自对应一种痛（改不动、退不回去、对不上、清不掉）。</dd>
+    <dt>做完一张怎么记</dt><dd>这张单子页面上的四个勾打掉，然后写一行：改了什么文件、跑了哪条命令、结果如何。写在提交信息里就够，不用另立文档。</dd>
+  </dl></div>
+</section>
+
+<section id="start">
+  <h2><span class="num">9</span>今天就能开始的第一步</h2>
+<p class="lead">不用等全部想清楚。今天这三件事做完，你就知道这套改造该不该继续。</p>
+  <div class="grid g3">
+    <div class="panel"><h3>一 · 挑一条你真正要做的事</h3><p>不要用玩具任务试。挑一件这周本来就要写的功能，需求你已经想清楚了，但还没动手。</p></div>
+    <div class="panel"><h3>二 · 走一遍现在的流程</h3><p>从 <code>flowgate_start</code> 到 S4，全程不跳步。给自己计时：哪一步你卡住了、哪一步你想跳过、哪一步你觉得它问得不对。</p></div>
+    <div class="panel"><h3>三 · 对照三线记下卡点</h3><p>卡在「提交要填的东西太多」→ C 线。卡在「报告看不懂」→ E 线。卡在「中途走开就接不上」→ R 线。只记，不改。</p></div>
+  </div>
+  <div class="callout"><b>然后开 C1。</b>它是唯一一张不依赖任何别的单子的入口改造，1.5 人日，做完立刻能感觉到差别。如果连 C1 都不想做，说明问题不在流程细节，而在别处——那时候任何一张单子都救不了。</div>
+</section>
+
+<div class="foot">
+  <p>基线 <code>dsh-flowgate@0.2.25</code> · 生成于 2026-12-02 · 前提：单人使用、不兼容旧数据（旧 <code>flows/</code> 直接清空，不做迁移、不做归档、不做版本协商）。</p>
+</div>
+</div>
+<script type="text/plain" id="tpl-C1">
+# 工单 C1 · 一句话开工
+
+## 背景
+仓库 D:/Projects/dsh-flowgate 是 DSH 插件 dsh-flowgate（Node ESM，无构建步骤）。
+它把一次开发需求组织成四阶段：S1 需求分析 → S2 开发 → S3 评审 → S4 测试，
+每个阶段出口有一道门禁，由用户在工作台点按钮推进。工作台由 lib/client.js 渲染，
+宿主侧逻辑在 lib/index.js（Agent 工具）与 lib/routes.js（HTTP 路由）。
+
+## 现在的问题
+启动一次流程要：选工作区 → 填需求原文 → 选执行档位（两个并排单选）→ 点「开始需求分析」。
+表单在 lib/client.js 的 StartPanel（约 3886 行起）。档位默认已是 fast，但它和需求原文同等显眼，
+让人以为必须先做一次选择。实际上档位只决定评审角度与测试方向的默认值，任何时候都能改
+（工作台「执行档位」设置项，路由 action: 'preset'）。
+
+## 任务
+让启动退化成「说一句话，按回车」。
+
+## 具体改动
+1. lib/client.js · StartPanel（约 3886–3950 行）
+   - 主输入框升为视觉主体：多行、自动增高（最多 6 行）、autofocus。
+   - 档位两个单选项收进折叠区「高级：执行档位」，默认收起；收起时用一行小字显示当前值（小功能快速开发）。
+   - 输入框内 Enter 提交，Ctrl/Cmd+Enter 也提交。
+   - 提交时 preset 恒取 state.preset，（缺省 'fast'），不要求用户先看过档位。
+2. lib/index.js · startTool（约 1298–1352 行）
+   - execute 里 args.preset 缺省回落 'fast'（若已有回落则保持）。
+   - description 补一句：用户可以只给需求原文启动，档位随时可在工作台修改。
+3. lib/routes.js · action === 'start' 分支（约 341–352 行）
+   - payload.preset 缺失时回落 'fast'，不要抛错。
+
+## 不要做
+- 不新增模板 / 收藏 / 历史需求快选。
+- 不改 S1 追问逻辑，不改 flowgate_ask。
+- 不写兼容旧数据的分支（本项目明确不兼容旧数据：旧 flows/ 直接清空）。
+- 不引入新依赖，不改 lib/stages.js 里 PRESETS 的定义。
+
+## 验收
+1. npm run test:client 通过。
+2. npm run test:schema 与 npm run test:contract 通过（工具参数与契约基线未破）。
+3. npm run check 通过（语法、布局、事件、层级、不变量全量自检）。
+4. 行为：新建一个工作区，不选档位、只输入一句话按回车 → 进入 S1，flowgate_status 返回 preset 为 fast，brief 等于输入原文。
+5. 反例：把 StartPanel 的默认档位改成 strict，折叠区收起时的显示文案必须跟着变——不许硬编码「小功能快速开发」。
+
+## 交付
+提交信息用中文，写清改了什么、为什么、怎么验的。若调整了界面结构，在 CHANGELOG.md 加一条。
+</script>
+<script type="text/plain" id="tpl-C2">
+# 工单 C2 · 契约最小化：S1 只交四样
+
+## 背景
+dsh-flowgate 的 S1（需求分析）出口是「批准并冻结 scope」。产物由 flowgate_doc 提交，
+经用户确认后，lib/decisions.js 的 decideDoc 冻结 scope，S2 才能动手。
+scope 包含：files_expected_to_change（具体文件，不接受目录或通配符）、commands（非只读命令必须逐条列出）、
+acceptance_criteria（每条要有 verification.method 与 procedure）、out_of_scope_explicitly、shared_contracts。
+
+## 现在的问题
+flowgate_doc 强制要求一份自包含 HTML 需求文档，decideDoc 里还有硬校验 if (!flow.doc?.html) throw。
+于是「改一个函数」的需求也要先产出一份完整文档，成本经常超过代码改动本身；结果要么文档被草草写，
+要么整个插件被绕过——绕过之后，真正有价值的范围护栏也一起没了。
+
+## 任务
+S1 的产物收敛成四样：需求复述、文件清单、命令清单、验收项。HTML 从「必交」变成「需要留痕时才生成」。
+
+## 具体改动
+1. lib/index.js · docTool（约 1493 行起）
+   - parameters 里 html 改为可选。
+   - 省略时，由复述 + 清单 + 验收项合成一份最小 HTML 文档落盘——保持 flow.doc.html 非空，
+     这样下游（界面、导出、门禁卡）一行都不用改。
+   - 合成逻辑写成独立函数（例如 minimalDocHtml(doc)），便于单测。
+2. lib/decisions.js · decideDoc（约 1429 行）
+   - if (!flow.doc?.html) throw new Error('当前还没有提交需求文档。') 改为接受「最小文档已合成」的情形。
+   - 其余校验一行都不要放松。
+3. 界面：S1 门禁卡的文档区展示复述与清单，HTML 只留一个「查看留痕文档」入口。
+
+## 不要做
+- 不放松 open_questions 必须清零（非空时必须拒绝提交）。
+- 不放松「每条验收标准要有 verification.method 与 procedure」，也不放松 commands 的声明要求。
+- 不删除 HTML 生成能力，只是不再强制。
+- 不为「要不要留痕」新增配置项。
+
+## 验收
+1. 只交：一段复述 + 三个文件 + 两条命令 + 一条带 verification 的验收项 → 提交成功、门禁打开、冻结成功。
+2. 冻结后的 scope.json 结构与改动前完全一致（用 test:contract 的基线对照）。
+3. 反例：open_questions 非空时仍然拒绝提交；验收项缺 verification.procedure 时仍然拒绝。
+4. npm run test:acceptance、npm run test:contract、npm run check 通过。
+
+## 交付
+提交信息用中文。若最小文档的模板值得长期保留，就在 docTool 的 description 里写清「html 可省略」。
+</script>
+<script type="text/plain" id="tpl-C3">
+# 工单 C3 · 补录而不重来
+
+## 背景
+dsh-flowgate 在 S1 出口冻结 scope（允许修改的具体文件 + 允许执行的命令），S2 开发阶段
+由 lib/guard.js 的守卫强制：scope 之外的文件不能写，命令清单之外的命令不能跑。
+scope 存在 flow.scope.data，由 lib/scope.js 负责规范化与校验。
+
+## 现在的问题
+补录能力其实已经存在，只是入口太窄：
+- lib/scope.js 约 302 行 pendingScopeFromFrozen(frozen)：能从冻结条款重建一份待批 scope。
+- lib/decisions.js 约 1258 行 supplementScopeCommands(...)：补命令并重新开闸。
+- lib/guard.js 约 582 行 supplementedCommandList(flow)：把补进来的命令并入判定。
+但唯一入口是「某条命令被拒之后」门禁卡上的「补进清单并重新批准」。
+开发到一半发现「还得改第三个文件」时没有对应路径，只能退回 S1 重写方案——而退回会清掉
+scopeCycle.draft 和已完成的开发摘要，代价远大于补一个文件。
+
+## 任务
+在 S2 就地补录范围：只追加、重新冻结、不动阶段与轮次、不丢已有代码与产物。
+
+## 具体改动
+1. lib/scope.js 新增 appendScopeEntries(frozen, { files, commands })
+   - 以 pendingScopeFromFrozen(frozen) 为底，追加条目，去重后返回新的待批 scope。
+   - 只增不删：传入的条目若与现有条目冲突或试图替换，直接报错，不做静默覆盖。
+   - 文件条目走 normalizeScopeEntry 规范化；项目根之外的条目必须报错，不能剔除。
+2. lib/decisions.js 新增 supplementScopeEntries(service, flow, sessionId, entries)
+   - 复用现有的冻结路径（与 decideDoc 的 approve 分支同一处冻结逻辑，不要复制一份）。
+   - 只重写 flow.scope（含 frozen_at）与落盘 scope.json；
+     不动 flow.doc.decision，不动 stageRoundOf(flow)，不重置任何阶段的 status/gate。
+   - 写一条审计事件（EVENT 里新增或复用 scope 相关事件），detail 记录追加了哪些条目。
+3. lib/routes.js
+   - S2 阶段的门禁动作表里加 supplement-scope；payload: { files: string[], commands: {command, dir?}[] }。
+   - 只在 flow.stage === 'S2' 且未 finished 时接受。
+4. lib/client.js
+   - S2 门禁卡增加「补录范围」按钮，展开后两个输入区（文件 / 命令），提交走同一动作。
+   - 补录成功后刷新卡片，并把「当前范围」区标出本次新增的条目。
+
+## 不要做
+- 不做删除式编辑（删范围必须退回 S1）。
+- 不在 S3 / S4 开放补录。
+- 不写版本号协商，不做「撤销补录」。
+- 不放松 guard：补录后仍是同一条判定路径。
+
+## 验收
+1. S2 中途补一个文件：scope 重冻、frozen_at 更新、stage 仍为 S2、stageRoundOf 不变、已有开发摘要与门禁记录都在。
+2. 补录后 guard 对新文件立即放行；对未补录的文件仍然拒绝，拒绝理由里带补录入口提示。
+3. 反例：调用 appendScopeEntries 试图删掉已有条目 → 报错，且冻结数据未被修改。
+4. npm run test:guard、npm run test:events、npm run test:rollback、npm run check 通过。
+
+## 交付
+提交信息用中文。补录是一个新的状态迁移，请在 docs/development.md 的权限边界一节补一段说明。
+</script>
+<script type="text/plain" id="tpl-C4">
+# 工单 C4 · 看到的 = 冻结的
+
+## 背景
+dsh-flowgate 的核心承诺是「Agent 只能改你批准过的文件、跑你批准过的命令」。
+批准结果存在 flow.scope.data（冻结条款），外层还包着 frozen_at、scope_risks.at 这类元数据。
+lib/scope.js 的 frozenTermsOf（约 318 行）负责剥掉元数据算指纹；lib/guard.js 负责判定放行；
+lib/routes.js 负责给工作台组装展示用的 view。
+
+## 现在的问题
+三处各自从 flow.scope 取值：guard 判定用一份，routes 组装界面用一份，frozenTermsOf 算指纹用第三份。
+没有任何机制保证三者一致。于是「清单里明明有、却放行不了」或「界面没显示、实际却能写」
+这类漂移只能靠人肉发现——而它恰好破坏了整个插件最核心的那条承诺。
+
+## 任务
+让「我批准的是什么」这个问题，全仓库只有一个函数能回答。
+
+## 具体改动
+1. lib/scope.js 新增导出 scopeViewOf(flow)
+   - 返回唯一一份可读视图：{ files, commands, outOfScope, acceptance, frozenAt }。
+   - 内部从 flow.scope.data 取，剥掉元数据，条目顺序稳定（便于断言）。
+2. lib/guard.js
+   - scopeDenial（约 246 行）、scopeCommandMatches（约 327 行）、supplementedCommandList（约 582 行）
+     改为经 scopeViewOf(flow) 取条目，不再直接读 flow.scope 的字段。
+3. lib/routes.js
+   - 工作台 view 的范围区块改用 scopeViewOf；界面不再对 flow.scope 做任何字段拼装。
+4. scripts/verify-invariants.mjs
+   - 加一条不变量：scopeViewOf(flow).files 与 flow.scope.data.in_scope.files_expected_to_change
+     逐项相同（顺序无关），commands 同理；任何一侧多一条或少一条都失败。
+
+## 不要做
+- 不改 scope.json 的形状（它对用户是凭据，形状变了等于改契约）。
+- 不为对齐而放宽 guard。
+- 不在客户端缓存一份范围副本。
+
+## 验收
+1. 注入一条「只在界面出现、不在冻结条款里」的条目 → npm run test:invariants 必须失败。
+2. 反向注入一条「只在冻结条款里、界面看不到」的条目 → 同样必须失败。
+3. 正常流程下 npm run test:guard、npm run test:invariants、npm run check 全通过。
+4. 两个反例都要留在测试里，作为这条不变量的回归防线。
+
+## 交付
+提交信息用中文，说明为什么这个收敛值得单独一张单子（一致性是这套插件的立身之本）。
+</script>
+<script type="text/plain" id="tpl-E1">
+# 施工单 E1 · 变更摘要可读
+
+## 背景
+dsh-flowgate 是一个给单个用户用的 DSH 流程约束插件。目标态：一条流程默认只需点两次——批准范围一次，核对证据一次。E1 解决第一次核对里最笨的一步：S2 出口给你的是一堆 diff，你得自己反推每个文件为什么被改。
+
+## 问题
+lib/index.js:2148 collectChanges 跑 git status --porcelain 加 diff，2065 parseChanges 解析成 hunks，未跟踪文件按整文件新增补进去（含 NUL 的二进制跳过）。数据很全，但产物是原始 hunk 列表，没有「改这个文件的意图」。
+
+## 任务
+1. lib/index.js collectChanges：每个 hunk 增加 intent 字段。来源优先级：S2 提交时声明的改动说明 → scope 里 files_expected_to_change 的顺序位置 → 都取不到时写「未声明」。
+2. lib/routes.js：S2 出口 view 提供 { path, intent, added, removed, isNew, inScope } 数组。
+3. lib/client.js：渲染成表，每个文件一行；inScope 为假的文件标红并置顶。
+
+## 不要做
+- 不改 diff 采集方式（shell 与 child_process 两条路径都别动）。
+- 不做语法高亮，不引入 diff 库。
+- 不为 intent 做 AI 生成或推测。取不到就写「未声明」。
+- 不动未跟踪文件与二进制的处理逻辑。
+
+## 验收
+- S2 出口能看到每个文件一行，且 intent 字段非空。
+- 手动在 scope 外改一个文件：它出现在表里、标红、置顶。
+- 新建一个文件：isNew 为真，added 行数正确。
+- npm run test:snapshot、npm run check 通过。
+
+## 交付
+改了哪些文件、每条对应第几条任务、实际执行的命令与退出码。
+</script>
+<script type="text/plain" id="tpl-E2">
+# 施工单 E2 · 验收逐条挂证据
+
+## 背景
+dsh-flowgate，单人使用。目标态：一条流程默认只需点两次，第二次是核对证据。E2 要保证那次核对看的是指针（命令 + 退出码 + 文件行），不是 Agent 写的说明文字。
+
+## 问题
+校验都在，但太散、太晚：
+- lib/acceptance.js:24 normalizeAc、207 scopeReadiness 在 S1 就拦 ac-without-method、procedure-file-outside-scope、视觉验收没写测量方式。
+- lib/index.js:2418 testTool 在 S4 交件时校验 citations 的文件行号与 anchor、command 必须在命令清单内、exitCode 必须为 0。
+这些问题只在交件那一刻出现一次，界面上没有把「这条缺证据」变成不可点击的状态——人还能把一条没有任何证据的验收项点成通过。
+
+## 任务
+1. lib/acceptance.js 新增 evidenceStateOf(flow)：按 AC 编号产出 { id, status, reason }，status 取 verified / missing / excluded。复用现有的 acceptanceRejections 与验收记录，不新造存储结构。
+2. lib/index.js testTool：pass 缺 citations，或 unit/integration 缺 command 与 exitCode，立即返回 needs-revision，revisions 里指名哪条 AC、缺哪一项。
+3. lib/routes.js：把 evidenceStateOf 放进 S4 阶段的 view。
+4. lib/client.js：每条 AC 右侧显示证据状态；missing 的项禁用「标为通过」，只能选「记为未覆盖」且必须填原因。
+
+前端约束与后端校验都要做，不能只靠前端。
+
+## 不要做
+- 不放松 excluded 必须带 probe 且 exitCode 非零。
+- 不提供「一键补证据」「自动生成 citations」。
+- 不允许人工写一句理由就变成 pass。
+- 不改 citations 的 anchor 容差（±3 行）。
+- 不缓存 evidenceStateOf 结果，每次重算。
+
+## 验收
+- 构造只有 status: pass、无 citations 的验收项：交件返回 needs-revision 并指名 AC 编号。
+- 界面上 missing 项的选项里不存在「通过」。
+- 选「记为未覆盖」但不填原因：提交被拒。
+- npm run test:acceptance、test:provenance、test:ledger、npm run check 通过。
+
+## 交付
+逐条对应任务说明改动、贴命令与退出码、未做到的部分明确写出。
+</script>
+<script type="text/plain" id="tpl-E3">
+# 施工单 E3 · 评审报告结构化可退回
+
+## 背景
+dsh-flowgate，单人使用。S3 的价值不在于「有人评审过」，而在于「退回时能拿到一份具体要改什么的清单」。E3 把退回从「再跑一遍 S2」变成「改掉这几条」。
+
+## 问题
+lib/index.js:2222 reviewTool 的校验已经很硬：evidence 必须是目标文件里真实出现的标识符、basis.quote 必须逐字一致、repro 的 expected 与 actual 不能同句、CRITICAL/MAJOR 必须写 counter 且 survived 为真。报告是结构化的，但退回之后这份清单没有落到 S2 的操作面上：Agent 收到一条消息，你在另一处看文本。
+
+## 任务
+1. lib/index.js reviewTool 退回分支：把发现写成结构化数组 reviewDefects，每条含 id / file / line / severity / ac / summary，并落进流程快照。
+2. lib/routes.js：S2 阶段 view 带上 reviewDefects。
+3. lib/client.js：S2 门禁卡顶部渲染这份清单，每条可勾；未全部勾完时「完成开发」不可用，并显示还差几条。
+
+## 不要做
+- 不改四个评审角度的定义与 prompt。
+- 不做自动修复、不做「一键全勾」。
+- 不为勾选状态新建持久化结构，复用现有阶段轮次。
+- 不改 severity 的判定规则。
+
+## 验收
+- S3 退回后，S2 门禁卡逐条列出问题且可勾。
+- 未勾满时提交被拒，提示剩余条数。
+- 同一轮重新评审不重复计数旧发现。
+- npm run test:plan、test:quote、test:ledger、npm run check 通过。
+
+## 交付
+逐条对应任务说明改动、贴命令与退出码。
+</script>
+<script type="text/plain" id="tpl-E4">
+# 施工单 E4 · 预览与导出同源
+
+## 背景
+dsh-flowgate，单人使用。你要把一条流程的结果存下来、发出去。如果预览和导出可能是两份不同的东西，前面所有证据工作都会失去意义。
+
+## 问题
+报告有两条生成路径：界面渲染一份，导出时再生成一份。两条路径各自遍历数据，条目数没有任何断言保护——导出的文件和你刚看过的预览可以不一致。
+
+## 任务
+1. 抽出 reportEntriesOf(flow) 作为唯一条目来源，预览与导出都只从这里取。
+2. 导出前断言 entries.length 与预览渲染的记录数相等，不等就抛错并说明差了几条、少了哪条。
+3. 导出文件名带上流程 id 与阶段，避免同目录覆盖。
+
+## 不要做
+- 不改导出格式与样式。
+- 不引入打包器或模板引擎。
+- 不做「导出 PDF」这类新能力。
+- 不在导出失败时静默产出半份文件。
+
+## 验收
+- 同一条流程：预览条目数等于导出文件条目数。
+- 人为让预览少渲染一条：导出失败并指出少了哪条。
+- 连续导出两次不同流程：文件名不冲突。
+- npm run test:integration、npm run check 通过。
+
+## 交付
+改动的函数与调用点、命令与退出码，并贴出一份导出的实际文件名。
+</script>
+<script type="text/plain" id="tpl-R1">
+# 施工单 R1 · 暂停与恢复
+
+## 背景
+dsh-flowgate，单人使用。你不可能一口气干完一条流程，中间会开会、会隔两天回来。系统现在只知道「在等」，不知道「你主动不做了」，所以回来时没有一句明确的下一步。
+
+## 问题
+等待机制本身是有的：lib/flow.js:107 markGateRequested 登记等待，143 endGateRequest 收尾，225 处明确记录「最近一次等待是怎么结束的：timeout / superseded / aborted / restart」；statusTool（lib/index.js:977）会把 waiting 与 waitReason 带出来。缺的是主动暂停的语义与恢复提示。
+
+## 任务
+1. lib/flow.js：新增 pausedAt 与 resumeHint 字段，随 repairFlow（315）兼容缺字段的旧流程。
+2. lib/index.js statusTool：pausedAt 非空时 summary 第一句写「已暂停于 Sx 第 n 轮，恢复后先做：…」，并给出恢复动作名。
+3. 新增两个轻量工具 flowgate_pause 与 flowgate_resume：只改字段、写一条审计事件，不做其它副作用。
+
+## 不要做
+- 不做自动暂停（不按空闲时长判断）。
+- 暂停不解除 scope，也不允许在暂停期间改产物。
+- 不在暂停期间改变阶段与轮次。
+- 不改现有 timeout / superseded / aborted 的行为。
+
+## 验收
+- S2 中途暂停：status 首句说明停在哪一步、下一步做什么。
+- 恢复后阶段与轮次不变。
+- 暂停期间提交产物被拒，并提示先恢复。
+- 旧流程（无 pausedAt 字段）经 repairFlow 后 normal。
+- npm run test:wait、test:snapshot、npm run check 通过。
+
+## 交付
+逐条对应任务说明改动、贴命令与退出码。
+</script>
+<script type="text/plain" id="tpl-R2">
+# 施工单 R2 · 约束的生命周期
+
+## 背景
+dsh-flowgate，单人使用。范围一旦批准就该一直生效，直到这条流程结束；结束那一刻必须立刻解除，不能留下一条已经死掉的流程还在拦人。
+
+## 问题
+阶段推进由 canEnter（lib/flow.js:534）管，门禁由 gateValidation（721）管，结项由 closureDecisionOf（663）管。但「流程是否还活着」没有单一出口：取消、超时、重开各走各的路径，每条各自处理 scope，容易留下残余授权。
+
+## 任务
+1. lib/flow.js：新增 isLive(flow) 作为唯一判据。lib/guard.js:246 scopeDenial 与 lib/guard.js:327 scopeCommandMatches 在判定前先问它。
+2. 结束路径（取消 / 超时 / 重开）统一调用 releaseScope(flow)，一处解除，不再各写各的。
+3. statusTool 显示「约束当前：生效中 / 已解除（原因）」。
+
+## 不要做
+- 不做按时间自动解除，不给「N 小时后失效」这类配置。
+- 流程存活期间不允许手动解冻范围。
+- 不引入角色或权限模型。单人不需要。
+- 不改 scopeCommandMatches 的匹配规则本身。
+
+## 验收
+- 取消一条流程后，同一工作区改任意文件不再被拦。
+- 流程超时后同样解除。
+- 流程存活期间改 scope 外文件仍被拒。
+- status 显示约束状态与解除原因。
+- npm run test:guard、test:rollback、test:events、npm run check 通过。
+
+## 交付
+列出所有调用 releaseScope 的结束路径、改动点、命令与退出码。
+</script>
+<script type="text/plain" id="tpl-R3">
+# 施工单 R3 · 结项与清理
+
+## 背景
+dsh-flowgate，单人使用。结束的流程不该无限堆积，但也不该被悄悄删掉。唯一需要的清理动作是：先告诉你将删多少，等一次确认，再删。
+
+## 问题
+草稿清扫已经有了：sweepDraftsFor（lib/index.js:256）在服务启动时（447）清崩溃残留，statusTool 通过 staleDrafts（799）报出，auditNoticeLines（960）写成一行提示。但已完成的流程本身没有任何清理入口，数据只增不减，也没有一条命令告诉你堆了多少。
+
+## 任务
+1. lib/index.js：新增一条维护命令，先统计（条数、字节、最早与最晚时间），要求确认，再删。无确认参数时只统计不删。
+2. 删之前逐条打印将删流程的标题，最多前 10 条。
+3. 结项时把该流程的证据链（验收账本 + 提交的 diff 摘要）单独留一份小文件，删流程不删这一份。
+
+## 不要做
+- 不做自动清理，不允许后台定时删。
+- 不做归档与格式转换（单人使用，不需要）。
+- 不删审计事件。
+- 不在统计与确认之间省掉任何一步。
+
+## 验收
+- 命令不带确认参数：只打印统计与清单，什么都不删。
+- 带确认后流程条数归零，证据链小文件仍在。
+- 列表超过 10 条时只打印前 10 条并说明总数。
+- npm run test:events、test:snapshot、npm run check 通过。
+
+## 交付
+命令的实际输出示例、改动点、命令与退出码。
+</script>
+<script type="text/plain" id="tpl-none"></script>
+<script>
+(function(){
+  var KEY='flowgate-workorders-v1';
+  var state={};
+  try{state=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){state={}}
+  var boxes=[].slice.call(document.querySelectorAll('.chk input'));
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+  function paint(){
+    boxes.forEach(function(b,i){ if(!b.id) b.id='w'+i; b.checked=!!state[b.id]; });
+    [].slice.call(document.querySelectorAll('.progress')).forEach(function(p){
+      var card=p.closest('.card'); if(!card) return;
+      var bs=[].slice.call(card.querySelectorAll('.chk input'));
+      var n=bs.filter(function(b){return b.checked}).length;
+      var k=bs.length||1;
+      var bar=p.querySelector('.bar>i'); if(bar) bar.style.width=Math.round(n/k*100)+'%';
+      var t=p.querySelector('.pn'); if(t) t.textContent=n+' / '+bs.length;
+    });
+    var total=boxes.length, done=boxes.filter(function(b){return b.checked}).length;
+    var o=document.getElementById('overall'); if(o) o.textContent=done+' / '+total;
+  }
+  boxes.forEach(function(b){ b.addEventListener('change',function(){ state[b.id]=b.checked; save(); paint(); }); });
+  paint();
+  document.addEventListener('click',function(ev){
+    var btn=ev.target.closest('.copybtn'); if(!btn) return;
+    var id=btn.getAttribute('data-src'); var tpl=document.getElementById(id);
+    if(!tpl) return;
+    var text=tpl.textContent;
+    var done=function(){ btn.classList.add('done'); var old=btn.textContent; btn.textContent='已复制'; setTimeout(function(){btn.classList.remove('done');btn.textContent=old},1600); };
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done,fallback); } else { fallback(); }
+    function fallback(){ var ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy')}catch(e){} document.body.removeChild(ta); done(); }
+  });
+})();
+</script>
+</body>
+</html>
