@@ -462,38 +462,52 @@ check('读操作在 S1 放行', () => assert.equal(allowRead.kind, 'allow'))
 const askPending = runTool('flowgate_ask', {
   question: '过期判定以什么为准？',
   options: [
-    { label: '最后活动时间 30 分钟', tradeoff: '简单，但长任务会被打断', recommended: true },
+    { label: '最后活动时间 30 分钟', tradeoff: '简单，但长任务会被打断', is_recommended: true },
     { label: '绝对会话时长 8 小时', tradeoff: '不打断长任务，但过期更晚' },
   ],
 })
 await tick()
 // 答案要带题号：宿主据此确认「这是当前这一问的回答」，而不是屏幕上恰好显示的那张卡。
-const questionId = (await getState()).body.grill.pending.id
-const answered = await postAction('answer', { questionId, choiceIndex: 0 })
+const questionCard = (await getState()).body.grill.pending
+const questionId = questionCard.id
+check('AC-5 工作台通过选项字段投影推荐位', () => {
+  assert.equal(questionCard.options[0].is_recommended, true)
+  assert.equal(questionCard.options[0].label, '最后活动时间 30 分钟')
+})
+const answered = await postAction('answer', { questionId, selected: ['最后活动时间 30 分钟'] })
 check('AC-5 点选推荐选项即完成回答', () => assert.equal(answered.status, 200))
 const askResult = await askPending
-check('AC-5 追问返回 answered=true 且 choice 为选项文案', () => {
-  assert.equal(askResult.answered, true)
-  assert.match(String(askResult.choice), /最后活动时间/)
+check('AC-5 追问返回题号、问题与选项标签数组', () => {
+  assert.deepEqual(askResult.answers, [{
+    id: questionId, question: '过期判定以什么为准？', selected: ['最后活动时间 30 分钟'], custom: '',
+  }])
+  assert.equal(askResult.waitReason, '')
 })
 
 // 自定义输入是唯一键盘路径。
 const askPending2 = runTool('flowgate_ask', {
   question: '401 响应体要不要带重新认证链接？',
   options: [
-    { label: '带 reauthenticate_url', tradeoff: '前端可直接跳转', recommended: true },
+    { label: '带 reauthenticate_url', tradeoff: '前端可直接跳转', is_recommended: true },
     { label: '只返回 401', tradeoff: '最简单，前端自己拼' },
   ],
 })
 await tick()
 const questionId2 = (await getState()).body.grill.pending.id
-const badCustom = await postAction('answer', { questionId: questionId2, choiceIndex: -1, customText: '   ' })
+const badCustom = await postAction('answer', { questionId: questionId2, selected: [], customText: '   ' })
 check('自定义内容为空时被拒', () => assert.equal(badCustom.status, 409))
-const customAnswer = await postAction('answer', { questionId: questionId2, choiceIndex: -1, customText: '带 reauthenticate_url 且附 expires_at' })
+const customAnswer = await postAction('answer', { questionId: questionId2, selected: [], customText: '带 reauthenticate_url 且附 expires_at' })
 check('自定义文本可提交', () => assert.equal(customAnswer.status, 200))
-await askPending2
+const customResult = await askPending2
+check('自定义回答返回空选项数组与文本', () => {
+  assert.deepEqual(customResult.answers, [{
+    id: questionId2, question: '401 响应体要不要带重新认证链接？',
+    selected: [], custom: '带 reauthenticate_url 且附 expires_at',
+  }])
+  assert.equal(customResult.waitReason, '')
+})
 
-// G08：答案必须自带题号。缺题号、题号对不上、下标越界、选项与自定义并存，四种都拒——
+// G08：答案必须自带题号。缺题号、题号对不上、未知选项标签、选项与自定义并存，四种都拒——
 // 否则旧卡片的答案会落到新问题上，或者记下一条「已答，但答案是空」。
 {
   const askG08 = runTool('flowgate_ask', {
@@ -508,13 +522,13 @@ await askPending2
   const currentQuestionId = before.grill.pending.id
   const answeredBefore = before.grill.answeredCount
 
-  const missing = await postAction('answer', { choiceIndex: 0 })
+  const missing = await postAction('answer', { selected: ['允许续期'] })
   check('G08 缺少 questionId 的答案被拒', () => {
     assert.equal(missing.status, 409)
     assert.match(missing.body.error, /questionId/)
   })
 
-  const stale = await postAction('answer', { questionId: 'q_stale001', choiceIndex: 0 })
+  const stale = await postAction('answer', { questionId: 'q_stale001', selected: ['允许续期'] })
   const afterStale = (await getState()).body
   check('G08 题号对不上时被拒：旧卡片的答案不会落到新问题上', () => {
     assert.equal(stale.status, 409)
@@ -523,34 +537,42 @@ await askPending2
     assert.equal(afterStale.grill.answeredCount, answeredBefore, '被拒的答案不能写进追问记录')
   })
 
-  const outOfRange = await postAction('answer', { questionId: currentQuestionId, choiceIndex: 5 })
-  check('G08 选项下标越界被拒，不会记成「已答但答案是空」', () => {
-    assert.equal(outOfRange.status, 409)
-    assert.match(outOfRange.body.error, /超出范围/)
+  const unknownLabel = await postAction('answer', { questionId: currentQuestionId, selected: ['未知选项'] })
+  check('G08 未知选项标签被拒，不会记成「已答但答案是空」', () => {
+    assert.equal(unknownLabel.status, 409)
+    assert.match(unknownLabel.body.error, /不存在的选项.*未知选项/)
   })
 
-  const both = await postAction('answer', { questionId: currentQuestionId, choiceIndex: 0, customText: '再补一句' })
+  const multiple = await postAction('answer', { questionId: currentQuestionId, selected: ['允许续期', '不允许'] })
+  check('G08 单选题拒绝同时选多个标签', () => {
+    assert.equal(multiple.status, 409)
+    assert.match(multiple.body.error, /只能选择一个选项|只收一项/)
+  })
+
+  const both = await postAction('answer', { questionId: currentQuestionId, selected: ['允许续期'], customText: '再补一句' })
   check('G08 选了选项又填自定义内容被拒：记录里不能同时出现两种答案', () => {
     assert.equal(both.status, 409)
     assert.match(both.body.error, /不能再填自定义内容/)
   })
 
-  const ok = await postAction('answer', { questionId: currentQuestionId, choiceIndex: 1 })
-  check('G08 题号匹配时答案正常落盘，choice 取对应选项文案', () => {
+  const ok = await postAction('answer', { questionId: currentQuestionId, selected: ['不允许'] })
+  check('G08 题号匹配时答案正常落盘，selected 取对应选项文案', () => {
     assert.equal(ok.status, 200, JSON.stringify(ok.body))
     assert.equal(ok.body.grill.answeredCount, answeredBefore + 1)
     assert.equal(ok.body.grill.pending, null)
     const recorded = currentService().get(sessionId).grill.answered.at(-1)
-    assert.equal(recorded.choice, '不允许')
+    assert.deepEqual(recorded.selected, ['不允许'])
     assert.equal(recorded.questionId, currentQuestionId)
   })
   const outcome = await askG08
   check('G08 等待器按题号唤醒：工具拿到的是这一问的答案', () => {
-    assert.equal(outcome.answered, true)
-    assert.equal(outcome.choice, '不允许')
+    assert.deepEqual(outcome.answers, [{
+      id: currentQuestionId, question: '过期之后还允许续期吗？', selected: ['不允许'], custom: '',
+    }])
+    assert.equal(outcome.waitReason, '')
   })
 
-  // allowCustom=false 时 -1 通道必须关上：否则「不接受自定义」只是一句界面约定。
+  // allowCustom=false 时必须拒绝自定义输入：否则「不接受自定义」只是一句界面约定。
   const askNoCustom = runTool('flowgate_ask', {
     question: '要不要补一个迁移脚本？',
     options: [
@@ -561,12 +583,12 @@ await askPending2
   })
   await tick()
   const noCustomId = (await getState()).body.grill.pending.id
-  const rejectedCustom = await postAction('answer', { questionId: noCustomId, choiceIndex: -1, customText: '我自己写一个' })
-  check('G08 题目声明不接受自定义时，-1 被拒', () => {
+  const rejectedCustom = await postAction('answer', { questionId: noCustomId, selected: [], customText: '我自己写一个' })
+  check('G08 题目声明不接受自定义时拒绝文本提交', () => {
     assert.equal(rejectedCustom.status, 409)
     assert.match(rejectedCustom.body.error, /不接受自定义/)
   })
-  const picked = await postAction('answer', { questionId: noCustomId, choiceIndex: 0 })
+  const picked = await postAction('answer', { questionId: noCustomId, selected: ['要'] })
   check('G08 同一张卡片改点选项仍然可以答', () => assert.equal(picked.status, 200))
   await askNoCustom
 }
@@ -865,17 +887,19 @@ check('命令授权开关已退场，S1 也开不了', () => {
       // 探测出问题要落到清单上，不是知道了就完：这条是「S1 就该验」的收口。
       assert.match(cx.tools.get('flowgate_doc').description, /跑不通就把绝对路径或替代方案写进清单/)
     })
-    // 推荐标记只能有一个来源：标签只写文本，推荐由 recommended 表达，界面统一追加「（推荐）」。
+    // 推荐标记只能有一个来源：标签只写文本，推荐由 is_recommended 表达，界面统一追加「（推荐）」。
     // 少了这条约束，Agent 会自己往 label 里写「（推荐）」，界面上就变成「（推荐）（推荐）」。
-    check('flowgate_ask 的选项标签契约：推荐交给 recommended，标签只写文本', () => {
-      const label = cx.tools.get('flowgate_ask').parameters.properties.options.items.properties.label
+    check('flowgate_ask 的选项标签契约：推荐交给 is_recommended，标签只写文本', () => {
+      const properties = cx.tools.get('flowgate_ask').parameters.properties.options.items.properties
+      const { label } = properties
+      assert.equal(properties.is_recommended.type, 'boolean')
       assert.match(label.description, /不要自己加「（推荐）」/)
-      assert.match(label.description, /recommended/)
+      assert.match(label.description, /is_recommended/)
       // 参数级描述不一定被模型读到：工具顶层 description 里也要有同一条约束，
       // 否则只靠 schema 兜底，Agent 照样会自己往标签里写「（推荐）」。
       const description = cx.tools.get('flowgate_ask').description
       assert.match(description, /不要自己加「（推荐）」/)
-      assert.match(description, /recommended/)
+      assert.match(description, /is_recommended/)
     })
   } finally {
     rmSync(root, { recursive: true, force: true })
@@ -6087,18 +6111,18 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     const pendingAsk = cx.tool('flowgate_ask', {
       question: '门禁等待上限放在哪里配？',
       options: [
-        { label: '工作区配置', tradeoff: '一处生效，所有流程共用', recommended: true },
+        { label: '工作区配置', tradeoff: '一处生效，所有流程共用', is_recommended: true },
         { label: '每条流程各自配', tradeoff: '灵活，但多一层覆盖规则' },
       ],
     })
     await tick()
     const questionId = flow.grill.pending?.id
     const askOutcome = await keepAlive(pendingAsk)
-    check('G40-8 追问等满上限返回 answered=false，并说清卡片仍然有效', () => {
-      assert.equal(askOutcome.answered, false)
+    check('G40-8 追问等满上限返回空 answers，并说清卡片仍然有效', () => {
+      assert.deepEqual(askOutcome.answers, [])
       assert.equal(askOutcome.waitReason, 'timeout')
-      assert.match(askOutcome.reason, /等待超时/)
-      assert.match(askOutcome.reason, /追问卡片仍留在工作台/)
+      assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /等待超时/)
+      assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /追问卡片仍留在工作台/)
       assert.match(String(questionId), /^q_[0-9a-f]{8}$/)
     })
     const viewAfterTimeout = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
@@ -6109,12 +6133,12 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(viewAfterTimeout.grill.pending.id, questionId)
       assert.equal(viewAfterTimeout.grill.awaiting, false)
     })
-    const late = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, choiceIndex: 1 } })
+    const late = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['每条流程各自配'] } })
     check('G40-10 超时之后点选照样落盘：答案进 grill.answered，卡片收起', () => {
       assert.equal(late.status, 200, JSON.stringify(late.body))
       assert.equal(flow.grill.answered.length, 1)
       assert.equal(flow.grill.answered[0].questionId, questionId)
-      assert.equal(flow.grill.answered[0].choice, '每条流程各自配')
+      assert.deepEqual(flow.grill.answered[0].selected, ['每条流程各自配'])
       assert.equal(flow.grill.pending, null)
       assert.equal(late.body.grill.pending, null)
       assert.equal(late.body.grill.answeredCount, 1)
@@ -6130,7 +6154,7 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     })
     const beforeRetry = storedSnapshot(ws, flow.id)
     const auditBeforeRetry = g40Events(ws)
-    const retry = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, choiceIndex: 1 } })
+    const retry = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['每条流程各自配'] } })
     check('G40-12 精确重试返回 200，保留原答案且不重复写审计或唤醒', () => {
       assert.equal(retry.status, 200, JSON.stringify(retry.body))
       assert.equal(retry.body.grill.answeredCount, 1)
@@ -6138,7 +6162,7 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.deepEqual(g40Events(ws), auditBeforeRetry)
       assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 1)
     })
-    const again = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, choiceIndex: 0 } })
+    const again = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['工作区配置'] } })
     check('G40-12 同一题号改选被拒，不重复写记录也不重复唤醒', () => {
       assert.equal(again.status, 409)
       assert.match(again.body.error, /已经处理过/)
@@ -6173,26 +6197,28 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     const firstOutcome = await keepAlive(first)
     check('G08 并发追问：被取代的旧调用不清掉后发起的新卡片', () => {
       assert.notEqual(secondId, firstId)
-      assert.equal(firstOutcome.answered, false)
+      assert.deepEqual(firstOutcome.answers, [])
       assert.equal(firstOutcome.waitReason, 'superseded')
       assert.equal(service.get(sid).grill.pending.id, secondId, '新卡片必须还在')
     })
-    const stale = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: firstId, choiceIndex: 0 } })
+    const stale = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: firstId, selected: ['续期'] } })
     check('G08 并发追问：拿旧题号回答被拒，新卡片不受影响', () => {
       assert.equal(stale.status, 409)
       assert.match(stale.body.error, /已经换掉了/)
       assert.equal(service.get(sid).grill.pending.id, secondId)
       assert.equal(service.get(sid).grill.answered.length, 0)
     })
-    const fresh = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, choiceIndex: 1 } })
+    const fresh = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['不写'] } })
     check('G08 并发追问：新题号正常作答并收起卡片', () => {
       assert.equal(fresh.status, 200, JSON.stringify(fresh.body))
       assert.equal(service.get(sid).grill.pending, null)
     })
     const secondOutcome = await keepAlive(second)
     check('G08 并发追问：新调用拿到的是自己那一问的答案', () => {
-      assert.equal(secondOutcome.answered, true)
-      assert.equal(secondOutcome.choice, '不写')
+      assert.deepEqual(secondOutcome.answers, [{
+        id: secondId, question: '第二问：续期要不要写审计日志？', selected: ['不写'], custom: '',
+      }])
+      assert.equal(secondOutcome.waitReason, '')
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
@@ -6276,13 +6302,13 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     })
     // 用户点选路径：notify 必须叫醒「现在挂着的那次等待」（second），而不是别的。
     await tick()
-    const notified = service.gates.notify(sid, { type: 'decision', decision: 'answer', choiceIndex: 0 }, 'answer')
+    const notified = service.gates.notify(sid, { type: 'decision', decision: 'answer', selected: ['A'] }, 'answer')
     const delivered = await keepAlive(second)
     check('G40-19 用户回答只唤醒当前那次等待，被取代的旧调用不会被误唤醒', () => {
       assert.equal(notified, 'delivered', 'notify 必须命中还挂着的等待器')
       // gates.wait 交出的是投递原值（归一化在 awaitGate 里做），这里直接看投递内容。
       assert.equal(delivered.decision, 'answer')
-      assert.equal(delivered.choiceIndex, 0)
+      assert.deepEqual(delivered.selected, ['A'])
       assert.equal(firstOutcome !== delivered, true, '两次等待必须解析成不同的结果对象')
       assert.equal(service.gates.has(sid), false)
     })
@@ -6301,7 +6327,7 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     await tick()
     check('G08 notify 带错题号时不唤醒，等待器仍在', () => {
       assert.equal(
-        service.gates.notify(sid, { type: 'decision', decision: 'answer', choiceIndex: 0 }, 'answer', 'q_bbbb2222'),
+        service.gates.notify(sid, { type: 'decision', decision: 'answer', selected: ['A'] }, 'answer', 'q_bbbb2222'),
         'kind-mismatch',
         '有等待器但题号对不上，必须报冲突而不是假装没人等',
       )
@@ -6309,13 +6335,13 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     })
     check('G08 notify 题号匹配时正常唤醒', () => {
       assert.equal(
-        service.gates.notify(sid, { type: 'decision', decision: 'answer', choiceIndex: 1 }, 'answer', 'q_aaaa1111'),
+        service.gates.notify(sid, { type: 'decision', decision: 'answer', selected: ['B'] }, 'answer', 'q_aaaa1111'),
         'delivered',
       )
       assert.equal(service.gates.has(sid), false)
     })
     const outcome = await keepAlive(waiting)
-    check('G08 被唤醒的等待器拿到的是自己那一问的答案', () => assert.equal(outcome.choiceIndex, 1))
+    check('G08 被唤醒的等待器拿到的是自己那一问的答案', () => assert.deepEqual(outcome.selected, ['B']))
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 

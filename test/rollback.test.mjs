@@ -287,13 +287,14 @@ test('N19 · S1 改需求开启新轮，保留已答追问和旧 gateId 回执',
   const cwd = mkdtempSync(join(tmpdir(), 'flowgate-n19-doc-'))
   try {
     const flow = createFlow({ sessionId: 'n19-doc', cwd, preset: 'strict' })
-    flow.grill = { pending: { id: 'pending', round: 1 }, answered: [{ questionId: 'answered', choice: '保留' }] }
+    const answer = { questionId: 'answered', stage: 'S1', round: 1, question: '是否保留？', selected: ['保留'], custom: '' }
+    flow.grill = { pending: { id: 'pending', stage: 'S1', round: 1 }, answered: [answer] }
     flow.doc.at = new Date().toISOString()
     const old = markGateRequested(flow, 'doc')
     decideDoc({}, flow, flow.sessionId, 'revise', { revisionNote: '修改范围' })
     assert.equal(stageRoundOf(flow, 'S1'), 2)
     assert.equal(flow.grill.pending, null)
-    assert.deepEqual(flow.grill.answered, [{ questionId: 'answered', choice: '保留' }])
+    assert.deepEqual(flow.grill.answered, [answer])
     assert.equal(flow.gateReceipts[old.id].round, 1)
     assert.match(gateReceiptOf(flow, old.id).message, /修改范围/)
     const restored = repairFlow({ ...flow, grill: { ...flow.grill, pending: { id: 'pending', round: 1 } }, gateBlockers: { stage: 'S1', round: 1, items: ['旧轮'] } })

@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "flowgate_ask",
-      "descriptionHead": "在工作台里提出一个决策问题，等用户在卡片上点选后返回答案。",
+      "descriptionHead": "可在流程的任意阶段提出一个决策问题，等用户在工作台的卡片上作答。",
       "parameters": {
         "type": "object",
         "required": [
@@ -17,6 +17,9 @@
           "context": {
             "type": "string"
           },
+          "multi_select": {
+            "type": "boolean"
+          },
           "options": {
             "type": "array",
             "items": {
@@ -27,6 +30,9 @@
               ],
               "additionalProperties": false,
               "properties": {
+                "is_recommended": {
+                  "type": "boolean"
+                },
                 "label": {
                   "type": "string"
                 },
@@ -38,34 +44,46 @@
           },
           "question": {
             "type": "string"
-          },
-          "recommended": {
-            "type": "number"
           }
         }
       },
       "output": {
         "type": "object",
         "required": [
-          "answered",
-          "choice",
-          "custom",
-          "reason",
+          "answers",
           "waitReason"
         ],
         "additionalProperties": false,
         "properties": {
-          "answered": {
-            "type": "boolean"
-          },
-          "choice": {
-            "type": "string"
-          },
-          "custom": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "custom",
+                "id",
+                "question",
+                "selected"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "custom": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                },
+                "selected": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           },
           "waitReason": {
             "type": "string"

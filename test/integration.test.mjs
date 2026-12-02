@@ -412,22 +412,38 @@ await check('S1 同 cwd 独立顶层会话及其子代理放行', async () => {
   }
 })
 
-await check('追问卡片挂起，用户点选项后工具返回答案', async () => {
+const assertWorkbenchAnswer = async (stage, { multi_select = false, selected = ['返回 401'] } = {}) => {
+  const question = '过期后是返回 401 还是静默续期？'
   const pending = within(call('flowgate_ask', {
-    question: '过期后是返回 401 还是静默续期？',
-    options: [{ label: '返回 401', tradeoff: '客户端能明确提示重新登录' }, { label: '静默续期', tradeoff: '体验好但会掩盖会话失效' }],
-    recommended: 0,
-  }), 'flowgate_ask')
+    question,
+    options: [
+      { label: '返回 401', tradeoff: '客户端能明确提示重新登录', is_recommended: true },
+      { label: '静默续期', tradeoff: '体验好但会掩盖会话失效' },
+    ],
+    multi_select,
+  }), 'flowgate_ask ' + stage)
   await tick()
   const view = await getState()
-  assert.equal(view.grill.pending.question, '过期后是返回 401 还是静默续期？')
+  assert.equal(view.stage, stage)
+  const card = view.grill.pending
+  assert.equal(card.question, question)
+  assert.equal(card.stage, stage)
+  assert.equal(card.multiSelect, multi_select)
+  assert.equal(card.options[0].label, '返回 401')
+  assert.equal(card.options[0].is_recommended, true)
   assert.equal(view.waitingKind, 'answer')
   assert.equal(view.waiting, true)
-  const res = await post({ sessionId: SESSION, action: 'answer', payload: { questionId: view.grill.pending.id, choiceIndex: 0 } })
-  assert.equal(res.status, 200)
-  const value = await pending
-  assert.equal(value.answered, true)
-  assert.equal(value.choice, '返回 401')
+  const res = await post({ sessionId: SESSION, action: 'answer', payload: { questionId: card.id, selected } })
+  assert.equal(res.status, 200, JSON.stringify(res.data))
+  assert.equal(res.data.stage, stage)
+  assert.deepEqual(await pending, {
+    answers: [{ id: card.id, question, selected, custom: '' }], waitReason: '',
+  })
+}
+
+await check('S1 追问卡片挂起，用户点选项后工具返回答案', async () => {
+  await assertWorkbenchAnswer('S1')
+  assert.equal((await getState()).grill.pending, null)
 })
 
 await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () => {
@@ -468,6 +484,11 @@ await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () 
   assert.deepEqual(view.doc.grill.openQuestions, [])
   assert.deepEqual(view.doc.grill.blockers, [])
   assert.deepEqual(view.scope.files, ['src/auth/session.ts'])
+})
+
+await check('S2 工作台可提交多选答案', async () => {
+  await assertWorkbenchAnswer('S2', { multi_select: true, selected: ['返回 401', '静默续期'] })
+  assert.equal((await getState()).grill.pending, null)
 })
 
 await check('S2 无关会话或不完整父链放行，不污染所属流程台账', async () => {
@@ -839,6 +860,11 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(view.devChanges.added, 3)
 })
 
+await check('S3 工作台可提交单选答案', async () => {
+  await assertWorkbenchAnswer('S3')
+  assert.equal((await getState()).grill.pending, null)
+})
+
 await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4', async () => {
   const pending = within(call('flowgate_review', {
     angles: [{
@@ -920,6 +946,11 @@ await check('评审阻塞时仅允许当前报告的显式风险接受进入 S4'
   const events = readEvents(CWD).events
   assert.equal(events.filter((event) => event.type === 'gate.risk_accepted' && event.detail.stage === 'S3' && !('reason' in event.detail)).length, 1)
   assert.ok(!events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
+})
+
+await check('S4 工作台可提交单选答案', async () => {
+  await assertWorkbenchAnswer('S4')
+  assert.equal((await getState()).grill.pending, null)
 })
 
 await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结束', async () => {

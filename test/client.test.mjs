@@ -1638,10 +1638,9 @@ const HubPanelIcon = componentOf('sidebar.panellist')
         question: '过期判定用滑动窗口还是绝对时间？',
         context: '影响是否需要额外的活动时间戳字段。',
         options: [
-          { label: '滑动窗口', tradeoff: '语义更贴近“30 分钟未活动”，需要多存一个时间戳。' },
+          { label: '滑动窗口', is_recommended: true, tradeoff: '语义更贴近“30 分钟未活动”，需要多存一个时间戳。' },
           { label: '绝对时间', tradeoff: '实现最省，但与需求描述不一致。' },
         ],
-        recommended: 0,
         allowCustom: true,
         at: '2026-11-17T09:10:00Z',
       },
@@ -1666,7 +1665,8 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     const first = buttonByText(tree, '滑动窗口')
     assert.ok(flat(first).includes('滑动窗口'))
     assert.ok(flat(first).includes('推荐'))
-    assert.ok(first.props.className.includes('rec'))
+    assert.equal(flat(nodeByClass(first, 'fg-badge info')), '推荐')
+    assert.equal(flat(nodeByClass(first, 'fg-opt-label')), '滑动窗口')
   })
 
   await check('点选项即提交，不需要键盘输入', async () => {
@@ -1675,7 +1675,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.equal(posted[0].action, 'answer')
     // 答案必须自带题号：卡片是轮询刷新的，提交时不带题号就无法证明答的是哪一问。
     assert.equal(posted[0].payload.questionId, 'q_1')
-    assert.equal(posted[0].payload.choiceIndex, 0)
+    assert.deepEqual(posted[0].payload.selected, ['滑动窗口'])
     assert.equal(posted[0].payload.customText, '')
   })
 
@@ -1727,7 +1727,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       assert.equal(await pressKey(customArea(), modifiers), 1)
       assert.equal(posted.length, before + 1)
       assert.equal(posted.at(-1).action, 'answer')
-      assert.deepEqual(posted.at(-1).payload, { questionId: 'q_1', choiceIndex: -1, customText: '第一行方案\n第二行说明' })
+      assert.deepEqual(posted.at(-1).payload, { questionId: 'q_1', selected: [], customText: '第一行方案\n第二行说明' })
     })
   }
   await check('自定义答案按钮也提交完整多行内容', async () => {
@@ -1735,7 +1735,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     await changeValue(customArea(), '按钮提交\n保留换行')
     await click(buttonByText(renderer.toJSON(), '提交答案'))
     assert.equal(posted.length, before + 1)
-    assert.deepEqual(posted.at(-1).payload, { questionId: 'q_1', choiceIndex: -1, customText: '按钮提交\n保留换行' })
+    assert.deepEqual(posted.at(-1).payload, { questionId: 'q_1', selected: [], customText: '按钮提交\n保留换行' })
   })
   await check('提交未完成时拦截同一轮快捷键与选项的重复提交', async () => {
     const originalFetch = globalThis.fetch
@@ -5519,10 +5519,9 @@ function grillView(patch = {}) {
         question: '点选快捷答案后要不要再留一条用户发言？',
         context: '只影响会话记录，不影响流程推进。',
         options: [
-          { label: '不用额外发消息，点一下即答', tradeoff: '不引入「发送用户消息」依赖' },
+          { label: '不用额外发消息，点一下即答', is_recommended: true, tradeoff: '不引入「发送用户消息」依赖' },
           { label: '顺带发一条用户发言', tradeoff: '会话里留下这次选择' },
         ],
-        recommended: 0,
         allowCustom: true,
         at: '2026-11-21T10:00:00Z',
       },
@@ -5534,7 +5533,7 @@ function grillView(patch = {}) {
 }
 
 function answerButtons(tree) {
-  const opts = nodeByClass(tree, 'fg-hint-answer-opts')
+  const opts = nodeByClass(tree, 'fg-hint-answer-opts') || nodeByClass(tree, 'fg-hint-answer-opts fg-hint-answer-opts-multi')
   return opts ? buttons(opts) : []
 }
 
@@ -5546,11 +5545,12 @@ await check('阶段提示：S1 决策问题在 dock 里直接作答，选项与�
   assert.match(flat(box), /问：点选快捷答案后要不要再留一条用户发言？/)
   assert.match(flat(box), /只影响会话记录，不影响流程推进。/)
   const opts = answerButtons(tree)
-  // 每个选项按钮里两行：标签（带推荐后缀）与取舍说明，标签文案只取第一行。
-  assert.deepEqual(opts.map((node) => flat(nodeByClass(node, 'fg-hint-answer-opt-label'))), ['不用额外发消息，点一下即答（推荐）', '顺带发一条用户发言'])
-  assert.ok(opts[0].props.className.includes('fg-hint-btn-primary'), '推荐项用主色')
+  // 每个选项按钮里两行：标签（独立推荐徽标）与取舍说明，标签文案只取第一行。
+  assert.deepEqual(opts.map((node) => flat(nodeByClass(node, 'fg-hint-answer-opt-label'))), ['不用额外发消息，点一下即答', '顺带发一条用户发言'])
+  assert.equal(flat(nodeByClass(opts[0], 'fg-badge info')), '推荐')
+  assert.equal(opts[0].props['aria-pressed'], undefined, '推荐只增加徽标')
   // 取舍说明直接排在选项下面：触屏、键盘与读屏都拿得到，不靠悬停。
-  assert.equal(flat(nodeByClass(opts[0], 'fg-hint-answer-opt-label')), '不用额外发消息，点一下即答（推荐）')
+  assert.equal(flat(nodeByClass(opts[0], 'fg-hint-answer-opt-label')), '不用额外发消息，点一下即答')
   assert.equal(flat(nodeByClass(opts[0], 'fg-hint-answer-opt-note')), '不引入「发送用户消息」依赖', '取舍说明可见')
   assert.equal(opts[0].props.title, undefined, '取舍不再只挂在 title 上')
   // 回答区独占一行：流转按钮组仍然是原来那一个（S1 未交文档时只剩放弃）。
@@ -5564,7 +5564,7 @@ await check('阶段提示：点一下快捷答案只投递一次 answer', async 
   await click(answerButtons(renderer.toJSON())[1])
   assert.equal(posted.length, 1, '一次点击只投递一条请求')
   assert.equal(posted[0].action, 'answer')
-  assert.deepEqual(posted[0].payload, { questionId: 'q_dock_1', choiceIndex: 1, customText: '' })
+  assert.deepEqual(posted[0].payload, { questionId: 'q_dock_1', selected: ['顺带发一条用户发言'], customText: '' })
 })
 
 await check('阶段提示：自定义答案 Ctrl+Enter 与按钮同源，禁用时不出现入口', async () => {
@@ -5578,7 +5578,7 @@ await check('阶段提示：自定义答案 Ctrl+Enter 与按钮同源，禁用�
   assert.equal(buttonByText(renderer.toJSON(), '提交答案').props.disabled, false)
   assert.equal(await pressKey(input, { ctrlKey: true }), 1, 'Ctrl+Enter 要吞掉默认换行')
   assert.equal(posted.length, 1)
-  assert.deepEqual(posted[0].payload, { questionId: 'q_dock_1', choiceIndex: -1, customText: '按我的方案来' })
+  assert.deepEqual(posted[0].payload, { questionId: 'q_dock_1', selected: [], customText: '按我的方案来' })
   // allowCustom === false：自定义入口完全不出现。
   const base = grillView()
   currentView = grillView({ grill: { ...base.grill, pending: { ...base.grill.pending, allowCustom: false } } })
@@ -5757,14 +5757,108 @@ await check('当前流程的详情仍可操作门禁（历史只读不影响正�
   assert.ok(!text.includes('这条流程已不在当前会话上'))
 })
 
-await check('阶段提示：推荐标记只追加一次，标签里不再自带', async () => {
+await check('双入口：S2 至 S4 都按问题所属阶段展示和答题', async () => {
+  const stageLabels = { S2: '开发', S3: '评审', S4: '测试' }
+  for (const [stage, label] of Object.entries(stageLabels)) {
+    // 当前阶段和问题阶段特意使用不同值，以确保徽标消费问题自己的字段。
+    const nextStage = { S2: 'S3', S3: 'S4', S4: 'S2' }[stage]
+    const pending = { id: 'q-' + stage, stage, question: '确认发布范围？', options: [{ label: '只发文档' }, { label: '一起发' }] }
+    currentView = baseView(nextStage, { grill: { pending, awaiting: true, answeredCount: 0 }, waiting: true, waitingKind: 'answer' })
+    const sessionId = 'answer-stage-' + (++seq)
+    const panel = await render(FlowDetail, { sessionId }, false)
+    const dock = await render(stageHint, { session: { sessionId } }, false)
+    try {
+      posted = []
+      for (const renderer of [panel, dock]) {
+        const tree = renderer.toJSON()
+        assert.ok(findTags(tree, 'span').some((node) => node.props?.className === 'fg-badge info' && flat(node) === stage + ' ' + label))
+        await click(buttonByText(tree, '只发文档'))
+      }
+      assert.deepEqual(posted.map((entry) => entry.payload), [
+        { questionId: pending.id, selected: ['只发文档'], customText: '' },
+        { questionId: pending.id, selected: ['只发文档'], customText: '' },
+      ])
+    } finally {
+      await act(async () => { panel.unmount(); dock.unmount() })
+    }
+  }
+})
+
+await check('双入口：多选只切换，单独提交；选项、自定义与换题状态隔离', async () => {
+  const pending = { id: 'q-multi', stage: 'S3', question: '选择要保留的范围', multiSelect: true, allowCustom: true,
+    options: [{ label: 'Alpha' }, { label: 'Beta', is_recommended: true }, { label: 'Gamma' }] }
+  const viewOf = (question) => baseView('S3', { grill: { pending: question, awaiting: true, answeredCount: 0 } })
+  for (const entry of [FlowDetail, stageHint]) {
+    currentView = viewOf(pending)
+    const sessionId = 'answer-multi-' + (++seq)
+    const isDock = entry === stageHint
+    const renderer = await render(entry, isDock ? { session: { sessionId } } : { sessionId }, false)
+    const button = (text) => buttonByText(renderer.toJSON(), text)
+    const selected = () => ['Alpha', 'Beta', 'Gamma'].map((label) => button(label).props['aria-pressed'])
+    const submitChoices = (count) => button(isDock ? '提交（' + count + '）' : '提交选择（已选 ' + count + ' 项）')
+    const input = () => findTags(renderer.toJSON(), 'textarea').find((node) => node.props['aria-label'] === '自定义答案')
+    const customButton = isDock ? '其他答案…' : '自定义答案'
+    try {
+      posted = []
+      assert.deepEqual(selected(), [false, false, false], '推荐项也不预选')
+      assert.equal(flat(nodeByClass(button('Beta'), 'fg-badge info')), '推荐')
+      assert.equal(nodeByClass(button('Alpha'), 'fg-badge info'), null)
+      assert.equal(submitChoices(0).props.disabled, true)
+      assert.equal(flat(renderer.toJSON()).includes('至少选 1 项'), !isDock)
+      if (isDock) {
+        const row = nodeByClass(renderer.toJSON(), 'fg-hint-answer-choice-row')
+        const scroller = nodeByClass(row, 'fg-hint-answer-opts fg-hint-answer-opts-multi')
+        assert.equal(buttons(scroller).length, 3)
+        assert.equal(buttons(scroller).some((node) => flat(node) === '提交（0）'), false)
+        assert.ok(nodeByClass(row, 'fg-hint-btn fg-hint-btn-primary fg-hint-answer-send'))
+      }
+      await click(button('Alpha'))
+      await click(button('Beta'))
+      await click(button('Alpha'))
+      await click(button('Gamma'))
+      assert.deepEqual(selected(), [false, true, true])
+      assert.equal(posted.length, 0, '切换选项不投递')
+      assert.equal(flat(renderer.toJSON()).includes('至少选 1 项'), false)
+      await click(submitChoices(2))
+      assert.deepEqual(posted.at(-1).payload, { questionId: 'q-multi', selected: ['Beta', 'Gamma'], customText: '' })
+
+      await click(button(customButton))
+      assert.deepEqual(selected(), [false, false, false], '进入自定义清空选项')
+      await changeValue(input(), '上一种答法')
+      await click(button('Alpha'))
+      assert.equal(input(), undefined, '点击选项收起自定义')
+      assert.deepEqual(selected(), [true, false, false])
+      await click(button(customButton))
+      assert.equal(input().props.value, '', '选项模式清空自定义草稿')
+      await changeValue(input(), ' 自定义方案 ')
+      assert.equal(await pressKey(input(), { ctrlKey: true, nativeEvent: { isComposing: true } }), 0)
+      assert.equal(await pressKey(input(), { ctrlKey: true }), 1)
+      assert.deepEqual(posted.at(-1).payload, { questionId: 'q-multi', selected: [], customText: '自定义方案' })
+
+      await click(button('Gamma'))
+      currentView = viewOf({ ...pending, id: 'q-next' })
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
+      assert.deepEqual(selected(), [false, false, false], '新题即使选项相同也从空选择开始')
+      assert.equal(input(), undefined)
+      assert.equal(submitChoices(0).props.disabled, true)
+      await click(button(customButton))
+      assert.equal(input().props.value, '', '新题草稿从空文本开始')
+      await click(button('Alpha'))
+      await click(submitChoices(1))
+      assert.deepEqual(posted.at(-1).payload, { questionId: 'q-next', selected: ['Alpha'], customText: '' })
+    } finally {
+      await act(async () => { renderer.unmount() })
+    }
+  }
+})
+
+await check('阶段提示：只有 is_recommended 为真才展示推荐徽标', async () => {
   currentView = grillView({
     grill: {
       pending: {
         id: 'q_dock_recommend',
         question: '选哪个方案？',
-        options: [{ label: '方案A' }, { label: '方案B' }],
-        recommended: 0,
+        options: [{ label: '方案A' }, { label: '方案B', is_recommended: true }],
         allowCustom: false,
         at: '2026-11-21T10:00:00Z',
       },
@@ -5774,9 +5868,10 @@ await check('阶段提示：推荐标记只追加一次，标签里不再自带'
   })
   const tree = (await render(stageHint, {})).toJSON()
   const labels = answerButtons(tree).map((node) => flat(nodeByClass(node, 'fg-hint-answer-opt-label')))
-  assert.deepEqual(labels, ['方案A（推荐）', '方案B'])
-  // 「（推荐）」只有一个来源：渲染层按 recommended 追加，标签文本原样透传。
-  assert.equal(labels.join('').split('（推荐）').length - 1, 1)
+  assert.deepEqual(labels, ['方案A', '方案B'])
+  const [first, second] = answerButtons(tree)
+  assert.equal(nodeByClass(first, 'fg-badge info'), null)
+  assert.equal(flat(nodeByClass(second, 'fg-badge info')), '推荐')
 })
 
 {
@@ -5787,8 +5882,7 @@ await check('阶段提示：推荐标记只追加一次，标签里不再自带'
       pending: {
         id: 'q_card_recommend',
         question: '选哪个方案？',
-        options: [{ label: '方案A', tradeoff: '改动最小' }, { label: '方案B' }],
-        recommended: 0,
+        options: [{ label: '方案A', tradeoff: '改动最小', is_recommended: true }, { label: '方案B' }],
         allowCustom: false,
         at: '2026-11-21T10:00:00Z',
       },
@@ -5797,28 +5891,28 @@ await check('阶段提示：推荐标记只追加一次，标签里不再自带'
     },
   })
   const renderer = await render(FlowDetail, {})
-  await check('工作台拍板卡片：推荐标记是标签后缀，不再是独立徽标', () => {
+  await check('工作台拍板卡片：推荐用独立徽标，原始标签透传', () => {
     const tree = renderer.toJSON()
     const opt = buttonByText(tree, '方案A')
-    assert.equal(flat(nodeByClass(opt, 'fg-opt-label')), '方案A（推荐）')
-    // 卡片标题里还有一个「S1 需求分析」徽标，所以只在选项按钮内部断言。
-    const badges = findTags(opt, 'span').filter((node) => String(node.props?.className || '').includes('fg-badge'))
-    assert.equal(badges.length, 0, '推荐项按钮内不应再有徽标')
+    assert.equal(flat(nodeByClass(opt, 'fg-opt-label')), '方案A')
+    assert.equal(flat(nodeByClass(opt, 'fg-badge info')), '推荐')
+    assert.equal(nodeByClass(buttonByText(tree, '方案B'), 'fg-badge info'), null)
   })
   await act(async () => { renderer.unmount() })
 }
 
-await check('阶段提示：回答区选项在任何视口都竖排、整行铺满（样式契约）', async () => {
+await check('阶段提示：单选纵向铺开，多选独立滚动（样式契约）', async () => {
   const css = styleNodes[0].textContent
   assert.match(css, /\.fg-hint-answer \{[^}]*grid-column: 1 \/ -1;[^}]*display: flex;[^}]*flex-wrap: wrap;/)
-  // 选项一律竖排：宽屏下也不并排，否则又会出现「一行两个、第二行一个」。
+  // 单选纵向，多选横向滚动，提交按钮固定在滚动区外。
   assert.match(css, /\.fg-hint-answer-opts \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*width: 100%;/)
   assert.match(css, /\.fg-hint-answer-opts > button \{[^}]*text-align: left;[^}]*width: 100%;/)
-  // 横向并排的来源就是 flex-wrap：选项容器里不许再出现它。
+  assert.match(css, /\.fg-hint-answer-opts-multi \{[^}]*flex-direction: row;[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/)
+  assert.match(css, /\.fg-hint-answer-send \{[^}]*flex: none;/)
   const optsRule = css.match(/\.fg-hint-answer-opts \{[^}]*\}/)
   assert.ok(optsRule, '样式里必须有 .fg-hint-answer-opts 规则')
   assert.doesNotMatch(optsRule[0], /flex-wrap: wrap/, '选项容器不能靠 flex-wrap 换行：' + optsRule[0])
-  // 窄屏不再单独声明：竖排已是基础规则，宽窄屏行为一致。
+  // 基础布局在窄屏继续适用。
   const narrow = css.match(/@media \(max-width: 640px\) \{[\s\S]*?\n\}/)
   assert.ok(narrow, '样式里必须有窄屏媒体查询')
   assert.doesNotMatch(narrow[0], /\.fg-hint-answer-opts/, '窄屏媒体查询不再重复声明选项布局：' + narrow[0])

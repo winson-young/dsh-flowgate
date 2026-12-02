@@ -26,6 +26,7 @@ const testSuites = [
   // 按文件存在与否接入：runner 的夹具只复制 scripts/ 与 lib/、没有 test/，
   // 硬接会让那个回归测试的汇总多出一套必挂的 contract。
   ...conditional('test/contract-baseline.test.mjs', ['contract', 'test:contract', tap]),
+  ...conditional('test/ask.test.mjs', ['ask', 'test:ask', tap]),
   ['provenance', 'test:provenance', tap],
   ['acceptance', 'test:acceptance', tap],
   // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
