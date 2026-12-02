@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { run } from 'node:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,18 @@ import { apply } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
 import { dataRoot, readEvents } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
+
+// 在当前进程运行真实夹具断言。交件里的 command 用于校验冻结范围的报告契约。
+async function runAcceptanceFixture(cwd) {
+  const tests = run({ files: [join(cwd, 'test', 'app.test.mjs')], isolation: 'none' })
+  let summary
+  for await (const event of tests) {
+    if (event.type === 'test:fail') assert.fail(event.data.details.error)
+    if (event.type === 'test:summary') summary = event.data
+  }
+  assert.ok(summary?.success && summary.counts.passed > 0, '验收夹具必须实际通过')
+  return 0
+}
 
 // ---------------------------------------------------------------------------
 // 门禁模式：auto 没有阻塞项就放行，manual 每一步都等确认。
@@ -665,13 +677,11 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
     }
 
     const command = 'node --test test/app.test.mjs'
-    const execution = spawnSync(process.execPath, ['--test', 'test/app.test.mjs'], { cwd, encoding: 'utf8', timeout: 5000 })
-    assert.ifError(execution.error)
-    assert.equal(execution.status, 0, execution.stdout + execution.stderr)
+    const exitCode = await runAcceptanceFixture(cwd)
     const { directions } = await state()
     const { after: closed } = await sign('S4', 'flowgate_test', {
       directions: directions.map(({ id, name, pointPlan }) => ({ id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })) })),
-      acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command, exitCode: execution.status,
+      acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command, exitCode,
         citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 4' }] }],
     }, 'gate', { decision: 'pass' }, 'pass')
     assert.equal(closed.finished, true)
@@ -843,9 +853,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     }, 'gate', { decision: 'pass' }, 'pass')
     assert.equal(reviewed.after.stage, 'S4')
     const command = 'node --test test/app.test.mjs'
-    const execution = spawnSync(process.execPath, ['--test', 'test/app.test.mjs'], { cwd, encoding: 'utf8', timeout: 5000 })
-    assert.ifError(execution.error)
-    assert.equal(execution.status, 0, execution.stdout + execution.stderr)
+    const exitCode = await runAcceptanceFixture(cwd)
     const citations = [{ file: 'src/app.js', line: 1, anchor: 'export const value = 3' }]
     const { after: closed } = await sign('S4', 'flowgate_test', {
       directions: reviewed.after.directions.map(({ id, name, pointPlan }) => ({
@@ -853,7 +861,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
       })),
       acceptance: [
         { ac: 'AC-1', method: 'manual', status: 'pass', citations, summary: '回退后手动签收返回 409，旧门禁等待返回 stale。' },
-        { ac: 'AC-2', method: 'unit', status: 'pass', citations, command, exitCode: execution.status },
+        { ac: 'AC-2', method: 'unit', status: 'pass', citations, command, exitCode },
         { ac: 'AC-3', method: 'manual', status: 'pass', citations, summary: '两种模式拒绝原因相同，后续手动重交正常推进。' },
       ],
     }, 'gate', { decision: 'pass' }, 'pass')
