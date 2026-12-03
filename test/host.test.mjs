@@ -1459,6 +1459,8 @@ check('结项时生成独立证据文件并记录账本和 diff 摘要', () => {
   assert.equal(evidence.acceptance.source, 'closure')
   assert.deepEqual(evidence.acceptance.counts, finalState.body.acceptance.counts)
   assert.ok(Array.isArray(evidence.diff?.files))
+  // G64：能确认工作目录的流程不写这一位，别把正常流程也标成没核验过。
+  assert.equal(Object.hasOwn(evidence, 'rootUnverified'), false)
 })
 check('AC6 流程结束后视图不再有授权字段', () => {
   assert.equal('shellGrant' in finalState.body, false)
@@ -7432,6 +7434,45 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   } finally {
     rmSync(rootDir, { recursive: true, force: true })
     rmSync(otherDir, { recursive: true, force: true })
+  }
+}
+
+// ---------------------------------------------------------------------------
+// G64：探测不到工作目录时，流程根只是会话绑定值，不能装成核验过
+//
+// G54 靠「会话绑定目录 = Agent 实际目录」保证流程根没跑偏，可这一步要问宿主；
+// 问不到时只能当「不知道」。不知道不是一致：启动照常放行（宿主抖一下不该卡住
+// 整条流程），但回执、状态与结项证据都必须写明这次没核验，否则事后复盘会以为
+// 这条流程的根被核对过。
+// ---------------------------------------------------------------------------
+{
+  const rootDir = mkdtempSync(join(tmpdir(), 'flowgate-g64-'))
+  try {
+    const unknown = makeHost(rootDir, 'g64-unknown', {
+      workingDirectory: { ensure: async () => { throw new Error('宿主未能报告工作目录') } },
+    })
+    const started = await unknown.tool('flowgate_start', { title: '探测不到工作目录', preset: 'fast' })
+    check('G64-1 探测失败不阻止启动，回执说明这次未核验', () => {
+      assert.equal(started.cwd, rootDir)
+      assert.match(started.message, /没能确认你此刻的工作目录/)
+      assert.match(started.message, /结项证据会如实记下这次未核验/)
+    })
+    const unknownStatus = await unknown.tool('flowgate_status', {})
+    check('G64-2 status 念出未核验，而不是装作两者一致', () => {
+      assert.match(unknownStatus.summary, /两者是否一致未经核验/)
+      assert.equal(currentService().get('g64-unknown')?.rootUnverified, true)
+    })
+
+    // 探测恢复后新建的流程不该继承这一位：不知道与知道是两件事，不能粘在目录上。
+    const known = makeHost(rootDir, 'g64-known')
+    await known.tool('flowgate_start', { title: '能确认工作目录', preset: 'fast' })
+    const knownStatus = await known.tool('flowgate_status', {})
+    check('G64-3 探测正常时不写未核验，状态也不给这条提示', () => {
+      assert.equal(currentService().get('g64-known')?.rootUnverified, false)
+      assert.equal(knownStatus.summary.includes('未经核验'), false)
+    })
+  } finally {
+    rmSync(rootDir, { recursive: true, force: true })
   }
 }
 
