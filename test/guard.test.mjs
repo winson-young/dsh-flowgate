@@ -444,20 +444,47 @@ test('AC-6 working_directory 只能在流程根之内换目录', (t) => {
   }
 })
 
-test('AC-5 / AC-6 按实际目录拒绝不一致的目录别名', (t) => {
+test('AC-5 / AC-6 / G65 目录别名指向流程根内的同一目录，按实际落点判定', (t) => {
   const cwd = stageRoot(t)
   const alias = join(cwd, 'packages', 'alias')
-  symlinkSync(join(cwd, 'packages', 'web'), alias, process.platform === 'win32' ? 'junction' : 'dir')
+  const real = join(cwd, 'packages', 'web')
+  symlinkSync(real, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  const drop = (path) => {
+    if (process.platform === 'win32') rmdirSync(path)
+    else unlinkSync(path)
+  }
   try {
     for (const stage of ['S2', 'S4']) {
+      // 链接、junction、8.3 短名、盘符大小写都是同一个目录的写法。清单里写哪一种都算命中：
+      // 以前按「请求写法 ≠ 实际位置」直接拒，别名目录里的命令永远跑不了（G65）。
+      for (const listed of ['packages/alias', 'packages/web']) {
+        const flow = cmdFlow(cwd, stage, ['npm run build [' + listed + ']'])
+        assert.equal(scopeDenial(flow, 'working_directory', { cd: alias }), null, stage + '：换到别名目录不算越界')
+        assert.equal(shellDenial(flow, { command: 'npm run build', workdir: alias }), null, stage + '：别名目录里执行清单内命令')
+        const allowed = flow.events.filter((event) => event.type === 'shell.allowed').at(-1)
+        assert.equal(allowed.detail.dir, 'packages/web', '审计记实际位置，事后追责要能定位到真实目录')
+        assert.equal(allowed.detail.requestedDir, 'packages/alias', '审计同时记请求写法，两种写法才对得上账')
+        assert.match(allowed.detail.directoryAlias, /经链接或别名解析/)
+      }
+      // 差异不是拒绝理由，但清单外命令照样拒；拒绝回执要把两种写法都念出来。
       const flow = cmdFlow(cwd, stage, ['npm run build [packages/alias]'])
-      assert.match(scopeDenial(flow, 'working_directory', { cd: alias }), /实际位置与请求的路径不一致/)
-      assert.match(shellDenial(flow, { command: 'npm run build', workdir: alias }), /实际位置与请求的路径不一致/)
-      assert.equal(flow.events.at(-1).detail.cwd, realpathSync.native(join(cwd, 'packages', 'web')))
+      const denial = shellDenial(flow, { command: 'npm publish', workdir: alias })
+      assert.ok(denial, stage + '：清单外命令照样拒')
+      assert.match(denial, /执行目录：packages\/web/)
+      assert.match(denial, /经链接或别名解析/)
+    }
+    // 越界仍按「实际落在哪」判：别名指向流程根之外时，请求写法看着在根内也不算数。
+    const escape = join(cwd, 'packages', 'escape')
+    symlinkSync(tmpdir(), escape, process.platform === 'win32' ? 'junction' : 'dir')
+    try {
+      const flow = cmdFlow(cwd, 'S2', ['npm run build [packages/escape]'])
+      const outside = shellDenial(flow, { command: 'npm run build', workdir: escape })
+      assert.match(outside, /执行目录不在流程根目录之内/, '别名指向根外必须拒')
+    } finally {
+      drop(escape)
     }
   } finally {
-    if (process.platform === 'win32') rmdirSync(alias)
-    else unlinkSync(alias)
+    drop(alias)
   }
 })
 
