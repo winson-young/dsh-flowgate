@@ -313,6 +313,8 @@ function makeHost(options = {}) {
       await host.action('gate', { decision: 'pass' })
       await within(dev, '开发完成')
       if (stage === 'S4') {
+        // 判 pass 的角度要有本轮读取痕迹（G63）：夹具补一次守卫放行，用例验的是子代理与门禁。
+        await host.check('read', { file_path: 'src/auth/session.ts' })
         const review = host.call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] })
         await eventually(async () => (await host.state()).waitingKind === 'gate', '评审门禁')
         await host.action('gate', { decision: reviewDecision })

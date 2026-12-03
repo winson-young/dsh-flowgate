@@ -2289,6 +2289,10 @@ rmSync(cwd, { recursive: true, force: true })
   const early = await cx.request('/api/flowgate/state?sessionId=' + sid)
   assert.equal(early.body.stage, 'S2')
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
+  // 判 pass 的角度必须在本轮 S3 里留下读取痕迹（G63）。这里走一遍守卫的放行，
+  // 模拟 Agent 真的打开过那个文件：痕迹只认守卫看过的调用，报告自己说不算。
+  seedReviewSource(cwd)
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
   const reviewGate = await submit('flowgate_review', {
     angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
   })
@@ -2860,6 +2864,9 @@ rmSync(cwd, { recursive: true, force: true })
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
   await devCall
+  // 判 pass 的角度要有本轮读取痕迹（G63）：先走一遍守卫放行，模拟真的打开过文件。
+  seedReviewSource(cwd)
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
   const reviewSignal = new AbortController()
   const reviewCall = cx.tool(
     'flowgate_review',
@@ -3158,6 +3165,9 @@ for (const [kind, reason, expected] of [
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
   await devCall
+  // 零发现角度要有本轮读取痕迹（G63）：这条用例验的是退回只发生一次，不是读取判定。
+  seedReviewSource(cwd)
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
   const reviewCall = cx.tool(
     'flowgate_review',
     { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] },
@@ -3211,6 +3221,8 @@ for (const [kind, reason, expected] of [
   await tick()
   await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
   await devCall
+  seedReviewSource(cwd)
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
   const reviewCall = cx.tool('flowgate_review', {
     angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
   })
@@ -3958,6 +3970,14 @@ for (const [kind, reason, expected] of [
       await tick(); assert.equal((await act('doc', { decision: 'approve' }, id)).status, 200); await doc
       const dev = call('flowgate_gate', {}, id)
       await tick(); assert.equal((await act('gate', { decision: 'pass' }, id)).status, 200); await dev
+      // 零发现角度要有本轮读取痕迹（G63）：这条用例验的是权限来源，不是读取判定。
+      // 读取痕迹按「流程根 + 相对路径」记，所以这次守卫调用必须带该会话自己的 cwd。
+      const dir = sessionDirs.get(id) ?? ws
+      seedReviewSource(dir)
+      await cx.handlers.get('tools/pre-execute')(
+        { name: 'read', arguments: { file_path: 'src/auth/session.ts' }, agent: { session: { header: { id, cwd: dir } } }, signal: undefined },
+        async () => ({ kind: 'allow' }),
+      )
       const review = call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }, id)
       await tick(); assert.equal((await act('gate', { decision: 'pass' }, id)).status, 200); await review
     }
@@ -4358,6 +4378,9 @@ for (const [kind, reason, expected] of [
   await doc
 
   await round('flowgate_gate', {}, { decision: 'pass' })
+  // 零发现角度要有本轮读取痕迹（G63）：这条用例验的是部分重跑，不是读取判定。
+  seedReviewSource(cwd)
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
   await round('flowgate_review', {
     angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
   }, { decision: 'pass' })
@@ -5153,7 +5176,13 @@ async function provenanceFixture(label, criteria) {
   })
   const act = (action, payload) => px.request('/api/flowgate/action', { sessionId: sid, action, payload })
   const state = async () => (await px.request('/api/flowgate/state?sessionId=' + sid)).body
+  // 判 pass 的角度要有本轮读取痕迹（G63），而痕迹随阶段切换清空：这批用例验的是落盘凭据
+  // 与死循环判定，不是读取痕迹本身，所以每次交评审前重放一遍守卫放行，模拟真的读过文件。
+  const readSources = async () => {
+    for (const file of new Set(files)) await px.guard('read', { file_path: join(ws, file) })
+  }
   const round = async (name, args, payload) => {
+    if (name === 'flowgate_review') await readSources()
     const pending = px.tool(name, args)
     await tick()
     const view = await state()
@@ -5183,7 +5212,7 @@ async function provenanceFixture(label, criteria) {
   assert.equal((await act('doc', { decision: 'approve' })).status, 200)
   await doc
   await round('flowgate_gate', {}, { decision: 'pass' })
-  return { ws, sid, px, act, state, round, angles, directions }
+  return { ws, sid, px, act, state, round, readSources, angles, directions }
 }
 
 {
@@ -5243,6 +5272,7 @@ async function provenanceFixture(label, criteria) {
   const fx = await provenanceFixture('preset-stale-after-review')
   try {
     const preview = strictPresetAction(await fx.state(), 'reopen')
+    await fx.readSources()
     const review = fx.px.tool('flowgate_review', { angles: fx.angles })
     await tick()
     const reviewed = await fx.state()
@@ -7482,5 +7512,53 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
+
+// ---------------------------------------------------------------------------
+// G63：判 pass 的评审角度必须在本轮真的读过它的必读文件
+//
+// 子代理路径有四件事核对（报告列了、守卫记到、证据一条、首尾行对得上）；手工评审路径
+// 此前只能看报告自己怎么说，于是「真读过确实没问题」与「一条没读直接报没问题」在账本上
+// 是同一行 pass。这条只补那一半事实：一个必读文件都没读到的 pass 退回重交，其余不拦。
+// ---------------------------------------------------------------------------
+{
+  const sid = 'sess-review-unread-angle'
+  const cwd = join(testRoot, sid)
+  const cx = makeHost(cwd, sid)
+  await cx.tool('flowgate_start', { title: '零发现要有读取痕迹', preset: 'fast' })
+  const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
+    out_of_scope_explicitly: [], acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }] }
+  const docCall = cx.tool('flowgate_doc', { html: '<html><body><p>零发现要有读取痕迹</p></body></html>', scope })
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+  await docCall
+  const devCall = cx.tool('flowgate_gate', {})
+  await tick()
+  await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { decision: 'pass' } })
+  await devCall
+  seedReviewSource(cwd)
+  const angles = [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }]
+  // 一次都没打开过必读文件就报「没问题」：退回，并说清要么补读、要么如实记为未覆盖。
+  const blind = await cx.tool('flowgate_review', { angles })
+  check('G63 零发现的角度没有任何读取痕迹时退回，并给出补读与显式未覆盖两条出路', () => {
+    assert.equal(blind.decision, 'needs-revision')
+    const text = blind.revisions.join('\n')
+    assert.match(text, /正确性/)
+    assert.match(text, /src\/auth\/session\.ts/)
+    assert.match(text, /coverage: "uncovered"/)
+    assert.equal((readSnapshots(cwd).find((flow) => flow.review) ?? {}).review, undefined, '退回时不能留下评审账本')
+  })
+  // 真的读了（这里走守卫放行模拟一次 read）：同一份报告就能收下。
+  // 交件工具在夹具里会接着等门禁签收，所以这里不 await 它，只看落盘的账本。
+  await cx.guard('read', { file_path: 'src/auth/session.ts' })
+  void cx.tool('flowgate_review', { angles })
+  await tick()
+  check('G63 读过必读文件后同一份零发现报告可以交件', () => {
+    const stored = readSnapshots(cwd).find((flow) => flow.review)
+    assert.ok(stored, '交件要落盘')
+    assert.equal(stored.review.readTrace.reads, 1)
+    assert.deepEqual(stored.review.readTrace.partial, [])
+  })
+}
+
 
 console.log('\n全部通过：' + passed.length + ' 项')

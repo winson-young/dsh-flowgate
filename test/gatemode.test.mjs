@@ -161,8 +161,11 @@ function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/a
 
   const state = async () => (await request('/api/flowgate/state?sessionId=' + sessionId)).body
   const act = (action, payload) => request('/api/flowgate/action', { sessionId, action, payload })
+  // 判 pass 的角度要有本轮读取痕迹（G63）。本文件的用例验的是门禁模式与证据门禁，
+  // 不是读取判定，所以由夹具替用例补上一次真实的守卫放行。
+  const read = (file = 'src/app.js') => assert.equal(guard(execOf('read', { file_path: file })), undefined, file)
 
-  return { tools, routes, shell, tool, request, state, act }
+  return { tools, routes, shell, tool, request, state, act, read }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -410,6 +413,7 @@ for (const [index, sample] of reviewCases.entries()) {
     await tick()
     assert.equal((await host.act('gate', { decision: 'pass' })).status, 200)
     await dev
+    host.read()
     const review = host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: sample.findings }] })
     await tick()
     const current = await host.state()
@@ -443,6 +447,7 @@ await check('N20 测试报告覆盖后旧确认失效，环境受限单独确认
   await host.tool('flowgate_start', { brief: '验证结项判定', preset: 'fast' })
   await host.tool('flowgate_doc', { html: '<p>结项</p>', scope: cleanScope() })
   await host.tool('flowgate_gate', {})
+  host.read()
   await host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', findings: [] }] })
   const plan = (await host.state()).directions
   const submit = (reason) => host.tool('flowgate_test', {
@@ -872,6 +877,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     const secondSnapshot = persisted().snapshot.id
     assert.notEqual(secondSnapshot, firstSnapshot)
     assert.deepEqual(second.after.devChanges.hunks[0].lines.at(-1), { kind: 'add', text: 'export const value = 3' })
+    host.read()
     const reviewed = await sign('S3', 'flowgate_review', {
       angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
     }, 'gate', { decision: 'pass' }, 'pass')

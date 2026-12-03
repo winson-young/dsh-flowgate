@@ -1296,6 +1296,9 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
   await dev
+  // 判 pass 的角度要有本轮读取痕迹（G63）：这条用例验的是证据版本对得上，不是读取判定。
+  await guard('read', { file_path: 'proof.txt' }, S)
+  await guard('read', { file_path: 'test/integration.test.mjs' }, S)
   const review = within(call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }, S), '证据评审')
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
@@ -1524,6 +1527,8 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
   await dev
+  // 判 pass 的角度要有本轮读取痕迹（G63）：这条用例验的是布局回执绑定，不是读取判定。
+  await guard('read', { file_path: fixture }, S)
   const review = within(call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }, S), '布局回执评审')
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
@@ -1592,6 +1597,8 @@ await check('视觉回执按引用保护：采集超过上限也不让已通过�
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)
   await dev
+  // 同上：读取痕迹只补事实，不影响这条用例要验的回执保留行为。
+  await guard('read', { file_path: fixture }, S)
   const review = within(call('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }] }, S), '回执保留评审')
   await tick()
   assert.equal((await post({ sessionId: S, action: 'gate', payload: { decision: 'pass' } })).status, 200)

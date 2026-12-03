@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
-import { anglePrompt, reviewReadGaps, reviewTargetPlan } from '../lib/subagents.js'
+import { anglePrompt, reviewReadGaps, reviewTargetPlan, unreadAngleGaps } from '../lib/subagents.js'
 
 const SRC = ['第一行', '中间一行', '最后一行']
 
@@ -117,3 +117,35 @@ test('G45：hunk 触及 scope 外的文件时单独标出，提示里要说清�
   assert.ok(prompt.includes(JSON.stringify(plan.outOfScope)), prompt)
   assert.ok(prompt.includes('不在冻结 scope 内'), prompt)
 })
+
+test('G63：零发现的角度，本轮一个必读文件都没读过就判缺口', (t) => {
+  const flow = makeFlow(t, ['src/a.ts', 'src/b.ts'], [{ file: 'src/a.ts', added: 3, removed: 0 }])
+  const pass = { id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }
+  // 提示写着「必读 src/a.ts」，却一次都没打开：这条 pass 在账本上与「读过三遍确实没问题」完全一样。
+  assert.deepEqual(unreadAngleGaps(flow, [pass], []), {
+    gaps: [{ id: 'correctness', name: '正确性', targets: ['src/a.ts'] }],
+    partial: [],
+  })
+  assert.deepEqual(unreadAngleGaps(flow, [pass], ['src/a.ts']), { gaps: [], partial: [] })
+  // 读了一半只给提示不阻塞：读得够不够是下一个问题，先认「确实看过代码」。
+  const two = makeFlow(t, ['src/a.ts', 'src/b.ts'], [{ file: 'src/a.ts', added: 1, removed: 0 }, { file: 'src/b.ts', added: 1, removed: 0 }])
+  assert.deepEqual(unreadAngleGaps(two, [pass], ['src/a.ts']).partial, [
+    { id: 'correctness', name: '正确性', unread: ['src/b.ts'] },
+  ])
+})
+
+test('G63：有发现的角度与已声明未覆盖的角度都不追读取痕迹', (t) => {
+  const flow = makeFlow(t, ['src/a.ts'], [{ file: 'src/a.ts', added: 1, removed: 0 }])
+  // blocking / advisory 的 file:line 与标识符原文已经过宿主核对，是更强的外部事实，不需要读痕迹。
+  for (const verdict of ['blocking', 'advisory']) {
+    const angleWithFinding = { id: 'correctness', name: '正确性', verdict, findings: [{ file: 'src/a.ts', line: 1 }] }
+    assert.deepEqual(unreadAngleGaps(flow, [angleWithFinding], []), { gaps: [], partial: [] }, verdict)
+  }
+  // coverage=uncovered 说的正是「我没读完」，再拦一次等于把诚实上报判成不合格（G55 那条边界）。
+  const declared = { id: 'correctness', name: '正确性', verdict: 'pass', coverage: 'uncovered', executionError: '只读了前半段' }
+  assert.deepEqual(unreadAngleGaps(flow, [declared], []), { gaps: [], partial: [] })
+  // 采集不到改动行时退回整份 scope：那时没有具体目标可核，不能凭空判缺口。
+  const noTargets = makeFlow(t, [], [])
+  assert.deepEqual(unreadAngleGaps(noTargets, [{ id: 'x', name: 'x', verdict: 'pass' }], []), { gaps: [], partial: [] })
+})
+
