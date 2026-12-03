@@ -5104,7 +5104,7 @@ await check('S4未全通过时按钮标出需确认，两步确认后才提交�
   }
 })
 
-await check('S4 缺少证据时逐条填写非空原因才能带缺口结束', async () => {
+await check('S4 缺少证据时留空采用系统判定，改写必须说清缺什么（E2E-05）', async () => {
   currentView = baseView('S4', {
     waiting: true,
     acceptance: acceptanceOf(['pass', 'uncovered']),
@@ -5127,10 +5127,14 @@ await check('S4 缺少证据时逐条填写非空原因才能带缺口结束', a
   const reasonFields = () => findTags(tree(), 'input').filter((node) => node.props['aria-label']?.endsWith('未覆盖原因'))
   assert.deepEqual(reasonFields().map((node) => node.props['aria-label']), ['AC-2 未覆盖原因'])
   assert.equal(reasonFields()[0].props.value, '')
-  assert.equal(confirm().props.disabled, true)
+  // 留空 = 采用上面的系统判定：用户不需要生产信息，只需要核对它是否属实。
+  assert.equal(confirm().props.disabled, false)
   await changeValue(reasonFields()[0], '   ')
+  assert.equal(confirm().props.disabled, false)
+  // 一旦改写，就必须写出缺的是什么；一句话搪塞不算说明。
+  await changeValue(reasonFields()[0], '退了很多次了')
   assert.equal(confirm().props.disabled, true)
-  assert.equal(posted.length, 0)
+  assert.match(flat(tree()), /说不清为什么没有覆盖/)
   await changeValue(reasonFields()[0], '当前宿主无法采集布局回执')
   assert.equal(confirm().props.disabled, false)
   await click(confirm())

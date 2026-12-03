@@ -71,6 +71,7 @@
 | G51 | 「刚写了一份快照」的通知必须以写盘真的成功为前提：写失败（含超限不写）时不许通知观察者，否则列表缓存会用上一份快照的签名认领没落盘的内容，此后签名不变、永远跳过读盘——内存覆盖与磁盘摘要是两件事，前者只在当前服务持有该流程时生效（N08） | write.js、store.js、hub.js | test/n08-persist-cache.test.mjs |
 | G53 | 冻结 scope 后，`scopeViewOf` 和 `service.view` 给出的文件与命令都与 `scope.data.in_scope` 双向一致，忽略顺序并保留重复个数 | scope.js、index.js | scripts/verify-invariants.mjs、test/verify-invariants.test.mjs |
 | G57 | 自动模式遇到阻塞项必须当场返回，不能挂到超时：这一关需要人判断时，`awaitGate` 写 `gateBlockers` 后立即把阻塞项交回调用方（`decision: halt` + `waitReason: auto-blocked` + `blockers`）。无声挂起的那段时间里 Agent 做不了下一阶段的事，也不知道该修什么，用户回来只看到「等待中」，最后两边都以为是对方卡住了 | decisions.js、index.js | test/gatemode.test.mjs |
+| G59 | 「接受缺口结项」要有服务端签发的凭据：视图渲染缺口确认区时签发一次性票据，绑定当前门禁号、当前测试报告号与当前缺口集合，`/action` 原样带回、服务端校验通过才记为 `workbench`。缺口理由也不再只判非空——留空表示采用系统判定（那条判定来自执行事实），一旦改写就必须说清缺的是环境、数据、时间还是已知限制。理由与签署来源分开落盘，回执按来源分句：没有凭据就不说「用户已明确接受」 | flow.js、decisions.js、index.js | test/integration.test.mjs |
 | G58 | Agent 对被拒命令的表态不越权：`flowgate_commands` 的 `supplement` 只把命令补进清单并解冻 scope（退回 S1，仍需用户批准，批准前仍然不能用），`decline` 只把命令记成「不补」（之后仍然被拒，相关验收标准按未覆盖记账）。两条都写审计事件且 `by` 记 `agent`，与用户点按钮分得开——Agent 能表态，但不能自己批准 | decisions.js、index.js | test/host.test.mjs |
 | G55 | 评审角度的「未覆盖」只能来自显式声明（提交方填 `coverage: uncovered`，或子代理产出缺字段），不能由「提交的发现都没核实」推出：发现不可信与角度没评审是两件事，混成一件会让「报了一条能对上的 MINOR」被判成整份报告没做完 | findings.js、flow.js | test/host.test.mjs |
 | G54 | 流程根目录必须等于 Agent 实际工作目录：会话头里的 `cwd` 是会话创建时的绑定值，Agent 换过目录之后它只是历史。流程若继续跟着它走，scope 与证据会落到另一个仓库，而 S4 是拿实际目录里的文件去核对——门禁说通过、账本说全未覆盖。目录不一致时 `flowgate_start` 拒绝启动并念出两个路径各是什么，`flowgate_status` 回显流程根并在漂移时指出后果 | session.js、index.js | test/host.test.mjs |

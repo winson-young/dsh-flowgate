@@ -314,6 +314,8 @@ async function guard(name, args) {
 function testClosurePayload(view, acceptUncovered, reason) {
   return {
     testId: view.closureDecision.testId,
+    // 缺口凭据由视图签发，夹具和界面点按钮走同一条路。
+    ...(view.gapTicket ? { gateId: view.gate.request.id, gapTicket: view.gapTicket } : {}),
     ...(acceptUncovered ? { uncoveredReasons: Object.fromEntries(
       view.evidenceState.filter(({ status }) => status === 'missing').map(({ id }) => [id, reason]),
     ) } : {}),
@@ -324,7 +326,7 @@ function testClosurePayload(view, acceptUncovered, reason) {
 async function gateRound(name, args, payload) {
   const pending = runTool(name, args)
   await tick()
-  const closure = payload.acceptUncovered || payload.acceptExcluded ? testClosurePayload((await getState()).body, payload.acceptUncovered, '此夹具仅验证授权回收') : {}
+  const closure = payload.acceptUncovered || payload.acceptExcluded ? testClosurePayload((await getState()).body, payload.acceptUncovered, '此夹具只验证授权回收，没有可采集的执行回执') : {}
   const result = await postAction('gate', { ...closure, ...payload })
   assert.equal(result.status, 200, JSON.stringify(result.body))
   return pending
@@ -3224,10 +3226,12 @@ for (const [kind, reason, expected] of [
   await tick()
   testSignal.abort()
   await testCall
+  // 缺口理由留空 = 采用系统判定（缺证据这一事实本身），比自填一句话更可核对。
+  const beforeDone = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
   const done = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'pass', testId: (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.test.id, acceptUncovered: true, uncoveredReasons: { 'AC-1': '夹具没有生成核验凭据' }, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
+    payload: { decision: 'pass', testId: beforeDone.test.id, gateId: beforeDone.gate.request.id, gapTicket: beforeDone.gapTicket, acceptUncovered: true, acceptanceNote: '测试夹具：证据缺口已确认可接受' },
   })
   check('无等待器时显式接受证据缺口后说明流程已结束', () => {
     assert.equal(done.status, 200)
@@ -5716,13 +5720,18 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
         assert.equal(stillPending.gate.pending, true)
         assert.equal(stillPending.acceptance.counts.pass, evidenceCase === 'nonpass-point' ? 1 : 0)
       })
-      const payload = { decision: 'pass', testId: stillPending.test.id, acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' }
+      const payload = { decision: 'pass', testId: stillPending.test.id, gateId: stillPending.gate.request.id, gapTicket: stillPending.gapTicket, acceptUncovered: true, acceptanceNote: '明确接受未覆盖项，保留账本原状态' }
       if (evidenceCase !== 'nonpass-point') {
         assert.equal(stillPending.evidenceState[0].status, 'missing')
-        const withoutReason = await act('gate', { ...payload, uncoveredReasons: { 'AC-1': '  ' } })
-        assert.equal(withoutReason.status, 409)
-        assert.match(withoutReason.body.error, /AC-1.*未覆盖原因/)
-        payload.uncoveredReasons = { 'AC-1': '当前没有文件引用' }
+        // E2E-05：一句话搪塞不算说明——要写出缺的是什么，或者留空采用系统判定。
+        const vague = await act('gate', { ...payload, uncoveredReasons: { 'AC-1': '退了很多次了' } })
+        assert.equal(vague.status, 409)
+        assert.match(vague.body.error, /AC-1.*未覆盖原因/)
+        // 没有工作台签发的凭据，接口调用方不能替用户签「已明确接受缺口」。
+        const forged = await act('gate', { ...payload, gapTicket: null, uncoveredReasons: { 'AC-1': '当前没有文件引用，夹具也没有生成可核对的引用位置' } })
+        assert.equal(forged.status, 409)
+        assert.match(forged.body.error, /确认凭据/)
+        payload.uncoveredReasons = { 'AC-1': '当前没有文件引用，夹具也没有生成可核对的引用位置' }
       }
       const accepted = await act('gate', payload)
       await pending

@@ -331,6 +331,8 @@ function makeHost(options = {}) {
       const closure = kind === 'test' && ['pass', 'skip'].includes(payload.decision)
         ? {
             testId: before.closureDecision.testId,
+            // 缺口凭据由视图签发：夹具从 state() 取，和界面点按钮走同一条路。
+            ...(before.gapTicket ? { gateId: before.gate.request.id, gapTicket: before.gapTicket } : {}),
             ...(before.test.excluded ? { acceptExcluded: true } : {}),
             ...(payload.acceptUncovered ? { uncoveredReasons: uncoveredReasonsOf(before) } : {}),
           }

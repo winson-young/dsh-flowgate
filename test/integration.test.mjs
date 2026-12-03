@@ -973,20 +973,31 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   const missingState = await getState()
   assert.equal(missingState.evidenceState.find(({ id }) => id === 'AC-1')?.status, 'missing')
   assert.equal(missingState.acceptance.counts.pass, 0)
-  for (const uncoveredReasons of [undefined, { 'AC-1': '' }, { 'AC-1': '   ' }]) {
-    const invalid = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, uncoveredReasons } })
+  // 凭据由服务端渲染视图时签发：调用方只能转交，不能声明。
+  const beforeGaps = await getState()
+  const closure = { decision: 'pass', testId, gateId: beforeGaps.gate.request.id, gapTicket: beforeGaps.gapTicket, acceptUncovered: true }
+  const unsigned = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, gapTicket: null, uncoveredReasons: { 'AC-1': '没有执行会话请求' } } })
+  assert.equal(unsigned.status, 409, '没有工作台签发的凭据不能替用户签下「已明确接受缺口」')
+  assert.match(unsigned.data.error, /确认凭据/)
+  // E2E-05：一句话搪塞不算说明——要写出缺的是什么，或者留空采用系统判定。
+  for (const uncoveredReasons of [{ 'AC-1': '退了很多次了' }, { 'AC-1': '做不完' }]) {
+    const invalid = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, uncoveredReasons } })
     assert.equal(invalid.status, 409)
     assert.match(invalid.data.error, /AC-1.*未覆盖原因/)
     assert.equal((await getState()).waiting, true)
   }
-  const res = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass', testId, acceptUncovered: true, uncoveredReasons: { 'AC-1': '没有执行会话请求' }, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
+  const res = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, uncoveredReasons: { 'AC-1': '当前宿主没有可用的执行会话，采集不到真实请求回执' }, acceptanceNote: '接受本次未执行会话请求的验证缺口' } })
   assert.equal(res.status, 200)
   const value = await pending
   assert.equal(value.decision, 'pass')
   const view = await getState()
   assert.equal(view.finished, true)
   assert.equal(view.acceptanceDecision.status, 'accepted-with-gaps')
-  assert.deepEqual(view.acceptanceDecision.uncoveredReasons, [{ id: 'AC-1', reason: '没有执行会话请求' }])
+  // 两个字段分开落：系统判定指向执行事实，签署说明是当场的解释（E2E-05）。
+  assert.equal(view.acceptanceDecision.uncoveredReasons[0].id, 'AC-1')
+  assert.equal(view.acceptanceDecision.uncoveredReasons[0].detail, '当前宿主没有可用的执行会话，采集不到真实请求回执')
+  assert.ok(view.acceptanceDecision.uncoveredReasons[0].systemReason)
+  assert.equal(view.acceptanceDecision.signature, 'workbench', '凭据核验通过才记 workbench')
   assert.equal(view.acceptanceDecision.note, '接受本次未执行会话请求的验证缺口')
   assert.equal(view.acceptance.counts.uncovered, 1, '接受例外不能把未覆盖项改成通过')
   // 结束方式要三处同口径：阶段记录、审计事件、closure。
