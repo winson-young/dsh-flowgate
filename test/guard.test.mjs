@@ -156,7 +156,7 @@ test('原型与提权参数一律拒绝', () => {
   assert.match(readonlyDenial('read', { file_path: 'a.js', sandbox_permissions: 'x' }), /提权参数/u)
 })
 
-test('scope 判定：阶段、数据目录、冻结清单三条闸', () => {
+test('G61：scope 判定（阶段、数据目录、冻结清单三条闸），越界文案念出请求目标与流程根', () => {
   const cwd = join(tmpdir(), 'proj')
   assert.equal(scopeDenial(null, 'write', { file_path: 'a.js' }), null)
   assert.equal(scopeDenial(flowAt(cwd, { finished: true }), 'write', { file_path: 'a.js' }), null)
@@ -171,6 +171,14 @@ test('scope 判定：阶段、数据目录、冻结清单三条闸', () => {
   })
   assert.equal(scopeDenial(scoped, 'write', { file_path: 'src/a.js' }), null)
   assert.match(scopeDenial(scoped, 'write', { file_path: 'src/b.js' }), /不在冻结 scope 内/u)
+  // 拒绝文案要能自我纠正：同一个文件在两句里以不同写法出现时，根才是问题，不是写法。
+  const otherName = scopeDenial(scoped, 'write', { file_path: 'src/b.js' })
+  assert.match(otherName, /你请求的目标：src\/b\.js/u)
+  assert.ok(otherName.includes('流程根目录：' + cwd.replaceAll('\\', '/')), otherName)
+  assert.doesNotMatch(otherName, /流程根不是你预期的仓库/u)
+  const drifted = scopeDenial(scoped, 'write', { file_path: join(tmpdir(), 'other-proj', 'src', 'a.js') })
+  assert.match(drifted, /流程根不是你预期的仓库/u)
+  assert.match(drifted, /先读 flowgate_status 的 cwd 核对/u)
   assert.match(scopeDenial(flowAt(cwd, { scope: { frozen: false } }), 'write', { file_path: 'a.js' }), /尚未冻结/u)
   // 目录目标不能借规范化后的相等路径获得整棵树权限。
   assert.match(scopeDenial(scoped, 'write', { file_path: 'src/' }), /只允许精确文件目标/u)
