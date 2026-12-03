@@ -18,6 +18,7 @@ import {
   shellWorkdir,
   unsafeReadonlyArguments,
 } from '../lib/guard.js'
+import { parseToolForwarding } from '../lib/tool-forwarding.js'
 import { normalizeScopeEntry } from '../lib/scope.js'
 
 const temp = (t) => {
@@ -126,6 +127,52 @@ test('主流程和只读子代理共用受限转发语法', () => {
     assert.equal(runCodeDenial(flow, { code }, cwd) === null, allowed, code)
     assert.equal(readonlyDenial('run_code', { code }) === null, allowed, code)
   }
+})
+
+test('G66：解析失败时念出位置、那一行原文与改法，不回一句通用骨架', () => {
+  const cwd = join(tmpdir(), 'proj')
+  const flow = flowAt(cwd)
+  const nl = String.fromCharCode(10)
+  const backtick = String.fromCharCode(96)
+  const cases = [
+    ['newline-in-string', 'return await tools.read({"file_path":"第一行' + nl + '第二行"})', /JSON 字符串里不能有真实换行/u],
+    ['single-quote-key', "return await tools.read({'file_path': 'a'})", /键必须用双引号/u],
+    ['unquoted-key', 'return await tools.read({file_path: "a"})', /键必须带双引号/u],
+    ['template-literal', 'return await tools.read({"file_path": ' + backtick + 'a' + backtick + '})', /反引号/u],
+    ['not-a-forwarding-statement', 'const x = 1' + nl + 'return await tools.read({"file_path":"a"})', /前面还有别的语句/u],
+    ['return-not-await', 'return /* c */ await tools.read({"file_path":"a"})', /不在同一行/u],
+    ['args-not-object', 'return await tools.read(payload)', /不是一个 JSON 对象字面量/u],
+    ['forwarding-run-code', 'return await tools.run_code({"code":"x"})', /不能转发 run_code/u],
+    ['missing-tools-prefix', 'return await read({"file_path":"a"})', /tools\. 前缀/u],
+    ['trailing-code', 'return await tools.read({"file_path":"a"})' + nl + 'console.log(1)', /后面还有别的代码/u],
+  ]
+  for (const [code, source, hint] of cases) {
+    const denial = runCodeDenial(flow, { code: source }, cwd)
+    assert.ok(denial, code)
+    // 三件事缺一不可：为什么被拒、在哪（行 + 列）、怎么改。
+    assert.match(denial, new RegExp('第 \\d+ 行第 \\d+ 列（诊断码 ' + code + '）', 'u'), code)
+    assert.match(denial, hint, code)
+    assert.match(denial, /改法：/u, code)
+    assert.match(denial, /^ {2}.*$/mu, code)
+  }
+  // 合法的那一条只在真的能解析时才说，且要指出行号。
+  const trailing = runCodeDenial(flow, { code: 'const a = 1' + nl + 'return await tools.read({"file_path":"a"})' + nl + 'console.log(a)' }, cwd)
+  assert.match(trailing, /第 2 行本身已经是一条合法的转发语句/u)
+  const spanned = runCodeDenial(flow, { code: 'const a = 1' + nl + 'return await tools.read({' + nl + '  "file_path": "a"' + nl + '})' }, cwd)
+  assert.match(spanned, /第 2 行起已经是一条合法的转发语句/u)
+  // 源码里没有任何一条能单独通过时，不给这句提示（不猜）。
+  assert.doesNotMatch(runCodeDenial(flow, { code: 'const a = 1' }, cwd), /已经是一条合法的转发语句/u)
+})
+
+test('G66：诊断只解释失败原因，判定结果与原来一致', () => {
+  const cwd = join(tmpdir(), 'proj')
+  const flow = flowAt(cwd)
+  // 原来能过的仍然过，原来不过的仍然不过——诊断不改变判定。
+  assert.equal(runCodeDenial(flow, { code: '// plan: 读' + String.fromCharCode(10) + 'return await tools.read({"file_path":"a.js"})' }, cwd), null)
+  assert.equal(runCodeDenial(flow, { code: 'return await tools.read({"file_path":"a.js"});' }, cwd), null)
+  assert.equal(parseSingleToolCall('return await tools.read({"file_path":"a.js"})')?.name, 'read')
+  assert.equal(parseToolForwarding(''), null)
+  assert.equal(parseToolForwarding({ code: 'x' }), null)
 })
 
 test('只读子代理判定：未知能力默认拒绝', () => {
