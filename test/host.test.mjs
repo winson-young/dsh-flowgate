@@ -6029,6 +6029,12 @@ function g40Workspace(label) {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-g40-' + label + '-'))
   mkdirSync(join(ws, 'src'), { recursive: true })
   writeFileSync(join(ws, 'src', 'session.mjs'), 'export const response = (expired) => (expired ? 401 : 200)\n')
+  // 脚本体点名的文件要真的在：S1 体检会顺着 scripts 里那一行去核对路径，
+  // 缺文件就报 command-script-unresolved，把用例真正要验的门禁语义盖住。
+  mkdirSync(join(ws, 'test'), { recursive: true })
+  writeFileSync(join(ws, 'test', 'session.test.mjs'), "import assert from 'node:assert/strict'\nimport { response } from '../src/session.mjs'\nassert.equal(response(true), 401)\n")
+  mkdirSync(join(ws, 'scripts'), { recursive: true })
+  writeFileSync(join(ws, 'scripts', 'build.mjs'), "console.log('built')\n")
   writeFileSync(join(ws, 'package.json'), JSON.stringify({ name: 'g40-fixture', scripts: { test: 'node --test test/session.test.mjs' } }, null, 2) + '\n')
   return ws
 }

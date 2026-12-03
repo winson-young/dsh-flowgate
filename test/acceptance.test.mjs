@@ -4,6 +4,7 @@ import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../
 import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { projectProfile } from '../lib/profile.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -374,6 +375,62 @@ test('工具在、它依赖的解释器不在时照样报缺口，并点名缺�
   // 仓库没声明这个生态：跳过比误报有用。
   const skipped = scopeReadiness(criteria, ['composer install'], [], { project: project(['node'], ['composer']) })
   assert.ok(!skipped.risks.some((item) => item.code === 'command-runtime-missing'))
+})
+
+test('清单里的脚本名要在它真正执行的目录里找：monorepo 后缀不误报，根目录缺脚本才报', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flowgate-scripts-'))
+  try {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'node scripts/run-tests.mjs' } }))
+    mkdirSync(join(dir, 'packages', 'web'), { recursive: true })
+    writeFileSync(join(dir, 'packages', 'web', 'package.json'), JSON.stringify({ scripts: { build: 'node build.mjs' } }))
+    mkdirSync(join(dir, 'scripts'))
+    writeFileSync(join(dir, 'scripts', 'run-tests.mjs'), '')
+    writeFileSync(join(dir, 'packages', 'web', 'build.mjs'), '')
+    const project = projectProfile(dir)
+    const criteria = [{ id: 'AC-1', when: '构建', then: '产出成功', verification: { method: 'unit', procedure: '跑构建', commands: ['npm run build [packages/web]'] } }]
+    // 根 package.json 没有 build，但后缀指明去 packages/web 找：一条正确的命令不能判成脚本不存在。
+    const ok = scopeReadiness(criteria, ['npm run build [packages/web]'], [], { project })
+    assert.ok(!ok.risks.some((item) => item.code === 'command-not-applicable'), JSON.stringify(ok.risks))
+    assert.ok(!ok.risks.some((item) => item.code === 'command-script-unresolved'), JSON.stringify(ok.risks))
+    // 根目录确实没有这个脚本时才报，并且报的是原文（用户要对得上号）。
+    const missing = scopeReadiness(criteria, ['npm run build'], [], { project })
+    const risk = missing.risks.find((item) => item.code === 'command-not-applicable')
+    assert.ok(risk, JSON.stringify(missing.risks))
+    assert.deepEqual(risk.commands, ['npm run build'])
+    // 目录后缀只认流程根之内：越界的目录不读，也不当成「那里没有 package.json」去猜。
+    assert.deepEqual(project.readScripts('..'), { found: false, scripts: {} })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('脚本名对了但脚本体点名的文件不在时给缺口：静态体检不能只看键名', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flowgate-scripts-'))
+  try {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      scripts: { test: 'node scripts/run-tests.mjs', build: 'tsc -p tsconfig.json', lint: 'vitest run' },
+    }))
+    mkdirSync(join(dir, 'scripts'))
+    writeFileSync(join(dir, 'tsconfig.json'), '{}')
+    const project = projectProfile(dir)
+    // test 指向的 scripts/run-tests.mjs 故意不建：脚本名对得上，真正执行的那一步不存在。
+    const gone = scopeReadiness([unit], ['npm test'], [], { project })
+    const risk = gone.risks.find((item) => item.code === 'command-script-unresolved')
+    assert.ok(risk, JSON.stringify(gone.risks))
+    assert.match(risk.message, /scripts\/run-tests\.mjs/)
+    assert.match(risk.message, /不存在/)
+    // 首参数不是文件的工具不能按文件核：`vitest run` 的 run 是子命令。首 token 未登记
+    // 解释器时整个跳过；`eslint --fix src` 的目录参数也不核——不存在的目录在运行期由
+    // 工具自己解析，静态体检多断言一层就多一类误报。
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({
+      scripts: { test: 'node scripts/run-tests.mjs', build: 'tsc -p tsconfig.json', lint: 'vitest run', check: 'eslint --fix src' },
+    }))
+    writeFileSync(join(dir, 'scripts', 'run-tests.mjs'), '')
+    const ok = scopeReadiness([unit], ['npm test', 'npm run build', 'npm run lint', 'npm run check'], [], { project })
+    assert.ok(!ok.risks.some((item) => item.code === 'command-script-unresolved'), JSON.stringify(ok.risks))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('验证步骤点名 scope 外的文件时给出缺口，点名的文件已在 scope 内就不再提示', () => {

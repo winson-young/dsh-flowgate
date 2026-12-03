@@ -265,7 +265,8 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 | `visual-without-measurement` | 声明 `visual` 却没在 procedure 里写怎么量（自动采集只支持左右边界） | 缺口，需显式接受 |
 | `layout-method-suspicion` | 正文读起来像视觉结果（出现 width / 对齐等），却声明为 `unit` / `integration` | 只提示，不阻塞；方法仍由声明决定 |
 | `over-broad-command` | 出现 `npm *`、`node *`、`npm exec *`、`pnpm dlx *` 这类以 `*` 结尾的通配（带 `[目录]` 后缀的同样算：`isBroadCommand` 先剥后缀再判，加个目录洗不成合规条目），或条目数超过 `max(8, 可执行 AC 数 × 2)` | 阻塞，提交时就退回 |
-| `command-not-applicable` | `npm run <script>` 的脚本在 `package.json` 里不存在 | 缺口，需显式接受 |
+| `command-not-applicable` | `npm run <script>` 的脚本在「它真正执行的目录」里不存在：带 `[dir]` 后缀的条目读 `dir/package.json`，没有后缀才读根；子目录里没有 `package.json` 时不猜也不报 | 缺口，需显式接受 |
+| `command-script-unresolved` | 脚本名对得上，但脚本体第一段命令点名的路径在仓库里找不到（`test: "node scripts/run-tests.mjs"` 而该文件已删） | 缺口，需显式接受 |
 | `command-runtime-missing` | 命令用到的可执行体在这台机器上跑不起来：名字找不到、同名的是文件夹、有文件但没有执行位（POSIX 下缺 `chmod +x`），或者它本身在、它依赖的解释器不在（`npm` 在而 `node` 不在） | 缺口，需显式接受 |
 | `command-without-ac` | 命令没挂任何 AC（可能用于构建或静态检查） | 只提示，不阻塞 |
 
