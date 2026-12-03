@@ -86,3 +86,57 @@ test('解释器隔离选项按生态判定：python -E 与 wrapper 放行，perl
     }
   }
 })
+
+/**
+ * E2E-11 / G68：内联执行与 --output 被拒时，文案要给出可核对的出路。
+ *
+ * 判定本身在这一组用例里一个字没变——变的只是被拒之后 Agent 读到的内容。所以断言分两层：
+ * 真值（仍然被拒）在前，出路（文案含具体替代路径）在后。只断言真值的话，文案退化回一句
+ * 「请改用读取工具」也照样通过，而那正是这条问题报的现场。
+ */
+test('E2E-11 内联执行被拒时给出三条出路，且不因阶段或授权而放行', (t) => {
+  const cwd = temp(t)
+  const flow = flowAt(cwd, 'S1')
+  for (const stage of ['S1', 'S2', 'S3', 'S4']) {
+    // 就算用户把这条命令写进清单，判定也看命令形状：内联永不执行。
+    const at = { ...flow, stage, scope: { frozen: true, data: { in_scope: { commands: ['node -e "process.exit(0)"'] } } } }
+    const denial = shellDenial(at, { command: 'node -e "process.exit(0)"' })
+    assert.ok(denial, stage + ' 不该放行')
+    assert.match(denial, /解释器内联执行/u, stage)
+    // 出路一：读源码就够。
+    assert.match(denial, /read \/ ops_read_files \/ ops_grep/u, stage)
+    // 出路二：语法检查走只读白名单里的 node --check。
+    assert.match(denial, /node --check/u, stage)
+    // 出路三：确实要跑就写进 scope.commands，由用户在批准时过目。
+    assert.match(denial, /scope\.commands/u, stage)
+    // 顺带说清为什么求值不是出路：只读命令不构成验收证据（G44）。
+    assert.match(denial, /G44/u, stage)
+  }
+})
+
+test('E2E-11 --output 的出路是文件工具，不是换个写法再试', (t) => {
+  const cwd = temp(t)
+  const denial = shellDenial(flowAt(cwd, 'S2', ['git diff --output=evil.patch']), { command: 'git diff --output=evil.patch' })
+  assert.ok(denial)
+  assert.match(denial, /把输出写进文件/u)
+  // 这一段要的是文件内容，所以出路是读/写工具，而不是「去执行侧想办法」。
+  assert.match(denial, /read \/ ops_read_files \/ ops_grep/u)
+  assert.match(denial, /edit \/ write/u)
+  // 说清 --output 绕开的是哪道核对：冻结 scope 的逐目标核对。
+  assert.match(denial, /冻结 scope/u)
+  // 两类逃逸的出路不同，所以不能给同一句文案。
+  assert.doesNotMatch(denial, /node --check/u)
+})
+
+test('E2E-11 分类函数只回答类别，措辞留给调用方', () => {
+  const of = (command) => shellDenial(flowAt('/tmp', 'S2', []), { command })
+  // 同一段里两类都命中时，--output 优先：它没有只读等价物，说明必须按写盘讲。
+  assert.ok(of('git diff --output=x.patch').includes('把输出写进文件'))
+  assert.ok(of('node -e "1"').includes('解释器内联'))
+  assert.ok(of('python -c "print(1)"').includes('解释器内联'))
+  assert.ok(of('bash -c "true"').includes('解释器内联'))
+  // 只读命令与普通变更性命令不进入这条文案。
+  assert.equal(of('git status'), null)
+  assert.doesNotMatch(of('npm test') ?? '', /解释器内联|把输出写进文件/u)
+})
+
