@@ -261,7 +261,7 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 | `no-test-command` | 有可执行验收标准，但清单里没有测试命令 | 缺口，需显式接受 |
 | `ac-without-command` | 某条可执行 AC 没有任何命令对应（需 `command_sources` 才逐条判） | 缺口，需显式接受 |
 | `integration-without-test-file` | 声明集成验证但没有测试文件 | 缺口，需显式接受 |
-| `procedure-file-outside-scope` | 验证步骤点名了 scope 之外的文件 | 缺口，需显式接受 |
+| `procedure-file-outside-scope` | 验证步骤里写着要改 scope 之外的文件（只按含变更动词的分句判：只读核对同一个文件不算，`when` / `then` 里的路径不参与） | 缺口，需显式接受 |
 | `visual-without-measurement` | 声明 `visual` 却没在 procedure 里写怎么量（自动采集只支持左右边界） | 缺口，需显式接受 |
 | `layout-method-suspicion` | 正文读起来像视觉结果（出现 width / 对齐等），却声明为 `unit` / `integration` | 只提示，不阻塞；方法仍由声明决定 |
 | `over-broad-command` | 出现 `npm *`、`node *`、`npm exec *`、`pnpm dlx *` 这类以 `*` 结尾的通配（带 `[目录]` 后缀的同样算：`isBroadCommand` 先剥后缀再判，加个目录洗不成合规条目），或条目数超过 `max(8, 可执行 AC 数 × 2)` | 阻塞，提交时就退回 |

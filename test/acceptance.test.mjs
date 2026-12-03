@@ -454,6 +454,38 @@ test('验证步骤点名 scope 外的文件时给出缺口，点名的文件已�
   assert.deepEqual(scopeReadiness(manual, [], []).risks.map((item) => item.code), [])
 })
 
+// G62：只读核对与改动在同一句话里长得几乎一样。以前见到路径就算「要改」，
+// 于是「运行 npm test 并检查 test/slugify.test.js」被判成要改测试文件，S1 直接退回提交；
+// Agent 只剩「把测试文件塞进 files_expected_to_change」一条路，为了过体检而扩大写权限。
+test('G62：验证步骤只读点名 scope 外的文件不算缺口，写着要改才算', () => {
+  const ac = (procedure, extra = {}) => [{
+    id: 'AC-1',
+    when: extra.when ?? '给定输入',
+    then: extra.then ?? '得到输出',
+    verification: { method: 'unit', procedure, commands: ['npm test'] },
+  }]
+  const riskOf = (criteria) => scopeReadiness(criteria, ['npm test'], ['src/slugify.js'])
+    .risks.find((item) => item.code === 'procedure-file-outside-scope')
+  // 读测试文件来核对结果：不是改动范围。
+  assert.equal(riskOf(ac('运行 npm test 并检查 test/slugify.test.js 的断言结果')), undefined)
+  // 英文同形：check 不是改动。
+  assert.equal(riskOf(ac('run npm test then check test/slugify.test.js')), undefined)
+  // 明确说不改，就不算要改。
+  assert.equal(riskOf(ac('不改动 test/fixtures/session.ts，只跑 npm test')), undefined)
+  // when / then 是行为描述，里面的路径不参与判定。
+  assert.equal(riskOf(ac('运行 npm test', { when: '给定 src/other.js 的输入', then: '结果写进 test/x.test.js' })), undefined)
+  // 真写着要改，就得在 scope 内：缺口要念出触发它的那句原文，并给两条出路。
+  const risky = riskOf(ac('更新 test/fixtures/session.ts 里的夹具后再跑 npm test'))
+  assert.ok(risky, '写着要改 scope 外的夹具，必须报缺口')
+  assert.deepEqual(risky.acs, ['AC-1'])
+  assert.deepEqual(risky.files, ['test/fixtures/session.ts'])
+  assert.match(risky.message, /原句「更新 test\/fixtures\/session\.ts 里的夹具后再跑 npm test」/)
+  assert.match(risky.message, /把文件补进 files_expected_to_change/)
+  // 一句里既有改动又有只读：只报改动的那半句。
+  const mixed = riskOf(ac('先改 test/fixtures/session.ts，再运行 test/integration.test.mjs'))
+  assert.deepEqual(mixed.files, ['test/fixtures/session.ts'])
+})
+
 test('清单里已经有测试文件时不再报「没有测试文件」', () => {
   const criteria = [{ id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['npm test'] } }]
   const readiness = scopeReadiness(criteria, ['npm test'], ['test/host.test.mjs'])
