@@ -398,7 +398,7 @@ check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
 check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, [
-    'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_gate',
+    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_gate',
     'flowgate_pause', 'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
     'flowgate_status', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
@@ -624,7 +624,7 @@ check('skill 这类只读工具在流程运行期间照常可用', () => assert.
 const unknownTool = await guard('some_future_write_tool', { file_path: 'src/auth/session.ts' })
 check('未登记进白名单的工具默认被拒绝', () => {
   assert.equal(unknownTool.kind, 'deny')
-  assert.match(unknownTool.reason, /只读登记表/)
+  assert.match(unknownTool.reason, /不在 flowgate 认识的工具表里/)
 })
 
 // G07 / P1-5：防绕过以真实父链为界，同目录不代表同一条需求。
@@ -7601,5 +7601,106 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   })
 }
 
+
+// ---------------------------------------------------------------------------
+// G67：未登记工具按默认拒绝拦下之后，Agent 能表态、用户能一次点击放行
+//
+// 默认拒绝不改：插件不认识一个工具，就没有证据说明它不会写盘。改的是另外两件：
+// 被拦下这件事要进流程账本（用户才看得见），放行只能由用户在只读豁免里做出
+// （Agent 只能提交申请）。这里四条覆盖：记账不刷流水、申请不改权限、放行生效、
+// 维持拒绝与「没拦过就不接受决定」。
+// ---------------------------------------------------------------------------
+{
+  const ws = g40Workspace('g67-tool-denial')
+  const sid = 'g67-tool-denial'
+  try {
+    const { cx } = await startCommandGapHost(ws, sid)
+    const service = currentService()
+    const stateUrl = '/api/flowgate/state?sessionId=' + sid
+    const unknown = 'mystery_inspect_tool'
+    const first = await cx.guard(unknown, { target: 'anything' })
+    check('G67 未登记工具仍按默认拒绝拦下，文案只讲现在能做的事', () => {
+      assert.equal(first.kind, 'deny')
+      const text = String(first.reason ?? '')
+      assert.match(text, /不在 flowgate 认识的工具表里/)
+      assert.match(text, /这不是越界/, '要把它和「越界」分开说，否则 Agent 会去改 scope')
+      assert.match(text, /flowgate_allow_tool/, 'Agent 侧唯一的出口要被点名')
+      assert.equal(text.includes('PASSIVE_TOOLS'), false, '不能让 Agent 去改插件源码')
+      assert.equal(text.includes('action:'), false, '工具没有 action 参数，写上等于教它调错')
+    })
+    await checkAsync('G67 同一工具反复被拒只累加次数，不刷满流水', async () => {
+      await cx.guard(unknown, { target: 'anything' })
+      await cx.guard(unknown, { target: 'anything-else' })
+      const state = (await cx.request(stateUrl)).body
+      assert.equal(state.toolDenials.length, 1, '同一个工具只记一条')
+      assert.equal(state.toolDenials[0].name, unknown)
+      assert.equal(state.toolDenials[0].count, 3)
+      assert.equal(state.toolDenials[0].allowlisted, false)
+      assert.equal(state.toolDenials[0].decision, undefined, '还没决定')
+      const flowId = service.get(sid).id
+      const denials = readEvents(ws).events.filter((event) => event.type === 'flow.tool_denied' && event.flowId === flowId)
+      assert.equal(denials.length, 1, '首次拦下写一条审计，重复不写')
+      assert.equal(denials[0].detail.name, unknown)
+      assert.equal(denials[0].detail.allowlisted, false)
+    })
+    await checkAsync('G67 Agent 只能提交申请：理由落账，豁免名单不变，工具照样被拒', async () => {
+      await assert.rejects(cx.tool('flowgate_allow_tool', { tools: [unknown], reason: '   ' }), /reason 不能为空/)
+      await assert.rejects(cx.tool('flowgate_allow_tool', { tools: [], reason: '只读' }), /tools 不能为空/)
+      const requested = await cx.tool('flowgate_allow_tool', { tools: [unknown], reason: '它只读目录，不写盘' })
+      assert.equal(requested.changed, true)
+      assert.deepEqual(requested.requested, [unknown])
+      assert.match(requested.message, /确认后才生效/)
+      assert.match(requested.message, /仍然被默认拒绝/)
+      const state = (await cx.request(stateUrl)).body
+      assert.deepEqual(state.toolAllowlist, [], '申请不能直接改权限')
+      assert.equal(state.toolAllowRequests.length, 1)
+      assert.equal(state.toolAllowRequests[0].reason, '它只读目录，不写盘')
+      assert.equal(state.toolAllowRequests[0].by, 'agent')
+      assert.equal(state.toolDenials[0].reason, '它只读目录，不写盘', '申请理由要能被用户看到')
+      assert.equal(state.toolDenials[0].decision, undefined, '申请不等于决定')
+      assert.equal((await cx.guard(unknown, { target: 'anything' })).kind, 'deny', '批准前仍然拒绝')
+      const flowId = service.get(sid).id
+      const record = readEvents(ws).events.find((event) => event.type === 'flow.tool_allow_requested' && event.flowId === flowId)
+      assert.ok(record, '申请要写审计')
+      assert.equal(record.detail.by, 'agent')
+    })
+    await checkAsync('G67 用户放行之后工具才真的可用，决定记在被拦过的那一条上', async () => {
+      const allowed = await cx.request('/api/flowgate/action', {
+        sessionId: sid, action: 'decideToolAllowlist', payload: { name: unknown, choice: 'allow' },
+      })
+      assert.equal(allowed.status, 200, JSON.stringify(allowed.body))
+      const state = (await cx.request(stateUrl)).body
+      assert.deepEqual(state.toolAllowlist, [unknown])
+      assert.deepEqual(state.toolAllowRequests, [], '决定完就把申请收走')
+      assert.equal(state.toolDenials[0].decision, 'allow')
+      assert.ok(state.toolDenials[0].decidedAt)
+      assert.equal((await cx.guard(unknown, { target: 'anything' })).kind, 'allow', '放行之后守卫不再拦')
+      const flowId = service.get(sid).id
+      const record = readEvents(ws).events.find((event) => event.type === 'flow.tool_denial_decided' && event.flowId === flowId)
+      assert.ok(record, '决定要写审计')
+      assert.equal(record.detail.choice, 'allow')
+      assert.equal(record.detail.by, 'user')
+    })
+    await checkAsync('G67 维持拒绝也要落账：否则每次重试都会重新冒出来', async () => {
+      const second = 'mystery_write_tool'
+      assert.equal((await cx.guard(second, { target: 'x' })).kind, 'deny')
+      const denied = await cx.request('/api/flowgate/action', {
+        sessionId: sid, action: 'decideToolAllowlist', payload: { name: second, choice: 'deny', reason: '它会写盘' },
+      })
+      assert.equal(denied.status, 200, JSON.stringify(denied.body))
+      const state = (await cx.request(stateUrl)).body
+      assert.deepEqual(state.toolAllowlist, [unknown], '维持拒绝不改名单')
+      const entry = state.toolDenials.find((item) => item.name === second)
+      assert.equal(entry.decision, 'deny')
+      assert.equal(entry.decisionReason, '它会写盘')
+      assert.equal((await cx.guard(second, { target: 'x' })).kind, 'deny', '拒绝就是拒绝')
+      // 没被拦过的工具不接受「顺手放行」：决定必须对应一次真实的拒绝。
+      const stray = await cx.request('/api/flowgate/action', {
+        sessionId: sid, action: 'decideToolAllowlist', payload: { name: 'never_seen_tool', choice: 'allow' },
+      })
+      assert.equal(stray.status, 409, JSON.stringify(stray.body))
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
 
 console.log('\n全部通过：' + passed.length + ' 项')

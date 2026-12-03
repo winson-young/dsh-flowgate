@@ -3467,6 +3467,47 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
   })
 }
 
+{
+  // G67：本流程被默认拒绝拦下过的工具必须主动列出来。用户看不到「有东西被拦过」，
+  // Agent 就只能一遍遍重试，或者在报告里记一条未覆盖。
+  posted = []
+  currentView = baseView('S2', {
+    toolAllowlist: [],
+    toolDenials: [
+      { name: 'mystery_inspect_tool', stage: 'S2', count: 3, firstAt: '2026-12-03T00:00:00.000Z', lastAt: '2026-12-03T00:01:00.000Z', allowlisted: false, reason: '它只读目录，不写盘' },
+      { name: 'mystery_write_tool', stage: 'S2', count: 1, allowlisted: false, decision: 'deny', decisionReason: '它会写盘' },
+      { name: 'mystery_refresh_tool', stage: 'S1', count: 1, allowlisted: true, decision: 'allow' },
+    ],
+    toolAllowRequests: [{ name: 'mystery_inspect_tool', reason: '它只读目录，不写盘', stage: 'S2', at: '2026-12-03T00:01:00.000Z', by: 'agent' }],
+  })
+  const renderer = await render(FlowDetail, {})
+  await openSettings(renderer)
+  const tree = await switchGroup(renderer, '只读豁免')
+  const text = flat(tree)
+  await check('G67 只读豁免面板列出被默认拒绝的工具与次数', () => {
+    assert.ok(text.includes('本流程被默认拒绝拦下过 3 个工具'), '要说出有几个工具被拦过')
+    assert.ok(text.includes('mystery_inspect_tool'))
+    assert.ok(text.includes('被拦 3 次'))
+    assert.ok(text.includes('待决定'))
+    assert.ok(text.includes('Agent 的理由：它只读目录，不写盘'), 'Agent 的表态要摆在用户面前')
+  })
+  await check('G67 已决定的工具显示决定结果，不再出现放行按钮', async () => {
+    assert.ok(text.includes('已维持拒绝'))
+    assert.ok(text.includes('上次的决定理由：它会写盘'))
+    assert.ok(text.includes('已放行'))
+    const labels = buttons(tree).map((node) => flat(node))
+    assert.equal(labels.filter((label) => label === '放行').length, 1, '只有待决定的那条才有放行按钮')
+    assert.equal(labels.includes('维持拒绝'), true)
+  })
+  await check('G67 点「放行」提交 decideToolAllowlist，带上工具名与 allow', async () => {
+    await click(buttonByText(renderer.toJSON(), '放行'))
+    await settle()
+    const call = posted.find((item) => item.action === 'decideToolAllowlist')
+    assert.ok(call, '必须提交 decideToolAllowlist')
+    assert.deepEqual(call.payload, { name: 'mystery_inspect_tool', choice: 'allow' })
+  })
+}
+
 
 // ---------------------------------------------------------------------------
 // 8.5 D4：scope 外的评审发现要给出「得回 S1」的指引

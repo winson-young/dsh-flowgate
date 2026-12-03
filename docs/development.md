@@ -45,6 +45,8 @@ S2 工作台的「补录范围」允许用户追加具体文件和命令（可�
 
 守卫按**只读白名单**工作：只有显式登记为无磁盘副作用的工具（读取、检索、任务调度、上下文管理、flowgate 自身）直接放行，其余工具一律进入路径核对；没有登记的工具按拒绝处理。这样宿主新增一个写工具时不会静默放行，代价是漏登记的工具会被误拒。漏登记有两个出口：插件侧把它登记进 `PASSIVE_TOOLS`，或用户在工作台「阶段设置 → 只读豁免」里声明（`toolAllowlist`，最多 12 条）。豁免只对既不是写工具、也不是 shell、也不是 flowgate 自身状态工具的未知工具生效：写工具照旧按 scope 核对路径，shell 照旧按自己的命令规则判定，豁免名单不会变成后门。
 
+被默认拒绝过一次，也不能只是一句文案（G67）：拒绝记进 `flow.toolDenials`（首次落 `flow.tool_denied` 审计，重复只累加次数），`flowgate_status` 的 `toolDenials` 会念出来，工作台「只读豁免」按未决优先列出被拦过的工具与次数；Agent 侧唯一动作是 `flowgate_allow_tool`（提交工具名与理由，落 `flow.toolAllowRequests` 与 `flow.tool_allow_requested` 审计），它不能改豁免名单——只有用户在 `decideToolAllowlist` 上点「放行」或「维持拒绝」才写 `toolAllowlist`，两种选择都落一条 `flow.tool_denial_decided`，否则每次重试都会重新冒出来。
+
 目标表 `TOOL_TARGETS` 逐项声明正式参数名、是否必填、能否枚举。`write` / `edit` 只取 `file_path`，`str_replace_editor` 与 OPS 单文件工具只取 `path`，移动和复制必须同时提供 `path` / `to`，不猜测 `dest`、`file`、`filename`、`source` 等别名（宿主实测：`ops_copy` / `ops_move` 的 schema 只接受 `path` / `to` / `expectedRevision`，传 `source` / `from` 直接返回 `INVALID_ARGUMENT: unknown field`——别名不是本插件少认的名字，而是宿主本身不收的写法）。结果分为明确无写入、完整目标列表和无法核对；缺目标、空白、错误类型不能用空数组冒充无写入，必须明确拒绝。
 
 五条额外边界：
@@ -484,6 +486,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
 | `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto` |
 | `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
+| `flow.tool_denied` | active | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
+| `flow.tool_allow_requested` | active | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
+| `flow.tool_denial_decided` | active | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |
 | `doc.submitted` | active | S1 需求文档交件 | `decisions`、`assumptions`、`recommendedPreset`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks` |
 | `doc.revised` | active | 用户打回需求文档要求改 | `note?`、`truncated?`、`noteLength?` |
 | `dev.summary` | active | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |

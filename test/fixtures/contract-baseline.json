@@ -1,6 +1,59 @@
 {
   "tools": [
     {
+      "name": "flowgate_allow_tool",
+      "descriptionHead": "对「某个工具被默认拒绝」表态：把你认为它只读的理由交给用户，等用户在工作台「阶段设置 → 只读豁免」里确认。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "reason",
+          "tools"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "changed",
+          "message",
+          "pending",
+          "requested"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requested": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "flowgate_ask",
       "descriptionHead": "可在流程的任意阶段提出一个决策问题，等用户在工作台的卡片上作答。",
       "parameters": {
