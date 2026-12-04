@@ -34,7 +34,11 @@ test('四阶段共享固定规则层，宿主重启仍使用原快照', (t) => {
   const revision = flow.ruleConfig.revision
   assert.equal(service.view('first').ruleConfig.adoption, null)
   service.setWorkspaceStages(cwd, stageDefaults('后续版'))
-  const next = service.start('second', cwd, '后续流程', 'fast')
+  // G69：同一片目录同一时刻只允许一条活流程，所以「采用新版规则层」的那条流程另起一个目录。
+  // 规则层的 revision 由配置内容决定、与目录无关，跨目录同样能验「后开的流程不吃旧快照」。
+  const laterCwd = workspace(t)
+  service.setWorkspaceStages(laterCwd, stageDefaults('后续版'))
+  const next = service.start('second', laterCwd, '后续流程', 'fast')
   assert.notEqual(next.ruleConfig.revision, revision)
   const restarted = new WorkbenchService({})
   restarted.hydrate(cwd)

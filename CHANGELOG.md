@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.13
+
+- 同一片目录同一时刻只允许一条活流程（W2b-1，G69）。以前 `start` 只按会话拒绝：同一个项目里另开一个会话再启动，两条流程各拿一份清单同时改同一片文件，验收时谁也说不清「这次批准了什么」。现在启动有两道闸，判据不同、说法也不同：会话里已有一条活流程是 `session-busy`，这片目录上已有一条活流程是 `workspace-busy`。
+  - `lib/scope.js` 新增四个纯函数：`directoriesOverlap(a, b)` 判两片目录是否交叉，`isUnderPath(inner, outer)` 补上分隔符再比前缀，`directoryKeyOf(value)` 做绝对化与平台大小写折叠，`overlapRelationOf(child, parent)` 回答 `same` / `ancestor` / `descendant`。**不能裸用 `startsWith`**：`/repo` 与 `/repo2` 只差一个字符却是两个项目，这与 G52 是同一类错误——把排版当内容。
+  - `lib/index.js` 的 `flowsUnder(cwd)` 从「精确相等」换成 `directoriesOverlap`，每条带 `relation`，并按同目录 → 上级 → 子目录排序。它仍然返回数组，仍然**不是授权来源**：一个会话能改哪些文件只由它自己的清单决定（G07）。名字叫「按目录列流程」，用途只有两个——界面提示与启动闸。
+  - `start` 在会话检查之后加目录检查，抛出的错误带 `code: 'workspace-busy'` 与 `blockedBy`（对方的 sessionId / 标题 / 阶段 / 目录 / 重叠关系）。文案必须同时给出「哪条流程」和「下一步怎么办」，只说「不许」等于让 Agent 卡在原地反复重试。
+  - `lib/routes.js` 删掉 `action==='start'` 分支里复写的拒绝文案，改由 `service.start` 一处抛出；新增一条透出分支把 `code` 与 `blockedBy` 一起带给界面（409）。同一句拒绝以前有两处能说，改一处不改另一处就会出现两种说法。
+  - 被拒时落一条**工作区级**事件 `flow.start_blocked`（`lib/store.js` 的 `appendWorkspaceEvent`：`flow_id` 留空、`sessionId` 记发起方、detail 带 `cwd` / `blockedBy` / `relation`）。不能借挡住你的那条 flow 写——那是把别人的流水弄脏。写盘失败只吞掉这一条审计，不把「为什么不能启动」变成「启动时报错」。
+  - `docs/invariants.md`：G07 与 G09 按新口径改写（身份按会话、条数按目录，两件事分开守），新增 G69。
+  - **诚实代价写在明处**：这一版只做判定层。界面还不知道 `blockedBy`——同目录有邻居时，「开始需求分析」按钮仍然会显示，点了才被拒；`flowgate_start` 的 output schema 也还没加 `blockedBy`。这些是 W2b-2（0.3.14）。另外 `start` 只看内存里已 hydrate 的流程，父目录里的流程如果还没被读进来就挡不住子目录启动——W2b-3（0.3.15）沿祖先链只读扫描补这一段。
+  - 测试侧有一处必然的连带：同一进程里的用例大量依赖「同一个临时目录里连续开好几条流程」，G69 之后这不再成立。integration 与 flow-config 各自补了让出目录的步骤（前者走用户的放弃出口，后者把「采用新版规则层」的那条流程挪到独立目录）。host 的邻居用例按三类分开改写：语义不变的只补 `relation`，子目录隔离类反转成「看得到并因此被拒」，同目录双流程类反转成拒绝并补「前一条放弃后立刻能起」。没有用例被删除或跳过。
 ## 0.3.12
 
 - 托管凭据的生命周期（W3）：冻结时盖章、退回时作废，而**结项、放弃、超时一个字节都不写盘**。W1 让 `scope.json` 可读；这一版回答它「什么时候失效」，并且保证**失效这件事本身留下证据**。

@@ -74,10 +74,10 @@ tr:last-child td{border-bottom:none}
   <p>本文件原名「工作区托管改造施工单」。<b>0.3.13 起口径变更</b>：授权仍然按会话走、随流程结束释放，流程之外插件完全不介入。原来的 W2 / W4 / W6 / W7 就此作废，换上一张新单 <b>W2b</b>（同一片工作区只允许一条流程）。作废的卡片保留原文、只打徽章——它们是这个方向为什么被撤掉的证据。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
-    <span>当前 <b>0.3.12</b></span>
+    <span>当前 <b>0.3.13</b></span>
     <span>依据 <b>docs/principles.md（0.3.13 口径）</b></span>
     <span>工单 <b>7</b>（另有 4 张作废）</span>
-    <span>完成 <b id='overall'>30 / 52</b></span>
+    <span>完成 <b id='overall'>36 / 54</b></span>
   </div>
 </header>
 
@@ -214,31 +214,41 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span>新增用例：结项后读 <code>scope.json</code>，<code>released_at</code> 仍为 <code>null</code>、<code>files</code> 长度不变</span></div>
 </div>
 
-<h3>W2b · 同工作区只许一条流程 <span class='tag '>1.5 人日</span></h3>
+<h3>W2b · 同工作区只许一条流程 <span class='tag done'>W2b-1 已修复 · 0.3.13</span><span class='tag '>1.5 人日</span></h3>
 
 <div class='card' id='W2b'>
   <div class='ch'>
     <span class='rid'>W2b</span><span class='rt'>同工作区只许一条流程</span>
-    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag ok'>无依赖</span><span class='tag p0'>动启动闸</span></span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag ok'>无依赖</span><span class='tag p0'>动启动闸</span><span class='tag done'>1/3 已落地</span></span>
     <button class='copybtn' data-src='tpl-W2b'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 7</div>
+  <div class='pn'>6 / 9</div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>同一片目录（同目录、父目录、子目录，任一种重叠）同一时刻只允许一条活流程。流程之外一切会话完全自由——不是这片目录被谁托管了，而是这片目录里此刻只有一个人在动手。</p></dd>
     <dt>现在</dt><dd><p><code>lib/index.js:589-604</code> 的 <code>start</code> 只按会话拒绝：<code>const existing = this.get(sessionId)</code>，同一会话再开才报错。注释写得明明白白——「目录不能当身份——同一个项目里另开一个会话是正常用法，按目录硬拒只会误伤别人」。<b>那句话在「一条流程 = 一份清单」的前提下是对的</b>：可一旦两条流程同时改这片目录，两份清单各说各的，谁也代表不了它的现状。</p><p><code>lib/index.js:473-486</code> 的 <code>flowsUnder</code> 用的是 <code>compareKey(resolve(cwd))</code> 精确相等，所以子目录里的流程在父目录看来根本不存在，方向的另一半也漏着。</p><p><code>lib/routes.js:424-439</code> 的 <code>action==='start'</code> 分支复写了同一句拒绝文案（<code>:427</code>），改一处不改另一处就会出现两种说法。</p></dd>
     <dt>改哪里</dt><dd><ul><li><b><code>lib/index.js:473-486</code> <code>flowsUnder</code></b>：判定从「精确相等」改成「前缀包含，双向」。写一个小工具 <code>overlaps(a, b)</code>：<code>a === b || b.startsWith(a + sep) || a.startsWith(b + sep)</code>，<code>sep</code> 用 <code>node:path</code> 的 <code>sep</code>，比较前两边都过 <code>compareKey(resolve(...))</code>。<b>不要裸拼 <code>startsWith</code></b>——<code>/repo</code> 会撞上 <code>/repo2</code>。</li><li><b><code>lib/index.js:589-604</code> <code>start</code></b>：会话检查之后加目录检查。找到第一条与 <code>cwd</code> 重叠的活流程就抛错，错误对象带 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code>（对方的 <code>sessionId</code>、标题、阶段、目录、重叠关系）。文案必须同时给出<b>哪条流程</b>和<b>下一步怎么办</b>：「这片目录上已经有一条进行中的流程（标题，S2，目录 …）。同一时刻只允许一条：请先在那个会话里继续或放弃它，或者换一个目录再开始。」</li><li><b>子目录的反向可见性</b>：在父目录启动时，子目录里的流程可能还没被 <code>hydrate</code> 进内存（<code>lib/index.js:489-510</code> 只读当前 cwd）。用 <code>loadFlowsFromDisk(cwd)</code>（<code>lib/store.js:318</code>）沿祖先链逐个扫 <code>dataRoot(祖先)/flows</code>，只看不动（不塞进 <code>this.flows</code>）。</li><li><b><code>lib/routes.js:424-439</code></b>：删掉复写的拒绝文案，把 <code>service.start</code> 抛出的错误原样透出（<code>code</code> 与 <code>blockedBy</code> 一起带出去），界面按 <code>code</code> 渲染，不再各自拼一句话。</li><li><b><code>lib/index.js:572-587</code> <code>workspaceHint</code></b>：<code>neighbors</code> 的语义变成「挡住你的那一条」。字段结构不变，注释与界面文案要说清它有阻断力了，不再是「仅供参考」。</li><li><b>审计</b>：被拒时写一条 <code>flow.start_blocked</code>（W8 登记进 <code>EVENT_TABLE</code>），detail 为 <code>cwd</code> / <code>blockedBy</code> / <code>relation</code>（<code>'same'</code> / <code>'ancestor'</code> / <code>'descendant'</code>）。没有流程对象可挂事件——写成工作区级事件，落进 <code>dataRoot(cwd)</code> 的流水，不要借别人的 flow。</li></ul></dd>
     <dt>不做</dt><dd><ul><li>不改判定。<code>lib/guard.js</code> 一个字不动：<code>scopeDenial</code> 仍然只认「本会话的流程」，别人的流程管不着你。</li><li>不做目录继承授权。父目录有流程不等于子目录被约束——子目录之所以不能启动，是因为<b>不允许两条同时开</b>，不是因为它的文件被谁批准过。这两件事在代码里必须分开写，否则下一次修改就会把它们混在一起。</li><li>不做「用户级全局索引」。要发现任意位置的流程得靠宿主扫全盘或维护名单，代价是每次启动都要读一份可能过期的清单。<b>本单只覆盖同目录与祖先链</b>，而这两种恰好就是全部可能重叠的情形：两条流程的目录要么同层、要么一者在另一者的祖先链上，不存在第三种。</li><li>不动 <code>lib/gate-hub.js</code>、不动门禁等待；<code>flowgate_start</code> 的 output schema 只新增 <code>blockedBy</code>，不改已有字段。</li></ul></dd>
   </dl></div>
+  <div class='callout warn'>
+    <p><strong>0.3.13 起拆成三单，逐单递增版本。</strong>这张卡原来的七项一次做完，实际上要同时改判定、界面与冷恢复三处，任何一处出问题都分不清是「闸判错了」还是「界面没跟上」。拆开之后每一单都能单独跑绿、单独回滚：</p>
+    <ul>
+      <li><b>W2b-1 · 判定层</b>（<code>0.3.13</code>，已落地）：<code>directoriesOverlap</code> 一族、<code>flowsUnder</code> 换判定、<code>start</code> 抛 <code>workspace-busy</code> + <code>blockedBy</code>、<code>routes</code> 删复写文案、工作区级 <code>flow.start_blocked</code>、<code>G07</code>/<code>G09</code> 改写与 <code>G69</code> 登记。判定对了，界面还没跟上——按钮仍然会给，点了才被拒。</li>
+      <li><b>W2b-2 · 可见层</b>（<code>0.3.14</code>，待做）：界面读 <code>blockedBy</code> 决定「开始需求分析」按钮给不给，提示条念出邻居的标题 / 阶段 / 关系；<code>flowgate_start</code> 的 output schema 补 <code>blockedBy</code>；<code>workspaceHint</code> 补本会话视角的 <code>blockedBy</code>。做完之后「点了才被拒」变成「一开始就告诉你为什么不能点」。</li>
+      <li><b>W2b-3 · 冷恢复</b>（<code>0.3.15</code>，待做）：<code>start</code> 只看内存里已 <code>hydrate</code> 的流程，父目录的流程若还没被读进来就挡不住子目录启动。沿祖先链只读扫 <code>dataRoot(祖先)/flows</code> 补这一段，不塞进 <code>this.flows</code>。反方向（父看子）不扫子树——那要撞 <code>node_modules</code>，不对称写在文案里。</li>
+    </ul>
+  </div>
   <div class='dod'><b>完成定义：</b>同目录第二条流程启动被拒，错误里带第一条的标题 / 阶段 / 目录与下一步；父目录有流程时子目录启动被拒，子目录有流程时父目录启动也被拒；前一条结束或放弃之后第二条立刻能起来；流程之外的会话完全不受影响（<code>npm test</code> 里所有「无流程即放行」的用例照旧通过）。</div>
   <div class='src'>锚点：<code>lib/index.js:589-604 start · lib/index.js:473-486 flowsUnder · lib/index.js:489-510 hydrate · lib/index.js:572-587 workspaceHint · lib/routes.js:424-439 启动分支 · lib/store.js:38 snapshotFile · lib/store.js:318 loadFlowsFromDisk · lib/scope.js compareKey</code></div>
-  <div class='chk'><input type='checkbox'><span><code>overlaps(a,b)</code> 双向前缀判定落地，用路径分隔符而不是裸 <code>startsWith</code></span></div>
-  <div class='chk'><input type='checkbox'><span><code>flowsUnder</code> 改用它；界面 <code>neighbors</code> 字段结构不变，注释与文案改口径</span></div>
-  <div class='chk'><input type='checkbox'><span><code>start</code> 在会话检查之后做目录检查，抛 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code></span></div>
-  <div class='chk'><input type='checkbox'><span>沿祖先链扫 <code>dataRoot(祖先)/flows</code>，冷恢复也能发现父目录的活流程（只读，不塞进 <code>this.flows</code>）</span></div>
-  <div class='chk'><input type='checkbox'><span><code>lib/routes.js:427</code> 的复写文案删掉，错误原样透出，界面按 <code>code</code> 渲染</span></div>
-  <div class='chk'><input type='checkbox'><span>被拒时写工作区级 <code>flow.start_blocked</code> 事件（不借别人的 flow）</span></div>
-  <div class='chk'><input type='checkbox'><span>新增用例：同目录 / 父→子 / 子→父 三种重叠各一条，加一条「前一条放弃后可启动」</span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>directoriesOverlap</code> / <code>isUnderPath</code> / <code>directoryKeyOf</code> / <code>overlapRelationOf</code> 落地，双向前缀补分隔符，不裸用 <code>startsWith</code></span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>flowsUnder</code> 换用它，每条带 <code>relation</code> 并按同目录 → 上级 → 子目录排序；注释写死「只有界面提示与启动闸两个用途」</span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>start</code> 在会话检查之后做目录检查，抛 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code>；两道闸的码分开（<code>session-busy</code> / <code>workspace-busy</code>）</span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>lib/routes.js</code> 的复写文案删掉，新增一条透出分支把 <code>code</code> 与 <code>blockedBy</code> 一起带给界面</span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　被拒时写工作区级 <code>flow.start_blocked</code> 事件（<code>appendWorkspaceEvent</code>，<code>flow_id</code> 留空，不借别人的 flow）</span></div>
+  <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　用例：同目录 / 父→子 / 子→父 三种重叠各一条，加「前一条放弃后可启动」与 win32 大小写别名</span></div>
+  <div class='chk'><input type='checkbox'><span><b>W2b-2</b>　界面读 <code>blockedBy</code> 决定「开始需求分析」按钮给不给，提示条念出邻居的标题 / 阶段 / 关系；<code>flowgate_start</code> 的 output schema 补 <code>blockedBy</code></span></div>
+  <div class='chk'><input type='checkbox'><span><b>W2b-2</b>　<code>workspaceHint</code> 补本会话视角的 <code>blockedBy</code>（自己有活流程时为 <code>null</code>），并写死「它只决定启动闸，不得参与阶段渲染」</span></div>
+  <div class='chk'><input type='checkbox'><span><b>W2b-3</b>　沿祖先链只读扫 <code>dataRoot(祖先)/flows</code>，冷恢复也能发现父目录的活流程（不塞进 <code>this.flows</code>）</span></div>
 </div>
 
 <h3>W4 · 界面「结束托管」 <span class='tag void'>已作废 · 0.3.13</span></h3>
@@ -441,6 +451,14 @@ tr:last-child td{border-bottom:none}
         <td>与文档同批提交（<code>git log --grep=口径</code>）</td>
         <td>文档本身无测试：以「页内不自相矛盾」为验收——7 张有效单 + 4 张作废单，作废单的徽章、勾选与正文口径一致；W2b / W5 / W8 / W10 四张卡的锚点行号与 0.3.12 实测值对得上</td>
       </tr>
+      <tr>
+        <td><b>W2b-1</b><br>判定层</td>
+        <td><code>0.3.13</code></td>
+        <td><code>start</code> 只按会话拒绝（<code>const existing = this.get(sessionId)</code>），<code>flowsUnder</code> 又是 <code>compareKey(resolve(cwd))</code> 精确相等——同一个项目里另开一个会话再启动，两条流程各拿一份清单同时改同一片文件，验收时谁也说不清「这次批准了什么」；子目录与父目录互相看不见，方向的另一半也漏着。判据 1：这是「约束被稀释」而不是「权限被扩大」，所以修法不是加授权，是把同时动手的条数收回一条。</td>
+        <td><code>lib/scope.js</code>（<code>directoriesOverlap</code> / <code>isUnderPath</code> / <code>directoryKeyOf</code> / <code>overlapRelationOf</code>）<br><code>lib/index.js</code>（<code>flowsUnder</code> 换判定 + <code>relation</code> + 排序、<code>start</code> 两道闸、<code>auditStartBlocked</code>、<code>workspaceBusyError</code>、<code>workspaceHint</code> 的 neighbors 带 relation）<br><code>lib/routes.js</code>（删复写文案、透出 <code>code</code> 与 <code>blockedBy</code>）<br><code>lib/store.js</code>（<code>appendWorkspaceEvent</code>）<br><code>lib/events.js</code>（<code>flow.start_blocked</code>）<br><code>docs/invariants.md</code>（G07 / G09 改写、新增 G69）<br><code>test/host.test.mjs</code>（邻居块改写 + 父子两条 + 审计用例）<br><code>test/integration.test.mjs</code>（<code>releaseWorkspace</code> 与四处让出）<br><code>test/flow-config.test.mjs</code>（后开的流程挪到独立目录）<br><code>docs/development.md</code>（事件表重生成）<br><code>package.json</code> / <code>CHANGELOG.md</code></td>
+        <td><code>0.3.13</code><br>修复提交与代码同批（<code>git log --grep=W2b-1</code>）</td>
+        <td><code>npm test</code> → 37 套全 PASS（<code>host</code> 513 项）<br><code>npm run check</code> → 36 模块、170 条本地依赖、54 编号、2565 处引用全部通过<br><code>node test/flow-config.test.mjs</code> → 4 tests / 4 pass</td>
+      </tr>
     </table>
   </div>
   <div class='callout'>
@@ -452,6 +470,10 @@ tr:last-child td{border-bottom:none}
     <p><strong>W3 的单点验收：判定仍然一个字没动，但凭据开始有历史。</strong>四种收尾里只有「退回重批」会写解除位，结项 / 放弃 / 超时连一个字节都不写盘——盘上凭据的去留归 W4，不归流程。新增的 <code>ward_history</code> 表让「这个目录以前批过什么」第一次可查：归档写在覆盖之前，失败只记进 <code>flow.wardFailures</code>、绝不阻断新凭据建立（用户 m00278 的裁决），但失败会在 <code>flowgate_status</code> 里念出来。</p>
     <p><strong>这一版刻意不做的两件事：</strong>归档不去重（同一份清单批两次本身就是事实）；<code>lib/ward.js</code> 不碰归档（<code>scripts/verify-layers.mjs</code> 限定它只依赖 <code>provenance / revisions / scope / store</code>，读写器一旦认识判定，就会替判定做决定）。</p>
     <p><strong>0.3.13 复核：解除位不再是判定输入。</strong>「盘上凭据的去留归 W4」这句要改写：W4 已作废，解除授权就是放弃流程，界面那个带确认的放弃按钮（<code>lib/routes.js:591</code>）是唯一入口。<code>released_at</code> 与 <code>release_reason</code> 继续被正确写入，意义变成<b>留档</b>：查得出「上一次批过什么、什么时候作废的」。<code>ward_history</code> 表的价值不变，反而更明确——它是这个目录唯一的历史来源。</p>
+  </div>
+  <div class='callout'>
+    <p><strong>W2b-1 的单点验收：只动启动闸，不动判定。</strong><code>lib/guard.js</code> 一个字节没改——<code>scopeDenial</code> / <code>targetDenial</code> / <code>scopeCommandMatches</code> 照旧只认「本会话自己的流程」，别人的流程管不着你。G07 没有被推翻，反而被写得更准：<b>身份按会话、条数按目录，两件事分开守</b>。这一版新增的唯一拒绝发生在 <code>start</code> 里，文案只说两件事——挡你的是哪一条、下一步怎么办。</p>
+    <p><strong>刻意留到后面的两件事：</strong>界面还不知道 <code>blockedBy</code>，按钮照给、点了才被拒（W2b-2）；<code>start</code> 只看内存里已 <code>hydrate</code> 的流程，父目录那条若还没读进来就挡不住子目录启动（W2b-3）。分单不是拖延：判定先单独跑绿，出问题才分得清「闸判错了」和「界面没跟上」。</p>
   </div>
 </section>
 
@@ -469,8 +491,8 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.12</b>（W1、W3 已落地；W2 / W4 / W6 / W7 于 0.3.13 作废，替代品是 W2b）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>7</b> 张有效工单（另有 4 张作废）· 约 <b>7.5</b> 人日。</p>
-  <p>行号是 <b>0.3.12</b> 的实测值。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.13</b>（W1、W3 已落地；W2b 拆成三单，<b>W2b-1 判定层</b>已落地，W2b-2 / W2b-3 待做；W2 / W4 / W6 / W7 于 0.3.13 作废）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>7</b> 张有效工单（另有 4 张作废）· 约 <b>7.5</b> 人日。</p>
+  <p>行号是 <b>0.3.12</b> 的实测值（W2b-1 之后 <code>lib/index.js</code> 的 <code>flowsUnder</code> / <code>start</code> 已整体下移约 3 行，<code>lib/scope.js</code> 在 <code>compareKey</code> 之后新增了四个纯函数）。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 
 </div>
@@ -650,6 +672,12 @@ tr:last-child td{border-bottom:none}
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 <script type='text/plain' id='tpl-W2b'>
 # 工单 W2b · 同工作区只许一条流程
+
+> **0.3.13 起拆成三单，本模板描述的是全部范围。**
+> **W2b-1 · 判定层**（`0.3.13`，已落地）：`lib/scope.js` 的 `directoriesOverlap` 一族、`flowsUnder` 换判定、`start` 抛 `workspace-busy` + `blockedBy`、`routes` 删复写文案、工作区级 `flow.start_blocked`、G07 / G09 改写与 G69 登记。
+> **W2b-2 · 可见层**（`0.3.14`，待做）：界面读 `blockedBy` 决定按钮给不给、提示条念出邻居、`flowgate_start` 的 output schema 补 `blockedBy`、`workspaceHint` 补本会话视角的 `blockedBy`。
+> **W2b-3 · 冷恢复**（`0.3.15`，待做）：沿祖先链只读扫 `dataRoot(祖先)/flows`，补「父目录的流程还没 hydrate 时挡不住子目录」这一段。
+> 每一单单独递增版本、单独跑绿、单独提交；下面第三节「具体改动」里的条目按上面三组自行切分。
 
 ## 背景
 

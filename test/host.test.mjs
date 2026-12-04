@@ -5019,8 +5019,8 @@ for (const [kind, reason, expected] of [
   }
 }
 
-// 工作区提示只说明「这个目录里还有谁在做流程」：自己的流程看会话身份，
-// 邻居只做提示，既不挡启动也不接管门禁（G07/G09）。
+// 同一片目录（含父子目录）同一时刻只许一条活流程（G69）；流程身份仍然只按会话取，
+// 邻居只做只读提示，既不接管门禁也不冒充本会话的流程（G07/G09）。
 {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-共享 工作区-'))
   const services = { sessions: { get: (id) => ({ header: { id, cwd: id === 'nested' ? join(ws, 'nested') : id === 'outside' ? join(ws, '..', 'other-workspace') : id === 'case-alias' ? ws.toUpperCase() : ws } }) } }
@@ -5041,6 +5041,8 @@ for (const [kind, reason, expected] of [
       assert.equal(shared.workspace.neighbors[0].sessionId, 'owner')
       assert.equal(shared.workspace.neighbors[0].stage, 'S1')
       assert.equal(shared.workspace.neighbors[0].stageIndex, 0)
+      // 位置关系必须说清：同目录 / 上级目录 / 子目录，下一步该做什么完全不同。
+      assert.equal(shared.workspace.neighbors[0].relation, 'same')
     })
     const own = (await state(first, 'owner')).body.workspace
     check('自己的流程仍然按会话取，且不把自己算成邻居', () => {
@@ -5050,55 +5052,88 @@ for (const [kind, reason, expected] of [
     })
     const nested = (await state(first, 'nested')).body.workspace
     const outside = (await state(first, 'outside')).body.workspace
-    check('工作区精确隔离，子目录和相邻工作区看不到父工作区的邻居', () => {
+    check('重叠目录看得见父目录的流程（relation=ancestor），不相干的目录仍然看不见', () => {
+      // 子目录不再被当成「另一个工作区」：父目录那条流程就在它的上游，看得见才谈得上避让。
       assert.equal(nested.flow, null)
-      assert.deepEqual(nested.neighbors, [])
+      assert.equal(nested.neighbors.length, 1)
+      assert.equal(nested.neighbors[0].relation, 'ancestor')
       assert.equal(outside.flow, null)
       assert.deepEqual(outside.neighbors, [])
     })
     const restored = makeHost(ws, 'owner', { services })
     const cold = await state(restored, 'sibling')
-    check('宿主冷恢复后邻居提示仍在，但不挡这个会话启动自己的流程', () => {
+    check('宿主冷恢复后邻居提示仍在，且不冒充这个会话的流程', () => {
       assert.equal(cold.body.workspace.neighbors[0].sessionId, 'owner')
       assert.equal(cold.body.workspace.flow, null)
     })
     const next = await restored.request('/api/flowgate/action', { sessionId: 'sibling', action: 'start', payload: { title: '同目录第二条' } })
-    const ownerAfter = (await state(restored, 'owner')).body
-    const siblingAfter = (await state(restored, 'sibling')).body
-    check('同目录另一个会话可以有自己的流程，两条互不顶替', () => {
-      assert.equal(next.status, 200)
-      assert.equal(ownerAfter.id !== next.body.id, true)
-      assert.equal(ownerAfter.workspace.flow.sessionId, 'owner')
-      assert.equal(ownerAfter.title, '共享提示')
-      assert.equal(siblingAfter.workspace.flow.sessionId, 'sibling')
-      assert.equal(siblingAfter.workspace.neighbors.length, 1)
-      assert.equal(siblingAfter.workspace.neighbors[0].sessionId, 'owner')
+    check('同目录的第二个会话再启动被拒，拒绝理由念出挡住它的那一条（G69）', () => {
+      assert.equal(next.status, 409)
+      // 码用来分诊：session-busy 是「你自己还有一条」，workspace-busy 是「这片目录上有别人在跑」。
+      assert.equal(next.body.code, 'workspace-busy')
+      assert.match(next.body.error, /这片目录上已经有一条进行中的流程/)
+      assert.match(next.body.error, /共享提示/)
+      // 结构化字段让界面不必去正则匹配中文：谁挡的、哪个阶段、和我的目录什么关系。
+      assert.equal(next.body.blockedBy.sessionId, 'owner')
+      assert.equal(next.body.blockedBy.stage, 'S1')
+      assert.equal(next.body.blockedBy.relation, 'same')
     })
-    const duplicate = await restored.request('/api/flowgate/action', { sessionId: 'sibling', action: 'start', payload: {} })
-    check('同一会话再启动仍被拒绝，拒绝理由说的是这个会话', () => {
+    // 两道闸判据不同，所以必须是两个码：上面那条是「这片目录上有别人在跑」，
+    // 这条是「你自己还有一条没结束」。混成一个码，界面就只能去正则匹配中文。
+    const duplicate = await restored.request('/api/flowgate/action', { sessionId: 'owner', action: 'start', payload: {} })
+    check('同一会话再启动仍被拒绝，且拒绝码说的是这个会话自己', () => {
       assert.equal(duplicate.status, 409)
+      assert.equal(duplicate.body.code, 'session-busy')
       assert.match(duplicate.body.error, /当前会话已经有一条进行中的流程.*先结束或放弃/)
+    })
+    // 被拒这件事必须能事后回答：没有流程可挂的时刻，流水里也得留下「为什么这次没启动起来」。
+    const blocked = readEvents(ws).events.filter((event) => event.type === 'flow.start_blocked')
+    check('启动被目录拒下时落一条工作区级审计，记下被谁挡、在哪一侧', () => {
+      assert.equal(blocked.length, 1)
+      assert.equal(blocked[0].sessionId, 'sibling')
+      assert.equal(blocked[0].detail.blockedBy.sessionId, 'owner')
+      assert.equal(blocked[0].detail.relation, 'same')
     })
     await restored.request('/api/flowgate/action', { sessionId: 'owner', action: 'cancel', payload: {} })
     const afterCancel = (await state(restored, 'sibling')).body.workspace
-    check('邻居放弃后提示消失，自己的流程不受影响', () => {
+    // 拒绝只针对「同时」，不是永久占用：前一条一结束，这片目录立刻可以开新的。
+    const reopened = await restored.request('/api/flowgate/action', { sessionId: 'sibling', action: 'start', payload: { title: '接上一条' } })
+    const takenOver = (await state(restored, 'sibling')).body.workspace
+    check('邻居放弃后提示消失，这片目录立刻可以开新流程', () => {
       assert.deepEqual(afterCancel.neighbors, [])
-      assert.equal(afterCancel.flow.sessionId, 'sibling')
+      assert.equal(reopened.status, 200)
+      assert.equal(takenOver.flow.sessionId, 'sibling')
     })
     if (process.platform === 'win32') {
-      // 路径大小写只是同一目录的别名：它影响「东西放哪」，不影响「这条流程属于谁」。
+      // 路径大小写只是同一目录的别名：判定重叠时它们必须算同一处，否则这条闸在 Windows 上一推就倒。
       const alias = await restored.request('/api/flowgate/action', { sessionId: 'case-alias', action: 'start', payload: { title: '大小写别名' } })
-      const owner = (await state(restored, 'owner')).body
-      const aliased = (await state(restored, 'case-alias')).body
-      check('Windows 路径仅大小写不同时仍是同一目录，但流程归属按会话各算各的', () => {
-        assert.equal(alias.status, 200)
-        assert.equal(aliased.workspace.flow.sessionId, 'case-alias')
-        assert.equal(aliased.workspace.neighbors.length, 1)
-        assert.equal(aliased.workspace.neighbors[0].sessionId, 'sibling')
-        assert.equal(owner.cancelled, true)
+      check('Windows 路径仅大小写不同时仍算同一片目录，启动照拒', () => {
+        assert.equal(alias.status, 409)
+        assert.equal(alias.body.code, 'workspace-busy')
+        assert.equal(alias.body.blockedBy.sessionId, 'sibling')
+        assert.equal(alias.body.blockedBy.relation, 'same')
       })
     }
+    // 父子两个方向都要挡：只挡同目录，等于把「两条流程改同一片文件」换个层级重演一遍。
+    const fromNested = await restored.request('/api/flowgate/action', { sessionId: 'nested', action: 'start', payload: { title: '子目录里的一条' } })
+    check('父目录有活流程时子目录启动被拒，关系说的是「它在我上游」', () => {
+      assert.equal(fromNested.status, 409)
+      assert.equal(fromNested.body.code, 'workspace-busy')
+      assert.equal(fromNested.body.blockedBy.sessionId, 'sibling')
+      // ancestor = 挡住我的那条在我的上级目录：去那边继续，或者等它结束。
+      assert.equal(fromNested.body.blockedBy.relation, 'ancestor')
+    })
     await restored.request('/api/flowgate/action', { sessionId: 'sibling', action: 'cancel', payload: {} })
+    const nestedOwn = await restored.request('/api/flowgate/action', { sessionId: 'nested', action: 'start', payload: { title: '子目录里的一条' } })
+    assert.equal(nestedOwn.status, 200)
+    const fromRoot = await restored.request('/api/flowgate/action', { sessionId: 'root-after-nested', action: 'start', payload: { title: '父目录里的一条' } })
+    check('子目录有活流程时父目录启动同样被拒，关系说的是「它在我下游」', () => {
+      assert.equal(fromRoot.status, 409)
+      assert.equal(fromRoot.body.code, 'workspace-busy')
+      assert.equal(fromRoot.body.blockedBy.sessionId, 'nested')
+      assert.equal(fromRoot.body.blockedBy.relation, 'descendant')
+    })
+    await restored.request('/api/flowgate/action', { sessionId: 'nested', action: 'cancel', payload: {} })
   } finally {
     rmSync(ws, { recursive: true, force: true })
   }
@@ -7340,6 +7375,10 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
     rmSync(freshPath, { force: true })
 
+    // 同一片目录同一时刻只允许一条活流程（G69）：这一条要测的是「审计降级」，不是并行，
+    // 所以先把上一条放弃掉——放弃是用户的正常出口，也顺带证明它确实把目录让了出来。
+    const released = await cx2.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
+    assert.equal(released.status, 200)
     await cx2.tool('flowgate_start', { title: '审计降级', preset: 'fast' })
     const degradedFlow = currentService().get('g26-sweep')
     const auditBefore = readEvents(ws).events
@@ -7403,6 +7442,10 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(alignedStatus.summary.includes('不是同一个位置'), false)
     })
 
+    // 同一片目录同一时刻只允许一条活流程（G69）：下面那条要在同一个 rootDir 上启动，
+    // 先把上面这条让出来。本段测的是流程根是否一致，不是能不能并行。
+    assert.equal((await aligned.request('/api/flowgate/action', { sessionId: 'g54-aligned', action: 'cancel', payload: {} })).status, 200)
+
     // Agent 换过目录：会话头仍停在 rootDir，ensure 报出 otherDir。
     const probe = { current: otherDir }
     const drifting = makeHost(rootDir, 'g54-drift', { workingDirectory: { ensure: async () => probe.current } })
@@ -7462,6 +7505,10 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.match(unknownStatus.summary, /两者是否一致未经核验/)
       assert.equal(currentService().get('g64-unknown')?.rootUnverified, true)
     })
+
+    // 同一片目录同一时刻只允许一条活流程（G69）：下面那条要在同一个 rootDir 上启动，
+    // 先把这条让出来。本段要证明的是「未核验不会粘在目录上」，不是并行。
+    assert.equal((await unknown.request('/api/flowgate/action', { sessionId: 'g64-unknown', action: 'cancel', payload: {} })).status, 200)
 
     // 探测恢复后新建的流程不该继承这一位：不知道与知道是两件事，不能粘在目录上。
     const known = makeHost(rootDir, 'g64-known')

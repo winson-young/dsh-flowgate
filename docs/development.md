@@ -458,6 +458,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 <!-- BEGIN EVENT TABLE（由 npm run docs:events 生成，勿手改） -->
 | 事件名 | 状态 | 什么时候写 | detail 字段 |
 | --- | --- | --- | --- |
+| `flow.start_blocked` | active | 同一片目录上已经有一条进行中的流程，这次启动被拒 | `cwd`、`blockedBy`、`relation` |
 | `flow.started` | active | 一条流程被创建，进入 S1 | `preset`、`title` |
 | `flow.paused` | active | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint` |
 | `flow.resumed` | active | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint` |

@@ -152,6 +152,17 @@ const chainWait = (name, result, sessionId) => {
   return definition.execute(waitArgs, execFor(sessionId, 'flowgate_wait', waitArgs))
 }
 
+// G69：同一片目录同一时刻只允许一条活流程。本文件所有用例都把 CWD 当成同一个工作区，
+// 各自验的又是不同链路（C2 文档形态、C3 增量补录、证据闭环、N16 回退……），互不相干。
+// 所以每段开始前先让出上一段留下的活流程——放弃是用户的正常出口，也确实把目录还了回来。
+// 不自动塞进 call()：主流程那一条要一路走到结项，被顺手取消就再也验不了后面的链路。
+const releaseWorkspace = async (keep) => {
+  for (const flow of mod.currentService().flows.values()) {
+    if (flow.finished || flow.cancelled || flow.sessionId === keep) continue
+    const released = await post({ sessionId: flow.sessionId, action: 'cancel', payload: {} })
+    assert.equal(released.status, 200, '让出工作区失败：' + JSON.stringify(released.data))
+  }
+}
 const call = async (name, args, sessionId = SESSION) => {
   const prepared = withGrill(name, args)
   const value = await chainWait(name, await host.tools.get(name).execute(prepared, execFor(sessionId, name, prepared)), sessionId)
@@ -312,7 +323,7 @@ await check('flowgate_start 启动流程并进入 S1', async () => {
   assert.match((await call('flowgate_status', {})).summary, /集成工作区规则 S1/)
 })
 
-await check('流程归属按会话判定：同目录的邻居只作提示，不冒充本会话的流程', async () => {
+await check('流程归属按会话判定：邻居只作只读提示，且同目录只许一条活流程（G69）', async () => {
   const sibling = await getState('sess-other')
   assert.equal(sibling.active, false)
   // 判据是会话：别人在跑不代表「你现在处于 S1」，界面不能拿它渲染阶段与按钮。
@@ -322,17 +333,24 @@ await check('流程归属按会话判定：同目录的邻居只作提示，不�
   assert.equal(sibling.workspace.neighbors[0].sessionId, SESSION)
   assert.equal(sibling.workspace.neighbors[0].stage, 'S1')
   assert.equal(sibling.workspace.neighbors[0].stageIndex, 0)
+  // 位置关系必须念出来：同目录 / 上级 / 子目录，下一步该做什么完全不同。
+  assert.equal(sibling.workspace.neighbors[0].relation, 'same')
   // 同一会话重复启动仍然被拒：那会把上一条顶掉。
   await assert.rejects(call('flowgate_start', {}), /当前会话已经有一条进行中的流程/)
   const rejected = await post({ sessionId: SESSION, action: 'start', payload: {} })
   assert.equal(rejected.status, 409)
+  assert.equal(rejected.data.code, 'session-busy', '两种拒绝必须是两个码，界面才能分诊')
   assert.match(rejected.data.error, /先结束或放弃/)
-  // 同目录另开一个会话是正常用法：它有自己的流程，两条互不顶替。
-  await call('flowgate_start', { title: '同目录第二条' }, 'sess-other')
-  assert.equal((await getState('sess-other')).active, true)
-  assert.equal((await getState()).id !== (await getState('sess-other')).id, true)
+  // 同一片目录另开一个会话不再是「正常用法」：两条流程各有清单，同时改同一片文件之后
+  // 「这次批准了什么」就没有唯一答案。被拒的一方拿到结构化 blockedBy，界面据此说清是谁在跑。
+  const busy = await post({ sessionId: 'sess-other', action: 'start', payload: { title: '同目录第二条' } })
+  assert.equal(busy.status, 409)
+  assert.equal(busy.data.code, 'workspace-busy')
+  assert.match(busy.data.error, /这片目录上已经有一条进行中的流程/)
+  assert.equal(busy.data.blockedBy.sessionId, SESSION)
+  assert.equal(busy.data.blockedBy.relation, 'same')
+  assert.equal((await getState('sess-other')).active, false)
   assert.equal((await getState()).workspace.flow.sessionId, SESSION)
-  assert.equal((await getState('sess-other')).workspace.flow.sessionId, 'sess-other')
 })
 
 await check('S1 阶段的写操作被拒绝', async () => {
@@ -1010,9 +1028,11 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   assert.ok(!gapEvents.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S4'), '带缺口结项不能同时写 gate.passed')
   assert.ok(gapEvents.some((event) => event.type === 'flow.finished' && event.detail.closure === 'accepted_with_gaps'), '结束事件要写明结束方式')
   assert.equal(view.workspace.flow, null)
-  // 邻居的流程不会因为这条结束就变成「本会话的流程」：归属始终按会话算。
-  assert.equal((await getState('sess-other')).workspace.flow.sessionId, 'sess-other')
-  assert.ok(!(await getState('sess-other')).workspace.neighbors.some((item) => item.sessionId === SESSION))
+  // 结项之后这片目录就空出来了：邻居名单里不再有它（终态流程不进 flowsUnder），
+  // 而 sess-other 从来没有自己的流程——它在同目录那条流程还在跑时就被 G69 拒过。
+  const neighbour = (await getState('sess-other')).workspace
+  assert.equal(neighbour.flow, null, '邻居的流程不会因为这条结束就变成「本会话的流程」')
+  assert.ok(!neighbour.neighbors.some((item) => item.sessionId === SESSION), '终态流程不再占着这片目录')
 })
 
 await check('流程结束后写操作不再受 scope 限制', async () => {
@@ -1131,6 +1151,7 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
   assert.equal(saved?.doc.restatement, restatement)
   assert.equal(saved.doc.html, pending.doc.html)
 
+  await releaseWorkspace(legacySessionId)
   await call('flowgate_start', { title: 'C2 传统 HTML 对照' }, legacySessionId)
   const legacyHtml = '<!doctype html><html><body><h1>传统 HTML 文档</h1></body></html>'
   const legacySubmitted = await submit(legacySessionId, {
@@ -1176,6 +1197,7 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   const snapshot = (flowId) => readSnapshots(CWD).find((flow) => flow.id === flowId)
   const audit = (flowId) => readEvents(CWD).events.filter((event) => event.flowId === flowId)
 
+  await releaseWorkspace(sessionId)
   await call('flowgate_start', { title: 'C3 冻结范围增量补录' }, sessionId)
   const doc = await submit('flowgate_doc', {
     restatement: '验证增量补录保留本轮开发门禁',
@@ -1288,6 +1310,7 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   const S = 'sess-proof'
   const sample = join(CWD, 'proof.txt')
   writeFileSync(sample, '本轮已读取的样例', 'utf8')
+  await releaseWorkspace(S)
   await call('flowgate_start', { title: '证据闭环', preset: 'fast' }, S)
   const doc = within(call('flowgate_doc', {
     html: '<html><body>验证实际样例读取</body></html>',
@@ -1447,6 +1470,7 @@ await check('N16：S2 未交件可退回，缺失或过期确认不能清空当�
     assert.equal(after.doc?.html, before.doc?.html)
   }
 
+  await releaseWorkspace(sessionId)
   await call('flowgate_start', { title: 'N16 回退确认', preset: 'fast' }, sessionId)
   const first = await approveScope('首轮文档')
   const firstExpected = expectedOf(first)
@@ -1523,6 +1547,7 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   const fixture = 'layout-proof.html'
   const anchor = '<div class="fixture-row">布局回执样例</div>'
   writeFileSync(join(CWD, fixture), anchor, 'utf8')
+  await releaseWorkspace(S)
   await call('flowgate_start', { title: '布局回执契约', preset: 'fast' }, S)
   const doc = within(call('flowgate_doc', { html: '<html><body>对齐采集契约</body></html>',
     scope: { files_expected_to_change: [fixture], commands: [], capabilities: [], out_of_scope_explicitly: [],
