@@ -41,6 +41,7 @@ tr:last-child td{border-bottom:none}
 .tag.p0{border-color:var(--bad);color:var(--bad)}
 .tag.p1{border-color:var(--warn);color:var(--warn)}
 .tag.ok{border-color:var(--accent);color:var(--accent)}
+.tag.done{border-color:var(--accent);color:var(--accent);font-weight:600}
 .cb{padding:16px 18px}
 .kv{display:grid;grid-template-columns:96px 1fr;gap:6px 16px;margin:0;font-size:14.5px}
 .kv dt{color:var(--muted);font-size:13px;padding-top:3px}
@@ -69,12 +70,13 @@ tr:last-child td{border-bottom:none}
 
 <header class='hero'>
   <h1>flowgate 工作区托管改造施工单</h1>
-  <p>10 张可以直接执行的工单，基准是当前代码 <b>0.3.10</b> 的实测行号。整套改造只做一件事：<b>让「已批准的清单」活在流程之外，并且只有人能解除它。</b>其余九张都是这件事的配套。</p>
+  <p>10 张可以直接执行的工单，基准是当前代码 <b>0.3.10</b> 的实测行号（代码已推进到 <b>0.3.11</b>，W1 落地）。整套改造只做一件事：<b>让「已批准的清单」活在流程之外，并且只有人能解除它。</b>其余九张都是这件事的配套。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
+    <span>当前 <b>0.3.11</b></span>
     <span>依据 <b>docs/principles.md 终稿</b></span>
     <span>工单 <b>10</b></span>
-    <span>完成 <b id='overall'>0 / 0</b></span>
+    <span>完成 <b id='overall'>5 / 50</b></span>
   </div>
 </header>
 
@@ -139,16 +141,16 @@ tr:last-child td{border-bottom:none}
   <p class='lead'>这条线只回答一个问题：<strong>凭什么 Agent 在流程结束之后仍然只能改你批准过的东西，而且解除它的动作只有你能做。</strong></p>
 </section>
 
-<h3>W1 · 托管凭据的读写器</h3>
+<h3>W1 · 托管凭据的读写器 <span class='tag done'>已修复 · 0.3.11</span></h3>
 
 <div class='card' id='W1'>
   <div class='ch'>
     <span class='rid'>W1</span><span class='rt'>托管凭据的读写器</span>
-    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag ok'>无依赖</span><span class='tag p0'>先做这个</span></span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag ok'>无依赖</span><span class='tag done'>已完成</span></span>
     <button class='copybtn' data-src='tpl-W1'>复制施工单</button>
   </div>
-  <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 5</div>
+  <div class='progress'><div class='bar'><i style='width:100%'></i></div></div>
+  <div class='pn'>5 / 5</div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>让 <code>.dsh-flowgate/scope.json</code> 从「只写不读的凭据」变成「读得到、写得进、读不出来时按拒绝处理」的一份文档。它是后面所有工单的地基。</p></dd>
     <dt>现在</dt><dd><p><code>lib/decisions.js:806</code> 的 <code>commitFrozenScope</code> 是全仓库唯一碰这个文件的地方，而且只写；<code>lib/scope.js:446</code> 的 <code>scopeViewOf(flow)</code> 读的是流程快照 <code>flow.scope.data</code>。整仓没有 <code>readWard</code> / <code>loadScope</code> 这类读取函数，也没有一个统一的 JSON 读取工具。</p><p>盘上已有真实文件：<code>.dsh-flowgate/scope.json</code> 现在的内容是 <code>files=[package.json, test/integration.test.mjs]</code>、<code>commands=[npm run test:integration]</code>、一条走 integration 的 AC。</p></dd>
@@ -157,11 +159,11 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>新建的 <code>test/ward.test.mjs</code> 全绿；<code>npm test</code> 与开工前逐条一致；<code>npm run check</code> 通过（含不变量与引用核对）。</div>
   <div class='src'>锚点：<code>lib/scope.js:33 DATA_DIR · lib/store.js:33-35 dataRoot · lib/store.js:62-76 writeJsonAtomic · lib/scope.js:436-442 frozenTermsOf · lib/decisions.js:782-804 frozenScopeDocument · lib/revisions.js</code></div>
-  <div class='chk'><input type='checkbox'><span>新建 <code>lib/ward.js</code>，五个导出函数按签名实现，<code>readWard</code> 在任何情况下都不抛</span></div>
-  <div class='chk'><input type='checkbox'><span><code>lib/store.js</code> 补 <code>readJsonFile</code>，<code>ward.js</code> 只用它读盘</span></div>
-  <div class='chk'><input type='checkbox'><span><code>frozenScopeDocument</code> 加 <code>warded</code> / <code>released_at</code> / <code>release_reason</code> 三个字段，其余不动</span></div>
-  <div class='chk'><input type='checkbox'><span><code>test/ward.test.mjs</code>：坏 JSON 返回 <code>corrupt</code>、文件不存在返回 <code>missing</code>、<code>releaseWard</code> 保留条款、指纹不随 <code>released_at</code> 变化</span></div>
-  <div class='chk'><input type='checkbox'><span><code>node scripts/stamp-revisions.mjs</code> 后 <code>npm run check</code> 通过</span></div>
+  <div class='chk'><input type='checkbox' checked><span>新建 <code>lib/ward.js</code>，五个导出函数按签名实现，<code>readWard</code> 在任何情况下都不抛</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>lib/store.js</code> 补 <code>readJsonFile</code>，<code>ward.js</code> 只用它读盘</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>frozenScopeDocument</code> 加 <code>warded</code> / <code>released_at</code> / <code>release_reason</code> 三个字段，其余不动</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>test/ward.test.mjs</code>：坏 JSON 返回 <code>corrupt</code>、文件不存在返回 <code>missing</code>、<code>releaseWard</code> 保留条款、指纹不随 <code>released_at</code> 变化</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>node scripts/stamp-revisions.mjs</code> 后 <code>npm run check</code> 通过</span></div>
 </div>
 
 <h3>W2 · 判定改读托管凭据</h3>
@@ -389,8 +391,30 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox'><span><code>npm test</code> 全绿，用例总数不比开工前少</span></div>
 </div>
 
+<section id='ledger'>
+  <h2><span class='num'>4</span>修复台账</h2>
+  <p class='lead'>每修完一张单子在这里追加一行：改了什么、动了哪些文件、版本号、提交、验收命令与实际输出。原始工单卡片保持不动，只打状态徽章——台账负责「什么时候、以什么代价修掉的」，卡片负责「当初要求的是什么」。</p>
+  <div class='tablewrap'>
+    <table>
+      <tr><th>编号</th><th>版本</th><th>根因</th><th>改动文件</th><th>提交</th><th>验收命令与实际输出</th></tr>
+      <tr>
+        <td><b>W1</b></td>
+        <td><code>0.3.11</code></td>
+        <td><code>.dsh-flowgate/scope.json</code> 只写不读，读完即弃：<code>commitFrozenScope</code> 是唯一碰它的地方，且没有第二个读者；路径靠 <code>join(dataRoot(...))</code> 在写侧现拼，读不出来该怎么办没有任何答案——流程一结束、放弃或超时，授权随流程对象一起消失（判据 1）。</td>
+        <td><code>lib/ward.js</code>（新建）<br><code>lib/store.js</code>（<code>readJsonFile</code>）<br><code>lib/provenance.js</code>（<code>stable</code> 导出）<br><code>lib/scope.js</code>（<code>frozenTermsOf</code> 剥壳扩到四键）<br><code>lib/decisions.js</code>（落盘加三字段、写侧改调 <code>wardFile</code>）<br><code>lib/runtime.js</code> / <code>scripts/verify-layers.mjs</code>（模块与依赖边登记）<br><code>test/ward.test.mjs</code>（新建）<br><code>test/integration.test.mjs</code> / <code>test/test-runner.test.mjs</code>（落盘形态与套数基数）</td>
+        <td><code>0.3.11</code><br>修复提交与代码同批（<code>git log --grep=W1</code>）</td>
+        <td><code>npm test</code> → 37 套全 PASS（新增 <code>ward</code>）<br><code>npm run check</code> → 36 模块、170 条依赖、53 编号、861 处 check 契约全部通过<br><code>npm run test:ward</code> → 16 tests / 16 pass / 0 fail</td>
+      </tr>
+    </table>
+  </div>
+  <div class='callout'>
+    <p><strong>W1 的单点验收：判定一个字没动。</strong><code>lib/guard.js</code> 的 <code>scopeDenial</code> 与 <code>lib/index.js</code> 的 <code>executionDenial</code> 一行未改，全量测试逐条与开工前一致——这一版只造工具，不换锚点。用户可感知的行为变化为零，这是刻意的：它保证后面八张单子不会各自解释「读不出来」，把授权分叉成随机性。</p>
+    <p><strong>必然的代价，写在明处：</strong>改造之前落下的 <code>scope.json</code> 没有 <code>warded</code> 位，W2 上线后会被判成「不是托管凭据」，那个目录需要重新批准一次 scope。这不是兼容债——替用户补签一次字，比让他多点一次按钮危险得多。</p>
+  </div>
+</section>
+
 <section id='risk'>
-  <h2><span class='num'>4</span>三条必须提前想清楚的事</h2>
+  <h2><span class='num'>5</span>三条必须提前想清楚的事</h2>
   <div class='callout bad'>
     <p><strong>① 读不出来必须 fail-closed，但「没有凭据」必须 fail-open。</strong>这是两个方向，写错任何一个都会出事：读一个坏掉的文件就当没约束（→ 洞），或者没批准过任何东西的地方也拦（→ 插件变成拦路虎，用户第一件事就是卸载）。<code>readWard</code> 的 <code>ok:false</code> 要分 <code>missing</code> 与 <code>corrupt</code> 两个 reason，正是这个原因。</p>
   </div>
@@ -403,7 +427,7 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 依据 <code>docs/principles.md</code> 终稿 · 10 张工单 · 约 13.5 人日。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.11</b>（W1 已落地）· 依据 <code>docs/principles.md</code> 终稿 · 10 张工单 · 约 13.5 人日。</p>
   <p>行号全部是 0.3.10 的实测值。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 
@@ -985,7 +1009,9 @@ tr:last-child td{border-bottom:none}
   var boxes=[].slice.call(document.querySelectorAll('.chk input'));
   function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
   function paint(){
-    boxes.forEach(function(b,i){ if(!b.id) b.id='w'+i; b.checked=!!state[b.id]; });
+    // 勾选状态优先取浏览器里的记录；没有记录时回落到 HTML 上写的 checked，
+    // 这样「已经做完的工单」第一次打开就是勾好的，不用点一遍才干看见进度。
+    boxes.forEach(function(b,i){ if(!b.id) b.id='w'+i; b.checked=(b.id in state)?!!state[b.id]:b.defaultChecked; });
     [].slice.call(document.querySelectorAll('.card')).forEach(function(card){
       var bs=[].slice.call(card.querySelectorAll('.chk input'));
       var n=bs.filter(function(b){return b.checked}).length;

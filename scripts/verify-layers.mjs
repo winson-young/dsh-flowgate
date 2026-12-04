@@ -47,6 +47,10 @@ const ALLOWED_EDGES = {
   'write.js': ['revisions', 'snapshot', 'sqlite-store', 'store'],
   'tool-forwarding.js': ['revisions'],
   'guard.js': ['events', 'flow', 'revisions', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding', 'write'],
+  // 托管凭据读写器：只碰字节（store）、条款剥壳（scope）与稳定序列化（provenance）。
+  // 它不 import guard / flow / decisions——读写器一旦认识判定，就会开始替判定决定，
+  // 「读不出来怎么办」也会跟着分叉成两处答案。
+  'ward.js': ['provenance', 'revisions', 'scope', 'store'],
 }
 
 /** 从源码里抓 `from './x.js'` 形式的本地依赖。 */

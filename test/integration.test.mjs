@@ -1112,7 +1112,9 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     assert.equal(view.stage, 'S2')
     assert.equal(view.doc.pending, false)
     assert.equal(view.scope.frozen, true)
-    const { frozen_at, ...terms } = JSON.parse(readFileSync(scopeFile, 'utf8'))
+    // 盘上的凭据比条款多四样元数据：冻结时刻、托管格式位与解除记录。
+    // 它们属于「这份文件长什么样」，不属于「用户批准了什么」，所以读条款时一起剥掉（G23）。
+    const { frozen_at, warded, released_at, release_reason, ...terms } = JSON.parse(readFileSync(scopeFile, 'utf8'))
     assert.ok(Number.isFinite(Date.parse(frozen_at)))
     assert.deepEqual(view.scope.files, terms.in_scope.files_expected_to_change)
     assert.deepEqual(view.scope.commands, terms.in_scope.commands)
@@ -1248,7 +1250,14 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
     ...beforeSnapshot.scope.data,
     in_scope: { ...beforeSnapshot.scope.data.in_scope, files_expected_to_change: after.scope.files, commands: after.scope.commands },
   })
-  assert.deepEqual(JSON.parse(readFileSync(scopeFile, 'utf8')), { ...afterSnapshot.scope.data, frozen_at: after.scope.frozenAt })
+  // 落盘副本比 flow.scope.data 多三样托管字段：格式标记与解除时刻。
+  // 它们是给人看的凭据的一部分，但按 G23 不属于条款，绝不进指纹，所以逐字段比对而不是整份相减。
+  const onDiskScope = JSON.parse(readFileSync(scopeFile, 'utf8'))
+  assert.equal(onDiskScope.warded, true)
+  assert.equal(onDiskScope.released_at, null)
+  assert.equal(onDiskScope.release_reason, null)
+  const { warded: _warded, released_at: _releasedAt, release_reason: _releaseReason, ...onDiskTerms } = onDiskScope
+  assert.deepEqual(onDiskTerms, { ...afterSnapshot.scope.data, frozen_at: after.scope.frozenAt })
   assert.deepEqual(afterSnapshot.stages.S2, beforeSnapshot.stages.S2)
   assert.deepEqual(afterSnapshot.devChanges, beforeSnapshot.devChanges)
   assert.equal(afterSnapshot.gateNote, beforeSnapshot.gateNote)

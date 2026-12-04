@@ -96,6 +96,9 @@ const testSuites = [
   // N08：写盘失败之后，列表缓存不能把没落盘的状态当成磁盘摘要（G51）。
   // 纯函数套：真实的 persist 与 hubFlows，不搭宿主，所以独立一套而不是塞进 host。
   ...conditional('test/n08-persist-cache.test.mjs', ['n08', 'test:n08', completed]),
+  // 托管凭据的读写器：读不出来要能分类（没有 / 坏了 / 读不动），解除是盖章不是撕条款。
+  // 这一套只碰字节，不搭宿主；W2 之后守卫路径会开始读它，形状必须先钉死。
+  ...conditional('test/ward.test.mjs', ['ward', 'test:ward', tap]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
