@@ -5735,22 +5735,50 @@ await check('阶段提示：等待说明按 waitingKind 分流，只有可作答
   assert.equal(why((await render(stageHint, {})).toJSON()), '在左侧栏「流程工作台」确认后才继续')
 })
 
-await check('阶段提示：同目录邻居的流程只说一句，不冒充本会话的阶段', async () => {
+await check('阶段提示：同目录邻居的流程只说一句，不冒充本会话的阶段，但挡住启动入口', async () => {
   const sessionId = 'hint-neighbor-' + (++seq)
-  // 别人的流程在跑：本会话没有流程，提示条必须还是「可以开始」，只是多说一句邻居。
+  // 别人的流程在跑：本会话没有流程。阶段仍然只念自己的（这里没有），
+  // 但「这片目录还能不能再开一条」由 G69 决定——所以启动入口不给，提示条说清是谁、在哪一侧。
+  const blocker = { sessionId: 'owner', title: '共享提示', stage: 'S2', label: '开发', relation: 'same', cwd: '/repo' }
   currentView = baseView('S2', {
-    workspace: { path: '/repo', active: false, flow: null, neighbors: [workspaceFlow({ sessionId: 'owner', stage: 'S2', label: '开发' })] },
+    workspace: { path: '/repo', active: false, flow: null, neighbors: [workspaceFlow({ sessionId: 'owner', title: '共享提示', stage: 'S2', label: '开发', relation: 'same' })], blockedBy: blocker },
   })
   const tree = (await render(stageHint, { session: { sessionId } }, false)).toJSON()
   const why = flat(nodeByClass(tree, 'fg-hint-why'))
-  assert.match(why, /同目录另有流程：/)
+  assert.match(why, /另有流程：共享提示/)
+  assert.match(why, /和你同一个目录/)
   assert.match(why, /属于别的会话/)
-  assert.ok(flat(tree).includes('从需求分析开始新流程'), '邻居不挡这个会话开自己的流程')
+  assert.ok(!hasButton(tree, '开始需求分析'), '目录被占时不给启动入口：点了也是 409')
   assert.ok(!flat(tree).includes('该工作区已有流程在进行'), '不能拿别人的流程说「你已有流程」')
   // 自己也有流程时不再提邻居：那一条才是要点。
   currentView = baseView('S2', {
-    workspace: { path: '/repo', active: true, flow: workspaceFlow({ sessionId, stage: 'S2', label: '开发' }), neighbors: [workspaceFlow({ sessionId: 'owner' })] },
+    workspace: { path: '/repo', active: true, flow: workspaceFlow({ sessionId, stage: 'S2', label: '开发' }), neighbors: [workspaceFlow({ sessionId: 'owner' })], blockedBy: null },
   })
+})
+
+await check('阶段提示：挡住启动的那条流程按关系说清位置（同目录 / 上级 / 子目录）', async () => {
+  for (const [relation, expected] of [['same', '和你同一个目录'], ['ancestor', '在你的上级目录'], ['descendant', '在你的子目录']]) {
+    // 每次换一个会话：视图按会话缓存，复用同一个会话会让第二、三轮读到上一轮的旧摘要。
+    const sessionId = 'hint-relation-' + relation + '-' + (++seq)
+    currentView = baseView('S1', {
+      workspace: {
+        path: '/repo', active: false, flow: null,
+        neighbors: [workspaceFlow({ sessionId: 'owner', title: '邻居需求', relation })],
+        blockedBy: { sessionId: 'owner', title: '邻居需求', stage: 'S2', label: '开发', relation, cwd: '/repo' },
+      },
+    })
+    const tree = (await render(stageHint, { session: { sessionId } }, false)).toJSON()
+    assert.match(flat(nodeByClass(tree, 'fg-hint-why')), new RegExp(expected), '关系 ' + relation + ' 的文案')
+    assert.ok(!hasButton(tree, '开始需求分析'), '关系 ' + relation + ' 时也不给启动入口')
+  }
+})
+
+await check('阶段提示：没有 blockedBy 时启动入口照给，对话框也能提交', async () => {
+  const sessionId = 'hint-free-' + (++seq)
+  currentView = baseView('S1', { workspace: { path: '/repo', active: false, flow: null, neighbors: [], blockedBy: null } })
+  const tree = (await render(stageHint, { session: { sessionId } }, false)).toJSON()
+  assert.ok(buttonByText(tree, '开始需求分析'), '目录空着就必须能开新流程')
+  assert.equal(nodeByClass(tree, 'fg-hint-why'), null, '没有邻居就不念邻居')
 })
 
 await check('阶段提示：自己有流程时不念邻居，只显示自己的阶段', async () => {

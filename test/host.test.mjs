@@ -5043,12 +5043,24 @@ for (const [kind, reason, expected] of [
       assert.equal(shared.workspace.neighbors[0].stageIndex, 0)
       // 位置关系必须说清：同目录 / 上级目录 / 子目录，下一步该做什么完全不同。
       assert.equal(shared.workspace.neighbors[0].relation, 'same')
+      // 标题与目录是提示条的两根支柱：缺了它们，界面只能显示「未命名需求」和一句空话。
+      assert.equal(shared.workspace.neighbors[0].title, '共享提示')
+      assert.equal(shared.workspace.neighbors[0].cwd, ws)
+      // blockedBy 只回答「这片目录现在还能不能再开一条」，与 flow 是两件事（G69 是启动闸，不是授权）。
+      assert.equal(shared.workspace.blockedBy.sessionId, 'owner')
+      assert.equal(shared.workspace.blockedBy.title, '共享提示')
+      assert.equal(shared.workspace.blockedBy.stage, 'S1')
+      assert.equal(shared.workspace.blockedBy.label, '需求分析')
+      assert.equal(shared.workspace.blockedBy.relation, 'same')
+      assert.equal(shared.workspace.blockedBy.cwd, ws)
     })
     const own = (await state(first, 'owner')).body.workspace
     check('自己的流程仍然按会话取，且不把自己算成邻居', () => {
       assert.equal(own.active, true)
       assert.equal(own.flow.sessionId, 'owner')
       assert.deepEqual(own.neighbors, [])
+      // 自己已经有流程：启动闸问的是「还能不能再开一条」，答案由会话闸给，不是 blockedBy。
+      assert.equal(own.blockedBy, null)
     })
     const nested = (await state(first, 'nested')).body.workspace
     const outside = (await state(first, 'outside')).body.workspace
@@ -5077,6 +5089,10 @@ for (const [kind, reason, expected] of [
       assert.equal(next.body.blockedBy.sessionId, 'owner')
       assert.equal(next.body.blockedBy.stage, 'S1')
       assert.equal(next.body.blockedBy.relation, 'same')
+      // 与 workspaceHint().blockedBy 逐字段同形：界面只认一种结构，不必两处兼容。
+      assert.equal(next.body.blockedBy.title, '共享提示')
+      assert.equal(next.body.blockedBy.label, '需求分析')
+      assert.equal(next.body.blockedBy.cwd, ws)
     })
     // 两道闸判据不同，所以必须是两个码：上面那条是「这片目录上有别人在跑」，
     // 这条是「你自己还有一条没结束」。混成一个码，界面就只能去正则匹配中文。
