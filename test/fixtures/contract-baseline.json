@@ -1253,7 +1253,8 @@
           "staleModules",
           "summary",
           "version",
-          "waiting"
+          "waiting",
+          "wardFailures"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1502,6 +1503,24 @@
                 "type": "string"
               },
               "since": {
+                "type": "string"
+              }
+            }
+          },
+          "wardFailures": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "count": {
+                "type": "number"
+              },
+              "lastAt": {
+                "type": "string"
+              },
+              "message": {
                 "type": "string"
               }
             }

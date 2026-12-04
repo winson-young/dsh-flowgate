@@ -70,13 +70,13 @@ tr:last-child td{border-bottom:none}
 
 <header class='hero'>
   <h1>flowgate 工作区托管改造施工单</h1>
-  <p>10 张可以直接执行的工单，基准是当前代码 <b>0.3.10</b> 的实测行号（代码已推进到 <b>0.3.11</b>，W1 落地）。整套改造只做一件事：<b>让「已批准的清单」活在流程之外，并且只有人能解除它。</b>其余九张都是这件事的配套。</p>
+  <p>10 张可以直接执行的工单，基准是当前代码 <b>0.3.10</b> 的实测行号（代码已推进到 <b>0.3.12</b>，W1、W3 落地）。整套改造只做一件事：<b>让「已批准的清单」活在流程之外，并且只有人能解除它。</b>其余九张都是这件事的配套。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
-    <span>当前 <b>0.3.11</b></span>
+    <span>当前 <b>0.3.12</b></span>
     <span>依据 <b>docs/principles.md 终稿</b></span>
     <span>工单 <b>10</b></span>
-    <span>完成 <b id='overall'>5 / 50</b></span>
+    <span>完成 <b id='overall'>10 / 50</b></span>
   </div>
 </header>
 
@@ -193,16 +193,16 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox'><span>子目录不继承父目录托管：<code>repo/sub</code> 的写入在 <code>repo</code> 有托管时仍按 <code>repo/sub</code> 自己的账判</span></div>
 </div>
 
-<h3>W3 · 冻结与解除的写侧</h3>
+<h3>W3 · 冻结与解除的写侧 <span class='tag done'>已修复 · 0.3.12</span></h3>
 
 <div class='card' id='W3'>
   <div class='ch'>
     <span class='rid'>W3</span><span class='rt'>冻结与解除的写侧</span>
-    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag p1'>依赖 W1</span><span class='tag p0'>先于 W2 做</span></span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag p1'>依赖 W1</span><span class='tag done'>已完成</span></span>
     <button class='copybtn' data-src='tpl-W3'>复制施工单</button>
   </div>
-  <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 5</div>
+  <div class='progress'><div class='bar'><i style='width:100%'></i></div></div>
+  <div class='pn'>5 / 5</div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>把「谁在什么时候写了这份凭据」写对：用户批准 scope 时置 <code>warded:true</code>；流程结束、放弃、超时三种收尾<b>都不动解除位</b>。</p></dd>
     <dt>现在</dt><dd><p><code>lib/decisions.js:806-844</code> 的 <code>commitFrozenScope</code> 已经是「先写外部文件、再提交快照、失败回滚」三段式，这部分是对的，只需要多写三个字段。</p><p>要改的是四处 <code>releaseScope</code> 与它们的调用者：<code>lib/decisions.js:739</code>（正常结束）、<code>:1215</code>（退回 S1 重批）、<code>:1261</code>（放弃）、<code>lib/flow.js:193</code>（超时）。其中只有 <code>:1215</code> 的 <code>reopened</code> 会清掉 <code>data</code>（<code>lib/flow.js:70-76</code> 的 <code>reason === 'reopened' ? null : ...</code>），其余三种保留条款。</p><p>另一条隐藏路径：<code>lib/flow.js:439-440</code> 的 <code>repairFlow</code> 在冷恢复时对 <code>!isLive</code> 的流程重新 <code>releaseScope</code>，<b>会在内存里把已结束流程的 <code>scope.frozen</code> 改成 false</b>。这条不改，重启前后行为不一致。</p></dd>
@@ -211,11 +211,11 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>四种收尾方式（正常结项 / 放弃 / 超时 / 退回重批）之后，<code>scope.json</code> 的 <code>released_at</code> 只有「退回重批」一条会被写上；其余三种仍是 <code>null</code>，且条款完整保留。</div>
   <div class='src'>锚点：<code>lib/decisions.js:806-844 commitFrozenScope · lib/decisions.js:739 / :1215 / :1261 · lib/flow.js:70-76 releaseScope · lib/flow.js:183-201 endGateRequest · lib/flow.js:439-440 repairFlow</code></div>
-  <div class='chk'><input type='checkbox'><span><code>commitFrozenScope</code> 写出 <code>warded / released_at / release_reason</code> 三个字段</span></div>
-  <div class='chk'><input type='checkbox'><span>结项、放弃、超时三条路径不再写解除位，条款保留</span></div>
-  <div class='chk'><input type='checkbox'><span>退回 S1 时旧凭据标 <code>released_at</code> 与 <code>release_reason:'reopened'</code></span></div>
-  <div class='chk'><input type='checkbox'><span><code>repairFlow</code> 冷恢复不改盘上凭据</span></div>
-  <div class='chk'><input type='checkbox'><span>新增用例：结项后读 <code>scope.json</code>，<code>released_at</code> 仍为 <code>null</code>、<code>files</code> 长度不变</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>commitFrozenScope</code> 写出 <code>warded / released_at / release_reason</code> 三个字段</span></div>
+  <div class='chk'><input type='checkbox' checked><span>结项、放弃、超时三条路径不再写解除位，条款保留</span></div>
+  <div class='chk'><input type='checkbox' checked><span>退回 S1 时旧凭据标 <code>released_at</code> 与 <code>release_reason:'reopened'</code></span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>repairFlow</code> 冷恢复不改盘上凭据</span></div>
+  <div class='chk'><input type='checkbox' checked><span>新增用例：结项后读 <code>scope.json</code>，<code>released_at</code> 仍为 <code>null</code>、<code>files</code> 长度不变</span></div>
 </div>
 
 <h3>W4 · 界面「结束托管」</h3>
@@ -405,11 +405,23 @@ tr:last-child td{border-bottom:none}
         <td><code>0.3.11</code><br>修复提交与代码同批（<code>git log --grep=W1</code>）</td>
         <td><code>npm test</code> → 37 套全 PASS（新增 <code>ward</code>）<br><code>npm run check</code> → 36 模块、170 条依赖、53 编号、861 处 check 契约全部通过<br><code>npm run test:ward</code> → 16 tests / 16 pass / 0 fail</td>
       </tr>
+      <tr>
+        <td><b>W3</b></td>
+        <td><code>0.3.12</code></td>
+        <td>凭据没有生命周期：<code>commitFrozenScope</code> 只写不盖章，退回 S1 之后旧条款被整份覆盖（<code>writeJsonAtomic</code> 是整体替换），谁也没记下那份旧授权长什么样；补录范围同样整份覆盖，而那时旧凭据连盖章都没有。四种收尾里只有「退回」需要动凭据，可四路退回汇到同一处却没有任何一处写盘（判据 1 的反向：缩小约束也要留证据）。</td>
+        <td><code>lib/decisions.js</code>（<code>settleReopenedWard</code> 四处调用、<code>commitFrozenScope</code> 归档旧凭据）<br><code>lib/sqlite-store.js</code>（<code>ward_history</code> 表、<code>appendWardHistory</code> / <code>readWardHistory</code>）<br><code>lib/store.js</code>（<code>archiveWardDoc</code> / <code>noteWardFailure</code>）<br><code>lib/events.js</code>（<code>ward.degraded</code>）<br><code>lib/index.js</code>（<code>wardFailures</code> 进 status 与提示）<br><code>test/ward.test.mjs</code>（新增 8 条）<br><code>docs/development.md</code> / <code>test/fixtures/contract-baseline.json</code>（事件表与契约基线）</td>
+        <td><code>0.3.12</code><br>修复提交与代码同批（<code>git log --grep=W3</code>）</td>
+        <td><code>npm test</code> → 37 套全 PASS<br><code>npm run check</code> → 36 模块、170 条依赖、53 编号、861 处 check 契约全部通过<br><code>npm run test:ward</code> → 24 tests / 24 pass / 0 fail</td>
+      </tr>
     </table>
   </div>
   <div class='callout'>
     <p><strong>W1 的单点验收：判定一个字没动。</strong><code>lib/guard.js</code> 的 <code>scopeDenial</code> 与 <code>lib/index.js</code> 的 <code>executionDenial</code> 一行未改，全量测试逐条与开工前一致——这一版只造工具，不换锚点。用户可感知的行为变化为零，这是刻意的：它保证后面八张单子不会各自解释「读不出来」，把授权分叉成随机性。</p>
     <p><strong>必然的代价，写在明处：</strong>改造之前落下的 <code>scope.json</code> 没有 <code>warded</code> 位，W2 上线后会被判成「不是托管凭据」，那个目录需要重新批准一次 scope。这不是兼容债——替用户补签一次字，比让他多点一次按钮危险得多。</p>
+  </div>
+  <div class='callout'>
+    <p><strong>W3 的单点验收：判定仍然一个字没动，但凭据开始有历史。</strong>四种收尾里只有「退回重批」会写解除位，结项 / 放弃 / 超时连一个字节都不写盘——盘上凭据的去留归 W4，不归流程。新增的 <code>ward_history</code> 表让「这个目录以前批过什么」第一次可查：归档写在覆盖之前，失败只记进 <code>flow.wardFailures</code>、绝不阻断新凭据建立（用户 m00278 的裁决），但失败会在 <code>flowgate_status</code> 里念出来。</p>
+    <p><strong>这一版刻意不做的两件事：</strong>归档不去重（同一份清单批两次本身就是事实）；<code>lib/ward.js</code> 不碰归档（<code>scripts/verify-layers.mjs</code> 限定它只依赖 <code>provenance / revisions / scope / store</code>，读写器一旦认识判定，就会替判定做决定）。</p>
   </div>
 </section>
 
@@ -427,7 +439,7 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.11</b>（W1 已落地）· 依据 <code>docs/principles.md</code> 终稿 · 10 张工单 · 约 13.5 人日。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.12</b>（W1、W3 已落地）· 依据 <code>docs/principles.md</code> 终稿 · 10 张工单 · 约 13.5 人日。</p>
   <p>行号全部是 0.3.10 的实测值。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 

@@ -518,6 +518,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `angle.added` | active | 新增自定义评审角度 | `name` |
 | `direction.added` | active | 新增自定义测试方向 | `name` |
 | `audit.degraded` | active | 审计流水 flows.jsonl 写盘失败，已降级记进状态快照 | `count`、`message` |
+| `ward.degraded` | active | 托管凭据的归档或盖章失败，已降级记进状态快照 | `count`、`message`、`action` |
 | `shell.granted` | retired（已下线） | 早期版本的「命令被授权」，已由 scope.command_supplemented 取代（历史记录 detail 为空对象） | （无字段） |
 | `write.declared` | retired（已下线） | 早期版本的「写入声明」，声明通道已删除 | （无字段） |
 | `scope.reopened` | retired（已下线） | 改名后叫 scope.command_supplemented | （无字段） |

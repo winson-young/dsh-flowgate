@@ -13,7 +13,10 @@ import {
   writeWard,
   readWard,
 } from '../lib/ward.js'
-import { readJsonFile } from '../lib/store.js'
+import { archiveWardDoc, readJsonFile } from '../lib/store.js'
+import { appendWardHistory, readWardHistory } from '../lib/sqlite-store.js'
+import { createFlow } from '../lib/flow.js'
+import { settleReopenedWard } from '../lib/decisions.js'
 
 const fixture = (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'flowgate-ward-'))
@@ -225,3 +228,120 @@ test('readJsonFile 把失败分成可分类的几种，任何情况都不抛', (
   writeFileSync(okFile, JSON.stringify({ a: 1 }), 'utf8')
   assert.deepEqual(readJsonFile(okFile), { ok: true, value: { a: 1 }, error: null })
 })
+
+// ---------------------------------------------------------------------------
+// W3：凭据历史的归档与退回盖章
+// ---------------------------------------------------------------------------
+
+test('归档一份凭据：按目录查得到，条款原样留着', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-archive', cwd, title: '归档' })
+  const doc = wardDoc()
+  assert.equal(archiveWardDoc(flow, doc, { kind: 'frozen', digest: wardDigest(doc) }), true)
+  const rows = readWardHistory(join(cwd, '.dsh-flowgate'), cwd)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].kind, 'frozen')
+  assert.equal(rows[0].frozen_at, doc.frozen_at)
+  // 条款全文都在：归档的意义是「事后查得到当初批过什么」。
+  assert.deepEqual(rows[0].doc.in_scope.files_expected_to_change, doc.in_scope.files_expected_to_change)
+  assert.deepEqual(rows[0].doc.acceptance_criteria, doc.acceptance_criteria)
+})
+
+test('归档追加不去重：同一份清单批两次就是两行事实', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-archive-twice', cwd, title: '归档两次' })
+  const doc = wardDoc()
+  archiveWardDoc(flow, doc, { kind: 'frozen' })
+  archiveWardDoc(flow, doc, { kind: 'supplement' })
+  const rows = readWardHistory(join(cwd, '.dsh-flowgate'), cwd)
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows.map((row) => row.kind), ['frozen', 'supplement'])
+})
+
+test('归档失败只记账、不抛出：调用方正在办的事不受影响', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-archive-fail', cwd, title: '归档失败' })
+  // 把数据目录的位置占成一个文件：sqlite 建不出来，归档必然失败。
+  rmSync(join(cwd, '.dsh-flowgate'), { recursive: true, force: true })
+  writeFileSync(join(cwd, '.dsh-flowgate'), 'not a directory', 'utf8')
+  const ok = archiveWardDoc(flow, wardDoc(), { kind: 'frozen' })
+  assert.equal(ok, false)
+  assert.equal(flow.wardFailures.count, 1)
+  assert.equal(flow.wardFailures.action, 'frozen')
+  assert.ok(flow.wardFailures.message.length > 0)
+  // 首次失败补一条事件：读状态的人至少知道这段历史缺了一行。
+  assert.equal(flow.events.length, 1)
+  assert.equal(flow.events[0].type, 'ward.degraded')
+  assert.deepEqual(Object.keys(flow.events[0].detail).sort(), ['action', 'count', 'message'])
+})
+
+test('归档连续失败只累加计数，不重复刷事件', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-archive-fail-twice', cwd, title: '归档连续失败' })
+  rmSync(join(cwd, '.dsh-flowgate'), { recursive: true, force: true })
+  writeFileSync(join(cwd, '.dsh-flowgate'), 'not a directory', 'utf8')
+  archiveWardDoc(flow, wardDoc(), { kind: 'frozen' })
+  archiveWardDoc(flow, wardDoc(), { kind: 'reopened' })
+  assert.equal(flow.wardFailures.count, 2)
+  assert.equal(flow.wardFailures.action, 'reopened')
+  assert.equal(flow.events.length, 1)
+})
+
+test('退回 S1 给盘上凭据盖章：作废时刻写上，条款一条不删', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-reopen', cwd, title: '退回' })
+  const doc = wardDoc()
+  writeWard(cwd, doc)
+  // 退回之后流程停在 S1 且 scope 未冻结，这正是 settleReopenedWard 的判定条件。
+  flow.stage = 'S1'
+  flow.scope = { frozen: false, frozenAt: null, withoutDocApproval: false, data: null }
+  settleReopenedWard(flow)
+  const read = readWard(cwd)
+  assert.equal(read.ok, true)
+  assert.ok(Number.isFinite(Date.parse(read.doc.released_at)))
+  assert.equal(read.doc.release_reason, 'reopened')
+  // 条款完整：解除是盖章不是撕掉。
+  assert.deepEqual(read.doc.in_scope.files_expected_to_change, doc.in_scope.files_expected_to_change)
+  // 盖章之前归档的是「仍然有效」的那一版：历史里那一行的 released_at 必须是空的。
+  const rows = readWardHistory(join(cwd, '.dsh-flowgate'), cwd)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].kind, 'reopened')
+  assert.equal(rows[0].released_at, null)
+  assert.equal(flow.wardFailures, undefined)
+})
+
+test('退回 S2 不碰凭据：重做不是重批', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-back-s2', cwd, title: '退回 S2' })
+  writeWard(cwd, wardDoc())
+  flow.stage = 'S2'
+  flow.scope = { frozen: true, frozenAt: '2026-01-01T00:00:00.000Z', withoutDocApproval: false, data: {} }
+  settleReopenedWard(flow)
+  assert.equal(readWard(cwd).doc.released_at, null)
+  assert.equal(readWardHistory(join(cwd, '.dsh-flowgate'), cwd).length, 0)
+})
+
+test('重复盖章保留第一次的时刻：后来者不能伪造证据时间', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-reopen-twice', cwd, title: '重复退回' })
+  writeWard(cwd, wardDoc())
+  flow.stage = 'S1'
+  flow.scope = { frozen: false, frozenAt: null, withoutDocApproval: false, data: null }
+  settleReopenedWard(flow)
+  const first = readWard(cwd).doc.released_at
+  settleReopenedWard(flow)
+  assert.equal(readWard(cwd).doc.released_at, first)
+  // 归档仍记两次：两次退回都是真的发生过。
+  assert.equal(readWardHistory(join(cwd, '.dsh-flowgate'), cwd).length, 2)
+})
+
+test('没有凭据时盖章什么都不做：不凭空造一份空凭据', (t) => {
+  const cwd = fixture(t)
+  const flow = createFlow({ sessionId: 'ward-missing', cwd, title: '无凭据' })
+  flow.stage = 'S1'
+  flow.scope = { frozen: false, frozenAt: null, withoutDocApproval: false, data: null }
+  const result = settleReopenedWard(flow)
+  assert.equal(result.reason, 'missing')
+  assert.equal(readJsonFile(wardFile(cwd)).ok, false)
+})
+

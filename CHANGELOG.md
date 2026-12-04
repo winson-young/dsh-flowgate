@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.12
+
+- 托管凭据的生命周期（W3）：冻结时盖章、退回时作废，而**结项、放弃、超时一个字节都不写盘**。W1 让 `scope.json` 可读；这一版回答它「什么时候失效」，并且保证**失效这件事本身留下证据**。
+  - 退回 S1 时旧凭据被盖章：`released_at` 与 `release_reason: 'reopened'`。新凭据一冻结会整份覆盖旧文件（`writeJsonAtomic` 是整体替换，不做字段合并），所以盖章的有效期只是「退回 → 重新批准」这一段，重批之后旧条款只剩历史。盘上永远只有一份有效凭据——两份并存没人说得清哪份算数。
+  - 盖章点在事务提交**之后**，不在 `commitFlowChange` 的回调里：四个退回入口（切档、采纳工作区规则、补录命令、门禁点退回，含连退三轮自动改道）全部汇到 `lib/decisions.js` 的 `settleReopenedWard`。写在回调内会出现「凭据已作废、流程还在原阶段」。
+  - 覆盖之前先把旧凭据整份落库：新表 `ward_history`（`<cwd>/.dsh-flowgate/flowgate.sqlite`，列 `cwd / flow_id / digest / kind / frozen_at / released_at / release_reason / at / doc`，`cwd` 上有索引）。**必须是表，不能塞进 `audit`**：审计表只能按 `flow_id` + 事件名筛，而「这个目录以前批过什么」要按目录查；`detail` 字段还受 `scripts/verify-events.mjs` 的字段校验约束，塞大 JSON 等于让校验形同虚设。
+  - 一条规则管两条路径：凡要覆盖一份尚未盖章的凭据，先归档。所以补录范围（`supplementScopeEntries`）也走这里——它同样整份覆盖 `scope.json`，以前旧条款就那么没了。归档 `kind` 分三种：`supplement`（补录覆盖）、`reopened`（退回作废）、`reapproved`（已盖章的旧版被新批准替换）。追加不去重：同一份清单批两次本身就是事实。
+  - **归档失败不影响新凭据建立**：归档是尽力而为，独立写入、不进事务、绝不抛出。但失败必须可见（判据 2）——记进 `flow.wardFailures`、首次落一条 `ward.degraded` 审计、由 `flowgate_status` 念出来，写明「已发出的授权不受影响，但那一版凭据在历史表里缺了一行」。诚实代价：归档失败时旧条款真的没了，只剩 `scope.frozen` 事件里的 `files` / `commands`。
+  - 落盘位置刻意分层：`lib/sqlite-store.js` 只做纯存取（白名单只认 `revisions`），「该不该归档、算哪种 kind」留在 `lib/decisions.js`；`lib/ward.js` 也不碰归档——`scripts/verify-layers.mjs` 限定它只依赖 `provenance / revisions / scope / store`，读写器一旦认识判定，就会替判定做决定。
+  - 结项 / 放弃 / 超时三条路径**照旧只调 `releaseScope` 改内存快照**，盘上凭据原样留着：那是 W4「结束托管」的活，也是这一版最重要的「不做」。`repairFlow` 冷恢复同理——内存态要对，但不能因此写盘改凭据，否则重启前后行为不一致。
 ## 0.3.11
 
 - 落一块地基，先不接判定：托管凭据的读写器（W1）。这一版**没有改变任何一条授权判定**——`lib/guard.js` 的 `scopeDenial`、`lib/index.js` 的 `executionDenial` 一行没动，今天的行为与 0.3.10 完全一致。它做的是一件事：让 `.dsh-flowgate/scope.json` 从「写出去就不再看」的留档，变成**可被读回、可被分类、可被核验**的凭据。以前这份文件全目录只有一份、写入是整体覆盖、读完即弃；流程一结束、放弃或超时，护栏连同授权一起消失。要让授权跟着目录而不是跟着会话走，第一步是有人能读懂这份文件——而「读不懂怎么办」只能有一个答案，不能由每个调用点各自决定。
