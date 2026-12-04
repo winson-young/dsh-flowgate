@@ -3,7 +3,7 @@
 <head>
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1'>
-<title>flowgate 工作区托管改造施工单 · 10 张可直接执行的工单</title>
+<title>flowgate 流程边界收口施工单 · 7 张可直接执行的工单（另 3 张作废）</title>
 <style>
 :root{color-scheme:light dark;--bg:#fbfbfa;--card:#fff;--ink:#1c1c1a;--muted:#6b6b66;--line:#e4e3df;--accent:#2f6f4f;--warn:#8a5a12;--bad:#a33a2c;--soft:#f4f4f1;--code:#f0efeb}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1c1c1b;--ink:#e8e7e3;--muted:#9a9a94;--line:#2e2e2c;--accent:#7fc3a0;--warn:#d9a45b;--bad:#e08a7c;--soft:#232322;--code:#262625}}
@@ -42,6 +42,7 @@ tr:last-child td{border-bottom:none}
 .tag.p1{border-color:var(--warn);color:var(--warn)}
 .tag.ok{border-color:var(--accent);color:var(--accent)}
 .tag.done{border-color:var(--accent);color:var(--accent);font-weight:600}
+.tag.void{border-color:var(--muted);color:var(--muted);text-decoration:line-through}
 .cb{padding:16px 18px}
 .kv{display:grid;grid-template-columns:96px 1fr;gap:6px 16px;margin:0;font-size:14.5px}
 .kv dt{color:var(--muted);font-size:13px;padding-top:3px}
@@ -69,14 +70,14 @@ tr:last-child td{border-bottom:none}
 <div class='wrap'>
 
 <header class='hero'>
-  <h1>flowgate 工作区托管改造施工单</h1>
-  <p>10 张可以直接执行的工单，基准是当前代码 <b>0.3.10</b> 的实测行号（代码已推进到 <b>0.3.12</b>，W1、W3 落地）。整套改造只做一件事：<b>让「已批准的清单」活在流程之外，并且只有人能解除它。</b>其余九张都是这件事的配套。</p>
+  <h1>flowgate 流程边界收口施工单</h1>
+  <p>本文件原名「工作区托管改造施工单」。<b>0.3.13 起口径变更</b>：授权仍然按会话走、随流程结束释放，流程之外插件完全不介入。原来的 W2 / W4 / W6 / W7 就此作废，换上一张新单 <b>W2b</b>（同一片工作区只允许一条流程）。作废的卡片保留原文、只打徽章——它们是这个方向为什么被撤掉的证据。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
     <span>当前 <b>0.3.12</b></span>
-    <span>依据 <b>docs/principles.md 终稿</b></span>
-    <span>工单 <b>10</b></span>
-    <span>完成 <b id='overall'>10 / 50</b></span>
+    <span>依据 <b>docs/principles.md（0.3.13 口径）</b></span>
+    <span>工单 <b>7</b>（另有 4 张作废）</span>
+    <span>完成 <b id='overall'>30 / 52</b></span>
   </div>
 </header>
 
@@ -88,57 +89,51 @@ tr:last-child td{border-bottom:none}
     <p><strong>「不做」和「改什么」一样重要。</strong>Agent 最常见的失败不是做不到，是顺手做了你没要的事——加一层缓存、加一个配置项、加一段兼容旧数据的分支。每张卡都写明了这次不碰什么。</p>
   </div>
   <p>行号是 0.3.10 的实测值，不是报告里的历史值。开工前先跑一次 <code>npm test</code> 确认基线是绿的，再动手。</p>
-  <p>勾选框存在浏览器里，页头进度跟着走。同一张卡分几次做也可以，勾到哪算到哪。</p>
+  <p>勾选框存在浏览器里，页头进度跟着走。同一张卡分几次做也可以，勾到哪算到哪。0.3.13 换过一次口径，勾选记录的键也从 <code>v1</code> 升到 <code>v2</code>：作废的四张单子会以「已勾且灰掉」的样子显示，它们不再是待办。</p>
 </section>
 
 <section id='target'>
-  <h2><span class='num'>1</span>目标态：一条因果被切断</h2>
-  <p class='lead'>一句话：<strong>「流程结束」不再等于「约束解除」。</strong>现在这条因果链是全套设计里唯一一处「不需要任何人同意就能扩大 Agent 能力」的地方。</p>
-  <p>终稿的 <code>docs/principles.md</code> 把这件事拆成三句话，改造就是照这三句话落代码：</p>
+  <h2><span class='num'>1</span>目标态：把「谁在这片目录里动手」变成可证的事实</h2>
+  <p class='lead'>一句话：<strong>授权按会话走，流程结束就释放；流程之外，插件完全不介入。</strong>这一版不新增任何跨流程的常驻授权，改的是另外三件事：让「同一片目录只许一条流程」可执行、让 status 说实话、让放弃与退回不再混为一谈。</p>
+  <p><code>docs/principles.md</code> 在 0.3.13 改了两处口径（授权归属与推论二的举例），改造就照它落代码：</p>
   <div class='tablewrap'>
     <table>
-      <tr><th>终稿里的判断</th><th>现在的代码怎么违反它</th><th>改完之后</th></tr>
-      <tr><td><b>身份按会话，授权按工作区</b></td><td>授权写在 <code>flow.scope.data</code> 快照里（<code>lib/scope.js:446</code>），所以它和流程同生共死；<code>.dsh-flowgate/scope.json</code> 由 <code>lib/decisions.js:806</code> 写出去之后没有任何一处读它</td><td><code>scope.json</code> 成为判定权威，流程只是它的一次投影</td></tr>
-      <tr><td><b>「结束」不等于「解除」</b></td><td>四条 releaseScope（<code>lib/decisions.js:739</code> / <code>:1215</code> / <code>:1261</code>、<code>lib/flow.js:193</code>）都会把 <code>scope.frozen</code> 置 false；<code>lib/guard.js:322</code> 紧接着 <code>if (!isLive(flow)) return null</code> 全线放行</td><td>流程结项只改流程，托管凭据等用户点「结束托管」</td></tr>
-      <tr><td><b>解除必须双向可见</b></td><td><code>lib/index.js:1557</code> 的 <code>active: true</code> 是硬编码，流程放弃后 <code>flowgate_status</code> 仍说自己活着（E2E-12 的 B 部分）</td><td>status 首段如实写「约束当前：托管中 / 已解除」，和界面同一句话</td></tr>
+      <tr><th>理念里的判断</th><th>现在代码怎么违反它</th><th>改完之后</th></tr>
+      <tr><td><b>身份与授权都按会话</b></td><td>授权写在 <code>flow.scope.data</code>（<code>lib/scope.js:446</code>）本来没错，可同一片目录能并存多条流程：<code>lib/index.js:589-604</code> 的 <code>start</code> 只按会话拒绝，<code>lib/index.js:473-486</code> 的 <code>flowsUnder</code> 只认精确相等。两条流程各改各的，谁在动这片目录说不清。</td><td>同一工作区或互相重叠的目录，同一时刻只允许一条流程（W2b）。流程之外照旧完全自由。</td></tr>
+      <tr><td><b>「结束」就是结束</b></td><td><code>lib/flow.js:70-76</code> 的 <code>releaseScope</code> 在结项 / 放弃 / 超时 / 退回四条路径上都会执行——这部分已经是对的，收工就该交还授权。</td><td>不动。凭据 <code>.dsh-flowgate/scope.json</code> 降级为<strong>留档</strong>：记录「上一次批过什么」，判定不读它。</td></tr>
+      <tr><td><b>状态必须双向可见</b></td><td><code>lib/index.js:1579</code> 的 <code>active: true</code> 是硬编码。流程放弃之后 <code>flowgate_status</code> 仍说自己活着，而同一份返回体的 summary 已经写了「约束当前：已解除」（E2E-12 的 B 部分）。</td><td><code>active</code> 改成 <code>isLive(flow)</code>，与界面同一句话（W5）。</td></tr>
     </table>
   </div>
   <div class='callout warn'>
-    <p><strong>这次改造不放宽任何判定，只挪动判定的锚点。</strong>谁能改哪些文件、能跑哪些命令、越界时读到什么话——一个字都不改。变的只有一件事：这些清单在哪里、由谁解除。</p>
-    <p>所以它撞的是<b>判据 1</b>（扩大 Agent 能做的事）：现在 Agent 只要让流程结束，就能拿到一份不受约束的工作区。改造后这条路没有了。</p>
+    <p><strong>口径变更记录。</strong>本文最初的主题是「让已批准的清单活在流程之外，只有人能解除它」，为此排了 W2 / W4 / W6 / W7 四张单。0.3.13 撤掉了这个方向：它需要一份跨越流程的常驻授权，于是也需要一个新的解除入口；而那个入口在流程之外既没有上下文、也没有第二个旁观者，按下它的人看到的东西比在流程里少得多。</p>
+    <p>现在的作用面是<strong>一条流程的边界</strong>，不是一片目录的所有权。作废的卡片保留原文、只打「已作废」徽章——它们是这个方向为什么被撤掉的证据，不是待办。</p>
   </div>
-  <h3>一句话版本的收益</h3>
-  <p>以前：流程跑完 = 护栏拆掉，Agent 继续在这个目录里干活，只是没人知道它已经不受管了。现在：流程跑完只是这次交工结束，护栏还在地上，要拆得你自己走过来拆。</p>
 </section>
 
 <section id='overview'>
-  <h2><span class='num'>2</span>10 张单子，一张总表</h2>
-  <p class='lead'>「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。依赖列写清楚了哪些可以同时开。</p>
+  <h2><span class='num'>2</span>7 张单子，一张总表</h2>
+  <p class='lead'>「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。已完成的排在最前，作废的单子不在表里。</p>
   <div class='tablewrap'>
     <table>
       <tr><th>编号</th><th>单子</th><th>解决什么</th><th>依赖</th><th>人日</th></tr>
-      <tr><td><b>W1</b></td><td>托管凭据的读写器</td><td>给「已批准的清单」一个流程之外的家：读得到、写得进、读不出来时按拒绝处理</td><td>—</td><td>1.5</td></tr>
-      <tr><td><b>W2</b></td><td>判定改读托管凭据</td><td>流程结束不再等于解除约束——四条守卫通道给出同一份判定</td><td>W1</td><td>2.5</td></tr>
-      <tr><td><b>W3</b></td><td>冻结与解除的写侧</td><td>批准时写 <code>warded:true</code>，结束 / 放弃 / 超时都不动解除位</td><td>W1</td><td>1.5</td></tr>
-      <tr><td><b>W4</b></td><td>界面「结束托管」</td><td>解除约束的唯一入口，且只有人能点</td><td>W1 W3</td><td>1.5</td></tr>
-      <tr><td><b>W5</b></td><td>status 如实回答</td><td>Agent 与用户读到同一句话；<code>active</code> 不再恒为 true</td><td>W2</td><td>1</td></tr>
-      <tr><td><b>W6</b></td><td>门禁超时不再静默解冻</td><td>十分钟没人点，不等于把护栏拆了</td><td>W2 W3</td><td>0.5</td></tr>
-      <tr><td><b>W7</b></td><td>冷恢复与清理不覆盖凭据</td><td>重启后行为与重启前一致；清理终态快照不动托管账</td><td>W2</td><td>1</td></tr>
-      <tr><td><b>W8</b></td><td>事件与不变量登记</td><td>新语义有编号、有审计、有文档</td><td>W1–W7</td><td>1</td></tr>
+      <tr><td><b>W1</b></td><td>托管凭据的读写器 <span class='tag done'>已完成 · 0.3.11</span></td><td>给「上一次批过什么」一个可读可写、读不出来按拒绝处理的家（现在只当留档用）</td><td>—</td><td>1.5</td></tr>
+      <tr><td><b>W3</b></td><td>冻结与盖章的写侧 <span class='tag done'>已完成 · 0.3.12</span></td><td>批准时写 <code>warded:true</code>；退回重批时给旧凭据盖章归档</td><td>W1</td><td>1.5</td></tr>
+      <tr><td><b>W2b</b></td><td>同工作区只许一条流程</td><td>重叠目录（含父子）不许并存两条流程，启动时给出拒绝与下一步</td><td>—</td><td>1.5</td></tr>
+      <tr><td><b>W5</b></td><td>status 如实回答</td><td><code>active</code> 不再恒为 true，Agent 与界面读到同一句话</td><td>—</td><td>0.5</td></tr>
       <tr><td><b>W9</b></td><td>放弃与退回分流（E2E-12）</td><td>想重做需求不该误点放弃；误点要能拦住</td><td>—</td><td>1</td></tr>
-      <tr><td><b>W10</b></td><td>重写被推翻的断言</td><td>13 处「流程结束即放行」的旧断言改成新语义</td><td>W2 W3</td><td>2</td></tr>
+      <tr><td><b>W10</b></td><td>重写被牵连的断言</td><td>W2b 会让一批「同目录邻居随便开」的旧断言失真，逐条改预期，不删用例</td><td>W2b</td><td>1</td></tr>
+      <tr><td><b>W8</b></td><td>不变量与文档登记</td><td>新边界有编号、有审计、有文档</td><td>W2b W5 W9 W10</td><td>0.5</td></tr>
     </table>
   </div>
   <div class='callout'>
-    <p><strong>推荐顺序：W1 → W3 → W2 → W5 → W6 → W7 → W4 → W8，W9 可与 W1 并行，W10 跟 W2 同批。</strong></p>
-    <p>W1 是地基，谁都要它。W3 先于 W2 是因为写侧不改的话，W2 改完立刻没有凭据可读——中间会有一段「判定读不到东西」的空窗。W4 放后面，因为它依赖前面已经能读会写；界面先上会让用户在功能不完整时看到按钮。</p>
-    <p>合计约 <b>13.5 人日</b>。W1、W9 互不依赖，可以同时开；W4 与 W5 写入的文件不重叠，也可以并行。</p>
+    <p><strong>推荐顺序：W2b → W5 → W10 → W9 → W8。</strong>W9 与 W2b 写入的文件不重叠（前者只碰 <code>cancelTool</code> 与两处文案，后者只碰 <code>start</code> 与 <code>flowsUnder</code>），可以同时开。</p>
+    <p>合计约 <b>7.5 人日</b>。W2b 是唯一动判定的单子，先做它，W10 才有确定的断言要改。</p>
   </div>
 </section>
 
 <section id='line-w'>
-  <h2><span class='num'>3</span>W 线：把授权搬到工作区</h2>
-  <p class='lead'>这条线只回答一个问题：<strong>凭什么 Agent 在流程结束之后仍然只能改你批准过的东西，而且解除它的动作只有你能做。</strong></p>
+  <h2><span class='num'>3</span>W 线：收口流程边界</h2>
+  <p class='lead'>这条线只回答一个问题：<strong>同一时刻，这片目录里到底有几条流程在动手。</strong>承认「一次只有一条」是它成立的前提；不承认的话，两条流程各自有一份清单，谁都不能代表这片目录的现状。</p>
 </section>
 
 <h3>W1 · 托管凭据的读写器 <span class='tag done'>已修复 · 0.3.11</span></h3>
@@ -166,16 +161,17 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span><code>node scripts/stamp-revisions.mjs</code> 后 <code>npm run check</code> 通过</span></div>
 </div>
 
-<h3>W2 · 判定改读托管凭据</h3>
+<h3>W2 · 判定改读托管凭据 <span class='tag void'>已作废 · 0.3.13</span></h3>
 
 <div class='card' id='W2'>
   <div class='ch'>
     <span class='rid'>W2</span><span class='rt'>判定改读托管凭据</span>
-    <span class='rtags'><span class='tag '>2.5 人日</span><span class='tag p1'>依赖 W1</span><span class='tag p0'>动判定</span></span>
+    <span class='rtags'><span class='tag '>2.5 人日</span><span class='tag void'>已作废 · 0.3.13</span></span>
     <button class='copybtn' data-src='tpl-W2'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
   <div class='pn'>0 / 7</div>
+  <div class='callout warn'><p><strong>0.3.13 作废，原因记在这里。</strong>这张单要的是「流程结束之后，凭据仍然管着这片目录」。它把用户从一个状态（流程进行中）留住到另一个状态（目录被常驻托管），而离开那个状态需要一个新按钮。用户 2026-12-04 的裁决是：流程结束就该释放，凭据只留档。它的替代品是下面的 <a href='#W2b'>W2b</a>——不改判定读数，改的是「一片目录里能同时有几条流程」。</p></div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>把「有没有活流程」换成「这片工作区有没有被托管的凭据」。流程结束之后，只要凭据还在并且没被解除，写入照样按清单核对。</p></dd>
     <dt>现在</dt><dd><p>放行点是两条，不是一条：</p><p>① <code>lib/index.js:311</code> 的 <code>if (!flow) return null</code>——<code>flowForSession</code> 在流程已结束（<code>:453</code> / <code>:460</code>）、身份边界不明（<code>:445</code>）、读快照抛错（<code>:449</code>）三种情况下都返回 <code>null</code>，守卫在第一道闸门就放行了，根本走不到 <code>guard.js</code>。</p><p>② <code>lib/guard.js:322</code> 的 <code>if (!isLive(flow)) return null</code>——就算拿到了流程对象，只要它 <code>finished</code> 或 <code>cancelled</code>，scope 判定也直接放行。</p><p>这两条合起来，就是「让流程结束」能换到「工作区随便改」。<b>只改其中一条都不够</b>：改 ② 不改 ①，走不到 ②；改 ① 不改 ②，走到 ② 还是放行。</p></dd>
@@ -184,21 +180,21 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>四条通道（主 Agent 的 <code>tools.guard</code>、老宿主的 <code>pre-execute</code>、只读子代理、<code>run_code</code> 里的转发语句）对同一份清单给出同一个答案；流程结束、放弃、超时三种收尾方式结束之后，写清单外文件仍被拒。</div>
   <div class='src'>锚点：<code>lib/index.js:305-321 executionDenial · lib/index.js:371-398 childDenial · lib/index.js:425-464 flowForSession · lib/index.js:607-616 workspaceOf（签名缓存的样板）· lib/guard.js:321-346 scopeDenial · lib/guard.js:384-415 targetDenial · lib/guard.js:428-430 scopeCommandMatches · lib/guard.js:934-936 runCodeDenial · lib/index.js:3668 tools.guard · lib/index.js:3695-3697 pre-execute</code></div>
-  <div class='chk'><input type='checkbox'><span><code>executionDenial</code> 加第三条分支：无活流程 + 有未解除凭据 → <code>wardDenial</code>；两者都没有仍返回 <code>null</code></span></div>
-  <div class='chk'><input type='checkbox'><span><code>wardOf(cwd)</code> 按文件签名缓存，签名不变不重复读盘</span></div>
-  <div class='chk'><input type='checkbox'><span><code>scopeDenial</code> 与 <code>wardDenial</code> 共用同一段后半判定，阶段闸在有流程时才生效</span></div>
-  <div class='chk'><input type='checkbox'><span><code>isInsideDataDir</code> 分支仍在 <code>targetDenial</code> 最前面，新增用例断言 Agent 写不进 <code>.dsh-flowgate/</code></span></div>
-  <div class='chk'><input type='checkbox'><span><code>scopeCommandMatches</code> 与 <code>childDenial</code> 同步，子代理通道不被绕过</span></div>
-  <div class='chk'><input type='checkbox'><span><code>run_code</code> 递归路径拿到同一份判定（G34）</span></div>
-  <div class='chk'><input type='checkbox'><span>子目录不继承父目录托管：<code>repo/sub</code> 的写入在 <code>repo</code> 有托管时仍按 <code>repo/sub</code> 自己的账判</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>executionDenial</code> 加第三条分支：无活流程 + 有未解除凭据 → <code>wardDenial</code>；两者都没有仍返回 <code>null</code></span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>wardOf(cwd)</code> 按文件签名缓存，签名不变不重复读盘</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>scopeDenial</code> 与 <code>wardDenial</code> 共用同一段后半判定，阶段闸在有流程时才生效</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>isInsideDataDir</code> 分支仍在 <code>targetDenial</code> 最前面，新增用例断言 Agent 写不进 <code>.dsh-flowgate/</code></span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>scopeCommandMatches</code> 与 <code>childDenial</code> 同步，子代理通道不被绕过</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>run_code</code> 递归路径拿到同一份判定（G34）</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>子目录不继承父目录托管：<code>repo/sub</code> 的写入在 <code>repo</code> 有托管时仍按 <code>repo/sub</code> 自己的账判</span></div>
 </div>
 
-<h3>W3 · 冻结与解除的写侧 <span class='tag done'>已修复 · 0.3.12</span></h3>
+<h3>W3 · 冻结与盖章的写侧 <span class='tag done'>已修复 · 0.3.12</span></h3>
 
 <div class='card' id='W3'>
   <div class='ch'>
     <span class='rid'>W3</span><span class='rt'>冻结与解除的写侧</span>
-    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag p1'>依赖 W1</span><span class='tag done'>已完成</span></span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag p1'>依赖 W1</span><span class='tag done'>已完成</span><span class='tag void'>语义降级 · 0.3.13</span></span>
     <button class='copybtn' data-src='tpl-W3'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i style='width:100%'></i></div></div>
@@ -207,7 +203,7 @@ tr:last-child td{border-bottom:none}
     <dt>目标</dt><dd><p>把「谁在什么时候写了这份凭据」写对：用户批准 scope 时置 <code>warded:true</code>；流程结束、放弃、超时三种收尾<b>都不动解除位</b>。</p></dd>
     <dt>现在</dt><dd><p><code>lib/decisions.js:806-844</code> 的 <code>commitFrozenScope</code> 已经是「先写外部文件、再提交快照、失败回滚」三段式，这部分是对的，只需要多写三个字段。</p><p>要改的是四处 <code>releaseScope</code> 与它们的调用者：<code>lib/decisions.js:739</code>（正常结束）、<code>:1215</code>（退回 S1 重批）、<code>:1261</code>（放弃）、<code>lib/flow.js:193</code>（超时）。其中只有 <code>:1215</code> 的 <code>reopened</code> 会清掉 <code>data</code>（<code>lib/flow.js:70-76</code> 的 <code>reason === 'reopened' ? null : ...</code>），其余三种保留条款。</p><p>另一条隐藏路径：<code>lib/flow.js:439-440</code> 的 <code>repairFlow</code> 在冷恢复时对 <code>!isLive</code> 的流程重新 <code>releaseScope</code>，<b>会在内存里把已结束流程的 <code>scope.frozen</code> 改成 false</b>。这条不改，重启前后行为不一致。</p></dd>
     <dt>改哪里</dt><dd><ul><li><b><code>lib/decisions.js:806-844</code> <code>commitFrozenScope</code></b>：<code>frozen</code> 文档里带 <code>warded: true</code>、<code>released_at: null</code>、<code>release_reason: null</code>。回滚逻辑（<code>:835-843</code>）原样保留——它已经是正确的。</li><li><b><code>lib/decisions.js:739</code>（结项）</b>：调 <code>releaseScope(flow, 'finished')</code> 之后<b>不再</b>调 <code>releaseWard</code>。工作区凭据原样留着，等用户在界面上解除。</li><li><b><code>lib/decisions.js:1261</code>（放弃）</b>：同上。放弃是流程的事，不是工作区的事。</li><li><b><code>lib/flow.js:193</code>（超时结项）</b>：同上（W6 会把这段单独讲一遍）。</li><li><b><code>lib/decisions.js:1215</code>（退回 S1）</b>：这一条特殊——退回之后用户要重新批准一份清单，所以旧凭据要标成 <code>released_at</code>（原因 <code>'reopened'</code>），新的一冻结会整份覆盖。不要留着一份没人认领的旧账。</li><li><b><code>lib/flow.js:70-76</code> <code>releaseScope</code></b>：函数本身不改（它只管流程快照）。改的是调用点。</li><li><b><code>lib/flow.js:439-440</code> <code>repairFlow</code></b>：冷恢复时对已结束流程调 <code>releaseScope</code> 的那一段保留（内存态要对），但<b>不能</b>因此写盘改凭据。</li></ul></dd>
-    <dt>不做</dt><dd><ul><li>不在这一张里做「结束托管」的动作——那是 W4。W3 只负责「什么时候<b>不</b>写解除位」。</li><li>不改 <code>writeJsonAtomic</code>，不改回滚策略。</li><li>不加 <code>warded</code> 的缺省兼容：没有这个字段的旧文件按 <code>corrupt</code> 处理，让用户重新批准一次比留一个语义含糊的兼容分支好。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不在这一张里做「解除授权」的动作。0.3.13 之后没有独立的「结束托管」入口——解除就是放弃流程，W3 只负责「什么时候<b>不</b>写解除位」。</li><li>不改 <code>writeJsonAtomic</code>，不改回滚策略。</li><li>不加 <code>warded</code> 的缺省兼容：没有这个字段的旧文件按 <code>corrupt</code> 处理，让用户重新批准一次比留一个语义含糊的兼容分支好。</li><li><span class='tag void'>0.3.13</span> 语义降级：<code>released_at</code> 自此只作留档，没有任何判定读它，已落地的写入行为保持不变。</li></ul></dd>
   </dl></div>
   <div class='dod'><b>完成定义：</b>四种收尾方式（正常结项 / 放弃 / 超时 / 退回重批）之后，<code>scope.json</code> 的 <code>released_at</code> 只有「退回重批」一条会被写上；其余三种仍是 <code>null</code>，且条款完整保留。</div>
   <div class='src'>锚点：<code>lib/decisions.js:806-844 commitFrozenScope · lib/decisions.js:739 / :1215 / :1261 · lib/flow.js:70-76 releaseScope · lib/flow.js:183-201 endGateRequest · lib/flow.js:439-440 repairFlow</code></div>
@@ -218,16 +214,44 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span>新增用例：结项后读 <code>scope.json</code>，<code>released_at</code> 仍为 <code>null</code>、<code>files</code> 长度不变</span></div>
 </div>
 
-<h3>W4 · 界面「结束托管」</h3>
+<h3>W2b · 同工作区只许一条流程 <span class='tag '>1.5 人日</span></h3>
+
+<div class='card' id='W2b'>
+  <div class='ch'>
+    <span class='rid'>W2b</span><span class='rt'>同工作区只许一条流程</span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag ok'>无依赖</span><span class='tag p0'>动启动闸</span></span>
+    <button class='copybtn' data-src='tpl-W2b'>复制施工单</button>
+  </div>
+  <div class='progress'><div class='bar'><i></i></div></div>
+  <div class='pn'>0 / 7</div>
+  <div class='cb'><dl class='kv'>
+    <dt>目标</dt><dd><p>同一片目录（同目录、父目录、子目录，任一种重叠）同一时刻只允许一条活流程。流程之外一切会话完全自由——不是这片目录被谁托管了，而是这片目录里此刻只有一个人在动手。</p></dd>
+    <dt>现在</dt><dd><p><code>lib/index.js:589-604</code> 的 <code>start</code> 只按会话拒绝：<code>const existing = this.get(sessionId)</code>，同一会话再开才报错。注释写得明明白白——「目录不能当身份——同一个项目里另开一个会话是正常用法，按目录硬拒只会误伤别人」。<b>那句话在「一条流程 = 一份清单」的前提下是对的</b>：可一旦两条流程同时改这片目录，两份清单各说各的，谁也代表不了它的现状。</p><p><code>lib/index.js:473-486</code> 的 <code>flowsUnder</code> 用的是 <code>compareKey(resolve(cwd))</code> 精确相等，所以子目录里的流程在父目录看来根本不存在，方向的另一半也漏着。</p><p><code>lib/routes.js:424-439</code> 的 <code>action==='start'</code> 分支复写了同一句拒绝文案（<code>:427</code>），改一处不改另一处就会出现两种说法。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b><code>lib/index.js:473-486</code> <code>flowsUnder</code></b>：判定从「精确相等」改成「前缀包含，双向」。写一个小工具 <code>overlaps(a, b)</code>：<code>a === b || b.startsWith(a + sep) || a.startsWith(b + sep)</code>，<code>sep</code> 用 <code>node:path</code> 的 <code>sep</code>，比较前两边都过 <code>compareKey(resolve(...))</code>。<b>不要裸拼 <code>startsWith</code></b>——<code>/repo</code> 会撞上 <code>/repo2</code>。</li><li><b><code>lib/index.js:589-604</code> <code>start</code></b>：会话检查之后加目录检查。找到第一条与 <code>cwd</code> 重叠的活流程就抛错，错误对象带 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code>（对方的 <code>sessionId</code>、标题、阶段、目录、重叠关系）。文案必须同时给出<b>哪条流程</b>和<b>下一步怎么办</b>：「这片目录上已经有一条进行中的流程（标题，S2，目录 …）。同一时刻只允许一条：请先在那个会话里继续或放弃它，或者换一个目录再开始。」</li><li><b>子目录的反向可见性</b>：在父目录启动时，子目录里的流程可能还没被 <code>hydrate</code> 进内存（<code>lib/index.js:489-510</code> 只读当前 cwd）。用 <code>loadFlowsFromDisk(cwd)</code>（<code>lib/store.js:318</code>）沿祖先链逐个扫 <code>dataRoot(祖先)/flows</code>，只看不动（不塞进 <code>this.flows</code>）。</li><li><b><code>lib/routes.js:424-439</code></b>：删掉复写的拒绝文案，把 <code>service.start</code> 抛出的错误原样透出（<code>code</code> 与 <code>blockedBy</code> 一起带出去），界面按 <code>code</code> 渲染，不再各自拼一句话。</li><li><b><code>lib/index.js:572-587</code> <code>workspaceHint</code></b>：<code>neighbors</code> 的语义变成「挡住你的那一条」。字段结构不变，注释与界面文案要说清它有阻断力了，不再是「仅供参考」。</li><li><b>审计</b>：被拒时写一条 <code>flow.start_blocked</code>（W8 登记进 <code>EVENT_TABLE</code>），detail 为 <code>cwd</code> / <code>blockedBy</code> / <code>relation</code>（<code>'same'</code> / <code>'ancestor'</code> / <code>'descendant'</code>）。没有流程对象可挂事件——写成工作区级事件，落进 <code>dataRoot(cwd)</code> 的流水，不要借别人的 flow。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不改判定。<code>lib/guard.js</code> 一个字不动：<code>scopeDenial</code> 仍然只认「本会话的流程」，别人的流程管不着你。</li><li>不做目录继承授权。父目录有流程不等于子目录被约束——子目录之所以不能启动，是因为<b>不允许两条同时开</b>，不是因为它的文件被谁批准过。这两件事在代码里必须分开写，否则下一次修改就会把它们混在一起。</li><li>不做「用户级全局索引」。要发现任意位置的流程得靠宿主扫全盘或维护名单，代价是每次启动都要读一份可能过期的清单。<b>本单只覆盖同目录与祖先链</b>，而这两种恰好就是全部可能重叠的情形：两条流程的目录要么同层、要么一者在另一者的祖先链上，不存在第三种。</li><li>不动 <code>lib/gate-hub.js</code>、不动门禁等待；<code>flowgate_start</code> 的 output schema 只新增 <code>blockedBy</code>，不改已有字段。</li></ul></dd>
+  </dl></div>
+  <div class='dod'><b>完成定义：</b>同目录第二条流程启动被拒，错误里带第一条的标题 / 阶段 / 目录与下一步；父目录有流程时子目录启动被拒，子目录有流程时父目录启动也被拒；前一条结束或放弃之后第二条立刻能起来；流程之外的会话完全不受影响（<code>npm test</code> 里所有「无流程即放行」的用例照旧通过）。</div>
+  <div class='src'>锚点：<code>lib/index.js:589-604 start · lib/index.js:473-486 flowsUnder · lib/index.js:489-510 hydrate · lib/index.js:572-587 workspaceHint · lib/routes.js:424-439 启动分支 · lib/store.js:38 snapshotFile · lib/store.js:318 loadFlowsFromDisk · lib/scope.js compareKey</code></div>
+  <div class='chk'><input type='checkbox'><span><code>overlaps(a,b)</code> 双向前缀判定落地，用路径分隔符而不是裸 <code>startsWith</code></span></div>
+  <div class='chk'><input type='checkbox'><span><code>flowsUnder</code> 改用它；界面 <code>neighbors</code> 字段结构不变，注释与文案改口径</span></div>
+  <div class='chk'><input type='checkbox'><span><code>start</code> 在会话检查之后做目录检查，抛 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code></span></div>
+  <div class='chk'><input type='checkbox'><span>沿祖先链扫 <code>dataRoot(祖先)/flows</code>，冷恢复也能发现父目录的活流程（只读，不塞进 <code>this.flows</code>）</span></div>
+  <div class='chk'><input type='checkbox'><span><code>lib/routes.js:427</code> 的复写文案删掉，错误原样透出，界面按 <code>code</code> 渲染</span></div>
+  <div class='chk'><input type='checkbox'><span>被拒时写工作区级 <code>flow.start_blocked</code> 事件（不借别人的 flow）</span></div>
+  <div class='chk'><input type='checkbox'><span>新增用例：同目录 / 父→子 / 子→父 三种重叠各一条，加一条「前一条放弃后可启动」</span></div>
+</div>
+
+<h3>W4 · 界面「结束托管」 <span class='tag void'>已作废 · 0.3.13</span></h3>
 
 <div class='card' id='W4'>
   <div class='ch'>
     <span class='rid'>W4</span><span class='rt'>界面「结束托管」</span>
-    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag p1'>依赖 W1 W3</span><span class='tag p0'>唯一解除入口</span></span>
+    <span class='rtags'><span class='tag '>1.5 人日</span><span class='tag void'>已作废 · 0.3.13</span></span>
     <button class='copybtn' data-src='tpl-W4'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
   <div class='pn'>0 / 5</div>
+  <div class='callout warn'><p><strong>0.3.13 作废。</strong>这张单是 W2 的配套：既然托管活在流程之外，就必须有一个流程之外的解除入口。托管没了，它也就没有存在的必要。今天「解除」就是「放弃这条流程」，入口是界面上那个带确认的放弃按钮（<code>lib/routes.js:591</code>），外加 W9 给 Agent 侧加的二次确认。用户的原话：「还是叫放弃流程就行，和现在一样有个确认放弃的确认就好了。」</p></div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>给「解除约束」一个只有人能点的按钮，并且让它出现在<b>每一条能看到流程的地方</b>——阶段提示条、工作台工具栏、旧流程卡。</p></dd>
     <dt>现在</dt><dd><p>放弃流程的按钮已经有三处（<code>lib/client.js:3885-3895</code> 的 footer、<code>:4567-4577</code> 的 S3 折叠区、<code>:4617-4628</code> 的兜底），但它们调的是 <code>cancel</code>，解决的是「这条流程不要了」，不是「这片工作区解封」。</p><p>服务端 <code>lib/routes.js:398</code> 的 <code>applyAction</code> 里，<code>cancel</code> 走 <code>:591-602</code>；<code>:470-474</code> 的 expected 校验已经现成：<code>targetRequired = onCommit &amp;&amp; (action === 'cancel' || !payload?.gateId)</code>，不匹配抛 <code>action-stale</code>。<code>workspaceActionsOf</code>（<code>:144-175</code>）只描述 pauseControl / passReview / preset，<b>没有 cancel 描述符</b>——放弃入口是纯前端硬编码的。</p></dd>
@@ -236,48 +260,48 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>用户能在阶段提示条、工作台工具栏、Hub 旧流程卡三处看到并点击「结束托管」；点击前能看到这次解除的文件与命令条数；Agent 在任何阶段都无法自己解除。</div>
   <div class='src'>锚点：<code>lib/routes.js:398 applyAction · lib/routes.js:144-175 workspaceActionsOf · lib/routes.js:470-474 expected 校验 · lib/client.js:1295-1307 cancelConfirmation · lib/client.js:4868-4873 fg-hint-head · lib/client.js:5106-5119 fg-toolbar · lib/client.js:5744-5755 Hub 流程卡 · lib/client.js:1776 ConfirmButton</code></div>
-  <div class='chk'><input type='checkbox'><span><code>release-ward</code> action 落地，带 expected 校验，过期返回 <code>action-stale</code></span></div>
-  <div class='chk'><input type='checkbox'><span>三处入口都能看到按钮，S3 也不例外</span></div>
-  <div class='chk'><input type='checkbox'><span>按钮按下前摊开文件数、命令数、批准时间、需求标题</span></div>
-  <div class='chk'><input type='checkbox'><span>Agent 侧没有任何解除通道（新增用例：任何工具调用都改不了 <code>released_at</code>）</span></div>
-  <div class='chk'><input type='checkbox'><span>解除后 <code>scope.json</code> 的 <code>released_at</code> 被写上，条款保留</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>release-ward</code> action 落地，带 expected 校验，过期返回 <code>action-stale</code></span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>三处入口都能看到按钮，S3 也不例外</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>按钮按下前摊开文件数、命令数、批准时间、需求标题</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>Agent 侧没有任何解除通道（新增用例：任何工具调用都改不了 <code>released_at</code>）</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>解除后 <code>scope.json</code> 的 <code>released_at</code> 被写上，条款保留</span></div>
 </div>
 
-<h3>W5 · status 如实回答</h3>
+<h3>W5 · status 如实回答 <span class='tag '>0.5 人日</span></h3>
 
 <div class='card' id='W5'>
   <div class='ch'>
     <span class='rid'>W5</span><span class='rt'>status 与界面说同一句话</span>
-    <span class='rtags'><span class='tag '>1 人日</span><span class='tag p1'>依赖 W2</span><span class='tag p1'>E2E-12 B 部分</span></span>
+    <span class='rtags'><span class='tag '>0.5 人日</span><span class='tag ok'>无依赖</span><span class='tag p1'>E2E-12 B 部分</span></span>
     <button class='copybtn' data-src='tpl-W5'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 5</div>
+  <div class='pn'>0 / 4</div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>Agent 读到的「约束当前」和用户在界面上看到的必须是同一句话。<code>active</code> 不再恒为 true。</p></dd>
-    <dt>现在</dt><dd><p><code>lib/index.js:1557</code> 的 <code>active: true</code> 是硬编码，含义只是「本会话有流程对象」。流程放弃后 <code>flowgate_status</code> 仍说自己活着，而同一个返回体里的 <code>summary</code>（<code>:1462</code>）已经写了「约束当前：已解除（流程已放弃）」——<b>同一份返回体自相矛盾</b>。</p><p>无流程分支（<code>:1382-1412</code>）返回 <code>active: false</code>，summary 尾部固定「约束当前：已解除（当前会话无流程）」。这句话在托管模型下会变成假话：没有流程不代表没有约束。</p><p>界面侧其实早就是对的：<code>lib/client.js:4832</code> 的 <code>liveFlow = Boolean(view?.active &amp;&amp; !view.finished &amp;&amp; !view.cancelled)</code>，而 <code>test/client.test.mjs:596</code> / <code>:808</code> 已经有 <code>{active:false} / {finished:true} / {cancelled:true}</code> 三种补丁的用例。bug 只在工具返回值这一侧。</p></dd>
-    <dt>改哪里</dt><dd><ul><li><b><code>lib/index.js:1557</code></b>：<code>active: true</code> → <code>active: isLive(flow)</code>。</li><li><b>有流程分支补三个字段</b>：<code>cancelled</code>、<code>cancelledAt</code>、<code>cancelReason</code>。这三样在 <code>viewOf</code> 的返回里早就有（<code>:1004-1006</code>），只是没进 status。</li><li><b>新增 <code>ward</code> 字段</b>（有流程、无流程两个分支都要有）：<code>{ path, active, releasedAt, releaseReason, files, commands, acceptedAt }</code>。这是 Agent 判断「我现在还受不受约束」的唯一依据。</li><li><b><code>lib/index.js:1462</code> 的 summary</b>：改成按 <code>ward.active</code> 判，而不是按 <code>scopeFrozen</code>。托管中写「约束当前：托管中（用户点『结束托管』才会解除）」，已解除写「已解除（<i>原因</i>）」。</li><li><b><code>:1382-1412</code> 无流程分支</b>：同样读 <code>wardOf(root.cwd)</code>。托管中时 summary 不能再写「已解除」。</li><li><b>output schema（<code>:1238-1367</code>）</b>：加 <code>active</code> 语义说明、<code>cancelled</code> / <code>cancelledAt</code> / <code>cancelReason</code> / <code>ward</code> 四个属性，并把它们加进 <code>required</code>。<code>additionalProperties: false</code> 会直接拒掉漏写的字段——这是 G43 的坑。</li><li><b><code>lib/client.js:4832</code></b>：<code>liveFlow</code> 的判据不变，但阶段提示条要能显示托管状态（复用 W4 那个按钮的文案来源）。</li></ul></dd>
-    <dt>不做</dt><dd><ul><li>不把 <code>active</code> 改名。它是既有契约，改名会让所有读它的地方一起废掉。改的是它的语义与取值。</li><li>不动 <code>lib/index.js:755</code> 的 <code>service.view</code> 里那个 <code>active</code>——那是工作台视图，口径本来就不同（它表示工作区里有没有可展示的流程）。</li><li>不改 <code>STATUS_RUNTIME_KEYS</code>（<code>lib/runtime.js:152</code>）——那是运行版本字段，与托管无关。</li></ul></dd>
+    <dt>现在</dt><dd><p><code>lib/index.js:1580</code> 的 <code>active: true</code> 是硬编码，含义只是「本会话有流程对象」。流程放弃之后 <code>flowgate_status</code> 仍说自己活着，而同一份返回体的 summary 已经写了「约束当前：已解除（流程已放弃）」（<code>:1485</code>）——<b>一个返回体里两句话互相打架</b>。</p><p>根因很单纯：<code>:1447</code> 的 <code>scopeFrozen = isLive(flow) &amp;&amp; ...</code> 用了 <code>isLive</code>，<code>:1580</code> 却仍写死 <code>true</code>。界面侧早就是对的——<code>lib/client.js:4832</code> 的 <code>liveFlow = Boolean(view?.active &amp;&amp; !view.finished &amp;&amp; !view.cancelled)</code>，<code>test/client.test.mjs:596</code> 也有 <code>{active:false}</code> 的用例。bug 只在工具返回值这一侧。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b><code>lib/index.js:1580</code></b>：<code>active: true</code> → <code>active: isLive(flow)</code>。</li><li><b>有流程分支补三个字段</b>：<code>cancelled</code>、<code>cancelledAt</code>、<code>cancelReason</code>。这三样 <code>viewOf</code> 的返回里早就有（<code>:1007-1008</code>），只是没进 status。字段缺一块会逼每个读它的客户端各自猜默认值，所以两个分支都要给。</li><li><b>无流程分支（<code>:1404-1435</code>）</b>：<code>active:false</code> 已经是对的，要改的是 summary 里那句「约束当前：已解除（当前会话无流程）」（<code>:1424</code>）。0.3.13 的口径下，流程之外插件本来就不介入，用「解除」这个词会让人以为曾经有过一份常驻约束。改成「约束当前：无（本会话没有进行中的流程；流程之外插件不介入）」。</li><li><b>output schema</b>：<code>cancelled</code> / <code>cancelledAt</code> / <code>cancelReason</code> 三个属性登记进 <code>:1252</code> 一带的 properties，并加进 <code>:1387</code> 的 <code>required</code>。<code>additionalProperties: false</code> 会直接拒掉漏写的字段——这是 G43 的坑。</li><li><b><code>lib/client.js:4832</code></b>：判据不动，只核对阶段提示条在 <code>active:false</code> 时说的也是「没有流程」，不是「约束已解除」。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不把 <code>active</code> 改名。它是既有契约，改名会让所有读它的地方一起废掉。改的是它的取值。</li><li>不动 <code>lib/index.js:733</code> / <code>:755</code> 里 <code>service.view</code> 的那个 <code>active</code>——那是工作台视图，口径本来就不同（它表示这个目录里有没有可展示的流程，邻居也算）。</li><li>不改 <code>STATUS_RUNTIME_KEYS</code>（<code>lib/runtime.js:152</code>）——那是运行版本字段。</li><li><b>不加 <code>ward</code> 字段</b>。托管在 0.3.13 已退出判定，status 不该再念一个没人读的凭据。</li></ul></dd>
   </dl></div>
-  <div class='dod'><b>完成定义：</b>流程放弃、结束、超时之后，<code>flowgate_status</code> 的 <code>active</code> 为 false 但 <code>ward.active</code> 为 true，summary 写「托管中」；用户点「结束托管」之后两者都变为解除。无流程但托管中时 summary 不再说「已解除」。</div>
-  <div class='src'>锚点：<code>lib/index.js:1424 scopeFrozen · lib/index.js:1462 约束当前 · lib/index.js:1556-1575 有流程分支 · lib/index.js:1382-1412 无流程分支 · lib/index.js:1238-1367 output schema · lib/index.js:1004-1006 view 里的 cancelled 字段 · lib/client.js:4832 liveFlow · lib/runtime.js:152 STATUS_RUNTIME_KEYS</code></div>
-  <div class='chk'><input type='checkbox'><span><code>active</code> 改为 <code>isLive(flow)</code>，补 <code>cancelled</code> / <code>cancelledAt</code> / <code>cancelReason</code></span></div>
-  <div class='chk'><input type='checkbox'><span>两个分支都返回 <code>ward</code>，无流程但托管中时 summary 不说「已解除」</span></div>
-  <div class='chk'><input type='checkbox'><span>output schema 补齐字段并加进 <code>required</code>，工具注册不报错</span></div>
-  <div class='chk'><input type='checkbox'><span>新增用例：放弃流程后 <code>active===false</code> 且 <code>ward.active===true</code>；解除托管后两者都为 false</span></div>
-  <div class='chk'><input type='checkbox'><span>界面与 status 对同一状态给出同一句话（人工核对一次，记进验收）</span></div>
+  <div class='dod'><b>完成定义：</b>流程放弃、结束、超时之后，<code>flowgate_status</code> 的 <code>active</code> 为 false，<code>cancelled</code> / <code>cancelledAt</code> / <code>cancelReason</code> 如实给出，summary 与界面说的是同一句话；无流程时 summary 不再出现「解除」这类暗示常驻约束的说法。</div>
+  <div class='src'>锚点：<code>lib/index.js:1447 scopeFrozen · lib/index.js:1485-1490 约束当前 · lib/index.js:1579-1600 有流程分支 · lib/index.js:1404-1435 无流程分支 · lib/index.js:1252-1387 output schema · lib/index.js:1007-1008 view 里的 cancelled 字段 · lib/client.js:4832 liveFlow</code></div>
+  <div class='chk'><input type='checkbox'><span><code>active</code> 改为 <code>isLive(flow)</code>，两个分支都补 <code>cancelled</code> / <code>cancelledAt</code> / <code>cancelReason</code></span></div>
+  <div class='chk'><input type='checkbox'><span>无流程分支的 summary 改掉「已解除」，换成「流程之外插件不介入」</span></div>
+  <div class='chk'><input type='checkbox'><span>output schema 补齐三个字段并加进 <code>required</code>，工具注册不报错</span></div>
+  <div class='chk'><input type='checkbox'><span>新增用例：放弃流程后 <code>active===false</code> 且 <code>cancelled===true</code>；界面文案与 status 同一句话（人工核对一次，记进验收）</span></div>
 </div>
 
-<h3>W6 · 门禁超时不再静默解冻</h3>
+<h3>W6 · 门禁超时不再静默解冻 <span class='tag void'>已作废 · 0.3.13</span></h3>
 
 <div class='card' id='W6'>
   <div class='ch'>
     <span class='rid'>W6</span><span class='rt'>门禁超时不再静默解冻</span>
-    <span class='rtags'><span class='tag '>0.5 人日</span><span class='tag p1'>依赖 W2 W3</span><span class='tag p0'>十分钟的洞</span></span>
+    <span class='rtags'><span class='tag '>0.5 人日</span><span class='tag void'>已作废 · 0.3.13</span></span>
     <button class='copybtn' data-src='tpl-W6'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
   <div class='pn'>0 / 4</div>
+  <div class='callout warn'><p><strong>0.3.13 作废——问题本身确实存在，但它的前提已经没了。</strong>这张单说的是「门禁十分钟没人点，流程自己结项，顺手把约束也收了」。在托管模型下那是个洞；在今天的口径下，超时结项释放授权<b>正是</b>预期行为：没人接的门禁不该继续扣着这片目录。要补的是「超时之后别让 Agent 以为还能干嘛」的表达问题，那归 W5（<code>active</code> 如实回答）。</p></div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>十分钟没人点按钮，不等于把护栏拆了。超时只该结束<b>这次流程</b>，不该结束<b>这片工作区的约束</b>。</p></dd>
     <dt>现在</dt><dd><p><code>lib/flow.js:183-201</code> 的 <code>endGateRequest</code>：<code>if (ended.endKind === 'timeout' &amp;&amp; isLive(flow) &amp;&amp; !flow.pausedAt)</code> 时，事务里连写 <code>finished=true</code>、<code>closure={kind:'timed_out'}</code>、<code>releaseScope(next,'timeout')</code>、<code>captureTerminalAcceptance</code>，再记 <code>gate.timeout</code> 与 <code>flow.finished</code> 两条事件。</p><p>默认门禁等待是 10 分钟（<code>lib/stages.js:134-136</code>）。也就是说，用户在开会、这把护栏会自己拆掉一次——而且拆的时候没人被告知。这是 <code>docs/principles.md</code> 终稿里明确列为「不该」的一格。</p></dd>
@@ -286,22 +310,23 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>超时结项后写清单外文件被拒；<code>gateStaleNote</code> 的文案不再承诺「约束已解除」；<code>npm test</code> 中与 <code>gate.timeout</code> 相关的用例按新语义更新。</div>
   <div class='src'>锚点：<code>lib/flow.js:183-201 endGateRequest · lib/decisions.js:398 gateStaleNote · lib/stages.js:134-136 门禁等待默认值 · docs/principles.md 推论 3 的四情形表</code></div>
-  <div class='chk'><input type='checkbox'><span>删掉超时分支里的 <code>releaseScope(next,'timeout')</code>，其余保持</span></div>
-  <div class='chk'><input type='checkbox'><span><code>gateStaleNote</code> 文案改成「流程结束、托管仍在」</span></div>
-  <div class='chk'><input type='checkbox'><span>超时结项后写清单外文件仍被拒（新增用例）</span></div>
-  <div class='chk'><input type='checkbox'><span>与 W5 同批合并，确认 <code>scopeFrozen</code> 与 <code>ward.active</code> 不再打架</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>删掉超时分支里的 <code>releaseScope(next,'timeout')</code>，其余保持</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span><code>gateStaleNote</code> 文案改成「流程结束、托管仍在」</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>超时结项后写清单外文件仍被拒（新增用例）</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>与 W5 同批合并，确认 <code>scopeFrozen</code> 与 <code>ward.active</code> 不再打架</span></div>
 </div>
 
-<h3>W7 · 冷恢复与清理不覆盖凭据</h3>
+<h3>W7 · 冷恢复与清理不覆盖凭据 <span class='tag void'>已作废 · 0.3.13</span></h3>
 
 <div class='card' id='W7'>
   <div class='ch'>
     <span class='rid'>W7</span><span class='rt'>冷恢复与清理不覆盖凭据</span>
-    <span class='rtags'><span class='tag '>1 人日</span><span class='tag p1'>依赖 W2</span><span class='tag p1'>重启前后一致</span></span>
+    <span class='rtags'><span class='tag '>1 人日</span><span class='tag void'>已作废 · 0.3.13</span></span>
     <button class='copybtn' data-src='tpl-W7'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
   <div class='pn'>0 / 4</div>
+  <div class='callout warn'><p><strong>0.3.13 作废。</strong>这张单防的是「重启之后托管状态丢了」。托管本身退场之后，剩下的两条要求各自有更简单的归属：判定结果的重启一致性由「流程快照 + 会话身份」保证（本来就是），清理终态快照不碰凭据这件事由 W1 的 <code>lib/ward.js</code> 与 <code>archivedWard</code> 的写入边界保证。凭据还在盘上，只是不再有人读它做判定。</p></div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>宿主重启之后，判定结果必须和重启之前一模一样。现在有三条隐藏路径会让它变。</p></dd>
     <dt>现在</dt><dd><p><b>①</b> <code>lib/flow.js:439-440</code> 的 <code>repairFlow</code>：冷恢复时对 <code>!isLive(flow)</code> 的流程按 <code>cancelled</code> / <code>timed_out</code> / <code>finished</code> 重新 <code>releaseScope</code>，在内存里把 <code>scope.frozen</code> 改成 false。</p><p><b>②</b> <code>lib/index.js:494</code> 的 <code>hydrate</code> 明确跳过 <code>flow.finished</code> 的快照——已结束的流程根本不在 <code>this.flows</code> 里，<code>get()</code> 永远返回 null。所以托管状态<b>不能</b>寄存在流程对象上，这正是 W1 要建独立凭据的原因。</p><p><b>③</b> <code>lib/index.js:1122</code> 的 <code>cleanupPreview</code> 用 <code>isLive</code> 筛可清理快照，<code>:1215</code> 删除后把这些条目从 <code>this.flows</code> 里摘掉。清理动作不应该动托管账。</p></dd>
@@ -310,43 +335,40 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>冷恢复前后判定结果逐条一致；清理终态快照之后、只要有凭据，写入仍被拒；<code>flowgate_status</code> 能说出这份托管的批准时间。</div>
   <div class='src'>锚点：<code>lib/flow.js:439-440 repairFlow · lib/index.js:489 hydrate · lib/index.js:494 跳过 finished · lib/index.js:1122-1141 cleanupPreview · lib/index.js:1215 清理后摘除 · lib/store.js:33-35 dataRoot</code></div>
-  <div class='chk'><input type='checkbox'><span>冷恢复用例：重启前后同一份写入请求判定一致</span></div>
-  <div class='chk'><input type='checkbox'><span>清理终态快照不动 <code>scope.json</code>，新增用例钉住</span></div>
-  <div class='chk'><input type='checkbox'><span>靠凭据自己的 <code>frozen_at</code> 说出批准时间，不从已删流程反推</span></div>
-  <div class='chk'><input type='checkbox'><span>全量测试通过，没有用例依赖「重启后放开」</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>冷恢复用例：重启前后同一份写入请求判定一致</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>清理终态快照不动 <code>scope.json</code>，新增用例钉住</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>靠凭据自己的 <code>frozen_at</code> 说出批准时间，不从已删流程反推</span></div>
+  <div class='chk'><input type='checkbox' checked disabled><span>全量测试通过，没有用例依赖「重启后放开」</span></div>
 </div>
 
-<h3>W8 · 事件与不变量登记</h3>
+<h3>W8 · 不变量与文档登记 <span class='tag '>0.5 人日</span></h3>
 
 <div class='card' id='W8'>
   <div class='ch'>
     <span class='rid'>W8</span><span class='rt'>事件与不变量登记</span>
-    <span class='rtags'><span class='tag '>1 人日</span><span class='tag p1'>依赖 W1–W7</span><span class='tag '>收尾</span></span>
+    <span class='rtags'><span class='tag '>0.5 人日</span><span class='tag p1'>依赖 W2b W5 W9 W10</span><span class='tag '>收尾</span></span>
     <button class='copybtn' data-src='tpl-W8'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 5</div>
+  <div class='pn'>0 / 3</div>
   <div class='cb'><dl class='kv'>
-    <dt>目标</dt><dd><p>新语义要有编号、有审计、有文档。否则下一个人接手时，看到的是「有一次结项莫名其妙没解冻」。</p></dd>
-    <dt>现在</dt><dd><p><code>lib/events.js:43</code> 的 <code>EVENT_TABLE</code> 是事件名的唯一登记处，三件事从它派生：运行时守卫、<code>scripts/verify-events.mjs</code> 的正反核对、<code>scripts/gen-events-doc.mjs</code> 渲染进 <code>docs/development.md</code> 的标记块。<b>手工改 docs 里的清单一定会漂移</b>（G11）。</p><p><code>docs/invariants.md</code> 现有 53 个编号（最新是 G68），<code>lib/</code> 与 <code>test/</code> 里 53 处引用全部登记，由 <code>scripts/verify-invariants.mjs</code> 核对。</p></dd>
-    <dt>改哪里</dt><dd><ul><li><b><code>lib/events.js</code> <code>EVENT_TABLE</code></b>：按时间线顺序插两条——<code>ward.frozen</code>（detail: <code>files</code>, <code>commands</code>, <code>titles</code>?）与 <code>ward.released</code>（detail: <code>reason</code>, <code>at</code>, <code>files</code>, <code>commands</code>）。写法照 <code>:44</code> 的 <code>ENTRY(name, status, when, detail)</code>。</li><li><b><code>docs/invariants.md</code></b>：新增两条（编号接 G69）。<ul><li><b>G69</b>：授权挂在那个目录上，不挂在流程上——流程结束、放弃、超时都不写解除位，解除只能由用户在界面完成｜<code>ward.js</code>、<code>decisions.js</code>、<code>flow.js</code>｜<code>test/ward.test.mjs</code>、<code>test/host.test.mjs</code></li><li><b>G70</b>：约束解没解除必须双向可见——<code>flowgate_status</code> 的 <code>ward.active</code> 与界面「约束当前」同一句话，禁用恒真的 <code>active</code> 表达「还受不受管」｜<code>index.js</code>、<code>client.js</code>｜<code>test/runtime.test.mjs</code>、<code>test/host.test.mjs</code></li></ul></li><li><b><code>docs/principles.md</code></b>：把「已知偏离」表里前三条（授权挂在流程快照上、解除约束有三个不需要用户的入口、解除只对用户可见）挪到「已修复」，并写明修复版本与 G 编号。</li><li><b><code>CHANGELOG.md</code></b>：新开一节。开头必须明确这次属于<b>方向</b>而不是体验（判据 4），并说明它改的是什么因果。</li><li><b><code>docs/development.md</code></b>：事件清单由 <code>node scripts/gen-events-doc.mjs</code> 生成，<b>不手改</b>。</li></ul></dd>
-    <dt>不做</dt><dd><ul><li>不手工编辑 <code>docs/development.md</code> 里的事件标记块。</li><li>不重编号已有 G 编号。新编号往后接。</li><li>不为这次改造单独写一份设计文档——<code>principles.md</code> 的修订就是它。</li></ul></dd>
+    <dt>目标</dt><dd><p>新的流程边界要有编号、有审计、有文档。否则下一个人接手时，看到的是一条被目录撞回来却查不到原因的错误。</p></dd>
+    <dt>现在</dt><dd><p><code>lib/events.js:44</code> 起的 <code>EVENT_TABLE</code> 是事件名的唯一登记处，三件事从它派生：运行时写盘守卫、<code>scripts/verify-events.mjs</code> 的正反核对、<code>scripts/gen-events-doc.mjs</code> 渲染进 <code>docs/development.md</code> 的标记块。<b>没登记的事件名写盘会被守卫拒掉</b>，这条约束在 W2b 里会立刻撞上：启动被拒是一次需要留痕的事实。</p><p><code>docs/invariants.md</code> 现有 53 个编号（最新 G68），<code>lib/</code> 与 <code>test/</code> 里 53 处引用全部登记，由 <code>scripts/verify-invariants.mjs</code> 核对。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b><code>lib/events.js</code> <code>EVENT_TABLE</code></b>：在 <code>flow.started</code>（<code>:44</code>）之前插一条 <code>flow.start_blocked</code>：<i>「启动被同一片目录上的已有流程挡下，没有创建流程」</i>，detail 为 <code>['cwd', 'blockedBy', 'relation']</code>。<code>relation</code> 取 <code>'same'</code> / <code>'ancestor'</code> / <code>'descendant'</code> 三者之一——只说「被挡了」不够，得能看出是哪一种重叠。</li><li><b><code>docs/invariants.md</code></b>：新增两条，编号接 G69。<ul><li><b>G69</b>：同一片目录（含互相重叠的父子目录）同一时刻只允许一条活流程；流程之外一切会话完全自由｜<code>index.js</code>、<code>guard.js</code>｜<code>test/host.test.mjs</code>、<code>test/integration.test.mjs</code></li><li><b>G70</b>：<code>flowgate_status</code> 的 <code>active</code> 必须如实反映这条流程是否还活着，禁用恒真值表达「还受不受管」｜<code>index.js</code>、<code>client.js</code>｜<code>test/runtime.test.mjs</code>、<code>test/host.test.mjs</code></li></ul></li><li><b><code>docs/principles.md</code></b>：推论二已在 0.3.13 按新口径重写（授权与会话同寿命、流程结束即释放、凭据降级为留档）。这一张只做核对：确认「已知偏离」表里那三条旧描述不再与新推论二冲突，冲突的就地改写成「已按 0.3.13 口径重述」，写明版本与 G 编号。</li><li><b><code>CHANGELOG.md</code></b>：新开一节。开头必须明确这次属于<b>方向</b>而不是体验（判据 4），并说明它改的是什么因果：以前「同目录再开一条流程」是允许的，两条流程各自有一份清单。</li><li><b><code>docs/development.md</code></b>：事件清单由 <code>node scripts/gen-events-doc.mjs</code> 生成，<b>不手改</b>。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不手工编辑 <code>docs/development.md</code> 里的事件标记块。</li><li>不重编号已有 G 编号。新编号往后接。</li><li>不为这次改造单独写一份设计文档——<code>principles.md</code> 的修订就是它。</li><li>不给托管的归档与盖章补事件——那是 W1 / W3 已经做完的，本轮不改它们的行为。</li></ul></dd>
   </dl></div>
   <div class='dod'><b>完成定义：</b><code>node scripts/verify-events.mjs</code> 与 <code>node scripts/verify-invariants.mjs</code> 双绿；<code>npm run check</code> 通过；CHANGELOG 新节明确写了「方向」。</div>
-  <div class='src'>锚点：<code>lib/events.js:43-130 EVENT_TABLE / EVENT · scripts/verify-events.mjs · scripts/gen-events-doc.mjs · docs/invariants.md · docs/principles.md 已知偏离表 · docs/development.md</code></div>
-  <div class='chk'><input type='checkbox'><span>两条新事件登记进 <code>EVENT_TABLE</code>，写侧与读侧都从 <code>EVENT</code> 取</span></div>
+  <div class='src'>锚点：<code>lib/events.js:44-130 EVENT_TABLE / EVENT · scripts/verify-events.mjs · scripts/gen-events-doc.mjs · docs/invariants.md · docs/principles.md 推论二与已知偏离表 · docs/development.md · lib/index.js:589-604 start · lib/index.js:473-486 flowsUnder</code></div>
+  <div class='chk'><input type='checkbox'><span><code>flow.start_blocked</code> 登记进 <code>EVENT_TABLE</code>，写侧与读侧都从 <code>EVENT</code> 取</span></div>
   <div class='chk'><input type='checkbox'><span>G69 / G70 写入 <code>docs/invariants.md</code>，代码里留引用</span></div>
-  <div class='chk'><input type='checkbox'><span><code>principles.md</code> 已知偏离表前三条挪到已修复</span></div>
-  <div class='chk'><input type='checkbox'><span>CHANGELOG 新节首句写明属于「方向」</span></div>
-  <div class='chk'><input type='checkbox'><span><code>npm run check</code> 四条核对（不变量、引用、事件、工具 schema）全过</span></div>
+  <div class='chk'><input type='checkbox'><span>CHANGELOG 新节首句写明属于「方向」；<code>npm run check</code> 四条核对全过</span></div>
 </div>
-
 <h3>W9 · 放弃与退回分流（E2E-12）</h3>
 
 <div class='card' id='W9'>
   <div class='ch'>
     <span class='rid'>W9</span><span class='rt'>放弃与退回分流</span>
-    <span class='rtags'><span class='tag '>1 人日</span><span class='tag ok'>无依赖</span><span class='tag '>可与 W1 并行</span></span>
+    <span class='rtags'><span class='tag '>1 人日</span><span class='tag ok'>无依赖</span><span class='tag '>可与 W2b 并行</span></span>
     <button class='copybtn' data-src='tpl-W9'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
@@ -366,28 +388,26 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox'><span><code>test/host.test.mjs</code> 里 10 处 <code>flowgate_cancel</code> 调用改成两段式（先预览、再带令牌）</span></div>
 </div>
 
-<h3>W10 · 重写被推翻的断言</h3>
+<h3>W10 · 重写被牵连的断言 <span class='tag '>1 人日</span></h3>
 
 <div class='card' id='W10'>
   <div class='ch'>
-    <span class='rid'>W10</span><span class='rt'>重写被推翻的断言</span>
-    <span class='rtags'><span class='tag '>2 人日</span><span class='tag p1'>依赖 W2 W3</span><span class='tag p0'>别删用例</span></span>
+    <span class='rid'>W10</span><span class='rt'>重写被牵连的断言</span>
+    <span class='rtags'><span class='tag '>1 人日</span><span class='tag p1'>依赖 W2b</span><span class='tag p0'>别删用例</span></span>
     <button class='copybtn' data-src='tpl-W10'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 5</div>
+  <div class='pn'>0 / 3</div>
   <div class='cb'><dl class='kv'>
-    <dt>目标</dt><dd><p>把 13 处「流程结束即放行」的旧断言改成新语义。<b>只改预期，不删用例</b>——每一条旧断言背后都是一个真实的行为承诺，删掉就等于把承诺也删了。</p></dd>
-    <dt>现在</dt><dd><p>下面这些断言在 W2 + W3 之后会全部失败。它们的共同点是把「流程状态」当成「授权状态」：</p><p><b>integration</b>：<code>:238</code> 无流程即放行、<code>:1018</code> 结项后写仍 allow、<code>:315</code> 同目录第二会话可自建流程、<code>:406</code> 同 cwd 独立会话放行、<code>:494</code> 无关会话不污染台账。</p><p><b>host</b>：<code>:1158</code> G07 空流程放行契约、<code>:1482</code> 结项后不拦、<code>:1956</code> 取消后不拦、<code>:5035/5046/5053/5061/5068/5084/5093</code> 七条邻居语义。</p><p><b>guard</b>：<code>:207</code> 的 <code>scopeDenial(null,…)===null</code> 与 <code>{finished:true}</code> 放行、<code>:284</code> 结束流程放行普通写入。</p><p><b>client</b>：<code>:816</code> 的四阶段按钮表会因新增按钮整体位移。</p></dd>
-    <dt>改哪里</dt><dd><ul><li><b>先分类再改</b>，三类分开处理：<ul><li><b>「没有凭据」类</b>（<code>integration:238</code>、<code>guard:207</code> 的 null 分支）：语义不变，标题从「无流程即不管」改成「无托管凭据即不管」，断言照旧。</li><li><b>「流程结束」类</b>（<code>integration:1018</code>、<code>host:1482/1956</code>、<code>guard:284</code>）：断言反转为「仍被拒」，并补一条「用户点结束托管后放行」。</li><li><b>「同目录邻居」类</b>（<code>integration:315/406/494</code>、<code>host:5035–5093</code>）：语义要重判——托管是工作区级的，同目录第二条流程要么被拒、要么共享同一份凭据。<b>推荐后者</b>：允许启动，但共用凭据，启动回执明说「这片工作区已托管，你的清单会覆盖它」。这与 G07（身份按会话）不冲突。</li></ul></li><li><b><code>test/host.test.mjs:1158</code> 的纯函数契约</b>：<code>scopeDenial</code> 的入参从「flow 或 null」变成「flow 可空 + ward 可空」，两个都空才放行。这条要重写签名级断言。</li><li><b><code>test/client.test.mjs:816</code></b>：按钮表按新的 DOM 顺序重排，新增「结束托管」一项。</li></ul></dd>
-    <dt>不做</dt><dd><ul><li>不删任何用例。被推翻的修改预期，被合并的保留标题。</li><li>不加 <code>{ skip: true }</code> 或注释掉断言——那和删掉一样，而且更难查。</li><li>不为「兼容旧语义」留分支。这是单人项目，一次切换完。</li></ul></dd>
+    <dt>目标</dt><dd><p>W2b 定下「同目录只许一条流程」之后，一批写着「同目录邻居随便开」的断言会失真。<b>只改预期，不删用例</b>——每一条旧断言背后都是一个真实的行为承诺，删掉就等于把承诺也删了。</p></dd>
+    <dt>现在</dt><dd><p>受影响的只有一类，而且都在「邻居」这个词上：<b>断言邻居不挡启动</b>。其余零散几处（结项后放行、放弃后放行、无流程即不管）在 0.3.13 的口径下本来就成立，不用动——授权随流程结束释放正是它们的预期。</p><p><b>host</b>：<code>:5035</code> 邻居只出现在 neighbors 里、<code>:5046</code> 自己的流程按会话取、<code>:5053</code> 子目录与相邻工作区看不到父目录邻居、<code>:5061</code> 冷恢复后邻居提示仍在且不挡启动、<code>:5068</code> 同目录另一会话可以有自己的流程、<code>:5084</code> 邻居放弃后提示消失。</p><p><b>integration</b>：<code>:315</code> 同目录的邻居只作提示、不冒充本会话的流程（<code>:321-324</code> 断言 neighbors 内容）；<code>:330</code> 附近「同目录另开一个会话是正常用法」的用例。</p><p><b>client</b>：<code>:5738</code> 「同目录邻居的流程只说一句」与 <code>:5756</code> 「自己有流程时不念邻居」——界面侧要看 W2b 之后的 workspace 字段怎么给，可能只是一处文案口径。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b>先分类，再动手</b>：<ul><li><b>「邻居只是提示」类</b>（<code>host:5035/5046/5084</code>、<code>integration:315</code>、<code>client:5738/5756</code>）：<b>语义不变</b>。邻居仍然只用于提示，仍然可以出现在 <code>workspace.neighbors</code>；变的只是「有邻居时还能不能新开一条」。标题与断言照旧，最多补一句注释说明新的前置条件。</li><li><b>「子目录隔离」类</b>（<code>host:5053</code>）：<b>语义反转</b>。现在子目录看不见父目录的流程，是因为 <code>flowsUnder</code> 只认精确相等；W2b 之后子目录要能看见（而且要因此拒绝启动）。断言从「看不到邻居」改成「看得到、并因此被拒」，<b>但只在有活流程时</b>。</li><li><b>「同目录两条流程」类</b>（<code>host:5068</code>、<code>integration:330</code>）：<b>语义反转</b>。以前允许，现在拒绝。断言改成：第二条启动抛错，错误文案里带第一条的标题、阶段与目录，<code>blockedBy</code> 指向第一条的 <code>sessionId</code>；同时补一条「第一条结束或放弃之后，第二条启动成功」。</li></ul></li><li><b>别把「拒绝」写成「静默失败」</b>：每条反转后的用例都要断言错误文案里同时有「哪条流程」和「下一步怎么办」两件事——只说「不许」等于让 Agent 卡在那里反复重试。</li><li><b><code>test/host.test.mjs:5023</code> 那段注释</b>（G07/G09）要跟着改：它现在写的是「邻居不挡启动」，那句话在新口径下已经不成立。注释改不准，比用例改错更难查。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不删任何用例。被推翻的改预期，被合并的保留标题。</li><li>不加 <code>{ skip: true }</code> 或注释掉断言——那和删掉一样，而且更难查。</li><li>不为「兼容旧语义」留分支。这是单人项目，一次切换完。</li><li>不动 <code>test/guard.test.mjs:207/284</code>、<code>test/integration.test.mjs:238/1018</code>、<code>test/host.test.mjs:1158/1482/1956</code>。它们测的是「流程结束即释放授权」，正是 0.3.13 要保住的行为。</li></ul></dd>
   </dl></div>
-  <div class='dod'><b>完成定义：</b><code>npm test</code> 36 套全绿；每一条被改的断言都能说出「旧语义为什么不再成立」；没有用例被删除或跳过。</div>
-  <div class='src'>锚点：<code>test/integration.test.mjs:238 / :315 / :406 / :494 / :1018 · test/host.test.mjs:1158 / :1482 / :1956 / :5035 / :5046 / :5053 / :5061 / :5068 / :5084 / :5093 · test/guard.test.mjs:207 / :284 · test/client.test.mjs:816 · scripts/run-tests.mjs</code></div>
-  <div class='chk'><input type='checkbox'><span>13 处断言按三类分开处理，每条改动都在注释里写清旧语义为什么不成立</span></div>
-  <div class='chk'><input type='checkbox'><span>「同目录第二会话」定案并写进用例（启动被拒 or 共享凭据，二选一）</span></div>
-  <div class='chk'><input type='checkbox'><span><code>scopeDenial</code> 的签名级断言按新入参重写</span></div>
-  <div class='chk'><input type='checkbox'><span><code>client.test.mjs:816</code> 按钮表重排</span></div>
+  <div class='dod'><b>完成定义：</b><code>npm test</code> 全绿；每一条被改的断言都能说出「旧语义为什么不再成立」；没有用例被删除或跳过；用例总数不比开工前少。</div>
+  <div class='src'>锚点：<code>test/host.test.mjs:5023-5093 · test/integration.test.mjs:315-340 · test/client.test.mjs:5738-5762 · lib/index.js:473-486 flowsUnder · lib/index.js:566-587 workspaceHint · scripts/run-tests.mjs</code></div>
+  <div class='chk'><input type='checkbox'><span>受影响的断言按三类分开处理，每条改动都在注释里写清旧语义为什么不成立</span></div>
+  <div class='chk'><input type='checkbox'><span>「同目录第二条流程」的拒绝断言带 <code>blockedBy</code> 与下一步指引，并补「前一条结束后可以开」</span></div>
   <div class='chk'><input type='checkbox'><span><code>npm test</code> 全绿，用例总数不比开工前少</span></div>
 </div>
 
@@ -399,7 +419,7 @@ tr:last-child td{border-bottom:none}
       <tr><th>编号</th><th>版本</th><th>根因</th><th>改动文件</th><th>提交</th><th>验收命令与实际输出</th></tr>
       <tr>
         <td><b>W1</b></td>
-        <td><code>0.3.11</code></td>
+        <td><code>0.3.11</code><br><span class='tag void'>0.3.13</span> 起凭据只作留档</td>
         <td><code>.dsh-flowgate/scope.json</code> 只写不读，读完即弃：<code>commitFrozenScope</code> 是唯一碰它的地方，且没有第二个读者；路径靠 <code>join(dataRoot(...))</code> 在写侧现拼，读不出来该怎么办没有任何答案——流程一结束、放弃或超时，授权随流程对象一起消失（判据 1）。</td>
         <td><code>lib/ward.js</code>（新建）<br><code>lib/store.js</code>（<code>readJsonFile</code>）<br><code>lib/provenance.js</code>（<code>stable</code> 导出）<br><code>lib/scope.js</code>（<code>frozenTermsOf</code> 剥壳扩到四键）<br><code>lib/decisions.js</code>（落盘加三字段、写侧改调 <code>wardFile</code>）<br><code>lib/runtime.js</code> / <code>scripts/verify-layers.mjs</code>（模块与依赖边登记）<br><code>test/ward.test.mjs</code>（新建）<br><code>test/integration.test.mjs</code> / <code>test/test-runner.test.mjs</code>（落盘形态与套数基数）</td>
         <td><code>0.3.11</code><br>修复提交与代码同批（<code>git log --grep=W1</code>）</td>
@@ -407,40 +427,50 @@ tr:last-child td{border-bottom:none}
       </tr>
       <tr>
         <td><b>W3</b></td>
-        <td><code>0.3.12</code></td>
+        <td><code>0.3.12</code><br><span class='tag void'>0.3.13</span> 起 <code>released_at</code> 只作留档</td>
         <td>凭据没有生命周期：<code>commitFrozenScope</code> 只写不盖章，退回 S1 之后旧条款被整份覆盖（<code>writeJsonAtomic</code> 是整体替换），谁也没记下那份旧授权长什么样；补录范围同样整份覆盖，而那时旧凭据连盖章都没有。四种收尾里只有「退回」需要动凭据，可四路退回汇到同一处却没有任何一处写盘（判据 1 的反向：缩小约束也要留证据）。</td>
         <td><code>lib/decisions.js</code>（<code>settleReopenedWard</code> 四处调用、<code>commitFrozenScope</code> 归档旧凭据）<br><code>lib/sqlite-store.js</code>（<code>ward_history</code> 表、<code>appendWardHistory</code> / <code>readWardHistory</code>）<br><code>lib/store.js</code>（<code>archiveWardDoc</code> / <code>noteWardFailure</code>）<br><code>lib/events.js</code>（<code>ward.degraded</code>）<br><code>lib/index.js</code>（<code>wardFailures</code> 进 status 与提示）<br><code>test/ward.test.mjs</code>（新增 8 条）<br><code>docs/development.md</code> / <code>test/fixtures/contract-baseline.json</code>（事件表与契约基线）</td>
         <td><code>0.3.12</code><br>修复提交与代码同批（<code>git log --grep=W3</code>）</td>
         <td><code>npm test</code> → 37 套全 PASS<br><code>npm run check</code> → 36 模块、170 条依赖、53 编号、861 处 check 契约全部通过<br><code>npm run test:ward</code> → 24 tests / 24 pass / 0 fail</td>
+      </tr>
+      <tr>
+        <td><b>—</b><br>口径重写</td>
+        <td><code>0.3.13</code></td>
+        <td>施工单的主线与用户裁决冲突：原文要的是「流程结束之后凭据继续管着这片目录」，因此排了 W2（判定读凭据）、W4（界面解除）、W6（超时不静默解冻）、W7（冷恢复不覆盖）。用户 2026-12-04 的裁决是「结束了就是结束了」——授权随流程结束释放，流程之外插件完全不介入。这条主线不成立，四张单随之作废。</td>
+        <td><code>docs/principles.md</code>（推论二按新口径重写、已知偏离表更新）<br><code>reports/flowgate-工作区托管施工单-2026-12-03.html</code>（页头 / 目标态 / 总表 / W2b / W5 / W8 / W10 / 台账 / 风险 / 页脚 / 模板）</td>
+        <td>与文档同批提交（<code>git log --grep=口径</code>）</td>
+        <td>文档本身无测试：以「页内不自相矛盾」为验收——7 张有效单 + 4 张作废单，作废单的徽章、勾选与正文口径一致；W2b / W5 / W8 / W10 四张卡的锚点行号与 0.3.12 实测值对得上</td>
       </tr>
     </table>
   </div>
   <div class='callout'>
     <p><strong>W1 的单点验收：判定一个字没动。</strong><code>lib/guard.js</code> 的 <code>scopeDenial</code> 与 <code>lib/index.js</code> 的 <code>executionDenial</code> 一行未改，全量测试逐条与开工前一致——这一版只造工具，不换锚点。用户可感知的行为变化为零，这是刻意的：它保证后面八张单子不会各自解释「读不出来」，把授权分叉成随机性。</p>
     <p><strong>必然的代价，写在明处：</strong>改造之前落下的 <code>scope.json</code> 没有 <code>warded</code> 位，W2 上线后会被判成「不是托管凭据」，那个目录需要重新批准一次 scope。这不是兼容债——替用户补签一次字，比让他多点一次按钮危险得多。</p>
+    <p><strong>0.3.13 复核：这一段的前提已撤。</strong>「W2 上线后旧文件会被判成不是托管凭据」描述的是「判定改读凭据」那个方向。方向作废之后，<code>readWard</code> 仍然按 <code>missing</code> / <code>corrupt</code> 分开回答，但读它的只有归档与 <code>flowgate_status</code> 里的失败计数，<b>没有任何判定依赖它</b>。旧格式文件不再需要重新批准一次：它既不会被误判成约束，也不会被当成解除。</p>
   </div>
   <div class='callout'>
     <p><strong>W3 的单点验收：判定仍然一个字没动，但凭据开始有历史。</strong>四种收尾里只有「退回重批」会写解除位，结项 / 放弃 / 超时连一个字节都不写盘——盘上凭据的去留归 W4，不归流程。新增的 <code>ward_history</code> 表让「这个目录以前批过什么」第一次可查：归档写在覆盖之前，失败只记进 <code>flow.wardFailures</code>、绝不阻断新凭据建立（用户 m00278 的裁决），但失败会在 <code>flowgate_status</code> 里念出来。</p>
     <p><strong>这一版刻意不做的两件事：</strong>归档不去重（同一份清单批两次本身就是事实）；<code>lib/ward.js</code> 不碰归档（<code>scripts/verify-layers.mjs</code> 限定它只依赖 <code>provenance / revisions / scope / store</code>，读写器一旦认识判定，就会替判定做决定）。</p>
+    <p><strong>0.3.13 复核：解除位不再是判定输入。</strong>「盘上凭据的去留归 W4」这句要改写：W4 已作废，解除授权就是放弃流程，界面那个带确认的放弃按钮（<code>lib/routes.js:591</code>）是唯一入口。<code>released_at</code> 与 <code>release_reason</code> 继续被正确写入，意义变成<b>留档</b>：查得出「上一次批过什么、什么时候作废的」。<code>ward_history</code> 表的价值不变，反而更明确——它是这个目录唯一的历史来源。</p>
   </div>
 </section>
 
 <section id='risk'>
   <h2><span class='num'>5</span>三条必须提前想清楚的事</h2>
   <div class='callout bad'>
-    <p><strong>① 读不出来必须 fail-closed，但「没有凭据」必须 fail-open。</strong>这是两个方向，写错任何一个都会出事：读一个坏掉的文件就当没约束（→ 洞），或者没批准过任何东西的地方也拦（→ 插件变成拦路虎，用户第一件事就是卸载）。<code>readWard</code> 的 <code>ok:false</code> 要分 <code>missing</code> 与 <code>corrupt</code> 两个 reason，正是这个原因。</p>
+    <p><strong>① 流程之外必须一句话都不说。</strong>这是整份施工单唯一不能让步的一条。片区内有活流程时，启动要被挡、写入要按清单核对；片区内没有活流程时，<b>插件连一句提示都不该给</b>——不看目录、不猜意图、不留「这片目录以前批准过什么」的尾巴去影响判定。判断「现在管不管」的唯一依据是<b>这个会话有没有活流程</b>，凭据 <code>.dsh-flowgate/scope.json</code> 只回答「上一次批过什么」，不参与任何判定。写错方向会很安静：一旦让留档影响判定，就回到了 0.3.13 撤掉的那条路上。</p>
   </div>
   <div class='callout warn'>
-    <p><strong>② 父子目录的重叠要现在定，不要边写边定。</strong>本单采用「只对凭据所在那一层目录生效」，与 <code>flowsUnder</code>（<code>lib/index.js:473-486</code>）已有的口径一致。如果你希望子目录继承父目录的托管，改动量翻倍，而且会立刻撞上「<code>repo/sub</code> 的批准被 <code>repo</code> 的旧批准覆盖」这类问题——那需要另一张单子。</p>
+    <p><strong>② 目录重叠按前缀包含算，双向都算。</strong>W2b 的判据是「两条流程的目录互为祖先或相等」，用路径分隔符拼前缀，不要裸 <code>startsWith</code>（<code>/repo</code> 会撞上 <code>/repo2</code>）。<b>不许把这条读成「授权继承」</b>：父目录有流程，子目录不能启动，理由不是子目录的文件被谁批准过，而是同一时刻只许一个人动手。两件事在代码里必须分开写，否则下一次修改就会把它们混成一体。</p>
   </div>
   <div class='callout warn'>
-    <p><strong>③ 体验会变重，这是设计代价不是缺陷。</strong>以前流程结束之后 Agent 可以随便改这个目录；现在它会撞上一句拒绝，然后要么找你要一次批准，要么请你点「结束托管」。<b>这个摩擦正是这套改造的全部意义</b>——它把「悄悄扩大授权」换成了「明确的一次点击」。如果上线之后你觉得太吵，正确的做法是调整托管的作用范围（比如只托管 S2 涉及的目录），而不是回到「结束时自动解除」。</p>
+    <p><strong>③ 同目录不能并行，是这个方向的全部代价。</strong>以前同一项目里开两个会话各跑一条流程是允许的；现在第二条会被挡下，并告诉你挡它的是哪一条。这不是缺陷，是「一份清单必须能代表这片目录的现状」的前提。<b>如果你的实际用法就是并行两件事</b>，正确的处理是分两个目录（例如 <code>repo</code> 与 <code>repo/feature-x</code> 仍算重叠，但 <code>repo-a</code> 与 <code>repo-b</code> 不算），而不是给「同目录并行」开一个例外。</p>
   </div>
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.12</b>（W1、W3 已落地）· 依据 <code>docs/principles.md</code> 终稿 · 10 张工单 · 约 13.5 人日。</p>
-  <p>行号全部是 0.3.10 的实测值。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.12</b>（W1、W3 已落地；W2 / W4 / W6 / W7 于 0.3.13 作废，替代品是 W2b）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>7</b> 张有效工单（另有 4 张作废）· 约 <b>7.5</b> 人日。</p>
+  <p>行号是 <b>0.3.12</b> 的实测值。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 
 </div>
@@ -453,7 +483,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -502,7 +532,7 @@ tr:last-child td{border-bottom:none}
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W2'>
-# 工单 W2 · 判定改读托管凭据
+# 工单 W2 · 判定改读托管凭据（已作废 · 0.3.13，仅存档，不要执行）
 
 ## 背景
 
@@ -510,7 +540,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -572,7 +602,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -598,7 +628,7 @@ tr:last-child td{border-bottom:none}
 
 ## 不要做
 
-- **不在本工单里做「结束托管」的动作**。那是 W4。本工单只负责「什么时候**不**写解除位」。
+- **不在本工单里做「解除授权」的动作**。0.3.13 之后没有独立的「结束托管」入口——解除就是放弃流程，W3 只负责「什么时候**不**写解除位」与盖章留档。
 - 不改 `writeJsonAtomic`，不改回滚策略。
 - 不加 `warded` 的缺省兼容。
 
@@ -618,9 +648,78 @@ tr:last-child td{border-bottom:none}
 - 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
 - 不引入新依赖，不加兼容旧数据的分支，不改与本工单无关的文件。
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
+<script type='text/plain' id='tpl-W2b'>
+# 工单 W2b · 同工作区只许一条流程
+
+## 背景
+
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
+
+宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
+
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
+
+## 现在的问题
+
+`lib/index.js:589-604` 的 `start` 只按会话拒绝：`const existing = this.get(sessionId)`，同一会话再开才报错。注释写得很明确——「目录不能当身份——同一个项目里另开一个会话是正常用法，按目录硬拒只会误伤别人」。
+
+那句话在「一条流程 = 一份清单」的前提下是对的。可一旦同一片目录里同时跑两条流程，两份清单各说各的，谁也代表不了这片目录的现状：S3 评审会拿 A 的清单去核 B 的改动。
+
+`lib/index.js:473-486` 的 `flowsUnder` 用 `compareKey(resolve(cwd))` 精确相等，子目录里的流程在父目录看来根本不存在；反方向同样漏着。
+
+`lib/routes.js:424-439` 的 `action==='start'` 分支复写了同一句拒绝文案（`:427`），改一处不改另一处就会出现两种说法。
+
+## 任务
+
+同一片目录（同目录、父目录、子目录，任一种重叠）同一时刻只允许一条活流程；流程之外一切会话完全自由。
+
+注意这是**启动闸**，不是授权模型：父目录有流程不等于子目录的文件被谁批准过。两件事在代码里必须分开写。
+
+## 具体改动
+
+1. **`lib/index.js:473-486` 的 `flowsUnder`**：判定从「精确相等」改成「前缀包含，双向」。写一个小工具 `overlaps(a, b)`：
+   ```js
+   const A = compareKey(resolve(a)), B = compareKey(resolve(b))
+   return A === B || B.startsWith(A + sep) || A.startsWith(B + sep)
+   ```
+   `sep` 取 `node:path` 的 `sep`。**不要裸拼 `startsWith`**——`/repo` 会撞上 `/repo2`。
+2. **`lib/index.js:589-604` 的 `start`**：会话检查之后加目录检查。找到第一条与 `cwd` 重叠的活流程就抛错：
+   - 错误对象带 `code: 'workspace-busy'` 与 `blockedBy`（对方的 `sessionId`、标题、阶段、目录、重叠关系）。
+   - 文案必须同时给出**哪条流程**和**下一步怎么办**：「这片目录上已经有一条进行中的流程（标题，S2，目录 …）。同一时刻只允许一条：请先在那个会话里继续或放弃它，或者换一个目录再开始。」
+3. **子目录的反向可见性**：在父目录启动时，子目录里的流程可能还没被 `hydrate` 进内存（`lib/index.js:489-510` 只读当前 cwd）。用 `loadFlowsFromDisk(cwd)`（`lib/store.js:318`）沿祖先链逐个扫 `dataRoot(祖先)/flows`，**只看不动**——不要把扫到的流程塞进 `this.flows`，那会让 `get(sessionId)` 返回别人的流程（G07）。
+4. **`lib/routes.js:424-439`**：删掉复写的拒绝文案，把 `service.start` 抛出的错误原样透出（`code` 与 `blockedBy` 一起带出去），界面按 `code` 渲染。
+5. **`lib/index.js:572-587` 的 `workspaceHint`**：`neighbors` 的语义从「同目录还有谁」变成「挡住你的那一条」。字段结构不变，注释与界面文案要说清它有阻断力了。
+6. **审计**：被拒时写一条工作区级事件 `flow.start_blocked`，detail 为 `cwd` / `blockedBy` / `relation`（`'same'` / `'ancestor'` / `'descendant'`）。没有流程对象可挂事件——直接写进 `dataRoot(cwd)` 的流水，不要借别人的 `flow`。这一步依赖 W8 先把事件名登记进 `EVENT_TABLE`；如果 W8 还没做，先把事件名写好并留一条 TODO 注释，不要自己往 `EVENT_TABLE` 里加。
+
+## 不要做
+
+- **不改判定**。`lib/guard.js` 一个字不动：`scopeDenial` 仍然只认「本会话的流程」，别人的流程管不着你。
+- **不做目录继承授权**。子目录不能启动的理由是「不许两条同时开」，不是「它的文件被谁批准过」。
+- **不做用户级全局索引**。只覆盖同目录与祖先链——而这两者恰好就是全部可能重叠的情形：两条流程的目录要么同层，要么一者在另一者的祖先链上，不存在第三种。
+- 不动 `lib/gate-hub.js`、不动门禁等待机制。
+- `flowgate_start` 的 output schema 只新增 `blockedBy`，不改已有字段。
+
+## 验收
+
+- 同目录第二条流程启动被拒，错误里带第一条的标题 / 阶段 / 目录与下一步。
+- 父目录有流程时子目录启动被拒；子目录有流程时父目录启动也被拒（冷恢复之后同样）。
+- 前一条结束或放弃之后，第二条立刻能起来。
+- 流程之外的会话完全不受影响：`npm test` 里所有「无流程即放行」的用例照旧通过。
+- 新增用例：同目录 / 父→子 / 子→父 三种重叠各一条，加一条「前一条放弃后可启动」。
+
+## 交付
+
+`npm test` 与 `npm run check` 的实际输出、三种重叠各一条用例的行号、被拒错误的完整文案。
+
+## 通用纪律
+
+- 改任何 `lib/` 模块之后必须跑 `node scripts/stamp-revisions.mjs`，否则 `npm run check` 会报 `Stale module revisions`。
+- 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
+- 不引入新依赖，不加兼容旧数据的分支，不改与本工单无关的文件。
+- 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W4'>
-# 工单 W4 · 界面「结束托管」
+# 工单 W4 · 界面「结束托管」（已作废 · 0.3.13，仅存档，不要执行）
 
 ## 背景
 
@@ -628,7 +727,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -683,19 +782,19 @@ tr:last-child td{border-bottom:none}
 
 ## 背景
 
-仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 36 套。
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
-`lib/index.js:1557` 的 `active: true` 是硬编码，含义只是「本会话有流程对象」。流程放弃之后 `flowgate_status` 仍说自己活着，而同一个返回体里的 `summary`（`:1462`）已经写了「约束当前：已解除（流程已放弃）」——**同一份返回体自相矛盾**。
+`lib/index.js:1580` 的 `active: true` 是硬编码，含义只是「本会话有流程对象」。流程放弃之后 `flowgate_status` 仍说自己活着，而同一份返回体的 summary 已经写了「约束当前：已解除（流程已放弃）」（`:1485`）——**一个返回体里两句话互相打架**。
 
-无流程分支（`:1382-1412`）返回 `active: false`，summary 尾部固定「约束当前：已解除（当前会话无流程）」。这句话在托管模型下会变成假话：没有流程不代表没有约束。
+根因很单纯：`:1447` 的 `scopeFrozen = isLive(flow) && ...` 用了 `isLive`，`:1580` 却仍写死 `true`。界面侧早就是对的——`lib/client.js:4832` 的 `liveFlow = Boolean(view?.active && !view.finished && !view.cancelled)`。bug 只在工具返回值这一侧。
 
-界面侧其实早就对了：`lib/client.js:4832` 的 `liveFlow = Boolean(view?.active && !view.finished && !view.cancelled)`，`test/client.test.mjs:596` 与 `:808` 已有 `{active:false} / {finished:true} / {cancelled:true}` 的用例。bug 只在工具返回值这一侧。
+无流程分支（`:1404-1435`）返回 `active: false` 是对的，但 summary 尾部固定「约束当前：已解除（当前会话无流程）」（`:1424`）。用「解除」这个词会让人以为曾经有过一份常驻约束；0.3.13 的口径下流程之外本来就不介入。
 
 ## 任务
 
@@ -703,30 +802,29 @@ tr:last-child td{border-bottom:none}
 
 ## 具体改动
 
-1. **`lib/index.js:1557`**：`active: true` → `active: isLive(flow)`。
-2. **有流程分支补三个字段**：`cancelled`、`cancelledAt`、`cancelReason`。这三样在 `viewOf` 的返回里早就有（`:1004-1006`），只是没进 status。
-3. **新增 `ward` 字段**，两个分支都要有：`{ path, active, releasedAt, releaseReason, files, commands, acceptedAt }`。这是 Agent 判断「我现在还受不受约束」的唯一依据。
-4. **`lib/index.js:1462` 的 summary**：按 `ward.active` 判，不再按 `scopeFrozen`。托管中写「约束当前：托管中（用户点『结束托管』才会解除）」，已解除写「已解除（<原因>）」。
-5. **`:1382-1412` 无流程分支**：同样读 `wardOf(root.cwd)`。托管中时 summary 不能再写「已解除」。
-6. **output schema（`:1238-1367`）**：加 `cancelled` / `cancelledAt` / `cancelReason` / `ward` 四个属性并加进 `required`。`additionalProperties: false` 会直接拒掉漏写的字段（G43 的坑）。
+1. **`lib/index.js:1580`**：`active: true` → `active: isLive(flow)`。
+2. **有流程分支补三个字段**：`cancelled`、`cancelledAt`、`cancelReason`。这三样 `viewOf` 的返回里早就有（`:1007-1008`），只是没进 status。字段缺一块会逼每个读它的客户端各自猜默认值，所以两个分支都要给。
+3. **无流程分支（`:1404-1435`）**：`active:false` 已经是对的，改的是 summary 那句「约束当前：已解除（当前会话无流程）」。换成「约束当前：无（本会话没有进行中的流程；流程之外插件不介入）」。
+4. **output schema**：`cancelled` / `cancelledAt` / `cancelReason` 登记进 `:1252` 一带的 properties，并加进 `:1387` 的 `required`。`additionalProperties: false` 会直接拒掉漏写的字段（G43 的坑）。
+5. **`lib/client.js:4832`**：判据不动，只核对阶段提示条在 `active:false` 时说的也是「没有流程」，不是「约束已解除」。
 
 ## 不要做
 
-- 不把 `active` 改名。它是既有契约，改的是语义与取值。
-- 不动 `lib/index.js:755` 的 `service.view` 里那个 `active`——那是工作台视图，口径不同。
+- 不把 `active` 改名。它是既有契约，改的是取值。
+- 不动 `lib/index.js:733` / `:755` 里 `service.view` 的那个 `active`——那是工作台视图，口径不同（它表示这个目录里有没有可展示的流程，邻居也算）。
 - 不改 `lib/runtime.js:152` 的 `STATUS_RUNTIME_KEYS`。
+- **不加 `ward` 字段**。托管在 0.3.13 已退出判定，status 不该再念一个没人读的凭据。
 
 ## 验收
 
-- 流程放弃 / 结束 / 超时之后：`active === false`，`ward.active === true`，summary 写「托管中」。
-- 用户点「结束托管」之后：两者都转为解除。
-- 无流程但托管中时 summary 不再说「已解除」。
+- 流程放弃 / 结束 / 超时之后：`active === false`，`cancelled` / `cancelledAt` / `cancelReason` 如实给出。
+- 无流程时 summary 不再出现「解除」这类暗示常驻约束的说法。
 - 工具注册不报错（schema 校验）。
 - 界面与 status 对同一状态给出同一句话（人工核对一次，把这句原话记进验收）。
 
 ## 交付
 
-三种收尾 × 解除前后的 status 完整返回体各一份，以及界面同一时刻显示的那行字。
+三种收尾各一份 status 完整返回体，以及界面同一时刻显示的那行字。
 
 ## 通用纪律
 
@@ -736,7 +834,7 @@ tr:last-child td{border-bottom:none}
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W6'>
-# 工单 W6 · 门禁超时不再静默解冻
+# 工单 W6 · 门禁超时不再静默解冻（已作废 · 0.3.13，仅存档，不要执行）
 
 ## 背景
 
@@ -744,7 +842,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -786,7 +884,7 @@ tr:last-child td{border-bottom:none}
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W7'>
-# 工单 W7 · 冷恢复与清理不覆盖凭据
+# 工单 W7 · 冷恢复与清理不覆盖凭据（已作废 · 0.3.13，仅存档，不要执行）
 
 ## 背景
 
@@ -794,7 +892,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -843,19 +941,19 @@ tr:last-child td{border-bottom:none}
 
 ## 背景
 
-仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 36 套。
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
-新语义要有编号、有审计、有文档。否则下一个人接手时，看到的是「有一次结项莫名其妙没解冻」。
+新的流程边界要有编号、有审计、有文档。否则下一个人接手时，看到的是一条被目录撞回来却查不到原因的错误。
 
-`lib/events.js:43` 的 `EVENT_TABLE` 是事件名的唯一登记处，三件事从它派生：运行时守卫、`scripts/verify-events.mjs` 的正反核对、`scripts/gen-events-doc.mjs` 渲染进 `docs/development.md` 的标记块。**手工改 docs 里的清单一定会漂移**（G11）。
+`lib/events.js:44` 起的 `EVENT_TABLE` 是事件名的唯一登记处，三件事从它派生：运行时写盘守卫、`scripts/verify-events.mjs` 的正反核对、`scripts/gen-events-doc.mjs` 渲染进 `docs/development.md` 的标记块。**没登记的事件名写盘会被守卫拒掉**——W2b 会立刻撞上这条：启动被拒是需要留痕的事实。
 
-`docs/invariants.md` 现有 53 个编号（最新是 G68），由 `scripts/verify-invariants.mjs` 核对。
+`docs/invariants.md` 现有 53 个编号（最新 G68），由 `scripts/verify-invariants.mjs` 核对。
 
 ## 任务
 
@@ -863,13 +961,13 @@ tr:last-child td{border-bottom:none}
 
 ## 具体改动
 
-1. **`lib/events.js` 的 `EVENT_TABLE`**：按时间线顺序插两条，写法照 `:44` 的 `ENTRY(name, status, when, detail)`：
-   - `ward.frozen` — 「用户批准 scope，工作区进入托管」— detail: `files`、`commands`、`titles?`
-   - `ward.released` — 「用户在工作台结束托管」— detail: `reason`、`at`、`files`、`commands`
+1. **`lib/events.js` 的 `EVENT_TABLE`**：在 `flow.started`（`:44`）之前插一条 `flow.start_blocked`：
+   - 说明：「启动被同一片目录上的已有流程挡下，没有创建流程」
+   - detail：`['cwd', 'blockedBy', 'relation']`，`relation` 取 `'same'` / `'ancestor'` / `'descendant'`
 2. **`docs/invariants.md`** 新增两条，编号接 G69：
-   - **G69**：授权挂在那个目录上，不挂在流程上——流程结束、放弃、超时都不写解除位，解除只能由用户在界面完成｜`ward.js`、`decisions.js`、`flow.js`｜`test/ward.test.mjs`、`test/host.test.mjs`
-   - **G70**：约束解没解除必须双向可见——`flowgate_status` 的 `ward.active` 与界面「约束当前」同一句话，禁用恒真的 `active` 表达「还受不受管」｜`index.js`、`client.js`｜`test/runtime.test.mjs`、`test/host.test.mjs`
-3. **`docs/principles.md`**：把「已知偏离」表里前三条（授权挂在流程快照上、解除约束有三个不需要用户的入口、解除只对用户可见）挪到「已修复」，写明修复版本与 G 编号。
+   - **G69**：同一片目录（含互相重叠的父子目录）同一时刻只允许一条活流程；流程之外一切会话完全自由｜`index.js`、`guard.js`｜`test/host.test.mjs`、`test/integration.test.mjs`
+   - **G70**：`flowgate_status` 的 `active` 必须如实反映这条流程是否还活着，禁用恒真值表达「还受不受管」｜`index.js`、`client.js`｜`test/runtime.test.mjs`、`test/host.test.mjs`
+3. **`docs/principles.md`**：推论二已在 0.3.13 按新口径重写。本工单只做核对——「已知偏离」表里那三条旧描述若与新推论二冲突，就地改写成「已按 0.3.13 口径重述」，写明版本与 G 编号。
 4. **`CHANGELOG.md`**：新开一节。开头必须明确这次属于**方向**而不是体验（判据 4），并说明它改的是什么因果。
 5. **`docs/development.md`**：事件清单由 `node scripts/gen-events-doc.mjs` 生成，**不手改**。
 
@@ -878,6 +976,7 @@ tr:last-child td{border-bottom:none}
 - 不手工编辑 `docs/development.md` 里的事件标记块。
 - 不重编号已有 G 编号。
 - 不为这次改造单独写一份设计文档——`principles.md` 的修订就是它。
+- 不给托管的归档与盖章补事件——W1 / W3 已做完，本轮不改它们的行为。
 
 ## 验收
 
@@ -905,7 +1004,7 @@ tr:last-child td{border-bottom:none}
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
@@ -954,52 +1053,51 @@ tr:last-child td{border-bottom:none}
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W10'>
-# 工单 W10 · 重写被推翻的断言
+# 工单 W10 · 重写被牵连的断言
 
 ## 背景
 
-仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 36 套。
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
 
 宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`。
 
-这套改造的总目标只有一条：**「流程结束」不再等于「约束解除」**。本次工单是其中一块，只做它自己那段，不要顺手做别的。
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
 
 ## 现在的问题
 
-下面这些断言在 W2 + W3 之后会全部失败。它们的共同点是把「流程状态」当成「授权状态」：
+W2b 定下「同目录只许一条流程」之后，一批写着「同目录邻居随便开」的断言会失真。**只改预期，不删用例**——每一条旧断言背后都是一个真实的行为承诺。
 
-**integration**：`:238` 无流程即放行、`:1018` 结项后写仍 allow、`:315` 同目录第二会话可自建流程、`:406` 同 cwd 独立会话放行、`:494` 无关会话不污染台账。
+受影响的只有一类，而且都在「邻居」这个词上：**断言邻居不挡启动**。其余零散几处（结项后放行、放弃后放行、无流程即不管）在 0.3.13 的口径下本来就成立，不用动——授权随流程结束释放正是它们的预期。
 
-**host**：`:1158` G07 空流程放行契约、`:1482` 结项后不拦、`:1956` 取消后不拦、`:5035 / :5046 / :5053 / :5061 / :5068 / :5084 / :5093` 七条邻居语义。
-
-**guard**：`:207` 的 `scopeDenial(null, …) === null` 与 `{ finished: true }` 放行、`:284` 结束流程放行普通写入。
-
-**client**：`:816` 的四阶段按钮表会因新增按钮整体位移。
+- **host**：`:5035` 邻居只出现在 neighbors 里、`:5046` 自己的流程按会话取、`:5053` 子目录与相邻工作区看不到父目录邻居、`:5061` 冷恢复后邻居提示仍在且不挡启动、`:5068` 同目录另一会话可以有自己的流程、`:5084` 邻居放弃后提示消失。
+- **integration**：`:315` 同目录的邻居只作提示、不冒充本会话的流程（`:321-324` 断言 neighbors 内容）；`:330` 附近「同目录另开一个会话是正常用法」的用例。
+- **client**：`:5738` 「同目录邻居的流程只说一句」与 `:5756` 「自己有流程时不念邻居」——界面侧要看 W2b 之后的 workspace 字段怎么给，可能只是一处文案口径。
 
 ## 任务
 
-把 13 处旧断言改成新语义。**只改预期，不删用例**——每一条旧断言背后都是一个真实的行为承诺。
+按 W2b 的新边界改写这批断言。**只改预期，不删用例**。
 
 ## 具体改动
 
-1. **先分类再改**，三类分开处理：
-   - **「没有凭据」类**（`integration:238`、`guard:207` 的 null 分支）：语义不变，标题从「无流程即不管」改成「无托管凭据即不管」，断言照旧。
-   - **「流程结束」类**（`integration:1018`、`host:1482 / :1956`、`guard:284`）：断言反转为「仍被拒」，并补一条「用户点结束托管后放行」。
-   - **「同目录邻居」类**（`integration:315 / :406 / :494`、`host:5035–5093`）：托管是工作区级的，同目录第二条流程要么被拒、要么共享同一份凭据。**推荐后者**：允许启动，但共用凭据，启动回执明说「这片工作区已托管，你的清单会覆盖它」。这与 G07（身份按会话）不冲突。
-2. **`test/host.test.mjs:1158` 的纯函数契约**：`scopeDenial` 的入参从「flow 或 null」变成「flow 可空 + ward 可空」，两个都空才放行。这条要重写签名级断言。
-3. **`test/client.test.mjs:816`**：按钮表按新的 DOM 顺序重排，新增「结束托管」一项。
+1. **先分类，再动手**：
+   - **「邻居只是提示」类**（`host:5035 / 5046 / 5084`、`integration:315`、`client:5738 / 5756`）：**语义不变**。邻居仍然只用于提示，仍然可以出现在 `workspace.neighbors`；变的只是「有邻居时还能不能新开一条」。标题与断言照旧，最多补一句注释说明新的前置条件。
+   - **「子目录隔离」类**（`host:5053`）：**语义反转**。以前子目录看不见父目录的流程，是因为 `flowsUnder` 只认精确相等；W2b 之后子目录要能看见，并因此拒绝启动。断言从「看不到邻居」改成「看得到、并因此被拒」——**只在有活流程时**。
+   - **「同目录两条流程」类**（`host:5068`、`integration:330`）：**语义反转**。以前允许，现在拒绝。断言改成：第二条启动抛错，错误文案里带第一条的标题、阶段与目录，`blockedBy` 指向第一条的 `sessionId`；同时补一条「第一条结束或放弃之后，第二条启动成功」。
+2. **别把「拒绝」写成「静默失败」**：每条反转后的用例都要断言错误文案里同时有「哪条流程」和「下一步怎么办」两件事——只说「不许」等于让 Agent 卡在那里反复重试。
+3. **`test/host.test.mjs:5023` 那段注释**（G07/G09）要跟着改：它现在写的是「邻居不挡启动」，那句话在新口径下已经不成立。注释改不准，比用例改错更难查。
 
 ## 不要做
 
-- 不删任何用例。被推翻的修改预期，被合并的保留标题。
+- 不删任何用例。被推翻的改预期，被合并的保留标题。
 - 不加 `{ skip: true }` 或注释掉断言——那和删掉一样，而且更难查。
 - 不为「兼容旧语义」留分支。
+- 不动 `test/guard.test.mjs:207 / 284`、`test/integration.test.mjs:238 / 1018`、`test/host.test.mjs:1158 / 1482 / 1956`。它们测的是「流程结束即释放授权」，正是 0.3.13 要保住的行为。
 
 ## 验收
 
-- `npm test` 36 套全绿，用例总数不比开工前少。
+- `npm test` 全绿，用例总数不比开工前少。
 - 每一条被改的断言都在注释里写清「旧语义为什么不再成立」。
-- 「同目录第二会话」这一条已定案并写进用例。
+- 「同目录第二条流程」的拒绝断言带 `blockedBy` 与下一步指引。
 
 ## 交付
 
@@ -1015,7 +1113,7 @@ tr:last-child td{border-bottom:none}
 <script type='text/plain' id='tpl-none'></script>
 <script>
 (function(){
-  var KEY='flowgate-workorders-v1';
+  var KEY='flowgate-workorders-v2';
   var state={};
   try{state=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){state={}}
   var boxes=[].slice.call(document.querySelectorAll('.chk input'));
