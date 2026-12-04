@@ -7832,7 +7832,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       await cx.tool('flowgate_resume', {})
     })
 
-    await checkAsync('W2b-0c-1 写盘失败时 status 把错误念进 summary 并带上码', async () => {
+    await checkAsync('W2b-0c-2 写盘失败直接 409，并且流程必须当场停下', async () => {
       withTestDatabase((db) => db.exec(
         "CREATE TRIGGER fail_w2b0c1_flow_write BEFORE INSERT ON flows BEGIN SELECT RAISE(ABORT, 'W2b-0c-1 写盘失败'); END",
       ))
@@ -7840,24 +7840,28 @@ for (const { label, action, signal, stage, resultField, queueField } of [
         const saved = await cx.request('/api/flowgate/action', {
           sessionId: sid, action: 'setGateMode', payload: { mode: 'auto' },
         })
-        assert.equal(saved.status, 200, JSON.stringify(saved.body))
+        // 0c-1 时这里返回 200（失败只记账）；0c-2 起写不进去就是 409 storage-failed。
+        assert.equal(saved.status, 409, JSON.stringify(saved.body))
+        assert.equal(saved.body.code, 'storage-failed')
+        assert.match(saved.body.error, /切换门禁模式没有保存：W2b-0c-1 写盘失败/)
+        // 暂停位也写不进去，但「停下」这件事必须在内存里成立，且文案要直说撑不过重启。
+        assert.match(saved.body.error, /流程已在内存里暂停/)
+        assert.match(saved.body.error, /重启 DSH 后这条流程会回到未暂停状态/)
       } finally {
         withTestDatabase((db) => db.exec('DROP TRIGGER fail_w2b0c1_flow_write'))
       }
       const status = await cx.tool('flowgate_status', {})
-      assert.ok(status.persistError, '写盘失败必须进 status：' + JSON.stringify(status))
-      assert.match(status.persistError.message, /W2b-0c-1 写盘失败/)
-      // 触发器抛的是 SQLITE_CONSTRAINT 而不是忙，所以不该被误认成「等一下能过」。
-      assert.equal(status.persistError.code, undefined, '非忙错误不该带码：' + JSON.stringify(status.persistError))
-      assert.match(status.summary, /状态写盘失败：W2b-0c-1 写盘失败/)
-      assert.match(status.summary, /当前进度只存在内存里，重启 DSH 会退回上一次成功保存的状态/)
-      // 下一笔写成功就该清账：留着旧错误会让人以为一直在失败。
-      const ok = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'setGateMode', payload: { mode: 'manual' } })
-      assert.equal(ok.status, 200, JSON.stringify(ok.body))
-      const clean = await cx.tool('flowgate_status', {})
-      assert.equal(clean.persistError, undefined, '写成功之后不该还挂着旧错误')
-      assert.doesNotMatch(clean.summary, /状态写盘失败/)
+      assert.equal(status.pauseReason, 'storage', '写盘失败之后流程必须停着：' + JSON.stringify(status.pauseReason))
+      assert.match(status.summary, /状态写盘失败，当前进度可能没存上/)
+      // 这一笔的错误已经当场抛给调用方了，不该再往 status 上挂一份（挂上就成了永远读不完的旧账）。
+      assert.equal(status.persistError, undefined, 'commitStrict 失败不写 persistError')
       assert.equal(flow.persistError, null)
+      // 恢复之后写盘又能成功，账要清干净。
+      await cx.tool('flowgate_resume', {})
+      const clean = await cx.tool('flowgate_status', {})
+      assert.equal(clean.pauseReason, undefined, '恢复之后不该还留着上次的暂停原因')
+      assert.doesNotMatch(clean.summary, /状态写盘失败/)
+      assert.equal(flow.pauseReason, null)
     })
 
     await checkAsync('W2b-0c-1 存储失败导致的暂停：文案先说存储，不说「恢复后先做」', async () => {

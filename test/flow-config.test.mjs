@@ -8,7 +8,7 @@ import { activeRules, createFlow, repairFlow, stageRoundOf } from '../lib/flow.j
 import { WorkbenchService } from '../lib/index.js'
 import { readSnapshots } from '../lib/snapshot.js'
 import { STAGES } from '../lib/stages.js'
-import { applyChange } from '../lib/write.js'
+import { commitStrict } from '../lib/write.js'
 import { builtinStageItems, stageConfig } from '../lib/workspace.js'
 
 const idFor = (stage) => 'n10-' + stage.toLowerCase()
@@ -78,7 +78,8 @@ test('旧活动快照只在首次恢复时固定，旧历史仍能兼容解析',
   const service = new WorkbenchService({})
   const flow = service.start('legacy', cwd, '旧流程', 'fast')
   delete flow.ruleConfig
-  applyChange(flow)
+  // 落一份「旧流程没有 ruleConfig」的盘上状态：恢复时应当回填，而不是崩。
+  commitStrict(flow, () => {}, '测试：落盘缺少 ruleConfig 的旧流程')
   service.setWorkspaceStages(cwd, stageDefaults('恢复时'))
   const legacy = repairFlow(stored(cwd, flow))
   assert.equal(legacy.ruleConfig, null)

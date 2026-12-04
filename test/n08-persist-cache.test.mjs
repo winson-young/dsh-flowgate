@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { persist } from '../lib/write.js'
+import { applyBestEffort } from '../lib/write.js'
 import { hubFlows } from '../lib/hub.js'
 import { Worker } from 'node:worker_threads'
 import { storeRoot } from '../lib/store.js'
@@ -70,6 +70,14 @@ function makeFlow(cwd, id, overrides = {}) {
  * 没建立缓存就制造写失败，等于绕开这条链路去验证它（反向验证会全绿）。
  */
 const primeHub = (cwd) => hubFlows(fakeService(), cwd)
+
+/**
+ * 测试里的「尽力落盘」。
+ *
+ * 生产代码已经不再有这种调用（写盘失败必须抛错并暂停），但这套用例验证的恰恰是
+ * 「失败之后列表与磁盘还对不对」——所以这里必须允许失败，并把 persistError 留在流程上。
+ */
+const persist = (flow) => applyBestEffort(flow, null, 'N08：验证写盘失败之后的列表与磁盘一致性')
 
 const diskSnapshot = (flow) => readSnapshots(flow.cwd).find(({ id }) => id === flow.id)
 const diskFinished = (flow) => diskSnapshot(flow).finished
