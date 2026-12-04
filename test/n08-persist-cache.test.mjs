@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persist } from '../lib/write.js'
 import { hubFlows } from '../lib/hub.js'
+import { Worker } from 'node:worker_threads'
 import { storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
 
@@ -187,6 +188,109 @@ await check('写盘恢复后：列表立刻跟上真实磁盘，不留旧缓存'
   assert.equal(flow.persistError, null, '恢复后不该残留 persistError：' + JSON.stringify(flow.persistError))
   assert.equal(diskFinished(flow), true)
   assert.equal(hubFinished(fakeService(), cwd, flow.id), true, '成功写盘之后列表必须立刻反映新状态')
+})
+
+// ---------------------------------------------------------------------------
+// 0c-1：等锁与重试。
+//
+// 这几条必须用真连接持锁：SQLite 的忙错误只在另一个连接真的持有写锁时出现，
+// 用触发器伪造的报错不会走 busy handler，测不到「等一会儿就过去了」。
+// 用 worker 而不是子进程：worker 与主线程共享内存，能精确等到「锁已拿到」再放行主线程，
+// 而主线程在 saveFlow 里是同步阻塞的——这期间只有独立线程还能把锁放开。
+// ---------------------------------------------------------------------------
+
+const LOCK_HOLDER = `
+import { parentPort, workerData } from 'node:worker_threads'
+import { DatabaseSync } from 'node:sqlite'
+const db = new DatabaseSync(workerData.file)
+db.exec('BEGIN IMMEDIATE')
+Atomics.store(workerData.signal, 0, 1)
+Atomics.notify(workerData.signal, 0)
+Atomics.wait(workerData.signal, 1, 0, workerData.holdMs)
+db.exec('COMMIT')
+db.close()
+parentPort.postMessage('released')
+`
+
+/** 起一个 worker 拿住写锁 holdMs 毫秒；返回的 Promise 在它退出时兑现。 */
+function holdLock(holdMs) {
+  const signal = new Int32Array(new SharedArrayBuffer(8))
+  const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(LOCK_HOLDER)), {
+    workerData: { file: join(storeRoot(), 'flowgate.sqlite'), signal, holdMs },
+  })
+  const done = new Promise((resolve) => {
+    worker.once('error', resolve)
+    worker.once('exit', resolve)
+  })
+  // 同步等到锁真的到手再返回：否则主线程先跑 saveFlow，测的就不是等锁了。
+  Atomics.wait(signal, 0, 0, 5000)
+  return done
+}
+
+await check('锁被占住但很快放开：等到就成过去，不留 persistError', async () => {
+  const cwd = freshCwd('busy-short')
+  const flow = makeFlow(cwd, 'flow-busy-short')
+  persist(flow)
+  flow.title = '占锁期间改的标题'
+  const done = holdLock(400)
+  try {
+    persist(flow)
+    assert.equal(flow.persistError, null, '等到锁就不该登记失败：' + JSON.stringify(flow.persistError))
+    assert.equal(diskSnapshot(flow).title, '占锁期间改的标题', '写成功之后磁盘必须跟上')
+  } finally {
+    await done
+  }
+})
+
+await check('第一次没抢到、第二次抢到：重试窗口内成过去', async () => {
+  const cwd = freshCwd('busy-retry')
+  const flow = makeFlow(cwd, 'flow-busy-retry')
+  persist(flow)
+  flow.title = '第二次抢到的标题'
+  // 1150ms 刚好越过第一次 busy_timeout（1000）又落在总预算（1200）之内：
+  // 没有重试的话这一条必然失败，所以它证明的是重试本身。
+  const done = holdLock(1150)
+  try {
+    persist(flow)
+    assert.equal(flow.persistError, null, '重试应当救回来：' + JSON.stringify(flow.persistError))
+    assert.equal(diskSnapshot(flow).title, '第二次抢到的标题')
+  } finally {
+    await done
+  }
+})
+
+await check('锁一直被占：抛 storage-busy，耗时不超过界面轮询一个来回', async () => {
+  const cwd = freshCwd('busy-long')
+  const flow = makeFlow(cwd, 'flow-busy-long')
+  persist(flow)
+  flow.finished = true
+  const done = holdLock(3000)
+  const startedAt = Date.now()
+  try {
+    persist(flow)
+    const elapsed = Date.now() - startedAt
+    assert.equal(flow.persistError?.code, 'storage-busy', '应当登记成忙：' + JSON.stringify(flow.persistError))
+    assert.ok(elapsed >= 1000, '至少等满一次 busy_timeout：' + elapsed)
+    assert.ok(elapsed < 2000, '不能把宿主按住两秒以上：' + elapsed)
+    assert.equal(diskFinished(flow), false, '没写进去就不能显示成已完成')
+  } finally {
+    await done
+  }
+})
+
+await check('版本冲突：抛 storage-conflict，且只试一次', async () => {
+  const cwd = freshCwd('conflict')
+  const flow = makeFlow(cwd, 'flow-conflict')
+  persist(flow)
+  // 模拟另一个宿主抢先写过：数据库里的 revision 比内存里记的高一位。
+  const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
+  db.prepare('UPDATE flows SET revision = revision + 1 WHERE id = ?').run(flow.id)
+  db.close()
+  const startedAt = Date.now()
+  persist(flow)
+  const elapsed = Date.now() - startedAt
+  assert.equal(flow.persistError?.code, 'storage-conflict', '版本冲突要单独一个码：' + JSON.stringify(flow.persistError))
+  assert.ok(elapsed < 500, '版本冲突重试没有意义，不该拖时间：' + elapsed)
 })
 
 // ---------------------------------------------------------------------------

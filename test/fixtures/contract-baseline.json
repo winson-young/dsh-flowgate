@@ -1323,8 +1323,47 @@
           "moduleRevision": {
             "type": "string"
           },
+          "pauseReason": {
+            "type": "string"
+          },
           "pausedAt": {
             "type": "string"
+          },
+          "persistError": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "persistProblem": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "number"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "limit": {
+                "type": "number"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
           },
           "preset": {
             "type": "string"

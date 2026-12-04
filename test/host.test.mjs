@@ -8,6 +8,7 @@ import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '.
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
 import { appendEvent, cwdKeyOf, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
+import { commitFlowChange } from '../lib/write.js'
 import { DatabaseSync } from 'node:sqlite'
 import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
 
@@ -437,12 +438,18 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   assert.ok(schema.properties.testPlan, '缺少 S4 测试计划契约')
   assert.equal(schema.required.includes('testPlan'), false)
-  const pauseFields = ['pausedAt', 'resumeHint', 'resumeAction']
+  const pauseFields = ['pausedAt', 'resumeHint', 'resumeAction', 'pauseReason']
   for (const key of pauseFields) {
     assert.equal(schema.properties[key]?.type, 'string', '暂停状态字段类型不符：' + key)
     assert.equal(schema.required.includes(key), false, '暂停状态字段应为可选：' + key)
   }
-  const optional = new Set(['testPlan', ...pauseFields])
+  // 写盘告警：不声明就永远读不到，而它恰恰是「当前进度只存在内存里」的唯一信号。
+  const warnFields = ['persistError', 'persistProblem']
+  for (const key of warnFields) {
+    assert.equal(schema.properties[key]?.type, 'object', '写盘告警字段类型不符：' + key)
+    assert.equal(schema.required.includes(key), false, '写盘告警应当只在真出过问题时出现：' + key)
+  }
+  const optional = new Set(['testPlan', ...pauseFields, ...warnFields])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1547,7 +1554,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction'])
+  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
@@ -7790,6 +7797,89 @@ for (const { label, action, signal, stage, resultField, queueField } of [
         sessionId: sid, action: 'decideToolAllowlist', payload: { name: 'never_seen_tool', choice: 'allow' },
       })
       assert.equal(stray.status, 409, JSON.stringify(stray.body))
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
+// ---------------------------------------------------------------------------
+// W2b-0c-1：写盘失败要看得见，暂停要分得清为什么
+//
+// 三件事各自都能静默退化：status 少念一行（Agent 读不到）、暂停原因不分岔
+// （用户看到「恢复后先做」就往回走）、恢复后不清账（下一次失败前一直挂着旧错误）。
+// 所以走真宿主 + 真库，不喂假 flow。
+// ---------------------------------------------------------------------------
+{
+  const ws = g40Workspace('w2b0c1')
+  const sid = 'w2b0c1'
+  try {
+    const cx = makeHost(ws, sid)
+    await cx.tool('flowgate_start', { title: '写盘失败可见性', preset: 'fast' })
+    const flow = currentService().get(sid)
+
+    await checkAsync('W2b-0c-1 用户主动暂停：pauseReason 是 user，schema 三个新字段可选', async () => {
+      const paused = await cx.tool('flowgate_pause', { resumeHint: '核对开发摘要' })
+      assert.equal(paused.paused, true)
+      const status = await cx.tool('flowgate_status', {})
+      assert.equal(status.pauseReason, 'user')
+      assert.match(status.summary, /已暂停于 S1/)
+      assert.doesNotMatch(status.summary, /状态写盘失败/, '主动暂停不该被说成写盘失败')
+      const schema = host.tools.get('flowgate_status').output.schema
+      for (const key of ['pauseReason', 'persistError', 'persistProblem']) {
+        assert.ok(schema.properties[key], 'schema 缺 ' + key)
+        assert.equal(schema.required.includes(key), false, key + ' 应当可选：没有写盘失败时不该伪造一个空对象')
+      }
+      assert.equal(schema.properties.persistError.additionalProperties, false)
+      await cx.tool('flowgate_resume', {})
+    })
+
+    await checkAsync('W2b-0c-1 写盘失败时 status 把错误念进 summary 并带上码', async () => {
+      withTestDatabase((db) => db.exec(
+        "CREATE TRIGGER fail_w2b0c1_flow_write BEFORE INSERT ON flows BEGIN SELECT RAISE(ABORT, 'W2b-0c-1 写盘失败'); END",
+      ))
+      try {
+        const saved = await cx.request('/api/flowgate/action', {
+          sessionId: sid, action: 'setGateMode', payload: { mode: 'auto' },
+        })
+        assert.equal(saved.status, 200, JSON.stringify(saved.body))
+      } finally {
+        withTestDatabase((db) => db.exec('DROP TRIGGER fail_w2b0c1_flow_write'))
+      }
+      const status = await cx.tool('flowgate_status', {})
+      assert.ok(status.persistError, '写盘失败必须进 status：' + JSON.stringify(status))
+      assert.match(status.persistError.message, /W2b-0c-1 写盘失败/)
+      // 触发器抛的是 SQLITE_CONSTRAINT 而不是忙，所以不该被误认成「等一下能过」。
+      assert.equal(status.persistError.code, undefined, '非忙错误不该带码：' + JSON.stringify(status.persistError))
+      assert.match(status.summary, /状态写盘失败：W2b-0c-1 写盘失败/)
+      assert.match(status.summary, /当前进度只存在内存里，重启 DSH 会退回上一次成功保存的状态/)
+      // 下一笔写成功就该清账：留着旧错误会让人以为一直在失败。
+      const ok = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'setGateMode', payload: { mode: 'manual' } })
+      assert.equal(ok.status, 200, JSON.stringify(ok.body))
+      const clean = await cx.tool('flowgate_status', {})
+      assert.equal(clean.persistError, undefined, '写成功之后不该还挂着旧错误')
+      assert.doesNotMatch(clean.summary, /状态写盘失败/)
+      assert.equal(flow.persistError, null)
+    })
+
+    await checkAsync('W2b-0c-1 存储失败导致的暂停：文案先说存储，不说「恢复后先做」', async () => {
+      // 直接把暂停位按存储原因写进流程，模拟 0c-2 之后「失败即暂停」的现场。
+      const pausedAt = new Date().toISOString()
+      const applied = commitFlowChange(flow, (next, record) => {
+        next.pausedAt = pausedAt
+        next.pauseReason = 'storage'
+        next.resumeHint = '核对开发摘要'
+        record({ event: 'flow.paused', detail: { stage: next.stage, round: 1, pausedAt, resumeHint: '核对开发摘要', reason: 'storage' } })
+      })
+      assert.equal(applied.ok, true, JSON.stringify(applied))
+      const status = await cx.tool('flowgate_status', {})
+      assert.equal(status.pauseReason, 'storage')
+      assert.match(status.summary, /状态写盘失败，当前进度可能没存上/)
+      assert.match(status.summary, /先确认存储可用/)
+      const view = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.equal(view.pause.pauseReason, 'storage')
+      await cx.tool('flowgate_resume', {})
+      const resumed = await cx.tool('flowgate_status', {})
+      assert.equal(resumed.pauseReason, undefined, '恢复之后不该还留着上次的暂停原因')
+      assert.equal(flow.pauseReason, null)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
