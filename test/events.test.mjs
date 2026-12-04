@@ -12,7 +12,7 @@ import {
   activeEventNames,
   assertEventName,
   eventEntry,
-  readEventLog,
+  summarizeEventLines,
   retiredEventNames,
 } from '../lib/events.js'
 import { main as verifyEvents } from '../scripts/verify-events.mjs'
@@ -74,17 +74,17 @@ test('assertEventName 放行现役事件，拒绝下线与未登记事件', () =
   assert.throws(() => assertEventName('no.such.event'), /EVENT_TABLE/)
 })
 
-test('读取侧给每条记录标状态：现役、已下线、未登记分开', (t) => {
-  const dir = temp(t)
-  const file = join(dir, 'flows.jsonl')
+test('读取侧给每条记录标状态：现役、已下线、未登记分开', () => {
   const lines = [
     { at: '2026-01-01T00:00:00.000Z', flowId: 'f_1', stage: 'S1', type: EVENT.gate_passed, detail: { stage: 'S1' } },
     { at: '2026-01-02T00:00:00.000Z', flowId: 'f_2', stage: 'S2', type: 'shell.granted', detail: {} },
     { at: '2026-01-03T00:00:00.000Z', flowId: 'f_3', stage: 'S2', type: 'mystery.event', detail: null },
   ]
-  writeFileSync(file, lines.map((line) => JSON.stringify(line)).join('\n') + '\n{ broken json\n', 'utf8')
-
-  const summary = readEventLog(file)
+  // 读取侧只认库里的行（lib/store.js 的 readEvents 一行一条喂进来），
+  // 所以这里直接喂行数组：能力一点没少，只是不再有「按文件读」这条路。
+  const summary = summarizeEventLines([
+    ...lines.map((line) => JSON.stringify(line)), '{ broken json', '',
+  ])
   assert.equal(summary.events.length, 3, '坏行不能当成事件')
   assert.equal(summary.malformed, 1)
   assert.equal(summary.retired, 1)
@@ -94,8 +94,8 @@ test('读取侧给每条记录标状态：现役、已下线、未登记分开',
   assert.match(summary.events[1].label, /下线/)
 })
 
-test('流水文件不存在时返回空摘要而不是抛错', (t) => {
-  const summary = readEventLog(join(temp(t), 'nothing.jsonl'))
+test('没有流水行时返回空摘要而不是抛错', () => {
+  const summary = summarizeEventLines([])
   assert.deepEqual(summary.events, [])
   assert.equal(summary.retired, 0)
   assert.equal(summary.malformed, 0)

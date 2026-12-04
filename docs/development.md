@@ -451,7 +451,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 - **写侧**：`appendEvent()` 只认登记过的名字，写未登记或已下线的名字当场抛错（`assertEventName`）。源码里一律用 `EVENT.shell_allowed` 这类常量，不再手写字符串。
 - **静态自检**：`scripts/verify-events.mjs` 正向查「代码里的事件名都在表里」，反向查「表里每个 active 事件都有写入点」，挂在 `npm run check` 上。
-- **读取侧**：`readEventLog(file)` 给每条历史记录补 `status`，`retired` 的标成「已下线（旧版本）」，不再和现行事件混在一起。
+- **读取侧**：`summarizeEventLines(lines)` 给每条历史记录补 `status`，`retired` 的标成「已下线（旧版本）」，不再和现行事件混在一起。行从哪来由调用方决定——`lib/store.js` 从库的审计表读出来，一行一条喂进去。
 
 下面这张表由 `npm run docs:events` 从 `EVENT_TABLE` 生成，`npm run check` 会核对它有没有过期——手改会被 `--check` 拦下：
 
@@ -518,7 +518,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `directions.changed` | active | S4 测试方向开关 | `id`、`enabled` |
 | `angle.added` | active | 新增自定义评审角度 | `name` |
 | `direction.added` | active | 新增自定义测试方向 | `name` |
-| `audit.degraded` | active | 审计流水 flows.jsonl 写盘失败，已降级记进状态快照 | `count`、`message` |
+| `audit.degraded` | active | 审计流水写库失败，已降级记进状态快照 | `count`、`message` |
 | `ward.degraded` | active | 托管凭据的归档或盖章失败，已降级记进状态快照 | `count`、`message`、`action` |
 | `shell.granted` | retired（已下线） | 早期版本的「命令被授权」，已由 scope.command_supplemented 取代（历史记录 detail 为空对象） | （无字段） |
 | `write.declared` | retired（已下线） | 早期版本的「写入声明」，声明通道已删除 | （无字段） |
@@ -527,7 +527,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 ## 落盘与审计的收尾：草稿箱、降级记账、按字素截断
 
-流程快照与领域审计存入工作区的 `.dsh-flowgate/flowgate.sqlite`。独立产物仍沿用临时文件和原子改名，旧快照与流水保留只读兼容。
+流程快照与领域审计存入工作区的 `.dsh-flowgate/flowgate.sqlite`。独立产物仍沿用临时文件和原子改名。旧版的 `flows/*.json` 快照与 `flows.jsonl` 审计已经不在读取路径上——插件既不读也不删，留在磁盘上等用户自己决定。
 
 - **草稿箱**：临时文件不再与正式文件挤在同一个目录，而是落到 `<目录>/tmp/` 下，名字是 `<文件名>.<pid>-<uuid8>.draft`。`writeJsonAtomic` 用 `try/finally` 包住「写 + 改名」，无论成败都删草稿——正常路径下草稿连一毫秒都活不到。真正需要兜底的是崩溃：`sweepDrafts(dir)` 在加载流程时扫一遍 `.dsh-flowgate/tmp` 与 `.dsh-flowgate/flows/tmp`，删掉 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的草稿，清理结果记进 `draftSweeps` 并出现在 `flowgate_status` 的 `staleDrafts` 与工作台横幅里。留一小时而不是立刻清，是因为目录里可能同时有别的进程正在写的草稿；同盘 rename 仍然原子，换个目录不改变这一点。
 - **审计失败处理**：门禁和追问的状态、回执与领域事件在同一事务中提交。写入失败时，事务回滚，调用方收到失败并可重试。独立的观察性审计仍通过 `appendEvent` 追加。后者写入失败时，由 `noteAuditFailure(flow, error)` 记录次数与最近一次失败，供状态摘要和工作台显示。
@@ -649,9 +649,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 白名单是这次整理的一个具体产物，也是它最容易被绕过的地方——加一行 `import` 就能跨回去，而运行、测试全都照常绿。所以这条检查必须留在 `check` 里，而不是写在文档里当口号。
 
-**工作台摘要以持久化存储为源**。数据库、WAL 或旧快照文件的签名变化时重新扫描。当前宿主的内存状态只用于覆盖本次视图，写盘失败时不会污染共享摘要。
+**工作台摘要以持久化存储为源**。数据库与 WAL 的签名变化时重新扫描。当前宿主的内存状态只用于覆盖本次视图，写盘失败时不会污染共享摘要。
 
-**SQLite 事务边界**。`commitFlowChange()` 提交候选快照、回执和领域事件，成功后才更新内存和唤醒等待器。旧 JSON 快照与 JSONL 审计仍可读取，下一次有效提交写入 SQLite。
+**SQLite 事务边界**。`commitFlowChange()` 提交候选快照、回执和领域事件，成功后才更新内存和唤醒等待器。读侧只有一处来源：库。旧 JSON 快照与 JSONL 审计不再参与任何读取。
 
 ### 调用点由静态扫描守住
 

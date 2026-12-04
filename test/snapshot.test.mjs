@@ -24,6 +24,21 @@ const flowsDir = (cwd) => {
   return dir
 }
 
+// 直接往库里种一行原始 body：坏 JSON、未来版本这类「读得出来但不认识」的状态
+// 只能这样造——saveFlow 写出来的永远是当前代、永远可解析。
+function seedStored(cwd, id, body) {
+  const root = dataRoot(cwd)
+  mkdirSync(root, { recursive: true })
+  const db = new DatabaseSync(join(root, DATABASE_NAME))
+  try {
+    db.exec('CREATE TABLE IF NOT EXISTS flows (id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL)')
+    db.prepare('INSERT INTO flows(id, revision, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, body=excluded.body')
+      .run(id, 1, body)
+  } finally {
+    db.close()
+  }
+}
+
 test('版本号缺失、非整数、负数一律按第 0 代处理', () => {
   const cases = [undefined, null, 0, -1, 1.5, '1', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]
   for (const value of cases) {
@@ -79,10 +94,9 @@ test('非对象输入返回 null，坏数据不影响其他快照恢复', () => 
 
 test('冷恢复把旧快照升到当前代，未来版本的单独登记且不载入', (t) => {
   const cwd = temp(t)
-  const dir = flowsDir(cwd)
-  writeFileSync(join(dir, 'f_legacy.json'), JSON.stringify({ id: 'f_legacy', sessionId: 'sess_a', cwd, title: '旧' }))
-  writeFileSync(join(dir, 'f_future.json'), JSON.stringify({ id: 'f_future', sessionId: 'sess_b', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 5 }))
-  writeFileSync(join(dir, 'f_broken.json'), '{not json')
+  seedStored(cwd, 'f_legacy', JSON.stringify({ id: 'f_legacy', sessionId: 'sess_a', cwd, title: '旧' }))
+  seedStored(cwd, 'f_future', JSON.stringify({ id: 'f_future', sessionId: 'sess_b', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 5 }))
+  seedStored(cwd, 'f_broken', '{not json')
   const problems = []
   const out = readSnapshots(cwd, problems)
   assert.equal(out.length, 1)
@@ -176,7 +190,7 @@ test('两个独立读取副本只有最新代可以提交快照和审计', (t) =
   assert.deepEqual(readEvents(cwd).events.map(({ detail }) => detail.title), ['已提交'])
 })
 
-test('冷恢复只读旧 JSON 快照和 JSONL 审计，不改原文件或建库', (t) => {
+test('旧 JSON 快照与 flows.jsonl 不再被读取：写了也不进内存，文件原样留着', (t) => {
   const cwd = temp(t)
   const legacy = { id: 'f_readonly', sessionId: 'sess_legacy', cwd, title: '旧流程' }
   const legacyFile = join(flowsDir(cwd), legacy.id + '.json')
@@ -186,13 +200,15 @@ test('冷恢复只读旧 JSON 快照和 JSONL 审计，不改原文件或建库'
   writeFileSync(legacyFile, legacyBytes)
   writeFileSync(auditFile, auditBytes)
 
+  // 唯一的读取路径是库。旧格式文件躺着也不会被当成流程或事件，
+  // 插件既不读也不删——「不再使用」比「顺手清理」少一次误删的机会。
   const problems = []
-  assert.deepEqual(readSnapshots(cwd, problems), [{ ...legacy, schemaVersion: FLOW_SNAPSHOT_VERSION }])
+  assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.deepEqual(problems, [])
-  assert.deepEqual(readEvents(cwd).events.map(({ flowId, detail }) => [flowId, detail.title]), [[legacy.id, legacy.title]])
+  assert.deepEqual(readEvents(cwd).events, [])
   assert.equal(readFileSync(legacyFile, 'utf8'), legacyBytes)
   assert.equal(readFileSync(auditFile, 'utf8'), auditBytes)
-  assert.equal(existsSync(join(dataRoot(cwd), DATABASE_NAME)), false)
+  assert.equal(existsSync(join(dataRoot(cwd), DATABASE_NAME)), false, '只读路径不建库')
 })
 
 test('第二条审计写入失败回滚快照和本事务全部事件', (t) => {
@@ -386,41 +402,37 @@ test('清理令牌绑定会话和工作区，候选更新使预览令牌失效',
   cleanupExample('flowgate_cleanup error', error)
 })
 
-test('清理保留未知格式和未知影子，合并可识别的 SQLite 与旧 JSON 影子', async (t) => {
+test('清理只认本目录库里的终态行：读不出来与认不得的行一律保留', async (t) => {
   const cwd = temp(t)
-  const dir = flowsDir(cwd)
   const terminal = { finished: true, closure: { kind: 'passed', at: '2026-11-01T08:00:00.000Z' } }
   const known = seedCleanupFlow(cwd, '已知终态', terminal)
-  const protectedByShadow = seedCleanupFlow(cwd, '含未知影子的终态', terminal)
-  const future = seedCleanupFlow(cwd, '未知格式的 SQLite 终态', {
+  const future = seedCleanupFlow(cwd, '未知格式的终态', {
     ...terminal, schemaVersion: FLOW_SNAPSHOT_VERSION + 1,
   })
-  const knownFile = join(dir, known.id + '.json')
-  const knownBytes = JSON.stringify({ id: known.id, sessionId: known.sessionId, cwd, finished: false })
-  writeFileSync(knownFile, knownBytes)
-  const futureShadowFile = join(dir, protectedByShadow.id + '.json')
-  const futureShadowBytes = JSON.stringify({
-    id: protectedByShadow.id, sessionId: protectedByShadow.sessionId, cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 1,
-  })
-  writeFileSync(futureShadowFile, futureShadowBytes)
-  const malformedFile = join(dir, 'f_unreadable.json')
-  writeFileSync(malformedFile, '{not json')
+  const brokenId = 'f_unreadable'
+  seedStored(cwd, brokenId, '{not json')
   const cleanup = cleanupTool(cwd)
 
   const preview = await cleanup()
   assert.equal(preview.status, 'preview', preview.message)
-  assert.equal(preview.count, 1, '同一流程的两份快照只计为一个候选')
-  assert.equal(preview.bytes, storedFlowBytes(cwd, [known]) + Buffer.byteLength(knownBytes))
-  assert.equal(preview.skipped, 3)
+  assert.equal(preview.count, 1, '只有读得出来、代数认得的终态才是候选')
+  assert.equal(preview.bytes, storedFlowBytes(cwd, [known]))
+  assert.equal(preview.skipped, 2, '读不出来的行与代数不认得的行各记一条跳过')
   assert.deepEqual(preview.titles, ['已知终态'])
   const deleted = await cleanup({ confirmation: preview.confirmation })
   assert.equal(deleted.status, 'deleted', deleted.message)
   assert.equal(deleted.deleted, 1)
-  assert.equal(existsSync(knownFile), false, 'SQLite 删除后，已知 JSON 影子不能重新出现')
-  assert.equal(readFileSync(futureShadowFile, 'utf8'), futureShadowBytes)
-  assert.equal(readFileSync(malformedFile, 'utf8'), '{not json')
-  assert.ok(storedFlowBytes(cwd, [protectedByShadow, future]) > 0)
+  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME), { readOnly: true })
+  try {
+    const count = (id) => db.prepare('SELECT count(*) AS n FROM flows WHERE id = ?').get(id).n
+    assert.equal(count(known.id), 0, '确认清理后这一行真的没了')
+    assert.equal(count(future.id), 1, '代数不认得的行原地保留')
+    assert.equal(count(brokenId), 1, '读不出来的行原地保留')
+  } finally {
+    db.close()
+  }
   const problems = []
-  assert.deepEqual(readSnapshots(cwd, problems).map(({ id }) => id), [protectedByShadow.id])
+  // 代数不认得的那条不载入、但要说清为什么——悄悄少一个流程比报错更糟。
+  assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })

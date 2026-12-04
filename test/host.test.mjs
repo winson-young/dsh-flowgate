@@ -3400,12 +3400,14 @@ for (const [kind, reason, expected] of [
     const emptyAdded = await registerHubWorkspace(cx, empty)
     const workspaceId = added.body.member.id
     const emptyId = emptyAdded.body.member.id
-    check('Hub 添加成员仅返回摘要，每份独有旧快照冷扫描一次', () => {
+    check('Hub 添加成员仅返回摘要，旧格式 JSON 快照不再参与冷扫描', () => {
       assert.equal(added.status, 200)
-      assert.equal(added.body.member.flowCount, 25)
+      // 只剩库里那 24 条：flows/ 下的旧 JSON 躺着也不读、不删除。
+      assert.equal(added.body.member.flowCount, 24)
       assert.equal(Object.hasOwn(added.body.member, 'flows'), false)
       assert.equal(emptyAdded.body.member.flowCount, 0)
-      assert.equal(snapshotReads, 1)
+      assert.equal(snapshotReads, 0, '冷恢复只读库，不按文件读旧快照')
+      assert.equal(shadowReads, 0, '同名旧快照不能被当成第二份数据')
     })
     const first = await post('flows', { workspaceId })
     const second = await post('flows', { workspaceId, page: 2, pageSize: 10 })
@@ -3414,17 +3416,17 @@ for (const [kind, reason, expected] of [
     const members = await post('members', {})
     check('Hub 分页默认10条、稳定排序、末页归一与最大50条', () => {
       assert.equal(first.status, 200)
-      assert.deepEqual([first.body.total, first.body.page, first.body.pageSize, first.body.totalPages], [25, 1, 10, 3])
-      assert.deepEqual(first.body.flows.map((flow) => flow.id), Array.from({ length: 10 }, (_, n) => fixture(n).id))
-      assert.equal(second.body.flows[0].id, 'f_10')
+      assert.deepEqual([first.body.total, first.body.page, first.body.pageSize, first.body.totalPages], [24, 1, 10, 3])
+      assert.deepEqual(first.body.flows.map((flow) => flow.id), Array.from({ length: 10 }, (_, n) => fixture(n + 1).id))
+      assert.equal(second.body.flows[0].id, 'f_11')
       assert.equal(last.body.page, 3)
-      assert.equal(last.body.flows.length, 5)
+      assert.equal(last.body.flows.length, 4)
       assert.equal(capped.body.pageSize, 50)
       assert.equal(first.body.flows[0].brief.length, 200)
       assert.equal(first.body.currentFlow, null, '只有已结束记录时没有当前流程')
-      assert.equal(members.body.members[0].flowCount, 25)
+      assert.equal(members.body.members[0].flowCount, 24)
       assert.equal(Object.hasOwn(members.body.members[0], 'flows'), false)
-      assert.equal(snapshotReads, 1, '翻页与成员刷新不可重读旧快照')
+      assert.equal(snapshotReads, 0, '翻页与成员刷新不看文件，只看库缓存')
     })
     const emptyPage = await post('flows', { workspaceId: emptyId, page: 99 })
     check('Hub 空集固定第一页且总页数为1', () => {
@@ -3477,13 +3479,13 @@ for (const [kind, reason, expected] of [
     replaceStoredBody(ws, changed.id, changed)
     const pageAfterRepair = await post('flows', { workspaceId })
     check('Hub 外部新增、删除、损坏与修复数据库记录及时更新计数', () => {
-      assert.equal(pageAfterAdd.body.total, 26)
-      assert.equal(membersAfterRemove.body.members[0].flowCount, 25)
-      assert.equal(pageAfterCorrupt.body.total, 24)
-      assert.equal(pageAfterCorruptAgain.body.total, 24)
+      assert.equal(pageAfterAdd.body.total, 25)
+      assert.equal(membersAfterRemove.body.members[0].flowCount, 24)
+      assert.equal(pageAfterCorrupt.body.total, 23)
+      assert.equal(pageAfterCorruptAgain.body.total, 23)
       assert.equal(shadowReads, 0, '损坏数据库记录也不会回退到同名旧快照')
       assert.equal(readsAfterPaging, readsAfterCorruption, '翻页不重读已缓存的快照')
-      assert.equal(pageAfterRepair.body.total, 25)
+      assert.equal(pageAfterRepair.body.total, 24)
     })
 
     const defaults = await post('rules', { workspaceId })
@@ -3551,7 +3553,7 @@ for (const [kind, reason, expected] of [
     check('Hub 保存刷新服务缓存，新流程继承规则并立即更新流程计数', () => {
       assert.deepEqual(state.body.ruleIds, ['scope-only', custom.id])
       assert.equal(state.body.ruleSource, 'workspace')
-      assert.equal(livePage.body.total, 26)
+      assert.equal(livePage.body.total, 25)
       assert.equal(livePage.body.currentFlow.id, state.body.id)
       assert.equal(liveLastPage.body.currentFlow.id, state.body.id, '当前流程不随历史分页变化')
       assert.ok(!liveLastPage.body.flows.some((flow) => flow.id === state.body.id))
@@ -3905,15 +3907,18 @@ for (const [kind, reason, expected] of [
       assert.equal(legacyPage.body.currentFlow.brief, brief)
       assert.deepEqual(legacyPageAgain.body.currentFlow, legacyPage.body.currentFlow)
     })
-    // 冷恢复兜底：缺字段、坏字段、无法修复的快照都不能让整个工作台的流程功能崩掉。
+    // 冷恢复兜底：缺字段、坏字段、无法解析的库行都不能让整个工作台的流程功能崩掉。
+    // 数据来源只有库这一处，所以残缺行也只能往库里种——旧 JSON 快照已经不在读取路径上了。
     const brokenId = 'f_broken000001'
-    mkdirSync(join(ws, '.dsh-flowgate', 'flows'), { recursive: true })
-    writeFileSync(join(ws, '.dsh-flowgate', 'flows', brokenId + '.json'), JSON.stringify({
-      id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
-      preset: 'turbo', stage: 'S9', finished: false,
-      scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,
-    }))
-    writeFileSync(join(ws, '.dsh-flowgate', 'flows', 'f_noid.json'), JSON.stringify({ sessionId: 'x' }))
+    withTestDatabase(ws, (db) => {
+      const insert = db.prepare('INSERT INTO flows (id, revision, body) VALUES (?, 1, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
+      insert.run(brokenId, JSON.stringify({
+        id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
+        preset: 'turbo', stage: 'S9', finished: false,
+        scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,
+      }))
+      insert.run('f_noid', JSON.stringify({ sessionId: 'x' }))
+    })
     const brokenHost = makeHost(ws, 'broken-session')
     const brokenState = await brokenHost.request('/api/flowgate/state?sessionId=broken-session')
     const brokenHub = await brokenHost.request('/api/flowgate/hub/flows', { workspaceId })
@@ -7354,7 +7359,8 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   const sid = 'g26-storage'
   const dataRoot = join(ws, '.dsh-flowgate')
   const flowsDir = join(dataRoot, 'flows')
-  const draftsDir = join(flowsDir, 'tmp')
+  // 草稿箱跟着「现在还会写盘的那批文件」走：快照进库之后，草稿只落在数据根的 tmp/。
+  const draftsDir = join(dataRoot, 'tmp')
   try {
     const cx = makeHost(ws, sid)
     await cx.tool('flowgate_start', { title: '草稿箱与审计', preset: 'fast' })
@@ -7367,7 +7373,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.deepEqual(existsSync(draftsDir) ? fs.readdirSync(draftsDir) : [], [])
     })
 
-    // 旧版本崩溃残留的草稿依然要清理。
+    // 原子写留下的草稿要清理：够老的才算崩溃残留。
     mkdirSync(draftsDir, { recursive: true })
     const staleName = first.id + '.json.999999-deadbeef.draft'
     const stalePath = join(draftsDir, staleName)

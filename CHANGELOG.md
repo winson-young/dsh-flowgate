@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.15
+
+- 盘上只留一套流程数据来源（W2b-0a）。库已经把快照与审计都收下了，但读侧还留着两条旧路：`flows/*.json` 一份、`flows.jsonl` 一份，读的时候要和库合并、按 id 去重、再决定信哪一份。**这两条旧路的写侧早就没了**——`flowFile()` 只剩清理里一处调用，`appendFileSync` 只剩一个没人用的 import。也就是说，那一层「两份说法不一致怎么办」的代码，防守的是一件不会再发生的事。这一版把它整个删掉：净减 142 行，行为零变化。
+  - 删三个读函数：`lib/store.js` 的 `loadFlowsFromDisk`（扫 `flows/*.json`）、`lib/events.js` 的 `readEventLog`（读 `flows.jsonl`）、`lib/store.js` 的 `readCleanupLegacy`。`lib/store.js` 的 `flowFile` 与 `cleanupFileSignature` 跟着一起走。
+  - `readSnapshots(cwd, problems)` 收成单源：一次 `readStoredFlows`，再逐条 `migrateSnapshot`。**`migrateSnapshot` 保留**——它管的是快照代数（`STEPS`），不是旧文件格式，未来还要用。`readEvents(cwd)` 同样收成单源：库里的审计行序列化后交给 `summarizeEventLines`。
+  - `summarizeEventLines(lines)` 留下并升级为读取侧唯一入口：它按 `EVENT_TABLE` 给每条记录补 `status` 与 `label`，是能力不是兼容层。以前它只服务「文件里读出来的行」，现在谁把行喂进来都行——数据从哪来不再是它的事，它只回答「这条记录现在还算不算数」。
+  - 清理路径的三条 legacy 分支一起删：`scanCleanupSnapshots` 不再走 legacy / alias / blocked 三支，只列本目录库里的行；`deleteCleanupSnapshots` 去掉 unlink 旧文件的分支与「部分成功」的记账（`deletedLegacyFiles` / `deletedLegacyOnlyFlows` 两个字段随之消失）。只剩一个后端之后，删除要么全落在同一个事务里、要么一行都没动，调用方也就不必再念「本次已移除 N 个旧快照文件」。
+  - 边角收干净：`hubSnapshotSignature` 不再把 `flows/` 目录拼进签名（旧 JSON 不再被读，算进去只会白触发重扫）；`sweepDrafts` 只扫 `.dsh-flowgate/tmp`，`flows/tmp` 那条路径已经没人写；`lib/index.js` 的导出面用 `summarizeEventLines` 顶替 `readEventLog`。
+  - 文档与注释里「flows.jsonl / flows/*.json 保留只读兼容」这类说法一并改掉。旧文件插件**既不读也不删**——留在磁盘上等用户自己决定；「不再使用」比「顺手清理」少一次误删的机会。
+  - 测试全部改写，没有一条被删除或跳过：`test/events.test.mjs` 两条改测 `summarizeEventLines(lines)`，直接把行数组喂进去（能力一点不少）；`test/snapshot.test.mjs` 三条改成往库里种同样三份残缺/未来版本/坏 JSON 的行，「冷恢复只读旧 JSON 和 JSONL」整条反转成「旧格式躺着也不读、不删、不建库」，「清理保留未知影子」反转成「清理只认本目录库里的终态行」；`test/host.test.mjs` 的 hub 用例全部改走库（24 条库里行 + 2 个旧 JSON 影子只证明它们不被读），AC6 残缺快照改往库里种，G26-2 的草稿箱路径改到 `dataRoot/tmp`。
+  - **诚实代价**：旧数据不会被自动接管。装了这一版之后，此前只写在 `flows/*.json` 里的流程不会出现在界面上——它们在冻结之前也没有可读的库记录。这是 W2b-0b「不做迁移、不做水位表」的同一个决定，理由也一样：现在只有封闭开发阶段的一份数据，为它写一套迁移是把复杂度永久留在代码里。
+  - 下一单 W2b-0b 把这个库从「每个项目目录一个」搬到整机一个（`cwd` / `cwd_key` 列 + 索引），顺带修 `cleanupStoredRows` 全表扫的硬伤——那个硬伤今天看不出来，正是因为一个库只装一个项目。
 ## 0.3.14
 
 - 界面在动手之前就把话说清楚（W2b-2，可见层）。0.3.13 守住了「同一片目录只许一条活流程」，但只有服务端知道：用户在同一个项目里另开一个会话，照样看得到「开始需求分析」，填完需求点提交才被 409 弹回来——拦是拦住了，可用户是撞上墙才知道有墙，提示条还写着「从需求分析开始新流程」，等于鼓励他去做一件注定被拒的事。

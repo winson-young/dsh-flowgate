@@ -72,12 +72,13 @@ tr:last-child td{border-bottom:none}
 <header class='hero'>
   <h1>flowgate 流程边界收口施工单</h1>
   <p>本文件原名「工作区托管改造施工单」。<b>0.3.13 起口径变更</b>：授权仍然按会话走、随流程结束释放，流程之外插件完全不介入。原来的 W2 / W4 / W6 / W7 就此作废，换上一张新单 <b>W2b</b>（同一片工作区只允许一条流程）。作废的卡片保留原文、只打徽章——它们是这个方向为什么被撤掉的证据。</p>
+  <p><b>0.3.15 起给 W2b 追加一个前置条件：流程数据要整机一库。</b>「同一片目录只许一条流程」现在卡在一个更基础的问题上——流程库跟着项目目录走，于是「这片有没有别人在跑」只能靠翻文件夹猜，子目录这一半从机制上查不到。为此把 W2b 拆成五段：<b>W2b-0a</b>（删掉 legacy 读取路径）、<b>W2b-0b</b>（整机一库）、W2b-1（判定层，已落地）、W2b-2（可见层，已落地）、W2b-3（冷恢复，顺延）。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
-    <span>当前 <b>0.3.14</b></span>
+    <span>当前 <b>0.3.15</b></span>
     <span>依据 <b>docs/principles.md（0.3.13 口径）</b></span>
-    <span>工单 <b>7</b>（另有 4 张作废）</span>
-    <span>完成 <b id='overall'>38 / 54</b></span>
+    <span>工单 <b>9</b>（另有 4 张作废）</span>
+    <span>完成 <b id='overall'>42 / 62</b></span>
   </div>
 </header>
 
@@ -88,7 +89,7 @@ tr:last-child td{border-bottom:none}
     <p><strong>每张卡三段式：</strong><b>为什么</b>（现在的代码是怎么工作的、卡在哪一行）→ <b>改什么</b>（文件 · 函数 · 行号，逐条）→ <b>怎么算做完</b>（可执行命令 + 可观察行为 + 反例）。</p>
     <p><strong>「不做」和「改什么」一样重要。</strong>Agent 最常见的失败不是做不到，是顺手做了你没要的事——加一层缓存、加一个配置项、加一段兼容旧数据的分支。每张卡都写明了这次不碰什么。</p>
   </div>
-  <p>行号是 0.3.10 的实测值，不是报告里的历史值。开工前先跑一次 <code>npm test</code> 确认基线是绿的，再动手。</p>
+  <p>行号是 <b>0.3.14</b> 的实测值，不是报告里的历史值。开工前先跑一次 <code>npm test</code> 确认基线是绿的，再动手。<b>W2b-0a 与 W2b-0b 会整体重排 <code>lib/store.js</code> / <code>lib/snapshot.js</code> / <code>lib/sqlite-store.js</code> 的行号</b>——这两单开工时以代码为准，别按锚点硬对。</p>
   <p>勾选框存在浏览器里，页头进度跟着走。同一张卡分几次做也可以，勾到哪算到哪。0.3.13 换过一次口径，勾选记录的键也从 <code>v1</code> 升到 <code>v2</code>：作废的四张单子会以「已勾且灰掉」的样子显示，它们不再是待办。</p>
 </section>
 
@@ -111,23 +112,26 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <section id='overview'>
-  <h2><span class='num'>2</span>7 张单子，一张总表</h2>
+  <h2><span class='num'>2</span>9 张单子，一张总表</h2>
   <p class='lead'>「人日」按一个熟悉仓库的 Agent 执行、你只做审核来估。已完成的排在最前，作废的单子不在表里。</p>
   <div class='tablewrap'>
     <table>
       <tr><th>编号</th><th>单子</th><th>解决什么</th><th>依赖</th><th>人日</th></tr>
       <tr><td><b>W1</b></td><td>托管凭据的读写器 <span class='tag done'>已完成 · 0.3.11</span></td><td>给「上一次批过什么」一个可读可写、读不出来按拒绝处理的家（现在只当留档用）</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>W3</b></td><td>冻结与盖章的写侧 <span class='tag done'>已完成 · 0.3.12</span></td><td>批准时写 <code>warded:true</code>；退回重批时给旧凭据盖章归档</td><td>W1</td><td>1.5</td></tr>
+      <tr><td><b>W2b-0a</b></td><td>删掉 legacy 读取路径 <span class='tag done'>已完成 · 0.3.15</span></td><td>盘上只留一套流程数据来源：旧 JSON 快照与 JSONL 审计不再被读，拼接逻辑整个删掉（净减约 130 行）</td><td>—</td><td>1</td></tr>
+      <tr><td><b>W2b-0b</b></td><td>流程存储整机一库</td><td>库从「每个项目目录一个」搬到整机一个，按 <code>cwd_key</code> 逻辑隔离；子目录的洞从机制上消失</td><td>W2b-0a</td><td>2</td></tr>
       <tr><td><b>W2b</b></td><td>同工作区只许一条流程</td><td>重叠目录（含父子）不许并存两条流程，启动时给出拒绝与下一步</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>W5</b></td><td>status 如实回答</td><td><code>active</code> 不再恒为 true，Agent 与界面读到同一句话</td><td>—</td><td>0.5</td></tr>
       <tr><td><b>W9</b></td><td>放弃与退回分流（E2E-12）</td><td>想重做需求不该误点放弃；误点要能拦住</td><td>—</td><td>1</td></tr>
-      <tr><td><b>W10</b></td><td>重写被牵连的断言</td><td>W2b 会让一批「同目录邻居随便开」的旧断言失真，逐条改预期，不删用例</td><td>W2b</td><td>1</td></tr>
-      <tr><td><b>W8</b></td><td>不变量与文档登记</td><td>新边界有编号、有审计、有文档</td><td>W2b W5 W9 W10</td><td>0.5</td></tr>
+      <tr><td><b>W10</b></td><td>重写被牵连的断言</td><td>W2b 会让一批「同目录邻居随便开」的旧断言失真，逐条改预期，不删用例</td><td>W2b-1 / W2b-2（已落地，剩余部分等 W2b-3）</td><td>1</td></tr>
+      <tr><td><b>W8</b></td><td>不变量与文档登记</td><td>新边界有编号、有审计、有文档</td><td>W2b 全段 W5 W9 W10</td><td>0.5</td></tr>
     </table>
   </div>
   <div class='callout'>
-    <p><strong>推荐顺序：W2b → W5 → W10 → W9 → W8。</strong>W9 与 W2b 写入的文件不重叠（前者只碰 <code>cancelTool</code> 与两处文案，后者只碰 <code>start</code> 与 <code>flowsUnder</code>），可以同时开。</p>
-    <p>合计约 <b>7.5 人日</b>。W2b 是唯一动判定的单子，先做它，W10 才有确定的断言要改。</p>
+    <p><strong>推荐顺序：W2b-0a → W2b-0b → W2b-3 → W5 → W10 → W9 → W8。</strong>W2b-1 与 W2b-2 已落地；剩下三段必须按这个次序——<b>0a 先把数据来源收成一套</b>，<b>0b 才有一个确定的地方搬库</b>，搬完之后 W2b-3 的冷恢复从「沿祖先链逐层扫盘」缩成「查一次重叠目录的活流程」。</p>
+    <p>W9 与 W2b 系列写入的文件不重叠（前者只碰 <code>cancelTool</code> 与两处文案，后者碰 <code>start</code> / <code>flowsUnder</code> / 存储层），可以同时开。</p>
+    <p>合计约 <b>10.5 人日</b>。W2b-0b 是唯一动存储位置的单子，它绿了之后其余单子才能谈「查得到」。</p>
   </div>
 </section>
 
@@ -214,6 +218,54 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span>新增用例：结项后读 <code>scope.json</code>，<code>released_at</code> 仍为 <code>null</code>、<code>files</code> 长度不变</span></div>
 </div>
 
+<h3>W2b-0a · 删掉 legacy 读取路径 <span class='tag done'>已修复 · 0.3.15</span></h3>
+
+<div class='card' id='W2b-0a'>
+  <div class='ch'>
+    <span class='rid'>W2b-0a</span><span class='rt'>盘上只留一套流程数据来源</span>
+    <span class='rtags'><span class='tag done'>已修复 · 0.3.15</span><span class='tag ok'>无依赖</span><span class='tag p0'>净减 142 行</span><span class='tag '>W2b-3 的前置</span></span>
+    <button class='copybtn' data-src='tpl-W2b0a'>复制施工单</button>
+  </div>
+  <div class='progress'><div class='bar'><i></i></div></div>
+  <div class='pn'>4 / 4</div>
+  <div class='cb'><dl class='kv'>
+    <dt>目标</dt><dd><p>盘上只留一套流程数据来源。旧版的 <code>flows/*.json</code> 快照与 <code>flows.jsonl</code> 审计<b>不再被读取</b>，围着它们写的拼接逻辑整个删掉。</p></dd>
+    <dt>现在</dt><dd><p>代码里有两条平行的数据来源，读的时候要合并：</p><ul><li><code>lib/snapshot.js:105-121</code> 的 <code>readSnapshots</code> 先读 SQLite 库，再补一遍 <code>loadFlowsFromDisk</code>（<code>lib/store.js:348-388</code>，扫 <code>&lt;cwd&gt;/.dsh-flowgate/flows/*.json</code>），按 id 去重——同一个流程两份说法，还得决定信哪份。</li><li><code>lib/store.js:320-328</code> 的 <code>readEvents</code> 把 <code>readEventLog(&lt;cwd&gt;/.dsh-flowgate/flows.jsonl)</code>（<code>lib/events.js:190-198</code>）与库里的审计合并。</li><li>清理路径上还有三条 legacy 分支：<code>lib/store.js:440-465</code> 的 <code>readCleanupLegacy</code>、<code>:467-529</code> 的 <code>scanCleanupSnapshots</code>（legacy / alias / blocked 三类）、<code>:542-596</code> 的 <code>deleteCleanupSnapshots</code>（含 unlink 旧文件）。</li></ul><p><b>这两条来源的写侧早就死了。</b><code>flowFile()</code> 只在清理里被调用，<code>appendFileSync</code> 只剩 <code>lib/index.js:15</code> 一个 import、没有任何调用点。也就是说：那一层「两份说法不一致怎么办」的处理，防守的是一个<b>不会再发生</b>的情况。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b>删掉三个读函数</b>：<code>lib/store.js:348-388</code> 的 <code>loadFlowsFromDisk</code>、<code>lib/events.js:190-198</code> 的 <code>readEventLog</code>、<code>lib/store.js:440-465</code> 的 <code>readCleanupLegacy</code>。</li><li><b><code>readSnapshots</code> 收成单源</b>：<code>readStoredFlows(cwd, SNAPSHOT_LIMIT, problems).map(migrateSnapshot).filter(Boolean)</code>。<b><code>migrateSnapshot</code> 必须保留</b>——它管的是快照代数（<code>lib/snapshot.js:44-55</code> 的 <code>STEPS</code>），不是旧文件格式，未来还要用。</li><li><b><code>readEvents</code> 收成单源</b>：只读库里的审计，<code>summarizeEventLines</code> 保留（它按 <code>EVENT_TABLE</code> 给每条记录补 <code>status</code> 与 <code>label</code>，是能力不是兼容层）。</li><li><b>清理路径</b>：<code>scanCleanupSnapshots</code> 去掉 legacy / alias / blocked 三支，只列本目录库里的行；<code>deleteCleanupSnapshots</code> 去掉 unlink 分支。删完之后「清理」只剩一件事——删库里的行。</li><li><b>顺带收掉的边角</b>：<code>lib/hub.js:36-46</code> 的 <code>hubSnapshotSignature</code> 不再拼 <code>flows/</code> 目录；<code>lib/index.js:267</code> 的 <code>sweepDrafts</code> 只扫 <code>tmp</code>，不再扫 <code>flows/tmp</code>；<code>lib/index.js:3881</code> 的导出面删掉 <code>readEventLog</code>。</li><li><b>测试改写，不许加 skip</b>：<code>test/events.test.mjs:77-103</code> 两条改测 <code>summarizeEventLines(lines)</code>（直接把行数组喂进去，能力一点不少）；<code>test/snapshot.test.mjs:80-98</code> 三条改为往库里种同样三份（legacy / future / broken）；<code>:179-193</code>「冷恢复只读旧 JSON 和 JSONL」整条反转成「只读库、不建任何文件」；<code>:389-426</code>「清理保留未知影子、合并旧 JSON 影子」反转成「清理只看本目录的库行」；<code>test/host.test.mjs:3373-3427</code> 的 hub 用例全部改走 <code>insertFixture</code> 进库；<code>:3908-3929</code>「AC6 残缺快照冷恢复」改成往库里塞同样两份残缺 body。<b><code>test/host.test.mjs:7362-7367</code> 那条断言旧文件不存在的用例不用改</b>——它断言的是 <code>existsSync === false</code>，删掉 legacy 之后仍然成立。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li><b>不删旧文件。</b>不读 ≠ 要删。删盘是不可逆操作，与这一单无关，也拿不到任何好处。</li><li><b>不做迁移、不做导入、不做水位表</b>，也不在界面与文档里向用户交代旧文件去向——它留在原地，只当它不存在。</li><li><b>不动 <code>migrateSnapshot</code></b>。删了它等于把快照代数的门关死。</li><li><b>不改任何判定。</b><code>lib/guard.js</code> 一个字节不动；<code>flowsUnder</code> / <code>directoriesOverlap</code> 不动。</li><li><b>不顺手改存储位置。</b>那是下一单（W2b-0b）的事。这一单的唯一目标是让「数据来源只有一套」成立。</li></ul></dd>
+  </dl></div>
+  <div class='dod'><b>完成定义：</b><code>grep</code> 不到 <code>loadFlowsFromDisk</code> / <code>readEventLog</code> / <code>readCleanupLegacy</code> 的任何调用点与定义；<code>readSnapshots</code> 与 <code>readEvents</code> 各自只有一条数据来源；<code>migrateSnapshot</code> 与 <code>summarizeEventLines</code> 仍在使用；受影响的用例全部<b>改写</b>过（不是删除、不是 skip）；<code>npm test</code> 与 <code>npm run check</code> 全绿。</div>
+  <div class='src'>锚点（0.3.14 实测）：<code>lib/snapshot.js:105-121 readSnapshots · lib/snapshot.js:44-55 STEPS · lib/store.js:348-388 loadFlowsFromDisk · lib/store.js:320-328 readEvents · lib/store.js:440-465 readCleanupLegacy · lib/store.js:467-529 scanCleanupSnapshots · lib/store.js:542-596 deleteCleanupSnapshots · lib/events.js:190-198 readEventLog · lib/events.js:200-230 summarizeEventLines · lib/hub.js:36-46 hubSnapshotSignature · lib/index.js:267 sweepDrafts · lib/index.js:3881 导出面</code></div>
+  <div class='chk'><input type='checkbox' checked><span>删掉 <code>loadFlowsFromDisk</code> / <code>readEventLog</code> / <code>readCleanupLegacy</code> 三个读函数与清理路径的三条 legacy 分支；<code>readSnapshots</code> / <code>readEvents</code> 收成单源；<code>migrateSnapshot</code> 与 <code>summarizeEventLines</code> 保留</span></div>
+  <div class='chk'><input type='checkbox' checked><span>边角收干净：<code>hubSnapshotSignature</code> 不再拼 <code>flows/</code>；<code>sweepDrafts</code> 只扫 <code>tmp</code>；<code>lib/index.js:3881</code> 的导出面删掉 <code>readEventLog</code></span></div>
+  <div class='chk'><input type='checkbox' checked><span>测试改写而不是加 skip：<code>events</code> 两条改测 <code>summarizeEventLines</code>；<code>snapshot</code> 三条改走库或反转语义；<code>host</code> 的 hub 用例与 AC6 残缺快照改往库里种；G26-1 那条<b>不用改</b></span></div>
+  <div class='chk'><input type='checkbox' checked><span>验收：<code>grep</code> 三个函数名无残留、<code>npm test</code> 全 PASS、<code>npm run check</code> 全绿，并记下净减少的行数</span></div>
+</div>
+
+<h3>W2b-0b · 流程存储整机一库 <span class='tag '>2 人日</span></h3>
+
+<div class='card' id='W2b-0b'>
+  <div class='ch'>
+    <span class='rid'>W2b-0b</span><span class='rt'>库跟着人走，不跟着目录走</span>
+    <span class='rtags'><span class='tag '>2 人日</span><span class='tag bad'>动存储位置</span><span class='tag ok'>依赖 W2b-0a</span><span class='tag p0'>修硬伤</span></span>
+    <button class='copybtn' data-src='tpl-W2b0b'>复制施工单</button>
+  </div>
+  <div class='progress'><div class='bar'><i></i></div></div>
+  <div class='pn'>0 / 4</div>
+  <div class='cb'><dl class='kv'>
+    <dt>目标</dt><dd><p>流程库从「每个项目目录一个」搬到<b>整机一个</b>，按 <code>cwd_key</code> 列做逻辑隔离。「这片目录有没有别人在跑」从翻文件夹变成一条带索引的查询——子目录查不到父目录这件事<b>从机制上消失</b>，而不是靠往上翻来补。</p></dd>
+    <dt>现在</dt><dd><p>库文件拼在项目目录里：<code>lib/store.js:33-35</code> 的 <code>dataRoot(cwd) = join(cwd, DATA_DIR)</code>，<code>lib/sqlite-store.js:13</code> 再把 <code>flowgate.sqlite</code> 拼上去，<code>lib/write.js:46</code> 落盘时用<b>流程自己的 cwd</b> 当 root。于是每个项目一套库，子目录打开的是它自己那份空库——父目录那条流程在物理上就看不见。</p><p>同一个库里也查不了：<code>flows</code> 表只有 <code>id / revision / body</code>（<code>lib/sqlite-store.js:29-35</code>），<b>没有 cwd 列</b>，按目录挑只能全表读出来再逐行 <code>JSON.parse</code>。</p><p>还有一个只在单库之后才会咬人的硬伤：<code>lib/sqlite-store.js:142-144</code> 的 <code>cleanupStoredRows</code> 是 <code>SELECT ... FROM main.flows ORDER BY id</code>——<b>全表扫、无目录过滤</b>。今天一个库只装一个项目所以没人发现，搬成整机一库之后，清理会把别的项目的流程一起删掉。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b>全局根</b>：<code>lib/store.js</code> 新增 <code>storeRoot() = process.env.DSH_FLOWGATE_HOME || join(homedir(), DATA_DIR)</code> 与 <code>cwdKeyOf(cwd) = compareKey(resolve(cwd))</code>；<code>lib/hub.js:185-187</code> 的 <code>hubRootDir()</code> 改为复用它，不要第二处拼路径。</li><li><b>新 schema，一次定全，不做迁移</b>：<code>flows (id PK, revision, cwd, cwd_key, session_id, live, body)</code> + <code>INDEX flows_cwd ON (cwd_key, live)</code>；<code>audit (seq PK, cwd, cwd_key, flow_id, body)</code> + <code>INDEX audit_cwd ON (cwd_key, seq)</code>；<code>ward_history</code> 同样加 <code>cwd</code> / <code>cwd_key</code>。</li><li><b><code>cwd_key</code> 不是冗余列</b>：<code>lib/scope.js:163</code> 的 <code>compareKey</code> 在 Windows 做小写归一，SQL 的 <code>=</code> 是字节比较——不归一的话 <code>D:/Repo</code> 与 <code>d:/repo</code> 查不到彼此，G69 直接失效。</li><li><b><code>live</code> 只筛选不裁决</b>：派生列，把候选集从全表缩到「这片目录的进行中行」；读回来仍以 <code>body.finished / body.cancelled</code> 为准。它和 <code>body</code> 在同一条 <code>INSERT ... ON CONFLICT DO UPDATE</code> 里写，物理上不可能不一致。</li><li><b>存储层签名改成按 cwd 收发</b>：<code>saveFlow(original, next, records)</code>、<code>readStoredFlows(cwd, ...)</code>、<code>withCleanupDatabase(write, op)</code>、<code>cleanupStoredRows(db, cwdKey, limit)</code>、<code>deleteCleanupStoredRow(db, cwdKey, id, revision)</code>、<code>appendStoredAudit(cwd, record)</code>、<code>readStoredAudit(cwd)</code>、<code>appendWardHistory(row)</code>、<code>readWardHistory(cwd)</code>。<b><code>sqlite-store.js</code> 不新增本地 import</b>——<code>cwd_key</code> 由调用方算好传进来。<code>docs/development.md:648</code> 的分层白名单由 <code>scripts/verify-layers.mjs</code> 守着，加一条 <code>import './scope.js'</code> 就是绕开它。</li><li><b>两处文档要跟着改</b>：<code>docs/development.md:530</code> 写着「流程快照与领域审计存入工作区的 <code>.dsh-flowgate/flowgate.sqlite</code>……旧快照与流水保留只读兼容」——两句话在这一单之后都不成立，改成整机一库的位置与「只有一套数据来源」；<code>:532</code> 的草稿箱那段写着 <code>sweepDrafts</code> 扫 <code>.dsh-flowgate/flows/tmp</code>，0a 删掉这条路径之后要把这句一起去掉。</li><li><b>只搬三张表</b>：<code>flows</code>、<code>audit</code>、<code>ward_history</code>。<code>config.json</code>、<code>scope.json</code>、<code>evidence/</code> 留在项目目录——它们是工作区事实与归档产物，不是流程数据。</li><li><b>不可写要明说</b>：<code>lib/sqlite-store.js:14</code> 建目录失败遇 <code>EACCES</code> / <code>EPERM</code> / <code>EROFS</code> / <code>SQLITE_CANTOPEN</code> 时抛错并点名 <code>DSH_FLOWGATE_HOME</code>，<b>不静默回落到项目目录</b>——数据分两处之后，「这里为什么看不到那条流程」就成了答不上来的问题。</li><li><b>测试隔离是硬要求</b>：<code>scripts/run-tests.mjs:177</code> 与 <code>:184</code> spawn 子进程时注入 <code>DSH_FLOWGATE_HOME: join(tmpRoot, basename)</code>，否则 30 个用 <code>mkdtemp</code> 隔离 cwd 的套件会一起写真实 home。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li><b>不做迁移、不导入旧数据、不做水位表</b>。旧库留在项目目录，只当它不存在。</li><li><b>不做用户级全局索引文件</b>（第二个数据源）。手工删掉 <code>.dsh-flowgate/</code> 之后索引会撒谎——那正是判据 2 的破口。</li><li><b>不动判定逻辑。</b><code>lib/guard.js</code> 一个字节不动；<code>flowsUnder</code> / <code>directoriesOverlap</code> 不动。</li><li><b>不动 <code>HUB_MEMBER_LIMIT = 50</code></b>，不做「从库中移除工作区」入口——单开一单。</li><li><b>不顺手做 W2b-3。</b>搬完库之后冷恢复的写法会变，但那是下一单的事。</li></ul></dd>
+  </dl></div>
+  <div class='dod'><b>完成定义：</b>库整机只剩一个文件，三张表带 <code>cwd</code> / <code>cwd_key</code> 与索引；<b>子目录被拒</b>（<code>repo</code> 开流程 → <code>repo/src</code> 启动 → 409 + <code>code:'workspace-busy'</code> + <code>relation:'ancestor'</code>）；<b>跨项目隔离</b>（<code>repoA</code> 的清理预览看不到 <code>repoB</code> 的行）；<b>只读 home 时明确报错</b>并点名 <code>DSH_FLOWGATE_HOME</code>，不落回项目目录；<code>npm test</code> 与 <code>npm run check</code> 全绿，且测试没有往真实 home 写过东西。</div>
+  <div class='src'>锚点（0.3.14 实测）：<code>lib/store.js:33-35 dataRoot · lib/sqlite-store.js:13 库文件 · lib/sqlite-store.js:29-35 建表 · lib/sqlite-store.js:44-66 saveFlow · lib/sqlite-store.js:68-89 readStoredFlows · lib/sqlite-store.js:108-140 withCleanupDatabase · lib/sqlite-store.js:142-149 cleanupStoredRows / deleteCleanupStoredRow · lib/sqlite-store.js:151-185 审计与凭据归档 · lib/write.js:46 commitFlowChange · lib/hub.js:185-191 hubRootDir · lib/scope.js:163 compareKey · scripts/run-tests.mjs:177 / :184 spawn</code></div>
+  <div class='chk'><input type='checkbox'><span><code>storeRoot()</code> 整机唯一（<code>DSH_FLOWGATE_HOME</code> 可覆盖），<code>hub.js</code> 复用它；<code>cwdKeyOf(cwd) = compareKey(resolve(cwd))</code>；三张表加 <code>cwd</code> / <code>cwd_key</code> 列与索引，<code>saveFlow</code> 同一条 UPSERT 顺带写派生列 <code>live</code></span></div>
+  <div class='chk'><input type='checkbox'><span>存储层签名改成按 cwd 收发，<code>sqlite-store.js</code> 不新增本地 import（分层白名单守得住）；<code>cleanupStoredRows</code> / <code>deleteCleanupStoredRow</code> 加 <code>cwd_key</code> 过滤——这条是<b>硬伤修复</b>，不是重构</span></div>
+  <div class='chk'><input type='checkbox'><span>库目录不可写时抛错点名 <code>DSH_FLOWGATE_HOME</code>，<b>不静默回落到项目目录</b>；<code>scripts/run-tests.mjs</code> 给每个套件注入独立 <code>DSH_FLOWGATE_HOME</code>，不往真实 home 写测试数据</span></div>
+  <div class='chk'><input type='checkbox'><span>三条手验写进验收记录：子目录被拒（<code>relation:'ancestor'</code>）、跨项目清理互不可见、只读 home 时明确报错且不落回项目目录</span></div>
+</div>
+
 <h3>W2b · 同工作区只许一条流程 <span class='tag done'>W2b-1 / W2b-2 已修复 · 0.3.14</span><span class='tag '>1.5 人日</span></h3>
 
 <div class='card' id='W2b'>
@@ -228,18 +280,20 @@ tr:last-child td{border-bottom:none}
     <dt>目标</dt><dd><p>同一片目录（同目录、父目录、子目录，任一种重叠）同一时刻只允许一条活流程。流程之外一切会话完全自由——不是这片目录被谁托管了，而是这片目录里此刻只有一个人在动手。</p></dd>
     <dt>现在</dt><dd><p><code>lib/index.js:589-604</code> 的 <code>start</code> 只按会话拒绝：<code>const existing = this.get(sessionId)</code>，同一会话再开才报错。注释写得明明白白——「目录不能当身份——同一个项目里另开一个会话是正常用法，按目录硬拒只会误伤别人」。<b>那句话在「一条流程 = 一份清单」的前提下是对的</b>：可一旦两条流程同时改这片目录，两份清单各说各的，谁也代表不了它的现状。</p><p><code>lib/index.js:473-486</code> 的 <code>flowsUnder</code> 用的是 <code>compareKey(resolve(cwd))</code> 精确相等，所以子目录里的流程在父目录看来根本不存在，方向的另一半也漏着。</p><p><code>lib/routes.js:424-439</code> 的 <code>action==='start'</code> 分支复写了同一句拒绝文案（<code>:427</code>），改一处不改另一处就会出现两种说法。</p></dd>
     <dt>改哪里</dt><dd><ul><li><b><code>lib/index.js:473-486</code> <code>flowsUnder</code></b>：判定从「精确相等」改成「前缀包含，双向」。写一个小工具 <code>overlaps(a, b)</code>：<code>a === b || b.startsWith(a + sep) || a.startsWith(b + sep)</code>，<code>sep</code> 用 <code>node:path</code> 的 <code>sep</code>，比较前两边都过 <code>compareKey(resolve(...))</code>。<b>不要裸拼 <code>startsWith</code></b>——<code>/repo</code> 会撞上 <code>/repo2</code>。</li><li><b><code>lib/index.js:589-604</code> <code>start</code></b>：会话检查之后加目录检查。找到第一条与 <code>cwd</code> 重叠的活流程就抛错，错误对象带 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code>（对方的 <code>sessionId</code>、标题、阶段、目录、重叠关系）。文案必须同时给出<b>哪条流程</b>和<b>下一步怎么办</b>：「这片目录上已经有一条进行中的流程（标题，S2，目录 …）。同一时刻只允许一条：请先在那个会话里继续或放弃它，或者换一个目录再开始。」</li><li><b>子目录的反向可见性</b>：在父目录启动时，子目录里的流程可能还没被 <code>hydrate</code> 进内存（<code>lib/index.js:489-510</code> 只读当前 cwd）。用 <code>loadFlowsFromDisk(cwd)</code>（<code>lib/store.js:318</code>）沿祖先链逐个扫 <code>dataRoot(祖先)/flows</code>，只看不动（不塞进 <code>this.flows</code>）。</li><li><b><code>lib/routes.js:424-439</code></b>：删掉复写的拒绝文案，把 <code>service.start</code> 抛出的错误原样透出（<code>code</code> 与 <code>blockedBy</code> 一起带出去），界面按 <code>code</code> 渲染，不再各自拼一句话。</li><li><b><code>lib/index.js:572-587</code> <code>workspaceHint</code></b>：<code>neighbors</code> 的语义变成「挡住你的那一条」。字段结构不变，注释与界面文案要说清它有阻断力了，不再是「仅供参考」。</li><li><b>审计</b>：被拒时写一条 <code>flow.start_blocked</code>（W8 登记进 <code>EVENT_TABLE</code>），detail 为 <code>cwd</code> / <code>blockedBy</code> / <code>relation</code>（<code>'same'</code> / <code>'ancestor'</code> / <code>'descendant'</code>）。没有流程对象可挂事件——写成工作区级事件，落进 <code>dataRoot(cwd)</code> 的流水，不要借别人的 flow。</li></ul></dd>
-    <dt>不做</dt><dd><ul><li>不改判定。<code>lib/guard.js</code> 一个字不动：<code>scopeDenial</code> 仍然只认「本会话的流程」，别人的流程管不着你。</li><li>不做目录继承授权。父目录有流程不等于子目录被约束——子目录之所以不能启动，是因为<b>不允许两条同时开</b>，不是因为它的文件被谁批准过。这两件事在代码里必须分开写，否则下一次修改就会把它们混在一起。</li><li>不做「用户级全局索引」。要发现任意位置的流程得靠宿主扫全盘或维护名单，代价是每次启动都要读一份可能过期的清单。<b>本单只覆盖同目录与祖先链</b>，而这两种恰好就是全部可能重叠的情形：两条流程的目录要么同层、要么一者在另一者的祖先链上，不存在第三种。</li><li>不动 <code>lib/gate-hub.js</code>、不动门禁等待；<code>flowgate_start</code> 的 output schema 只新增 <code>blockedBy</code>，不改已有字段。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li>不改判定。<code>lib/guard.js</code> 一个字不动：<code>scopeDenial</code> 仍然只认「本会话的流程」，别人的流程管不着你。</li><li>不做目录继承授权。父目录有流程不等于子目录被约束——子目录之所以不能启动，是因为<b>不允许两条同时开</b>，不是因为它的文件被谁批准过。这两件事在代码里必须分开写，否则下一次修改就会把它们混在一起。</li><li><b>不新建「用户级全局索引文件」。</b>发现重叠目录的流程有两种走法：只读扫目录，或者维护一份名单。<b>W2b-0b 走的是第三条、也是唯一不需要猜的路</b>——整机一个库、按 <code>cwd_key</code> 查，索引就在库里、和流程同一条事务写入。另开一份名单等于引入第二个数据源，手工删掉 <code>.dsh-flowgate/</code> 之后它会撒谎（判据 2 的破口）。</li><li>不动 <code>lib/gate-hub.js</code>、不动门禁等待。<b><code>flowgate_start</code> 的 output schema 不加 <code>blockedBy</code></b>（W2b-2 复查结论）：启动被拒走抛错路径，schema 约束不到错误，加了只是一个永远为空的假字段。</li></ul></dd>
   </dl></div>
   <div class='callout warn'>
-    <p><strong>0.3.13 起拆成三单，逐单递增版本。</strong>这张卡原来的七项一次做完，实际上要同时改判定、界面与冷恢复三处，任何一处出问题都分不清是「闸判错了」还是「界面没跟上」。拆开之后每一单都能单独跑绿、单独回滚：</p>
+    <p><strong>0.3.13 先拆成三单，0.3.15 又给前面垫了两单，逐单递增版本。</strong>这张卡原来的七项一次做完，实际上要同时改判定、界面与冷恢复三处，任何一处出问题都分不清是「闸判错了」还是「界面没跟上」。0.3.15 又发现更底下那层也有问题——流程库跟着项目目录走，子目录根本查不到父目录的流程，于是 W2b-3 想做的事在旧存储上只能靠翻文件夹猜。所以先垫 0a / 0b 两单把存储收干净，W2b-3 才有一件确定的事可做：</p>
     <ul>
+      <li><b>W2b-0a · 删掉 legacy 读取路径</b>（<code>0.3.15</code>，待做）：盘上现在有两套流程数据来源——SQLite 库，外加旧版的 <code>flows/*.json</code> 与 <code>flows.jsonl</code>。后两者的<b>写侧早就死了</b>，只剩读侧还在，于是每次读都要做一次「两份说法不一致」的拼接。<b>那个问题已经不存在了</b>（不会再有两份），拼接层就是纯负担：<code>loadFlowsFromDisk</code> / <code>readEventLog</code> / <code>readCleanupLegacy</code> 与清理路径的 legacy 分支一并删除，约净减 130 行。先删它，是因为 0b 要改的正是这几个函数——在两份数据源之上搬库，会把 legacy 的边界条件一起搬过去。</li>
+      <li><b>W2b-0b · 流程存储整机一库</b>（<code>0.3.15</code>，待做）：库从 <code>&lt;cwd&gt;/.dsh-flowgate/flowgate.sqlite</code> 搬到整机一个 <code>~/&lt;DATA_DIR&gt;/flowgate.sqlite</code>（可用 <code>DSH_FLOWGATE_HOME</code> 覆盖），<code>flows</code> / <code>audit</code> / <code>ward_history</code> 三张表都加 <code>cwd</code> 与 <code>cwd_key</code> 列并按 <code>cwd_key</code> 建索引。<b><code>cwd_key</code> 不是冗余</b>：<code>compareKey</code> 在 Windows 做小写归一，SQL 的 <code>=</code> 是字节比较，不归一的话 <code>D:/Repo</code> 与 <code>d:/repo</code> 查不到彼此，G69 直接失效。顺带修掉一个硬伤——<code>cleanupStoredRows</code> 现在<b>全表扫、无目录过滤</b>，单库之后会删到别的项目头上。不做迁移、不做旧数据导入、不向用户交代旧文件去向：旧文件留在原地，只当它不存在。</li>
       <li><b>W2b-1 · 判定层</b>（<code>0.3.13</code>，已落地）：<code>directoriesOverlap</code> 一族、<code>flowsUnder</code> 换判定、<code>start</code> 抛 <code>workspace-busy</code> + <code>blockedBy</code>、<code>routes</code> 删复写文案、工作区级 <code>flow.start_blocked</code>、<code>G07</code>/<code>G09</code> 改写与 <code>G69</code> 登记。判定对了，界面还没跟上——按钮仍然会给，点了才被拒。</li>
       <li><b>W2b-2 · 可见层</b>（<code>0.3.14</code>，已落地）：<code>workspaceHint</code> 补本会话视角的 <code>blockedBy</code>（自己有活流程时为 <code>null</code>），<code>flowSummary</code> 补 <code>title</code> 与 <code>cwd</code>；界面据此不给「开始需求分析」按钮，<code>blockedReason</code> 多一档说清「谁挡的、在哪个阶段、和我什么关系、下一步怎么办」，提示条按 <code>relation</code> 念出「和你同一个目录 / 在你的上级目录 / 在你的子目录」。<b>复查后决定不给 <code>flowgate_start</code> 的 output schema 加 <code>blockedBy</code></b>：启动被拒走抛错路径，output schema 约束不到错误，加了只是一个永远为空的假字段。「点了才被拒」于是变成「一开始就告诉你为什么不能点」，代价是轮询那 1.5 秒的窗口。</li>
-      <li><b>W2b-3 · 冷恢复</b>（<code>0.3.15</code>，待做）：<code>start</code> 只看内存里已 <code>hydrate</code> 的流程，父目录的流程若还没被读进来就挡不住子目录启动。沿祖先链只读扫 <code>dataRoot(祖先)/flows</code> 补这一段，不塞进 <code>this.flows</code>。反方向（父看子）不扫子树——那要撞 <code>node_modules</code>，不对称写在文案里。</li>
+      <li><b>W2b-3 · 冷恢复</b>（<code>0.3.16</code>，待做）：<code>start</code> 只看内存里已 <code>hydrate</code> 的流程，宿主重启后父目录的流程若还没被读进来就挡不住子目录启动。<b>0b 落地之后这一单会缩水</b>：不再沿祖先链逐层扫目录、逐层 <code>repairFlow</code>，而是按 <code>cwd_key</code> 查一次库里有没有活流程——两个方向一次查全，不再有「子目录查不到父目录」的不对称。</li>
     </ul>
   </div>
   <div class='dod'><b>完成定义：</b>同目录第二条流程启动被拒，错误里带第一条的标题 / 阶段 / 目录与下一步；父目录有流程时子目录启动被拒，子目录有流程时父目录启动也被拒；前一条结束或放弃之后第二条立刻能起来；<b>界面在动手之前就说清楚</b>——有 <code>blockedBy</code> 时不渲染启动入口、提示条念出挡路的是谁与在哪一层；流程之外的会话完全不受影响（<code>npm test</code> 里所有「无流程即放行」的用例照旧通过）。</div>
-  <div class='src'>锚点（0.3.14 实测）：<code>lib/index.js:639-667 start · lib/index.js:477-489 flowsUnder · lib/index.js:492-513 hydrate · lib/index.js:591-618 workspaceHint · lib/index.js:558-573 flowSummary · lib/index.js:627-637 auditStartBlocked · lib/index.js:1124 RELATION_LABEL · lib/index.js:1139-1155 workspaceBusyError · lib/client.js:4357 relationLabel · lib/client.js:4854 blockedBy · lib/routes.js:424-439 启动分支 · lib/scope.js:175-197 directoriesOverlap 一族 · lib/store.js:38 snapshotFile · lib/store.js:318 loadFlowsFromDisk</code></div>
+  <div class='src'>锚点（0.3.14 实测）：<code>lib/index.js:639-667 start · lib/index.js:477-489 flowsUnder · lib/index.js:492-513 hydrate · lib/index.js:591-618 workspaceHint · lib/index.js:558-573 flowSummary · lib/index.js:627-637 auditStartBlocked · lib/index.js:1124 RELATION_LABEL · lib/index.js:1139-1155 workspaceBusyError · lib/client.js:4357 relationLabel · lib/client.js:4854 blockedBy · lib/routes.js:424-439 启动分支 · lib/scope.js:175-197 directoriesOverlap 一族 · lib/store.js:38 snapshotFile · lib/store.js:318 loadFlowsFromDisk（<b>0a 会删掉它</b>） · lib/write.js:46 commitFlowChange 的 saveFlow 调用（<b>0b 要改</b>） · lib/sqlite-store.js:29-35 建表（<b>0b 要加列</b>）</code></div>
   <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>directoriesOverlap</code> / <code>isUnderPath</code> / <code>directoryKeyOf</code> / <code>overlapRelationOf</code> 落地，双向前缀补分隔符，不裸用 <code>startsWith</code></span></div>
   <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>flowsUnder</code> 换用它，每条带 <code>relation</code> 并按同目录 → 上级 → 子目录排序；注释写死「只有界面提示与启动闸两个用途」</span></div>
   <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　<code>start</code> 在会话检查之后做目录检查，抛 <code>code:'workspace-busy'</code> 与 <code>blockedBy</code>；两道闸的码分开（<code>session-busy</code> / <code>workspace-busy</code>）</span></div>
@@ -248,7 +302,7 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span><b>W2b-1</b>　用例：同目录 / 父→子 / 子→父 三种重叠各一条，加「前一条放弃后可启动」与 win32 大小写别名</span></div>
   <div class='chk'><input type='checkbox' checked><span><b>W2b-2</b>　界面读 <code>blockedBy</code> 决定「开始需求分析」按钮给不给（<code>flow || blockedBy</code> 时不给），<code>blockedReason</code> 多一档，提示条按 <code>relation</code> 念出「和你同一个目录 / 在你的上级目录 / 在你的子目录」；<code>flowSummary</code> 补 <code>title</code> 与 <code>cwd</code>。复查后<b>不给 <code>flowgate_start</code> 的 output schema 加 <code>blockedBy</code></b>——启动被拒走抛错路径，schema 约束不到错误</span></div>
   <div class='chk'><input type='checkbox' checked><span><b>W2b-2</b>　<code>workspaceHint</code> 补本会话视角的 <code>blockedBy</code>（自己有活流程时为 <code>null</code>），挑哪一条由服务端按「同目录 → 上级 → 子目录」决定；<code>workspaceBusyError</code> 的 <code>blockedBy</code> 补 <code>label</code> 与之逐字段同形；注释写死「它只决定启动闸，不得参与阶段渲染」</span></div>
-  <div class='chk'><input type='checkbox'><span><b>W2b-3</b>　沿祖先链只读扫 <code>dataRoot(祖先)/flows</code>，冷恢复也能发现父目录的活流程（不塞进 <code>this.flows</code>）；界面同理，父目录那条没读进来时按钮还在，仍靠服务端兜住</span></div>
+  <div class='chk'><input type='checkbox'><span><b>W2b-3</b>　冷恢复也能发现重叠目录的活流程（按 <code>cwd_key</code> 查一次库，两个方向一次查全），扫到的流程不塞进 <code>this.flows</code>；界面同理，那条没读进来时按钮还在，仍靠服务端兜住</span></div>
 </div>
 
 <h3>W4 · 界面「结束托管」 <span class='tag void'>已作废 · 0.3.13</span></h3>
@@ -444,12 +498,20 @@ tr:last-child td{border-bottom:none}
         <td><code>npm test</code> → 37 套全 PASS<br><code>npm run check</code> → 36 模块、170 条依赖、53 编号、861 处 check 契约全部通过<br><code>npm run test:ward</code> → 24 tests / 24 pass / 0 fail</td>
       </tr>
       <tr>
+        <td><b>—</b><br>W2b 拆五段</td>
+        <td><code>0.3.15</code><br>（单子追加，非代码）</td>
+        <td>W2b-3 在原计划里要做「沿祖先链只读扫 <code>dataRoot(祖先)/flows</code>」，可流程库本身是<b>每个项目目录一个</b>（<code>lib/store.js:33-35</code> 的 <code>dataRoot(cwd)</code>、<code>lib/sqlite-store.js:13</code>），子目录打开的是它自己那份空库——父目录那条流程在物理上就不在同一个库里，「扫不到」不是漏扫，是没有可扫的东西。这条路上还有第二个坑：<code>lib/sqlite-store.js:142-144</code> 的 <code>cleanupStoredRows</code> 是全表扫、无目录过滤，今天一个库只装一个项目所以没暴露，搬成整机一库就会删到别的项目头上。既然要动存储，就先把「盘上只有一套数据来源」这件事做掉（旧 <code>flows/*.json</code> 与 <code>flows.jsonl</code> 的读侧仍在，写侧早就死了），否则搬库会把 legacy 的边界条件一起搬过去。</td>
+        <td>本文件（页头 / 总表 / W2b 卡 / 新增 W2b-0a 与 W2b-0b 两卡 / 风险段补第四条 / 页脚 / 两个新模板）</td>
+        <td>与文档同批提交（<code>git log --grep=W2b</code>）</td>
+        <td>文档本身无测试：以「页内不自相矛盾」为验收——9 张有效单 + 4 张作废单；页头「完成 38 / 62」与页内 checkbox 实际总数一致；W2b 卡的 2/5 分段、总表的三行 W2b-0a / 0b / W2b 与页脚「9 张、10.5 人日」三处口径一致</td>
+      </tr>
+      <tr>
         <td><b>—</b><br>口径重写</td>
         <td><code>0.3.13</code></td>
         <td>施工单的主线与用户裁决冲突：原文要的是「流程结束之后凭据继续管着这片目录」，因此排了 W2（判定读凭据）、W4（界面解除）、W6（超时不静默解冻）、W7（冷恢复不覆盖）。用户 2026-12-04 的裁决是「结束了就是结束了」——授权随流程结束释放，流程之外插件完全不介入。这条主线不成立，四张单随之作废。</td>
         <td><code>docs/principles.md</code>（推论二按新口径重写、已知偏离表更新）<br><code>reports/flowgate-工作区托管施工单-2026-12-03.html</code>（页头 / 目标态 / 总表 / W2b / W5 / W8 / W10 / 台账 / 风险 / 页脚 / 模板）</td>
         <td>与文档同批提交（<code>git log --grep=口径</code>）</td>
-        <td>文档本身无测试：以「页内不自相矛盾」为验收——7 张有效单 + 4 张作废单，作废单的徽章、勾选与正文口径一致；W2b / W5 / W8 / W10 四张卡的锚点行号与 0.3.12 实测值对得上</td>
+        <td>文档本身无测试：以「页内不自相矛盾」为验收——当时是 7 张有效单 + 4 张作废单，作废单的徽章、勾选与正文口径一致；W2b / W5 / W8 / W10 四张卡的锚点行号与当时实测值对得上（<b>这条是历史记录，0.3.15 追加两单后有效单已是 9 张</b>）</td>
       </tr>
       <tr>
         <td><b>W2b-1</b><br>判定层</td>
@@ -467,6 +529,16 @@ tr:last-child td{border-bottom:none}
         <td><code>0.3.14</code><br>修复提交与代码同批（<code>git log --grep=W2b-2</code>）</td>
         <td><code>npm test</code> → 37 套全 PASS（<code>client</code> 315 项 / <code>host</code> 513 项）<br><code>npm run check</code> → 36 模块、170 条本地依赖、54 编号、2565 处引用、866 处 check 契约全部通过<br><code>node test/client.test.mjs</code> → 315 项；<code>node test/host.test.mjs</code> → 513 项</td>
       </tr>
+      <tr>
+        <td><b>W2b-0a</b><br>删 legacy 读取路径</td>
+        <td><code>0.3.15</code></td>
+        <td>盘上有两套流程数据来源，读的时候要合并：<code>readSnapshots</code> 先读库、再补一遍 <code>loadFlowsFromDisk</code>（扫 <code>flows/*.json</code>）按 id 去重；<code>readEvents</code> 把 <code>readEventLog(flows.jsonl)</code> 与库里的审计合并；清理路径上还挂着 legacy / alias / blocked 三支。而<b>这两条旧路的写侧早就死了</b>——<code>flowFile()</code> 只剩清理里一处调用，<code>appendFileSync</code> 只剩一个没人用的 import。也就是说那一层「两份说法不一致怎么办」的代码，防守的是一件不会再发生的事；搬库（W2b-0b）之前不先把它拆掉，等于把 legacy 的边界条件一起搬进新库。</td>
+        <td><code>lib/events.js</code>（删 <code>readEventLog</code> 与 <code>readFileSync</code>，<code>summarizeEventLines</code> 升为唯一读取入口）<br><code>lib/snapshot.js</code>（<code>readSnapshots</code> 收成单源）<br><code>lib/store.js</code>（删 <code>flowFile</code> / <code>loadFlowsFromDisk</code> / <code>cleanupFileSignature</code> / <code>readCleanupLegacy</code>、<code>readEvents</code> 单源、<code>cleanupPaths</code> 收窄、<code>scanCleanupSnapshots</code> 与 <code>deleteCleanupSnapshots</code> 去 legacy 分支）<br><code>lib/hub.js</code>（<code>hubSnapshotSignature</code> 不再拼 <code>flows/</code>）<br><code>lib/index.js</code>（<code>sweepDraftsFor</code> 只扫 <code>dataRoot/tmp</code>、清理 catch 段简化、导出面换 <code>summarizeEventLines</code>）<br><code>lib/guard.js</code> / <code>lib/client.js</code>（只改注释与文案里的旧路径说法）<br><code>docs/development.md</code>（读取侧与存储位置两段改写）<br><code>test/events.test.mjs</code>（两条改测行数组）<br><code>test/snapshot.test.mjs</code>（新增 <code>seedStored</code>，三条改写）<br><code>test/host.test.mjs</code>（hub 用例改走库、AC6 往库里种残缺行、G26-2 草稿箱路径）<br><code>package.json</code> / <code>CHANGELOG.md</code> / 本施工单
+        </td>
+        <td><code>0.3.15</code><br>修复提交与代码同批（<code>git log --grep=W2b-0a</code>）</td>
+        <td><code>npm test</code> → 37 套全 PASS（<code>events</code> 8 项 / <code>snapshot</code> 16 项 / <code>host</code> 513 项）<br><code>npm run check</code> → 36 模块、170 条本地依赖、54 编号、2511 calls in 36 files、866 处 check 契约、62 个 active 事件全部有写入点<br>净行数：11 files changed, 177 insertions(+), 319 deletions(-) → <b>净减 142 行</b><br><code>grep</code> 三个函数名已无定义与调用点
+        </td>
+      </tr>
     </table>
   </div>
   <div class='callout'>
@@ -478,6 +550,12 @@ tr:last-child td{border-bottom:none}
     <p><strong>W3 的单点验收：判定仍然一个字没动，但凭据开始有历史。</strong>四种收尾里只有「退回重批」会写解除位，结项 / 放弃 / 超时连一个字节都不写盘——盘上凭据的去留归 W4，不归流程。新增的 <code>ward_history</code> 表让「这个目录以前批过什么」第一次可查：归档写在覆盖之前，失败只记进 <code>flow.wardFailures</code>、绝不阻断新凭据建立（用户 m00278 的裁决），但失败会在 <code>flowgate_status</code> 里念出来。</p>
     <p><strong>这一版刻意不做的两件事：</strong>归档不去重（同一份清单批两次本身就是事实）；<code>lib/ward.js</code> 不碰归档（<code>scripts/verify-layers.mjs</code> 限定它只依赖 <code>provenance / revisions / scope / store</code>，读写器一旦认识判定，就会替判定做决定）。</p>
     <p><strong>0.3.13 复核：解除位不再是判定输入。</strong>「盘上凭据的去留归 W4」这句要改写：W4 已作废，解除授权就是放弃流程，界面那个带确认的放弃按钮（<code>lib/routes.js:591</code>）是唯一入口。<code>released_at</code> 与 <code>release_reason</code> 继续被正确写入，意义变成<b>留档</b>：查得出「上一次批过什么、什么时候作废的」。<code>ward_history</code> 表的价值不变，反而更明确——它是这个目录唯一的历史来源。</p>
+  </div>
+  <div class='callout'>
+    <p><strong>W2b-0a 的单点验收：净减 142 行，行为一个字节没变。</strong>删掉的全是「两份数据源」的拼接：<code>loadFlowsFromDisk</code>、<code>readEventLog</code>、<code>readCleanupLegacy</code> 以及围着它们写的去重、影子盘算与部分成功记账。判定层（<code>lib/guard.js</code>）一行未改，<code>flowsUnder</code> 与 <code>directoriesOverlap</code> 也没动——这一版只回答「数据从哪来」，不回答「算不算数」。</p>
+    <p><strong>保留的两个函数不是兼容层：</strong><code>migrateSnapshot</code> 管的是快照代数（<code>STEPS</code>），<code>summarizeEventLines</code> 管的是给每条记录标 active / retired / unknown。它们以前只服务「文件里读出来的行」，现在谁把行喂进来都行——数据从哪来交给了调用方，它们只回答「这条记录现在还算不算数」。</p>
+    <p><strong>旧文件既不读也不删。</strong>不读是为了让「数据来源只有一套」成立；不删是因为删盘不可逆、与这一单无关、也拿不到任何好处。留在磁盘上的那份就当它不存在——但它<b>不会</b>被自动接管：装了这一版之后，此前只写在 <code>flows/*.json</code> 里的流程不会出现在界面上。这是 W2b-0b「不做迁移」的同一个决定，代价写在明处。</p>
+    <p><strong>测试没有一条被删除或跳过。</strong><code>events</code> 两条改成直接把行数组喂给 <code>summarizeEventLines</code>（能力一点不少）；<code>snapshot</code> 三条改成往库里种同样三份残缺 / 未来版本 / 坏 JSON 的行，「冷恢复只读旧 JSON 和 JSONL」整条反转成「旧格式躺着也不读、不删、不建库」；<code>host</code> 的 hub 计数从 25 改 24、影子读取数从 1 改 0。<b>期望值跟着实现一起改，用例一条没少</b>。</p>
   </div>
   <div class='callout'>
     <p><strong>W2b-1 的单点验收：只动启动闸，不动判定。</strong><code>lib/guard.js</code> 一个字节没改——<code>scopeDenial</code> / <code>targetDenial</code> / <code>scopeCommandMatches</code> 照旧只认「本会话自己的流程」，别人的流程管不着你。G07 没有被推翻，反而被写得更准：<b>身份按会话、条数按目录，两件事分开守</b>。这一版新增的唯一拒绝发生在 <code>start</code> 里，文案只说两件事——挡你的是哪一条、下一步怎么办。</p>
@@ -492,7 +570,7 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <section id='risk'>
-  <h2><span class='num'>5</span>三条必须提前想清楚的事</h2>
+  <h2><span class='num'>5</span>四条必须提前想清楚的事</h2>
   <div class='callout bad'>
     <p><strong>① 流程之外必须一句话都不说。</strong>这是整份施工单唯一不能让步的一条。片区内有活流程时，启动要被挡、写入要按清单核对；片区内没有活流程时，<b>插件连一句提示都不该给</b>——不看目录、不猜意图、不留「这片目录以前批准过什么」的尾巴去影响判定。判断「现在管不管」的唯一依据是<b>这个会话有没有活流程</b>，凭据 <code>.dsh-flowgate/scope.json</code> 只回答「上一次批过什么」，不参与任何判定。写错方向会很安静：一旦让留档影响判定，就回到了 0.3.13 撤掉的那条路上。</p>
   </div>
@@ -500,13 +578,16 @@ tr:last-child td{border-bottom:none}
     <p><strong>② 目录重叠按前缀包含算，双向都算。</strong>W2b 的判据是「两条流程的目录互为祖先或相等」，用路径分隔符拼前缀，不要裸 <code>startsWith</code>（<code>/repo</code> 会撞上 <code>/repo2</code>）。<b>不许把这条读成「授权继承」</b>：父目录有流程，子目录不能启动，理由不是子目录的文件被谁批准过，而是同一时刻只许一个人动手。两件事在代码里必须分开写，否则下一次修改就会把它们混成一体。</p>
   </div>
   <div class='callout warn'>
-    <p><strong>③ 同目录不能并行，是这个方向的全部代价。</strong>以前同一项目里开两个会话各跑一条流程是允许的；现在第二条会被挡下，并告诉你挡它的是哪一条。这不是缺陷，是「一份清单必须能代表这片目录的现状」的前提。<b>如果你的实际用法就是并行两件事</b>，正确的处理是分两个目录（例如 <code>repo</code> 与 <code>repo/feature-x</code> 仍算重叠，但 <code>repo-a</code> 与 <code>repo-b</code> 不算），而不是给「同目录并行」开一个例外。</p>
+    <p><strong>③ 存储位置是这叠工单里唯一不可逆的一步。</strong>W2b-0b 之后，流程数据不再跟着项目目录走：拷贝项目到别的机器不带历史，删掉项目里的 <code>.dsh-flowgate/</code> 也不再等于清空流程。这不是副作用，是这一单的目的——「这片目录有没有别人在跑」必须有一个不随目录消失的答案。代价要提前认下来：<b>整机只有一个库，就只有一个坏了全家都没了的地方</b>（<code>~/&lt;DATA_DIR&gt;/flowgate.sqlite</code>），备份要按这个位置做，而不是按项目做。</p>
+  </div>
+  <div class='callout warn'>
+    <p><strong>④ 同目录不能并行，是这个方向的全部代价。</strong>以前同一项目里开两个会话各跑一条流程是允许的；现在第二条会被挡下，并告诉你挡它的是哪一条。这不是缺陷，是「一份清单必须能代表这片目录的现状」的前提。<b>如果你的实际用法就是并行两件事</b>，正确的处理是分两个目录（例如 <code>repo</code> 与 <code>repo/feature-x</code> 仍算重叠，但 <code>repo-a</code> 与 <code>repo-b</code> 不算），而不是给「同目录并行」开一个例外。</p>
   </div>
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.14</b>（W1、W3 已落地；W2b 拆成三单，<b>W2b-1 判定层</b>与 <b>W2b-2 可见层</b>已落地，W2b-3 冷恢复待做；W2 / W4 / W6 / W7 于 0.3.13 作废）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>7</b> 张有效工单（另有 4 张作废）· 约 <b>7.5</b> 人日。</p>
-  <p>行号是 <b>0.3.12</b> 的实测值（W2b-1 之后 <code>lib/index.js</code> 的 <code>flowsUnder</code> / <code>start</code> 已整体下移约 3 行，<code>lib/scope.js</code> 在 <code>compareKey</code> 之后新增了四个纯函数）。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.15</b>（W1、W3 已落地；W2b 拆成五段，<b>W2b-0a 删 legacy</b>、<b>W2b-1 判定层</b>与 <b>W2b-2 可见层</b>已落地；剩下 <b>W2b-0b 整机一库</b>与顺延到 0.3.16 的 <b>W2b-3 冷恢复</b>；W2 / W4 / W6 / W7 于 0.3.13 作废）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>9</b> 张有效工单（另有 4 张作废）· 约 <b>10.5</b> 人日。</p>
+  <p>行号是 <b>0.3.14</b> 的实测值（W2b-1 之后 <code>lib/index.js</code> 的 <code>flowsUnder</code> / <code>start</code> 已整体下移约 3 行，<code>lib/scope.js</code> 在 <code>compareKey</code> 之后新增了四个纯函数；<b>W2b-0a / 0b 落地后 <code>lib/store.js</code>、<code>lib/snapshot.js</code>、<code>lib/sqlite-store.js</code> 的行号会整体变化，届时以代码为准</b>）。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 
 </div>
@@ -684,14 +765,186 @@ tr:last-child td{border-bottom:none}
 - 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
 - 不引入新依赖，不加兼容旧数据的分支，不改与本工单无关的文件。
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
+</script>
+<script type='text/plain' id='tpl-W2b0a'>
+# 工单 W2b-0a · 删掉 legacy 读取路径（0.3.15）
+
+## 背景
+
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
+
+宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`，存储层在 `lib/store.js` 与 `lib/sqlite-store.js`。
+
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
+
+## 现在的问题
+
+盘上有两套流程数据来源，读的时候要合并：
+
+1. `lib/snapshot.js:105-121` 的 `readSnapshots` 先读 SQLite 库，再补一遍 `loadFlowsFromDisk`（`lib/store.js:348-388`，扫 `<cwd>/.dsh-flowgate/flows/*.json`），按 id 去重——同一个流程两份说法，还得决定信哪份。
+2. `lib/store.js:320-328` 的 `readEvents` 把 `readEventLog(<cwd>/.dsh-flowgate/flows.jsonl)`（`lib/events.js:190-198`）与库里的审计合并。
+3. 清理路径上还有三条 legacy 分支：`lib/store.js:440-465` 的 `readCleanupLegacy`、`:467-529` 的 `scanCleanupSnapshots`（legacy / alias / blocked 三类）、`:542-596` 的 `deleteCleanupSnapshots`（含 unlink 旧文件）。
+
+**这两条来源的写侧早就死了。** `flowFile()` 只在清理里被调用，`appendFileSync` 只剩 `lib/index.js:15` 一个 import、没有任何调用点。也就是说，那一层「两份说法不一致怎么办」的处理，防守的是一个**不会再发生**的情况——它是纯负担，不是兼容性投资。
+
+## 任务
+
+盘上只留一套流程数据来源：旧 JSON 快照与 JSONL 审计不再被读取，围着它们写的拼接逻辑整个删除。**这是一张净减代码的单子**，不是重构。
+
+## 具体改动
+
+1. **删掉三个读函数**：`lib/store.js:348-388` 的 `loadFlowsFromDisk`、`lib/events.js:190-198` 的 `readEventLog`、`lib/store.js:440-465` 的 `readCleanupLegacy`。
+2. **`readSnapshots` 收成单源**（`lib/snapshot.js:105-121`）：直接 `readStoredFlows(cwd, SNAPSHOT_LIMIT, problems).map(migrateSnapshot).filter(Boolean)`。**`migrateSnapshot` 必须保留**——它管的是快照代数（`lib/snapshot.js:44-55` 的 `STEPS`），不是旧文件格式，未来还要用。删了它等于把快照代数的门关死。
+3. **`readEvents` 收成单源**（`lib/store.js:320-328`）：只读库里的审计，然后 `summarizeEventLines`。**`summarizeEventLines` 保留**——它按 `EVENT_TABLE` 给每条记录补 `status` 与 `label`，是能力不是兼容层。
+4. **清理路径**：`scanCleanupSnapshots` 去掉 legacy / alias / blocked 三支，只列本目录库里的行；`deleteCleanupSnapshots` 去掉 unlink 分支。删完之后「清理」只剩一件事——删库里的行。
+5. **边角收干净**：`lib/hub.js:36-46` 的 `hubSnapshotSignature` 不再拼 `flows/` 目录；`lib/index.js:267` 的 `sweepDrafts` 只扫 `tmp`，不再扫 `flows/tmp`；`lib/index.js:3881` 的导出面删掉 `readEventLog`。
+
+## 测试：必须改写，不许删除、不许 skip
+
+- `test/events.test.mjs:77-103` 两条直接测 `readEventLog`：改测 `summarizeEventLines(lines)`——把行数组直接喂进去，能力一点不少。文件不存在那条删掉（那件事不再会发生）。
+- `test/snapshot.test.mjs:80-98`「冷恢复把旧快照升到当前代」：改为往库里种同样三份（legacy / future / broken）。
+- `test/snapshot.test.mjs:179-193`「冷恢复只读旧 JSON 快照和 JSONL 审计」：整条反转成「只读库、不建任何文件」。
+- `test/snapshot.test.mjs:389-426`「清理保留未知格式和未知影子」：反转成「清理只看本目录的库行」。
+- `test/host.test.mjs:3373-3427` 的 hub 用例：全部改走 `insertFixture` 进库，`f_24.json` 影子那条改成「同 id 库行不同的跨目录行不被采用」。
+- `test/host.test.mjs:3908-3929`「AC6 残缺快照冷恢复」：改成往库里塞同样两份残缺 body。
+- `test/host.test.mjs:7362-7367`（G26-1）**不用改**：它断言 `existsSync === false`，删掉 legacy 之后仍然成立。
+- `test/snapshot.test.mjs:11` 的 `dataRoot` 导入与 `:21-25` 的 `flowsDir()` helper 若不再用，一并删除。
+
+## 不要做
+
+- **不删旧文件。** 不读 ≠ 要删。删盘是不可逆操作，与这一单无关。
+- **不做迁移、不做导入、不做水位表**，也不在界面与文档里向用户交代旧文件去向——它留在原地，只当它不存在。
+- **不动 `migrateSnapshot`。**
+- **不改任何判定。** `lib/guard.js` 一个字节不动；`flowsUnder` / `directoriesOverlap` 不动。
+- **不顺手改存储位置。** 那是下一单（W2b-0b）的事。这一单的唯一目标是让「数据来源只有一套」成立。
+
+## 验收
+
+```bash
+node scripts/stamp-revisions.mjs && npm test && npm run check
+```
+
+- `grep` 不到 `loadFlowsFromDisk` / `readEventLog` / `readCleanupLegacy` 的任何调用点与定义。
+- `readSnapshots` 与 `readEvents` 各自只有一条数据来源。
+- 受影响的用例全部改写或反转（不是删除、不是 skip），并在验收记录里逐条列出改成了什么。
+- 记下净减少的行数（`git diff --stat`）。
+
+## 交付
+
+`npm test` 与 `npm run check` 的实际输出、净增删行数、六条受影响用例各自改成了什么。
+
+## 通用纪律
+
+- 改任何 `lib/` 模块之后必须跑 `node scripts/stamp-revisions.mjs`，否则 `npm run check` 会报 `Stale module revisions`。
+- 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
+- 不引入新依赖，不改与本工单无关的文件。
+- 遇到本工单没写到的取舍，停下来问，不要自己决定。
+</script>
+<script type='text/plain' id='tpl-W2b0b'>
+# 工单 W2b-0b · 流程存储整机一库（0.3.15）
+
+## 背景
+
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
+
+宿主侧在 `lib/index.js` 与 `lib/routes.js`，工作台界面在 `lib/client.js`，判定在 `lib/guard.js`，清单条款在 `lib/scope.js`，决策与落盘在 `lib/decisions.js`，存储层在 `lib/store.js` 与 `lib/sqlite-store.js`。
+
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
+
+## 现在的问题
+
+库文件拼在项目目录里：`lib/store.js:33-35` 的 `dataRoot(cwd) = join(cwd, DATA_DIR)`，`lib/sqlite-store.js:13` 再把 `flowgate.sqlite` 拼上去，`lib/write.js:46` 落盘时用**流程自己的 cwd** 当 root。于是每个项目一套库——子目录打开的是它自己那份空库，父目录那条流程在物理上就看不见。这不是漏扫，是没有可扫的东西。
+
+同一个库里也查不了：`flows` 表只有 `id / revision / body`（`lib/sqlite-store.js:29-35`），**没有 cwd 列**，按目录挑只能全表读出来再逐行 `JSON.parse`。
+
+还有一个只在单库之后才会咬人的硬伤：`lib/sqlite-store.js:142-144` 的 `cleanupStoredRows` 是 `SELECT ... FROM main.flows ORDER BY id`——**全表扫、无目录过滤**。今天一个库只装一个项目所以没人发现，搬成整机一库之后，清理会把别的项目的流程一起删掉。
+
+## 任务
+
+流程库搬到整机一个位置，按 `cwd_key` 列做逻辑隔离。「这片目录有没有别人在跑」从翻文件夹变成一条带索引的查询。
+
+## 具体改动
+
+1. **全局根**：`lib/store.js` 新增
+   ```js
+   export function storeRoot() {
+     return process.env.DSH_FLOWGATE_HOME || join(homedir(), DATA_DIR)
+   }
+   export function cwdKeyOf(cwd) {
+     return compareKey(resolve(cwd))
+   }
+   ```
+   `lib/hub.js:185-187` 的 `hubRootDir()` 改为复用它，不要第二处拼路径。
+2. **新 schema，一次定全，不做迁移**：
+   ```sql
+   flows (id PK, revision, cwd, cwd_key, session_id, live, body)
+     + INDEX flows_cwd ON (cwd_key, live)
+   audit (seq PK, cwd, cwd_key, flow_id, body)
+     + INDEX audit_cwd ON (cwd_key, seq)
+   ward_history (seq, cwd, cwd_key, flow_id, digest, kind, frozen_at, released_at, release_reason, at, doc)
+     + INDEX ward_history_cwd ON (cwd_key)
+   ```
+3. **`cwd_key` 不是冗余列。** `lib/scope.js:163` 的 `compareKey` 在 Windows 做小写归一，SQL 的 `=` 是字节比较——不归一的话 `D:/Repo` 与 `d:/repo` 查不到彼此，G69 直接失效。
+4. **`live` 只筛选不裁决。** 派生列，把候选集从全表缩到「这片目录的进行中行」；读回来仍以 `body.finished` / `body.cancelled` 为准。它和 `body` 在同一条 `INSERT ... ON CONFLICT DO UPDATE` 里写，物理上不可能不一致。
+5. **存储层签名改成按 cwd 收发**：
+   - `saveFlow(original, next, records)`
+   - `readStoredFlows(cwd, limit, problems, seen)`
+   - `withCleanupDatabase(write, operation)`
+   - `cleanupStoredRows(db, cwdKey, limit)` ← 硬伤修复
+   - `deleteCleanupStoredRow(db, cwdKey, id, revision)`
+   - `appendStoredAudit(cwd, record)` / `readStoredAudit(cwd)`
+   - `appendWardHistory(row)` / `readWardHistory(cwd)`
+
+   **`sqlite-store.js` 不新增本地 import**——`cwd_key` 由调用方算好传进来。`docs/development.md:648` 的分层白名单由 `scripts/verify-layers.mjs` 守着，加一条 `import './scope.js'` 就是绕开它。
+6. **两处文档要跟着改**：`docs/development.md:530` 写着「流程快照与领域审计存入工作区的 `.dsh-flowgate/flowgate.sqlite`……旧快照与流水保留只读兼容」——两句话在这一单之后都不成立，改成整机一库的位置与「只有一套数据来源」；`:532` 的草稿箱那段写着 `sweepDrafts` 扫 `.dsh-flowgate/flows/tmp`，0a 删掉这条路径之后要把这句一起去掉。
+7. **只搬三张表**：`flows`、`audit`、`ward_history`。`config.json`、`scope.json`、`evidence/` 留在项目目录——它们是工作区事实与归档产物，不是流程数据。
+8. **不可写要明说**：`lib/sqlite-store.js:14` 建目录失败遇 `EACCES` / `EPERM` / `EROFS` / `SQLITE_CANTOPEN` 时抛错并点名 `DSH_FLOWGATE_HOME`：
+   > 无法创建流程库目录 `X`：请检查该目录是否可写，或设置 `DSH_FLOWGATE_HOME` 指向可写目录。
+
+   **不静默回落到项目目录**——数据分两处之后，「这里为什么看不到那条流程」就成了答不上来的问题，撞判据 2。
+9. **测试隔离是硬要求**：`scripts/run-tests.mjs:177` 与 `:184` spawn 子进程时注入 `DSH_FLOWGATE_HOME: join(tmpRoot, basename)`。否则 30 个用 `mkdtemp` 隔离 cwd 的套件会一起写真实 home。文件内已显式设 `DSH_FLOWGATE_HOME` 的（`test/host.test.mjs`、`test/hub-registry.test.mjs`、`test/integration.test.mjs`、`test/subagents.test.mjs`）自己覆盖，harness 的注入作默认值。
+
+## 不要做
+
+- **不做迁移、不导入旧数据、不做水位表。** 旧库留在项目目录，只当它不存在。
+- **不做用户级全局索引文件**（第二个数据源）。手工删掉 `.dsh-flowgate/` 之后索引会撒谎——那正是判据 2 的破口。
+- **不动判定逻辑。** `lib/guard.js` 一个字节不动；`flowsUnder` / `directoriesOverlap` 不动。
+- **不动 `HUB_MEMBER_LIMIT = 50`**，不做「从库中移除工作区」入口——单开一单。
+- **不顺手做 W2b-3。** 搬完库之后冷恢复的写法会变，但那是下一单的事。
+
+## 验收
+
+```bash
+node scripts/stamp-revisions.mjs && npm test && npm run check
+```
+
+三条手验：
+
+1. **子目录被拒**：`repo` 开流程 → `repo/src` 另一会话启动 → 409、`code: 'workspace-busy'`、`relation: 'ancestor'`。
+2. **跨项目隔离**：`repoA` / `repoB` 各一条，`repoA` 的清理预览看不到 `repoB` 的。
+3. **只读 HOME**：`DSH_FLOWGATE_HOME` 指只读目录 → 明确报错点名该变量，**不落到项目目录**。
+
+## 交付
+
+`npm test` 与 `npm run check` 的实际输出、三条手验的实际结果、新 schema 的建表语句、`git diff --stat`。
+
+## 通用纪律
+
+- 改任何 `lib/` 模块之后必须跑 `node scripts/stamp-revisions.mjs`，否则 `npm run check` 会报 `Stale module revisions`。
+- 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
+- 不引入新依赖，不改与本工单无关的文件。
+- 遇到本工单没写到的取舍，停下来问，不要自己决定。
+</script>
 <script type='text/plain' id='tpl-W2b'>
 # 工单 W2b · 同工作区只许一条流程
 
-> **0.3.13 起拆成三单，本模板描述的是全部范围。**
+> **0.3.13 先拆成三单，0.3.15 又给前面垫了两单，本模板描述的是全部范围。**
+> **W2b-0a · 删掉 legacy 读取路径**（`0.3.15`，待做，单独一张卡与模板 `tpl-W2b0a`）：盘上只留一套流程数据来源，`loadFlowsFromDisk` / `readEventLog` / `readCleanupLegacy` 与清理路径的 legacy 分支一并删除。
+> **W2b-0b · 流程存储整机一库**（`0.3.15`，待做，单独一张卡与模板 `tpl-W2b0b`）：库搬到 `~/<DATA_DIR>/flowgate.sqlite`，三张表加 `cwd` / `cwd_key` 与索引，`cleanupStoredRows` 补目录过滤。
 > **W2b-1 · 判定层**（`0.3.13`，已落地）：`lib/scope.js` 的 `directoriesOverlap` 一族、`flowsUnder` 换判定、`start` 抛 `workspace-busy` + `blockedBy`、`routes` 删复写文案、工作区级 `flow.start_blocked`、G07 / G09 改写与 G69 登记。
 > **W2b-2 · 可见层**（`0.3.14`，已落地）：`workspaceHint` 补本会话视角的 `blockedBy`（自己有活流程时为 `null`）、`flowSummary` 补 `title` 与 `cwd`、界面据此不给启动按钮并按 `relation` 说清位置。**`flowgate_start` 的 output schema 不加 `blockedBy`**：启动被拒走抛错路径，schema 约束不到错误。
-> **W2b-3 · 冷恢复**（`0.3.15`，待做）：沿祖先链只读扫 `dataRoot(祖先)/flows`，补「父目录的流程还没 hydrate 时挡不住子目录」这一段。
-> 每一单单独递增版本、单独跑绿、单独提交；下面第三节「具体改动」里的条目按上面三组自行切分。
+> **W2b-3 · 冷恢复**（`0.3.16`，待做）：补「父目录的流程还没 hydrate 时挡不住子目录」这一段。**0b 落地后这一单会缩水**：不再沿祖先链逐层扫目录、逐层 `repairFlow`，而是按 `cwd_key` 查一次库里有没有活流程，两个方向一次查全。
+> 每一单单独递增版本、单独跑绿、单独提交；下面第三节「具体改动」里的条目按上面五组自行切分。**0a / 0b 的完整施工指令在各自那张卡的「复制施工单」里，本模板只保留它们的定位。**
 
 ## 背景
 
@@ -728,7 +981,7 @@ tr:last-child td{border-bottom:none}
 2. **`lib/index.js:589-604` 的 `start`**：会话检查之后加目录检查。找到第一条与 `cwd` 重叠的活流程就抛错：
    - 错误对象带 `code: 'workspace-busy'` 与 `blockedBy`（对方的 `sessionId`、标题、阶段、目录、重叠关系）。
    - 文案必须同时给出**哪条流程**和**下一步怎么办**：「这片目录上已经有一条进行中的流程（标题，S2，目录 …）。同一时刻只允许一条：请先在那个会话里继续或放弃它，或者换一个目录再开始。」
-3. **子目录的反向可见性**：在父目录启动时，子目录里的流程可能还没被 `hydrate` 进内存（`lib/index.js:489-510` 只读当前 cwd）。用 `loadFlowsFromDisk(cwd)`（`lib/store.js:318`）沿祖先链逐个扫 `dataRoot(祖先)/flows`，**只看不动**——不要把扫到的流程塞进 `this.flows`，那会让 `get(sessionId)` 返回别人的流程（G07）。
+3. **子目录的反向可见性**（**W2b-3 的范围，0b 落地后写法已变**）：在父目录启动时，子目录里的流程可能还没被 `hydrate` 进内存（`lib/index.js:489-510` 只读当前 cwd）。**W2b-0b 之后这件事不再靠扫目录**：库是整机的，按 `cwd_key` 查一次就能把两个方向查全，不再有「子目录看不到父目录」的不对称，也不需要 `loadFlowsFromDisk`（它在 W2b-0a 已被删掉）。**只看不动**——不要把查到的流程塞进 `this.flows`，那会让 `get(sessionId)` 返回别人的流程（G07）。
 4. **`lib/routes.js:424-439`**：删掉复写的拒绝文案，把 `service.start` 抛出的错误原样透出（`code` 与 `blockedBy` 一起带出去），界面按 `code` 渲染。
 5. **`lib/index.js:591-618` 的 `workspaceHint`**：**新增** `blockedBy`（本会话没有活流程时取 `flowsUnder` 的第一条，按「同目录 → 上级 → 子目录」已排好序；自己有活流程时为 `null`），`neighbors` 保持只读提示不变——两个字段各管一件事：`neighbors` 回答「这片目录还有谁」，`blockedBy` 回答「所以你能不能开始」。界面读 `blockedBy` 不给启动入口、按 `relation` 说清位置；`flowSummary` 同时补 `title` 与 `cwd`，否则提示条只能说「未命名需求」。
 6. **审计**：被拒时写一条工作区级事件 `flow.start_blocked`，detail 为 `cwd` / `blockedBy` / `relation`（`'same'` / `'ancestor'` / `'descendant'`）。没有流程对象可挂事件——直接写进 `dataRoot(cwd)` 的流水，不要借别人的 `flow`。这一步依赖 W8 先把事件名登记进 `EVENT_TABLE`；如果 W8 还没做，先把事件名写好并留一条 TODO 注释，不要自己往 `EVENT_TABLE` 里加。
@@ -737,14 +990,14 @@ tr:last-child td{border-bottom:none}
 
 - **不改判定**。`lib/guard.js` 一个字不动：`scopeDenial` 仍然只认「本会话的流程」，别人的流程管不着你。
 - **不做目录继承授权**。子目录不能启动的理由是「不许两条同时开」，不是「它的文件被谁批准过」。
-- **不做用户级全局索引**。只覆盖同目录与祖先链——而这两者恰好就是全部可能重叠的情形：两条流程的目录要么同层，要么一者在另一者的祖先链上，不存在第三种。
+- **不新建用户级全局索引文件**。整机一库（`W2b-0b`）之后，索引就在库里、与流程同一条事务写入。另开一份名单等于第二个数据源，删掉 `.dsh-flowgate/` 之后它会撒谎。
 - 不动 `lib/gate-hub.js`、不动门禁等待机制。
 - **不给 `flowgate_start` 的 output schema 加 `blockedBy`**：启动被拒走的是抛错路径，output schema 约束不到错误；Agent 从错误文案里已经读到标题、阶段、目录与下一步。给返回值加一个永远为空的字段，只是多一处假接口。
 
 ## 验收
 
 - 同目录第二条流程启动被拒，错误里带第一条的标题 / 阶段 / 目录与下一步。
-- 父目录有流程时子目录启动被拒；子目录有流程时父目录启动也被拒（冷恢复之后同样）。
+- 父目录有流程时子目录启动被拒；子目录有流程时父目录启动也被拒（**冷恢复之后同样——这一条属于 `W2b-3`，需要 `W2b-0b` 先落地**）。
 - 前一条结束或放弃之后，第二条立刻能起来。
 - 流程之外的会话完全不受影响：`npm test` 里所有「无流程即放行」的用例照旧通过。
 - 新增用例：同目录 / 父→子 / 子→父 三种重叠各一条，加一条「前一条放弃后可启动」。
