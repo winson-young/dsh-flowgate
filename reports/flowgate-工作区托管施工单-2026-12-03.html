@@ -73,12 +73,13 @@ tr:last-child td{border-bottom:none}
   <h1>flowgate 流程边界收口施工单</h1>
   <p>本文件原名「工作区托管改造施工单」。<b>0.3.13 起口径变更</b>：授权仍然按会话走、随流程结束释放，流程之外插件完全不介入。原来的 W2 / W4 / W6 / W7 就此作废，换上一张新单 <b>W2b</b>（同一片工作区只允许一条流程）。作废的卡片保留原文、只打徽章——它们是这个方向为什么被撤掉的证据。</p>
   <p><b>0.3.15 起给 W2b 追加一个前置条件：流程数据要整机一库。</b>「同一片目录只许一条流程」现在卡在一个更基础的问题上——流程库跟着项目目录走，于是「这片有没有别人在跑」只能靠翻文件夹猜，子目录这一半从机制上查不到。为此把 W2b 拆成五段：<b>W2b-0a</b>（删掉 legacy 读取路径）、<b>W2b-0b</b>（整机一库）、W2b-1（判定层，已落地）、W2b-2（可见层，已落地）、W2b-3（冷恢复，顺延）。</p>
+  <p><b>0.3.16 再给 W2b-0b 补一个伴生单：写盘失败不能再静默。</b>0b 让整机共用一个库，多写者从此成为常态；而眼下有 23 处调用点是「先改内存、再去落盘」，落盘失败时内存带着没存上的进度继续跑，重启才发现在哪个点上丢的。0c 因此拆成两段：<b>W2b-0c-1</b>（忙时重试 + 两种错误码 + 暂停原因与 status 可见，行为零变化）、<b>W2b-0c-2</b>（改动搬进候选副本、新建流程先盘后内存、失败即抛错并暂停流程）。</p>
   <div class='meta'>
     <span>基线 <b>0.3.10</b></span>
-    <span>当前 <b>0.3.15</b></span>
+    <span>当前 <b>0.3.16</b></span>
     <span>依据 <b>docs/principles.md（0.3.13 口径）</b></span>
-    <span>工单 <b>9</b>（另有 4 张作废）</span>
-    <span>完成 <b id='overall'>42 / 62</b></span>
+    <span>工单 <b>11</b>（另有 4 张作废）</span>
+    <span>完成 <b id='overall'>46 / 69</b></span>
   </div>
 </header>
 
@@ -120,7 +121,9 @@ tr:last-child td{border-bottom:none}
       <tr><td><b>W1</b></td><td>托管凭据的读写器 <span class='tag done'>已完成 · 0.3.11</span></td><td>给「上一次批过什么」一个可读可写、读不出来按拒绝处理的家（现在只当留档用）</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>W3</b></td><td>冻结与盖章的写侧 <span class='tag done'>已完成 · 0.3.12</span></td><td>批准时写 <code>warded:true</code>；退回重批时给旧凭据盖章归档</td><td>W1</td><td>1.5</td></tr>
       <tr><td><b>W2b-0a</b></td><td>删掉 legacy 读取路径 <span class='tag done'>已完成 · 0.3.15</span></td><td>盘上只留一套流程数据来源：旧 JSON 快照与 JSONL 审计不再被读，拼接逻辑整个删掉（净减约 130 行）</td><td>—</td><td>1</td></tr>
-      <tr><td><b>W2b-0b</b></td><td>流程存储整机一库</td><td>库从「每个项目目录一个」搬到整机一个，按 <code>cwd_key</code> 逻辑隔离；子目录的洞从机制上消失</td><td>W2b-0a</td><td>2</td></tr>
+      <tr><td><b>W2b-0b</b></td><td>流程存储整机一库 <span class='tag done'>已完成 · 0.3.16</span></td><td>库从「每个项目目录一个」搬到整机一个，按 <code>cwd_key</code> 逻辑隔离；子目录的洞从机制上消失</td><td>W2b-0a</td><td>2</td></tr>
+      <tr><td><b>W2b-0c-1</b></td><td>忙时重试与可见性</td><td><code>busy_timeout</code> 提至 1000 并只对 <code>SQLITE_BUSY</code> 重试三次；两种错误码分开；暂停带原因，<code>flowgate_status</code> 补三个告警字段</td><td>W2b-0b</td><td>1</td></tr>
+      <tr><td><b>W2b-0c-2</b></td><td>写盘失败不再静默</td><td>23 处「先改内存」搬进候选副本；新建流程先落盘再进内存；失败抛错并自动暂停，Agent 与用户读到同一句话</td><td>W2b-0c-1</td><td>2.5</td></tr>
       <tr><td><b>W2b</b></td><td>同工作区只许一条流程</td><td>重叠目录（含父子）不许并存两条流程，启动时给出拒绝与下一步</td><td>—</td><td>1.5</td></tr>
       <tr><td><b>W5</b></td><td>status 如实回答</td><td><code>active</code> 不再恒为 true，Agent 与界面读到同一句话</td><td>—</td><td>0.5</td></tr>
       <tr><td><b>W9</b></td><td>放弃与退回分流（E2E-12）</td><td>想重做需求不该误点放弃；误点要能拦住</td><td>—</td><td>1</td></tr>
@@ -129,9 +132,9 @@ tr:last-child td{border-bottom:none}
     </table>
   </div>
   <div class='callout'>
-    <p><strong>推荐顺序：W2b-0a → W2b-0b → W2b-3 → W5 → W10 → W9 → W8。</strong>W2b-1 与 W2b-2 已落地；剩下三段必须按这个次序——<b>0a 先把数据来源收成一套</b>，<b>0b 才有一个确定的地方搬库</b>，搬完之后 W2b-3 的冷恢复从「沿祖先链逐层扫盘」缩成「查一次重叠目录的活流程」。</p>
+    <p><strong>推荐顺序：W2b-0a → W2b-0b → W2b-0c-1 → W2b-0c-2 → W2b-3 → W5 → W10 → W9 → W8。</strong>W2b-1 与 W2b-2 已落地；0a 先把数据来源收成一套，<b>0b 才有一个确定的地方搬库</b>；库搬成整机一个之后，写盘争用才成为日常，<b>0c-1</b> 的重试与错误码才有意义，<b>0c-2</b> 再把「先改内存」的 23 处收干净；最后 W2b-3 的冷恢复从「沿祖先链逐层扫盘」缩成「查一次重叠目录的活流程」。</p>
     <p>W9 与 W2b 系列写入的文件不重叠（前者只碰 <code>cancelTool</code> 与两处文案，后者碰 <code>start</code> / <code>flowsUnder</code> / 存储层），可以同时开。</p>
-    <p>合计约 <b>10.5 人日</b>。W2b-0b 是唯一动存储位置的单子，它绿了之后其余单子才能谈「查得到」。</p>
+    <p>合计约 <b>13</b> 人日（0.3.16 追加 0c 两单后）。W2b-0b 是唯一动存储位置的单子，它绿了之后其余单子才能谈「查得到」；0c 两单是它必然带来的伴生工作，不是新的方向。</p>
   </div>
 </section>
 
@@ -242,16 +245,16 @@ tr:last-child td{border-bottom:none}
   <div class='chk'><input type='checkbox' checked><span>验收：<code>grep</code> 三个函数名无残留、<code>npm test</code> 全 PASS、<code>npm run check</code> 全绿，并记下净减少的行数</span></div>
 </div>
 
-<h3>W2b-0b · 流程存储整机一库 <span class='tag '>2 人日</span></h3>
+<h3>W2b-0b · 流程存储整机一库 <span class='tag done'>已修复 · 0.3.16</span></h3>
 
 <div class='card' id='W2b-0b'>
   <div class='ch'>
     <span class='rid'>W2b-0b</span><span class='rt'>库跟着人走，不跟着目录走</span>
-    <span class='rtags'><span class='tag '>2 人日</span><span class='tag bad'>动存储位置</span><span class='tag ok'>依赖 W2b-0a</span><span class='tag p0'>修硬伤</span></span>
+    <span class='rtags'><span class='tag done'>已修复 · 0.3.16</span><span class='tag bad'>动存储位置</span><span class='tag ok'>依赖 W2b-0a</span><span class='tag p0'>修硬伤</span></span>
     <button class='copybtn' data-src='tpl-W2b0b'>复制施工单</button>
   </div>
   <div class='progress'><div class='bar'><i></i></div></div>
-  <div class='pn'>0 / 4</div>
+  <div class='pn'>4 / 4</div>
   <div class='cb'><dl class='kv'>
     <dt>目标</dt><dd><p>流程库从「每个项目目录一个」搬到<b>整机一个</b>，按 <code>cwd_key</code> 列做逻辑隔离。「这片目录有没有别人在跑」从翻文件夹变成一条带索引的查询——子目录查不到父目录这件事<b>从机制上消失</b>，而不是靠往上翻来补。</p></dd>
     <dt>现在</dt><dd><p>库文件拼在项目目录里：<code>lib/store.js:33-35</code> 的 <code>dataRoot(cwd) = join(cwd, DATA_DIR)</code>，<code>lib/sqlite-store.js:13</code> 再把 <code>flowgate.sqlite</code> 拼上去，<code>lib/write.js:46</code> 落盘时用<b>流程自己的 cwd</b> 当 root。于是每个项目一套库，子目录打开的是它自己那份空库——父目录那条流程在物理上就看不见。</p><p>同一个库里也查不了：<code>flows</code> 表只有 <code>id / revision / body</code>（<code>lib/sqlite-store.js:29-35</code>），<b>没有 cwd 列</b>，按目录挑只能全表读出来再逐行 <code>JSON.parse</code>。</p><p>还有一个只在单库之后才会咬人的硬伤：<code>lib/sqlite-store.js:142-144</code> 的 <code>cleanupStoredRows</code> 是 <code>SELECT ... FROM main.flows ORDER BY id</code>——<b>全表扫、无目录过滤</b>。今天一个库只装一个项目所以没人发现，搬成整机一库之后，清理会把别的项目的流程一起删掉。</p></dd>
@@ -260,12 +263,58 @@ tr:last-child td{border-bottom:none}
   </dl></div>
   <div class='dod'><b>完成定义：</b>库整机只剩一个文件，三张表带 <code>cwd</code> / <code>cwd_key</code> 与索引；<b>子目录被拒</b>（<code>repo</code> 开流程 → <code>repo/src</code> 启动 → 409 + <code>code:'workspace-busy'</code> + <code>relation:'ancestor'</code>）；<b>跨项目隔离</b>（<code>repoA</code> 的清理预览看不到 <code>repoB</code> 的行）；<b>只读 home 时明确报错</b>并点名 <code>DSH_FLOWGATE_HOME</code>，不落回项目目录；<code>npm test</code> 与 <code>npm run check</code> 全绿，且测试没有往真实 home 写过东西。</div>
   <div class='src'>锚点（0.3.14 实测）：<code>lib/store.js:33-35 dataRoot · lib/sqlite-store.js:13 库文件 · lib/sqlite-store.js:29-35 建表 · lib/sqlite-store.js:44-66 saveFlow · lib/sqlite-store.js:68-89 readStoredFlows · lib/sqlite-store.js:108-140 withCleanupDatabase · lib/sqlite-store.js:142-149 cleanupStoredRows / deleteCleanupStoredRow · lib/sqlite-store.js:151-185 审计与凭据归档 · lib/write.js:46 commitFlowChange · lib/hub.js:185-191 hubRootDir · lib/scope.js:163 compareKey · scripts/run-tests.mjs:177 / :184 spawn</code></div>
-  <div class='chk'><input type='checkbox'><span><code>storeRoot()</code> 整机唯一（<code>DSH_FLOWGATE_HOME</code> 可覆盖），<code>hub.js</code> 复用它；<code>cwdKeyOf(cwd) = compareKey(resolve(cwd))</code>；三张表加 <code>cwd</code> / <code>cwd_key</code> 列与索引，<code>saveFlow</code> 同一条 UPSERT 顺带写派生列 <code>live</code></span></div>
-  <div class='chk'><input type='checkbox'><span>存储层签名改成按 cwd 收发，<code>sqlite-store.js</code> 不新增本地 import（分层白名单守得住）；<code>cleanupStoredRows</code> / <code>deleteCleanupStoredRow</code> 加 <code>cwd_key</code> 过滤——这条是<b>硬伤修复</b>，不是重构</span></div>
-  <div class='chk'><input type='checkbox'><span>库目录不可写时抛错点名 <code>DSH_FLOWGATE_HOME</code>，<b>不静默回落到项目目录</b>；<code>scripts/run-tests.mjs</code> 给每个套件注入独立 <code>DSH_FLOWGATE_HOME</code>，不往真实 home 写测试数据</span></div>
-  <div class='chk'><input type='checkbox'><span>三条手验写进验收记录：子目录被拒（<code>relation:'ancestor'</code>）、跨项目清理互不可见、只读 home 时明确报错且不落回项目目录</span></div>
+  <div class='chk'><input type='checkbox' checked><span><code>storeRoot()</code> 整机唯一（<code>DSH_FLOWGATE_HOME</code> 可覆盖），<code>hub.js</code> 复用它；<code>cwdKeyOf(cwd) = compareKey(resolve(cwd))</code>；三张表加 <code>cwd</code> / <code>cwd_key</code> 列与索引，<code>saveFlow</code> 同一条 UPSERT 顺带写派生列 <code>live</code></span></div>
+  <div class='chk'><input type='checkbox' checked><span>存储层签名改成按 cwd 收发，<code>sqlite-store.js</code> 不新增本地 import（分层白名单守得住）；<code>cleanupStoredRows</code> / <code>deleteCleanupStoredRow</code> 加 <code>cwd_key</code> 过滤——这条是<b>硬伤修复</b>，不是重构</span></div>
+  <div class='chk'><input type='checkbox' checked><span>库目录不可写时抛错点名 <code>DSH_FLOWGATE_HOME</code>，<b>不静默回落到项目目录</b>；<code>scripts/run-tests.mjs</code> 给每个套件注入独立 <code>DSH_FLOWGATE_HOME</code>，不往真实 home 写测试数据</span></div>
+  <div class='chk'><input type='checkbox' checked><span>三条手验写进验收记录：子目录被拒（<code>relation:'ancestor'</code>）、跨项目清理互不可见、只读 home 时明确报错且不落回项目目录</span></div>
 </div>
 
+<h3>W2b-0c-1 · 忙时重试与可见性 <span class='tag '>1 人日</span></h3>
+
+<div class='card' id='W2b-0c-1'>
+  <div class='ch'>
+    <span class='rid'>W2b-0c-1</span><span class='rt'>写不进去的时候先等一等，再把话说清</span>
+    <span class='rtags'><span class='tag '>1 人日</span><span class='tag ok'>依赖 W2b-0b</span><span class='tag p3'>行为零变化</span></span>
+    <button class='copybtn' data-src='tpl-W2b-0c-1'>复制施工单</button>
+  </div>
+  <div class='progress'><div class='bar'><i></i></div></div>
+  <div class='pn'>0 / 3</div>
+  <div class='cb'><dl class='kv'>
+    <dt>目标</dt><dd><p>写库<strong>忙</strong>的时候能自己过去；真的过不去时，用户与 Agent 读到同一句话，而不是一句 <code>database is locked</code>。这一单只加通道与可见性，<b>不改任何一笔改动的落盘顺序</b>——那是 0c-2。</p></dd>
+    <dt>现在</dt><dd><ul><li><b>等锁只等 250ms</b>：<code>lib/sqlite-store.js:25</code> 的 <code>PRAGMA busy_timeout=250</code>（清理路径 <code>:122</code>、成员名单 <code>lib/hub.js:284</code> 同值），注释写的是「同步等锁会卡住宿主事件循环」。250ms 连一次正常并发都扛不住，直接抛 <code>SQLITE_BUSY</code>。</li><li><b>两种错分不开</b>：<code>lib/sqlite-store.js:50</code> 的乐观锁失败抛「流程已由另一个宿主更新，请重新载入后再试。」，它和「锁被占」在调用方看到的是同一类。处置正好相反——一个等一下就过去，一个必须重新载入。</li><li><b>暂停不记原因</b>：只有 <code>pausedAt</code> / <code>pauseRevision</code> / <code>resumeHint</code>（<code>lib/index.js:766-768</code>），界面横幅（<code>lib/client.js:5140-5141</code>）与 Agent 的 <code>flowgate_status</code>（<code>lib/index.js:1543</code>）都只能说「恢复后先做：X」。</li><li><b>Agent 看不见告警</b>：<code>viewOf</code> 算了 <code>persistError</code> / <code>persistProblem</code>（<code>lib/index.js:957-961</code>），但 status 的 output schema（<code>lib/index.js:1484</code> 的 required 列表）不收，Agent 读不到（报告 N05）。</li></ul></dd>
+    <dt>改哪里</dt><dd><ul><li><b>之一：等久一点。</b>三处 <code>busy_timeout</code> 一起改 <code>1000</code>（<code>lib/sqlite-store.js:25</code>、<code>:122</code>、<code>lib/hub.js:284</code>）。1000ms 仍在界面轮询周期（<code>POLL_MS = 1500</code>，<code>lib/client.js:34</code>）之内；注释同步改写，说明这个数的依据是「覆盖正常争用，又不让一次真故障把界面挂住两秒以上」。</li><li><b>之二：只重试该重试的。</b><code>lib/sqlite-store.js:44-66</code> 的 <code>saveFlow</code> 外层对 <b>仅 <code>SQLITE_BUSY</code></b> 重试 3 次（间隔 50 / 150 / 300ms，合计约 1.2s 上限），只包 <code>BEGIN IMMEDIATE</code> 那一段——事务还没开，重试重来是安全的。<b>版本不匹配绝不重试</b>：再试还是旧版本，只会把「请重新载入」拖后一秒。</li><li><b>之三：两个码分开。</b>锁占满重试仍失败 → <code>error.code = 'storage-busy'</code>；乐观锁不匹配 → <code>error.code = 'storage-conflict'</code>。文案分别给下一步：前者「稍等再试，或看看是不是另一个宿主卡住了」，后者「重新载入后再改」。</li><li><b>之四：暂停带原因。</b><code>lib/index.js:754-776</code> 的 <code>setPaused</code> 增加 <code>reason</code>（<code>'user'</code> / <code>'storage'</code>），落 <code>flow.pauseReason</code>；<code>pausedSummary</code> 按 reason 分岔——用户主动暂停仍是「恢复后先做：X」，存储失败改成「写盘失败，流程已暂停。先确认存储可用（磁盘空间 / 权限 / 另一个宿主是否卡住），再恢复」。</li><li><b>之五：status 说实话。</b>output schema 补 <code>persistError</code> / <code>persistProblem</code> / <code>pauseReason</code> 三个字段，<code>summary</code> 里在有值时多念一行。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li><b>不动落盘顺序。</b>这一单结束时 <code>lib/index.js:2964</code> 那 23 处「先改内存」原样保留——它们是 0c-2 的全部内容。混在一起做，红了分不清是重试错了还是某处漏改。</li><li><b>不改 <code>commitFlowChange</code> 的语义。</b>它已经是安全的那一个（副本 + 成功才发布），重写它等于把 8 处已正确的调用点重新验一遍。</li><li><b>不改同步 API。</b><code>DatabaseSync</code> 阻塞宿主事件循环是既定事实，改真异步要动四十多处同步调用链。</li><li><b>不动 <code>lib/guard.js</code></b>：暂停位的判定它已经在读了（<code>:340</code> 写工具、<code>:741</code> shell）。</li></ul></dd>
+  </dl></div>
+  <div class='dod'><b>完成定义：</b>写盘成功时行为与 0.3.15 逐条一致（37 套测试不加 skip、不改期望）；人为占住写锁时 <code>saveFlow</code> 能在重试窗口内成过去；版本冲突<b>立刻</b>抛 <code>storage-conflict</code> 且不做第二次尝试；<code>flowgate_status</code> 在 <code>persistError</code> 非空时把原因念进 summary。</div>
+  <div class='src'>锚点（0.3.15 实测，0b 之后行号会变）：<code>lib/sqlite-store.js:25 busy_timeout · :44-66 saveFlow · :50 乐观锁 · :122 清理路径 · lib/hub.js:284 · lib/write.js:37-57 commitFlowChange · lib/index.js:754-776 setPaused · :957-961 persistError · :1484 status required · :1543 pause · lib/client.js:34 POLL_MS · :5140-5141 暂停横幅</code></div>
+  <div class='chk'><input type='checkbox'><span>三处 <code>busy_timeout</code> 改 1000 且注释说明取数依据；<code>saveFlow</code> 只对 <code>SQLITE_BUSY</code> 重试三次（50 / 150 / 300ms），只包 <code>BEGIN IMMEDIATE</code></span></div>
+  <div class='chk'><input type='checkbox'><span><code>storage-busy</code> 与 <code>storage-conflict</code> 两个码分开抛出，各自带下一步文案；版本冲突不重试</span></div>
+  <div class='chk'><input type='checkbox'><span><code>flow.pauseReason</code> 落地（<code>user</code> / <code>storage</code>），<code>pausedSummary</code> 分岔；status output schema 补三个字段并在 summary 里念出来</span></div>
+</div>
+
+<h3>W2b-0c-2 · 写盘失败不再静默 <span class='tag '>2.5 人日</span></h3>
+
+<div class='card' id='W2b-0c-2'>
+  <div class='ch'>
+    <span class='rid'>W2b-0c-2</span><span class='rt'>先落盘，再进内存</span>
+    <span class='rtags'><span class='tag '>2.5 人日</span><span class='tag ok'>依赖 W2b-0c-1</span><span class='tag p0'>动 23 处调用点</span></span>
+    <button class='copybtn' data-src='tpl-W2b-0c-2'>复制施工单</button>
+  </div>
+  <div class='progress'><div class='bar'><i></i></div></div>
+  <div class='pn'>0 / 4</div>
+  <div class='cb'><dl class='kv'>
+    <dt>目标</dt><dd><p>任何一笔改动的顺序都是<strong>先落盘、再进内存</strong>：落不下去时内存退回原样（这次操作等于没发生），流程自动暂停，用户与 Agent 读到同一句「哪一步没存上、为什么、接下来做什么」。</p></dd>
+    <dt>现在</dt><dd><p><b>写入层是对的，调用点是错的。</b><code>lib/write.js:37-57</code> 的 <code>commitFlowChange</code> 已经是先盘后内存：<code>:38</code> 在 <code>structuredClone(flow)</code> 的副本上改、<code>:46</code> 落库、<code>:55</code> 成功才 <code>Object.assign(flow, next)</code>。</p><p>但 40 个 <code>applyChange(</code> 调用点里，<b>23 处在前 8 行内先直接改了 <code>flow</code> 本体</b>。于是 <code>structuredClone</code> 复制的是已经改脏的状态，落盘失败时第 1 步的改动已经生效——「失败等于没发生」在这 23 处不成立。另有 17 处是「先栈上算好、再交给 <code>applyChange</code>」，本身没问题，但失败时同样静默（<code>lib/write.js:64-73</code> 只写 <code>persistError</code>）。</p><p>还有一处顺序确实是反的：<code>lib/index.js:662-665</code> 先 <code>this.flows.set(sessionId, flow)</code> 再 <code>applyChange(...flow_started)</code>。启动写盘失败时内存里有这条流程、盘上没——<code>flowgate_status</code> 说「已启动」，重启后它消失。</p></dd>
+    <dt>改哪里</dt><dd><ul><li><b>之一：23 处搬进候选副本。</b>改 <code>mutate(next, record)</code> 回调里操作 <code>next</code>，不再碰闭包外的 <code>flow</code>。清单（0.3.15 静态扫描，全部命中）：<code>decisions.js:433</code> / <code>:493</code> / <code>:1293</code>；<code>flow.js:146</code> / <code>:161</code> / <code>:205</code>；<code>index.js:346</code> / <code>:506</code> / <code>:2369</code> / <code>:2951</code> / <code>:3117</code> / <code>:3628</code> / <code>:3726</code>；<code>routes.js:505</code> / <code>:722</code> / <code>:750</code> / <code>:794</code> / <code>:850</code> / <code>:874</code> / <code>:880</code>；<code>subagents.js:96</code> / <code>:108</code> / <code>:114</code>。样板照抄 <code>lib/index.js:754-776</code> 的 <code>setPaused</code> 与 <code>lib/decisions.js:777-780</code> 的 <code>commitGateDecision</code>。</li><li><b>之二：启动先盘后内存。</b><code>lib/index.js:662-665</code> 改成 <code>createFlow</code> → <code>commitFlowChange</code>（发 <code>flow_started</code>）→ 成功才 <code>this.flows.set</code>；失败抛错，内存里压根没有这条流程。</li><li><b>之三：<code>applyChange</code> 收窄。</b>改名 <code>applyBestEffort(flow, change, why)</code>，第三参<b>必填</b>并写清「为什么允许丢」。只留给 7 处观测与账：<code>decisions.js:433</code> / <code>:453</code> / <code>:493</code> / <code>:567</code>、<code>index.js:346</code>、<code>index.js:506</code>、<code>subagents.js:114</code>。其中两处必须显式注释防误伤：<code>lib/index.js:506</code> 在 <code>hydrate</code> 里，抛错会让整个工作区起不来；<code>lib/subagents.js:114</code> 在 <code>catch</code> 里，抛错会顶掉原始错误。</li><li><b>之四：失败即抛错并暂停。</b>其余 33 处（A 类进度 + B 类配置，<b>用户已裁决两类都要暂停</b>）在落盘失败时：不发布任何改动 → 再写一次暂停位（<code>reason: 'storage'</code>）→ 抛 <code>error.code = 'storage-failed'</code>，文案带 <code>what</code>（哪一步没存上）与原始 <code>message</code>。暂停位本身也没写成功时，文案必须直说「暂停状态也没能保存，重启后流程会回到未暂停」。</li></ul></dd>
+    <dt>不做</dt><dd><ul><li><b>不做自动重放。</b>写不进去的那次操作不排队等下次——队列会在重启后变成更不可解释的状态。</li><li><b>不改 <code>commitFlowChange</code> 本身。</b>它是正确的，这一单只让调用点配得上它。</li><li><b>不顺手加校验、不加新的配置项</b>，也不把 <code>applyBestEffort</code> 的第三参写成可以省略的默认值。</li><li><b>不动判定层。</b><code>lib/guard.js</code> 一个字节不改。</li></ul></dd>
+  </dl></div>
+  <div class='dod'><b>完成定义：</b>用触发器注入写失败（照 <code>test/n08-persist-cache.test.mjs:79-86</code> 的 <code>block_flow_write</code>）时，23 处调用点<b>全部</b>「等于没发生」——内存与盘逐字段一致，没有一处留下只存在内存里的进度；启动失败时 <code>service.get(sessionId)</code> 为空；A、B 两类失败都落到 <code>storage-failed</code> + <code>pauseReason:'storage'</code>；<code>applyChange</code> 这个名字在 <code>lib/</code> 下不再出现。</div>
+  <div class='src'>锚点（0.3.15 实测，0b 会重排 store / sqlite-store / snapshot 的行号）：<code>lib/write.js:37-57 commitFlowChange · :64-73 applyChange · lib/index.js:662-665 启动顺序 · :754-776 setPaused 样板 · :506 hydrate 内 · lib/decisions.js:777-780 commitGateDecision 样板 · lib/subagents.js:114 catch 内 · test/n08-persist-cache.test.mjs:79-86 写失败注入</code></div>
+  <div class='chk'><input type='checkbox'><span>23 处「先改 <code>flow</code> 本体」搬进 <code>mutate(next, ...)</code> 回调，清单逐条核对，一条不漏</span></div>
+  <div class='chk'><input type='checkbox'><span>启动改成先落盘再 <code>this.flows.set</code>；失败抛错，内存里不留下这条流程</span></div>
+  <div class='chk'><input type='checkbox'><span><code>applyChange</code> 收窄成 <code>applyBestEffort(flow, change, why)</code>，只剩 7 处且第三参必填；<code>index.js:506</code> 与 <code>subagents.js:114</code> 各写一段「为什么这里必须允许丢」</span></div>
+  <div class='chk'><input type='checkbox'><span>33 处失败即抛 <code>storage-failed</code> 并写暂停位（A / B 两类都暂停）；暂停位也写不成功时文案直说「重启后会回到未暂停」</span></div>
+</div>
 <h3>W2b · 同工作区只许一条流程 <span class='tag done'>W2b-1 / W2b-2 已修复 · 0.3.14</span><span class='tag '>1.5 人日</span></h3>
 
 <div class='card' id='W2b'>
@@ -539,6 +588,22 @@ tr:last-child td{border-bottom:none}
         <td><code>npm test</code> → 37 套全 PASS（<code>events</code> 8 项 / <code>snapshot</code> 16 项 / <code>host</code> 513 项）<br><code>npm run check</code> → 36 模块、170 条本地依赖、54 编号、2511 calls in 36 files、866 处 check 契约、62 个 active 事件全部有写入点<br>净行数：11 files changed, 177 insertions(+), 319 deletions(-) → <b>净减 142 行</b><br><code>grep</code> 三个函数名已无定义与调用点
         </td>
       </tr>
+      <tr>
+        <td><b>—</b><br>W2b 再拆两段（0c）</td>
+        <td><code>0.3.16</code><br>（单子追加，非代码）</td>
+        <td>0b 把库搬到整机一个之后，<b>多写者成为常态</b>，而写盘失败现在是静默的：<code>lib/write.js:64-73</code> 的 <code>applyChange</code> 只记 <code>persistError</code> 就返回，40 个调用点里 <b>23 处在前 8 行内先直接改了 <code>flow</code> 本体</b>（静态扫描实测），于是 <code>commitFlowChange</code> 里 <code>structuredClone(flow)</code> 复制的是已经改脏的状态——落盘失败时内存带着没存上的进度继续跑，重启才发现在哪个点丢的（判据 2：状态必须可核）。另有 <code>lib/index.js:662-665</code> 先 <code>this.flows.set</code> 再落盘，启动写盘失败时内存有流程、盘上没。等锁只等 250ms、两种写失败分不开、暂停不记原因、Agent 读不到 <code>persistError</code>（status 的 output schema 不收），四条合起来让「写不进去」变成一件谁都不知道的事。</td>
+        <td>本文件（页头 / 总表两行 / 推荐顺序与合计 / 新增 W2b-0c-1 与 W2b-0c-2 两卡 / 台账 / 页脚 / 两个新模板）</td>
+        <td>与文档同批提交（<code>git log --grep=W2b</code>）</td>
+        <td>文档本身无测试：以「页内不自相矛盾」为验收——11 张有效单 + 4 张作废单；页头「完成 42 / 69」与页内 checkbox 实际总数（69 个，checked 42 个）一致；总表两行 0c、页脚「11 张、13 人日」、两个新模板三处口径一致</td>
+      </tr>
+      <tr>
+        <td><b>—</b><br>W2b-0b 落地</td>
+        <td><code>0.3.16</code></td>
+        <td>流程库从「每个项目目录一个」搬到<b>整机一个</b>：<code>storeRoot() = DSH_FLOWGATE_HOME || ~/.dsh-flowgate</code>，三张表加 <code>cwd</code> / <code>cwd_key</code> 与索引，<code>cleanupStoredRows</code> / <code>deleteCleanupStoredRow</code> 补目录过滤——这条是<b>硬伤修复</b>：单库之后全表扫会把别的项目的流程一起删掉。<code>lib/sqlite-store.js</code> 整份重写且不新增本地 import（<code>DATA_DIR</code> 在本地写一份字面量，注释说明原因）；<code>lib/hub.js</code> 的 <code>hubRootDir()</code> 改为复用 <code>storeRoot()</code>；<code>scripts/run-tests.mjs</code> 与 <code>scripts/node-test.mjs</code> 给每个套件注入独立 <code>DSH_FLOWGATE_HOME</code>，不往真实 home 写测试数据。</td>
+        <td>本文件（页头计数 / 总表 0b 行 / W2b-0b 卡片四勾 / 台账 / 页脚）+ <code>lib/sqlite-store.js</code> / <code>lib/store.js</code> / <code>lib/write.js</code> / <code>lib/snapshot.js</code> / <code>lib/hub.js</code> / <code>scripts/run-tests.mjs</code> / <code>scripts/node-test.mjs</code> / <code>docs/development.md</code> / 11 个测试套件</td>
+        <td>与代码同批提交（<code>git log --grep=W2b-0b</code>）</td>
+        <td><code>npm test</code> → 37 套全 PASS（33.9 s）；<code>npm run check</code> → 36 模块、171 条本地依赖、2518 calls in 36 files。三条手验实测：<b>子目录被拒</b>（<code>repo</code> 开流程 → <code>repo/src</code> 启动 → <code>code:'workspace-busy'</code>）；<b>跨项目隔离</b>（<code>repoA</code> 与 <code>repoB</code> 各取消一条后，各自的清理预览只看到自己那 1 条）；<b>只读 home 明确报错</b>（<code>DSH_FLOWGATE_HOME</code> 指到一个文件上 → 「无法创建流程库目录 … 或设置 DSH_FLOWGATE_HOME 指向可写目录」，且项目目录里没有冒出库）。</td>
+      </tr>
     </table>
   </div>
   <div class='callout'>
@@ -586,8 +651,8 @@ tr:last-child td{border-bottom:none}
 </section>
 
 <div class='foot'>
-  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.15</b>（W1、W3 已落地；W2b 拆成五段，<b>W2b-0a 删 legacy</b>、<b>W2b-1 判定层</b>与 <b>W2b-2 可见层</b>已落地；剩下 <b>W2b-0b 整机一库</b>与顺延到 0.3.16 的 <b>W2b-3 冷恢复</b>；W2 / W4 / W6 / W7 于 0.3.13 作废）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>9</b> 张有效工单（另有 4 张作废）· 约 <b>10.5</b> 人日。</p>
-  <p>行号是 <b>0.3.14</b> 的实测值（W2b-1 之后 <code>lib/index.js</code> 的 <code>flowsUnder</code> / <code>start</code> 已整体下移约 3 行，<code>lib/scope.js</code> 在 <code>compareKey</code> 之后新增了四个纯函数；<b>W2b-0a / 0b 落地后 <code>lib/store.js</code>、<code>lib/snapshot.js</code>、<code>lib/sqlite-store.js</code> 的行号会整体变化，届时以代码为准</b>）。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
+  <p>基准 <b>0.3.10</b> · 当前代码 <b>0.3.16</b>（W1、W3 已落地；W2b 现为六段，<b>W2b-0a 删 legacy</b>、<b>W2b-0b 整机一库</b>、<b>W2b-1 判定层</b>与 <b>W2b-2 可见层</b>已落地；剩下它引出的 <b>W2b-0c-1 忙时重试</b>与 <b>W2b-0c-2 写盘失败不再静默</b>，以及顺延的 <b>W2b-3 冷恢复</b>；W2 / W4 / W6 / W7 于 0.3.13 作废）· 依据 <code>docs/principles.md</code>（0.3.13 口径）· <b>11</b> 张有效工单（另有 4 张作废）· 约 <b>13</b> 人日。</p>
+  <p>行号是 <b>0.3.14</b> 的实测值（W2b-1 之后 <code>lib/index.js</code> 的 <code>flowsUnder</code> / <code>start</code> 已整体下移约 3 行，<code>lib/scope.js</code> 在 <code>compareKey</code> 之后新增了四个纯函数；<b>W2b-0b 落地之后 <code>lib/store.js</code>、<code>lib/snapshot.js</code>、<code>lib/sqlite-store.js</code> 的行号整体变化过，W2b-0c 两卡写的是 0.3.15 的实测值，开工时以代码为准</b>）。报告里与本文件的行号如果对不上，以本文件为准——报告写于改造之前，代码一直在长。</p>
 </div>
 
 </div>
@@ -841,7 +906,7 @@ node scripts/stamp-revisions.mjs && npm test && npm run check
 - 遇到本工单没写到的取舍，停下来问，不要自己决定。
 </script>
 <script type='text/plain' id='tpl-W2b0b'>
-# 工单 W2b-0b · 流程存储整机一库（0.3.15）
+# 工单 W2b-0b · 流程存储整机一库（0.3.16）
 
 ## 背景
 
@@ -927,6 +992,170 @@ node scripts/stamp-revisions.mjs && npm test && npm run check
 ## 交付
 
 `npm test` 与 `npm run check` 的实际输出、三条手验的实际结果、新 schema 的建表语句、`git diff --stat`。
+
+## 通用纪律
+
+- 改任何 `lib/` 模块之后必须跑 `node scripts/stamp-revisions.mjs`，否则 `npm run check` 会报 `Stale module revisions`。
+- 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
+- 不引入新依赖，不改与本工单无关的文件。
+- 遇到本工单没写到的取舍，停下来问，不要自己决定。
+</script>
+<script type='text/plain' id='tpl-W2b-0c-1'>
+# 工单 W2b-0c-1 · 忙时重试与可见性
+
+## 背景
+
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
+
+存储层在 `lib/store.js` 与 `lib/sqlite-store.js`，落盘在 `lib/write.js`，宿主在 `lib/index.js` 与 `lib/routes.js`，界面在 `lib/client.js`。
+
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
+
+## 现在的问题
+
+`W2b-0b` 把库从「每个项目目录一个」搬到整机一个之后，多个项目同时写同一个库会成为常态。而写不进去这件事，现在既不会自己过去，也说不清楚：
+
+1. **等锁只等 250ms**。`lib/sqlite-store.js:25` 的 `PRAGMA busy_timeout=250`（清理路径 `:122`、成员名单 `lib/hub.js:284` 同值），注释写的是「同步等锁会卡住宿主事件循环」。250ms 连一次正常并发都扛不住，直接抛 `SQLITE_BUSY`，Node 报出来是一句 `database is locked`。
+2. **两种写失败分不开**。`lib/sqlite-store.js:50` 的乐观锁失败抛「流程已由另一个宿主更新，请重新载入后再试。」，它和「锁被占」在调用方看到的是同一类。处置正好相反：一个等一下就过去，一个必须重新载入。
+3. **暂停不记原因**。只有 `pausedAt` / `pauseRevision` / `resumeHint`（`lib/index.js:766-768`），界面横幅（`lib/client.js:5140-5141`）与 `flowgate_status`（`lib/index.js:1543`）都只能说「恢复后先做：X」。
+4. **Agent 看不见告警**。`viewOf` 已经算了 `persistError` / `persistProblem`（`lib/index.js:957-961`），但 status 的 output schema（`lib/index.js:1484` 的 required 列表）不收，Agent 读不到，于是它会继续干下去，而用户在看一个不动的按钮。
+
+## 要做什么
+
+### 之一：等久一点
+
+三处 `busy_timeout` 一起改成 `1000`：`lib/sqlite-store.js:25`、`lib/sqlite-store.js:122`、`lib/hub.js:284`。注释同步改写，写清取数依据：1000ms 覆盖正常争用，又不会让一次真故障把界面（`POLL_MS = 1500`，`lib/client.js:34`）挂住两秒以上。
+
+### 之二：只重试该重试的
+
+`lib/sqlite-store.js:44-66` 的 `saveFlow` 外层对 **仅 `SQLITE_BUSY`** 重试 3 次，间隔 50 / 150 / 300ms（合计上限约 1.2 秒）。只包 `BEGIN IMMEDIATE` 那一段：事务还没开，重来是安全的。
+
+**版本不匹配绝不重试**。再试还是旧版本，只会把「请重新载入」拖后一秒。
+
+### 之三：两个码分开
+
+- 锁占满、重试仍失败 → `error.code = 'storage-busy'`，文案给「稍等再试，或看看是不是另一个宿主卡住了」。
+- 乐观锁不匹配 → `error.code = 'storage-conflict'`，文案给「重新载入后再改」。
+
+### 之四：暂停带原因
+
+`lib/index.js:754-776` 的 `setPaused` 增加 `reason`（`'user'` / `'storage'`），落进 `flow.pauseReason`；`pausedSummary` 按 reason 分岔——用户主动暂停仍是「恢复后先做：X」，存储失败改成「写盘失败，流程已暂停。先确认存储可用（磁盘空间 / 权限 / 另一个宿主是否卡住），再恢复」。
+
+### 之五：status 说实话
+
+output schema 补 `persistError` / `persistProblem` / `pauseReason` 三个字段；`summary` 在有值时多念一行。字段已经在 `viewOf` 里算好了，这一单只是让 schema 收下它。
+
+## 不做
+
+- **不动落盘顺序**。这一单结束时，那 23 处「先改内存、再 applyChange」原样保留——它们是 `W2b-0c-2` 的全部内容。混在一起做，红了分不清是重试错了还是某处漏改。
+- **不改 `commitFlowChange` 的语义**。`lib/write.js:37-57` 已经是安全的那一个（副本 + 成功才发布），重写它等于把 8 处已正确的调用点重新验一遍。
+- **不改同步 API**。`DatabaseSync` 阻塞宿主事件循环是既定事实，改真异步要动四十多处同步调用链，不在这一单。
+- **不动 `lib/guard.js`**。暂停位的判定它已经在读了（`:340` 写工具、`:741` shell）。
+- 不改与本工单无关的文件，不引入新依赖。
+
+## 验收
+
+1. `npm test` 与 `npm run check` 全绿，且**没有一条用例被删除或跳过**——写盘成功时行为与 0.3.15 逐条一致（这条最重要：它证明重试只在失败路径上生效）。
+2. 人为占住写锁（另开一个连接 `BEGIN IMMEDIATE` 不放）时，`saveFlow` 能在重试窗口内成过去，不抛错。
+3. 造一次版本冲突：抛出的是 `storage-conflict`，且**只尝试一次**（可以用计数桩验证）。
+4. `flowgate_status` 在 `persistError` 非空时把原因念进 summary；schema 的三个新字段能被读到。
+5. `flowgate_status` 在 `pauseReason === 'storage'` 时念的是存储失败那段话，不是「恢复后先做：X」。
+
+## 交付
+
+`npm test` 与 `npm run check` 的实际输出、四条手验的实际结果（含占锁与版本冲突的复现方式）、`git diff --stat`。
+
+## 通用纪律
+
+- 改任何 `lib/` 模块之后必须跑 `node scripts/stamp-revisions.mjs`，否则 `npm run check` 会报 `Stale module revisions`。
+- 提交信息用中文，写清改了什么、为什么、怎么验的。一次提交只做本工单。
+- 不引入新依赖，不改与本工单无关的文件。
+- 遇到本工单没写到的取舍，停下来问，不要自己决定。
+</script>
+<script type='text/plain' id='tpl-W2b-0c-2'>
+# 工单 W2b-0c-2 · 写盘失败不再静默
+
+## 背景
+
+仓库 `D:/Projects/dsh-flowgate` 是 DeepSeek Harness 的插件 dsh-flowgate：一个把 Agent 改动约束在「用户批准过的范围」里的四阶段流程（S1 需求分析 / S2 开发 / S3 评审 / S4 测试）。Node ESM，无构建步骤，测试入口 `npm test`（`scripts/run-tests.mjs`），全量约 37 套。
+
+落盘在 `lib/write.js`，决策在 `lib/decisions.js`，宿主在 `lib/index.js` 与 `lib/routes.js`，子代理在 `lib/subagents.js`。
+
+这一版的口径只有一条：**授权按会话走，流程结束就释放；流程之外，插件完全不介入。** 本次工单是其中一块，只做它自己那段，不要顺手做别的。
+
+## 现在的问题
+
+**写入层是对的，调用点是错的。**
+
+`lib/write.js:37-57` 的 `commitFlowChange` 已经是「先落盘、再进内存」：`:38` 在 `structuredClone(flow)` 的副本上改、`:46` 落库、`:55` 成功才 `Object.assign(flow, next)`。
+
+但 40 个 `applyChange(` 调用点里，**23 处在前 8 行内先直接改了 `flow` 本体**（静态扫描实测）：
+
+- `decisions.js:433` / `:493` / `:1293`
+- `flow.js:146` / `:161` / `:205`
+- `index.js:346` / `:506` / `:2369` / `:2951` / `:3117` / `:3628` / `:3726`
+- `routes.js:505` / `:722` / `:750` / `:794` / `:850` / `:874` / `:880`
+- `subagents.js:96` / `:108` / `:114`
+
+于是 `structuredClone` 复制的是已经改脏的状态，落盘失败时第 1 步的改动已经生效——「失败等于没发生」在这 23 处不成立。另外 17 处是「先算好、再交给 `applyChange`」，本身没问题，但失败时同样静默（`lib/write.js:64-73` 只写 `persistError` 就返回）。
+
+还有一处顺序确实是反的：`lib/index.js:662-665` 先 `this.flows.set(sessionId, flow)` 再 `applyChange(...flow_started)`。启动写盘失败时内存里有这条流程、盘上没——`flowgate_status` 说「已启动」，重启后它消失。
+
+## 要做什么
+
+### 之一：23 处搬进候选副本
+
+改成在 `mutate(next, record)` 回调里操作 `next`，不再碰闭包外的 `flow`。样板照抄两处已经写对的：`lib/index.js:754-776` 的 `setPaused`，`lib/decisions.js:777-780` 的 `commitGateDecision`。
+
+清单就是上面那 23 行，**逐条核对，一条不漏**。
+
+### 之二：启动先盘后内存
+
+`lib/index.js:662-665` 改成 `createFlow` → `commitFlowChange`（发 `flow_started`）→ 成功才 `this.flows.set`；失败抛错，内存里压根没有这条流程。
+
+### 之三：`applyChange` 收窄
+
+改名 `applyBestEffort(flow, change, why)`，第三参**必填**并写清「为什么允许丢」。只留给 7 处观测与账：
+
+- `decisions.js:433`（门禁阻塞项，界面会重算）
+- `decisions.js:453`（唤醒标记）
+- `decisions.js:493`（自动阻塞项）
+- `decisions.js:567`（门禁被拒的账）
+- `index.js:346`（工具拒绝计数）
+- `index.js:506`（`hydrate` 里的冷恢复修补）
+- `subagents.js:114`（`catch` 里的迟到任务收尾）
+
+其中两处必须显式注释防误伤：`lib/index.js:506` 在 `hydrate` 里，抛错会让整个工作区起不来；`lib/subagents.js:114` 在 `catch` 里，抛错会顶掉原始错误。
+
+### 之四：失败即抛错并暂停
+
+其余 33 处（A 类进度 + B 类配置，**两类都要暂停，这是用户裁决**）在落盘失败时：
+
+1. 不发布任何改动（`commitFlowChange` 本来就没发布，关键是别在外面先改过）；
+2. 再写一次暂停位（`reason: 'storage'`）；
+3. 抛 `error.code = 'storage-failed'`，文案带 `what`（哪一步没存上）与原始 `message`。
+
+暂停位本身也没写成功时，文案必须直说「暂停状态也没能保存，重启后流程会回到未暂停」——否则用户会以为修复是永久的。
+
+## 不做
+
+- **不做自动重放**。写不进去的那次操作不排队等下次——队列会在重启后变成更不可解释的状态。
+- **不改 `commitFlowChange` 本身**。它是正确的，这一单只让调用点配得上它。
+- **不把 `applyBestEffort` 的第三参写成可以省略的默认值**。省略一次，就等于下次又有人静默丢进度。
+- **不动判定层**。`lib/guard.js` 一个字节不改。
+- 不顺手加校验、不加新的配置项，不改与本工单无关的文件。
+
+## 验收
+
+1. 用触发器注入写失败（照 `test/n08-persist-cache.test.mjs:79-86` 的 `block_flow_write`）时，23 处调用点**全部**「等于没发生」：内存与盘逐字段一致，没有一处留下只存在内存里的进度。建议为每一类各写一条用例，而不是抽样。
+2. 启动失败时 `service.get(sessionId)` 为空，`flowgate_status` 说「未启动」。
+3. A、B 两类失败都落到 `storage-failed` + `pauseReason: 'storage'`；界面与 status 念的是同一句话。
+4. `applyChange` 这个名字在 `lib/` 下不再出现（`grep` 验证）。
+5. `npm test` 与 `npm run check` 全绿，没有一条用例被删除或跳过。
+
+## 交付
+
+`npm test` 与 `npm run check` 的实际输出、23 处逐条核对表（哪一处、改成了什么）、注入写失败的复现方式、`git diff --stat`。
 
 ## 通用纪律
 

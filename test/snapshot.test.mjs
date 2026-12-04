@@ -8,9 +8,17 @@ import { FLOW_SNAPSHOT_VERSION, migrateSnapshot, readSnapshots, snapshotVersionO
 import { createFlow, ensureTerminalEvidence, repairFlow } from '../lib/flow.js'
 import { EVENT } from '../lib/events.js'
 import { DATABASE_NAME, saveFlow } from '../lib/sqlite-store.js'
-import { dataRoot, readEvents, recordEvent } from '../lib/store.js'
+import { cwdKeyOf, dataRoot, readEvents, recordEvent, storeRoot } from '../lib/store.js'
 import { commitFlowChange } from '../lib/write.js'
 import { collectContract } from '../scripts/collect-contract.mjs'
+
+// 流程库整机一个：这套用例要断言「库里有什么」，必须独占一个数据目录。
+// 并发跑时 runner 已经注入；单独跑这套时这里补上，免得写进真实 home。
+if (!process.env.DSH_FLOWGATE_HOME) {
+  const home = mkdtempSync(join(tmpdir(), 'flowgate-snapshot-store-'))
+  process.env.DSH_FLOWGATE_HOME = home
+  process.on('exit', () => rmSync(home, { recursive: true, force: true }))
+}
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-snapshot-'))
@@ -26,14 +34,46 @@ const flowsDir = (cwd) => {
 
 // 直接往库里种一行原始 body：坏 JSON、未来版本这类「读得出来但不认识」的状态
 // 只能这样造——saveFlow 写出来的永远是当前代、永远可解析。
+//
+// 建表语句与 lib/sqlite-store.js 同形：这里先建，那边 CREATE TABLE IF NOT EXISTS
+// 就会跳过。两边一旦漂移，saveFlow 的 INSERT 缺列当场红，不会悄悄少写一列。
 function seedStored(cwd, id, body) {
-  const root = dataRoot(cwd)
+  const root = storeRoot()
   mkdirSync(root, { recursive: true })
   const db = new DatabaseSync(join(root, DATABASE_NAME))
   try {
-    db.exec('CREATE TABLE IF NOT EXISTS flows (id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, body TEXT NOT NULL)')
-    db.prepare('INSERT INTO flows(id, revision, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, body=excluded.body')
-      .run(id, 1, body)
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS flows (' +
+      'id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, cwd TEXT NOT NULL, ' +
+      'cwd_key TEXT NOT NULL, session_id TEXT, live INTEGER NOT NULL, body TEXT NOT NULL)',
+    )
+    let sessionId = null
+    let live = 1
+    try {
+      const parsed = JSON.parse(body)
+      sessionId = parsed?.sessionId ?? null
+      live = parsed?.finished === true || parsed?.cancelled === true ? 0 : 1
+    } catch { /* 坏 body 只种行，不从里面取列 */ }
+    db.prepare(
+      'INSERT INTO flows(id, revision, cwd, cwd_key, session_id, live, body) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, cwd=excluded.cwd, cwd_key=excluded.cwd_key, ' +
+      'session_id=excluded.session_id, live=excluded.live, body=excluded.body',
+    ).run(id, 1, cwd, cwdKeyOf(cwd), sessionId, live, body)
+  } finally {
+    db.close()
+  }
+}
+
+/** 这个目录在库里有几行：只读路径不该给任何目录新增行。 */
+function storedRows(cwd) {
+  const file = join(storeRoot(), DATABASE_NAME)
+  if (!existsSync(file)) return 0
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    return db.prepare('SELECT count(*) AS n FROM flows WHERE cwd_key = ?').get(cwdKeyOf(cwd)).n
+  } catch {
+    // 库文件在、表还没建：等价于一行都没有。
+    return 0
   } finally {
     db.close()
   }
@@ -120,7 +160,7 @@ test('落盘时写入当前代数，读回来无需迁移', (t) => {
   assert.equal(out.length, 1)
   assert.equal(out[0].id, flow.id)
   // 直接核对存储内容，避免读侧迁移让漏写版本号的回归蒙混过关。
-  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME), { readOnly: true })
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
   try {
     const row = db.prepare('SELECT body FROM flows WHERE id = ?').get(flow.id)
     assert.equal(JSON.parse(row.body).schemaVersion, FLOW_SNAPSHOT_VERSION)
@@ -208,7 +248,8 @@ test('旧 JSON 快照与 flows.jsonl 不再被读取：写了也不进内存，�
   assert.deepEqual(readEvents(cwd).events, [])
   assert.equal(readFileSync(legacyFile, 'utf8'), legacyBytes)
   assert.equal(readFileSync(auditFile, 'utf8'), auditBytes)
-  assert.equal(existsSync(join(dataRoot(cwd), DATABASE_NAME)), false, '只读路径不建库')
+  assert.equal(existsSync(join(dataRoot(cwd), DATABASE_NAME)), false, '项目目录里不再有库')
+  assert.equal(storedRows(cwd), 0, '只读路径不往库里写这个目录的行')
 })
 
 test('第二条审计写入失败回滚快照和本事务全部事件', (t) => {
@@ -217,7 +258,7 @@ test('第二条审计写入失败回滚快照和本事务全部事件', (t) => {
   // 初始化表后注入失败，确保失败发生在快照和本批第一条审计写入之后。
   const seed = createFlow({ sessionId: 'sess_seed', cwd, title: '已有流程', preset: 'fast', brief: '' })
   assert.equal(commitFlowChange(seed, () => {}).ok, true)
-  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME))
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME))
   try {
     db.exec(`
       CREATE TRIGGER fail_second_audit BEFORE INSERT ON audit
@@ -257,12 +298,12 @@ function cleanupTool(cwd) {
 function seedCleanupFlow(cwd, title, fields = {}) {
   const flow = Object.assign(createFlow({ sessionId: cleanupSession, cwd, title }), fields)
   const event = recordEvent(flow, EVENT.flow_started, { title })
-  saveFlow(dataRoot(cwd), flow, flow, [event])
+  saveFlow(flow, flow, [event])
   return flow
 }
 
 function storedFlowBytes(cwd, flows) {
-  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME), { readOnly: true })
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
   try {
     const read = db.prepare('SELECT length(CAST(body AS BLOB)) AS bytes FROM flows WHERE id = ?')
     return flows.reduce((sum, flow) => sum + read.get(flow.id).bytes, 0)
@@ -345,6 +386,8 @@ test('证据目录不能写入时，确认清理保留快照与审计', async (t
   const terminal = seedCleanupFlow(cwd, '等待保存证据', { finished: true })
   const auditBefore = readEvents(cwd)
   const evidencePath = join(dataRoot(cwd), 'evidence')
+  // 流程库搬出项目目录之后，工作区数据根不会再被写库顺带建出来——这条用例要自己建。
+  mkdirSync(dataRoot(cwd), { recursive: true })
   writeFileSync(evidencePath, '占用证据目录的文件')
   const cleanup = cleanupTool(cwd)
   const preview = await cleanup()
@@ -422,7 +465,7 @@ test('清理只认本目录库里的终态行：读不出来与认不得的行�
   const deleted = await cleanup({ confirmation: preview.confirmation })
   assert.equal(deleted.status, 'deleted', deleted.message)
   assert.equal(deleted.deleted, 1)
-  const db = new DatabaseSync(join(dataRoot(cwd), DATABASE_NAME), { readOnly: true })
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
   try {
     const count = (id) => db.prepare('SELECT count(*) AS n FROM flows WHERE id = ?').get(id).n
     assert.equal(count(known.id), 0, '确认清理后这一行真的没了')

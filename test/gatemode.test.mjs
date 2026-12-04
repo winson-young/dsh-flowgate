@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
-import { dataRoot, readEvents } from '../lib/store.js'
+import { dataRoot, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
 
 // 在当前进程运行真实夹具断言。交件里的 command 用于校验冻结范围的报告契约。
@@ -1007,7 +1007,7 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
       const snapshot = () => readSnapshots(cwd).find(({ id }) => id === start.flowId)
       const before = snapshot()
       const auditBefore = readEvents(cwd).events
-      const db = new DatabaseSync(join(dataRoot(cwd), 'flowgate.sqlite'))
+      const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
       try {
         db.exec("CREATE TRIGGER block_gate_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'gate audit blocked'); END")
         const failed = await host.act('doc', { decision: 'approve' })

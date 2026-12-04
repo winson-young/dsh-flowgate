@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { availableParallelism } from 'node:os'
-import { resolve } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { availableParallelism, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { capture as captureAsync, captureSync } from './capture-child.mjs'
 import { fileURLToPath } from 'node:url'
 
@@ -171,18 +171,43 @@ function judge(suite, child) {
   return { status: 'PASS' }
 }
 
+/**
+ * 流程库是整机一个（~/<DATA_DIR>/flowgate.sqlite），所以每个套件都必须拿到
+ * 自己的 DSH_FLOWGATE_HOME——否则三十来个用 mkdtemp 隔离 cwd 的套件会一起写真实的 home，
+ * 并发跑时还会互相看见对方的流程行。
+ *
+ * 显式带 DSH_FLOWGATE_HOME 的调用方（少数套件自己设）保持原样：注入只是默认值。
+ * 每个套件一个目录，不是整轮一个——并发四路时共用一个库，「库里有 N 行」这类断言会互相踩。
+ */
+function suiteEnvironment(options) {
+  const base = options.env ?? process.env
+  if (base.DSH_FLOWGATE_HOME) return { env: base, home: null }
+  const home = mkdtempSync(join(tmpdir(), 'flowgate-store-'))
+  return { env: { ...base, DSH_FLOWGATE_HOME: home }, home }
+}
+
 function resultFor(suite, options) {
   const args = suiteArgs(suite)
   if (!args) return missingEntry(suite)
-  const child = runCaptured(args, { cwd: options.cwd ?? root, env: options.env ?? process.env })
-  return { ...judge(suite, child), child }
+  const { env, home } = suiteEnvironment(options)
+  try {
+    const child = runCaptured(args, { cwd: options.cwd ?? root, env })
+    return { ...judge(suite, child), child }
+  } finally {
+    if (home) rmSync(home, { recursive: true, force: true })
+  }
 }
 
 async function resultForAsync(suite, options) {
   const args = suiteArgs(suite)
   if (!args) return missingEntry(suite)
-  const child = await runCapturedAsync(args, { cwd: options.cwd ?? root, env: options.env ?? process.env })
-  return { ...judge(suite, child), child }
+  const { env, home } = suiteEnvironment(options)
+  try {
+    const child = await runCapturedAsync(args, { cwd: options.cwd ?? root, env })
+    return { ...judge(suite, child), child }
+  } finally {
+    if (home) rmSync(home, { recursive: true, force: true })
+  }
 }
 
 // 并发度：默认按核数取 2–4 路。实测四件大活（subagents / host / client / integration）

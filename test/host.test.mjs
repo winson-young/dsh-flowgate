@@ -6,22 +6,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '../lib/index.js'
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
-import { appendEvent, readEvents } from '../lib/store.js'
+import { appendEvent, cwdKeyOf, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
 import { DatabaseSync } from 'node:sqlite'
 import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
 
-const databasePath = (cwd) => join(cwd, '.dsh-flowgate', 'flowgate.sqlite')
+// 库是整机一个：位置只由 storeRoot() 决定，不再跟着工作目录走。
+const databasePath = () => join(storeRoot(), 'flowgate.sqlite')
 const storedSnapshot = (cwd, id) => readSnapshots(cwd).find((flow) => flow.id === id)
 
+// 流程库搬出项目目录之后，跑过流程的目录不再「顺带」被建出来——
+// 登记要求目录真实存在，所以夹具自己补一步（登记文件的那条用例传的是文件，靠 catch 放过）。
 async function registerHubWorkspace(host, path) {
+  try { mkdirSync(path, { recursive: true }) } catch { /* 路径已是文件：交给被测逻辑报 400 */ }
   const members = await host.request('/api/flowgate/hub/members', {})
   assert.equal(members.status, 200)
   return host.request('/api/flowgate/hub/add', { path, revision: members.body.revision })
 }
 
-function withTestDatabase(cwd, run) {
-  const db = new DatabaseSync(databasePath(cwd))
+function withTestDatabase(run) {
+  const db = new DatabaseSync(databasePath())
   try {
     return run(db)
   } finally {
@@ -31,7 +35,7 @@ function withTestDatabase(cwd, run) {
 
 function replaceStoredBody(cwd, id, body) {
   const { storageRevision, ...record } = body
-  withTestDatabase(cwd, (db) => {
+  withTestDatabase((db) => {
     assert.equal(db.prepare('UPDATE flows SET body = ? WHERE id = ?').run(JSON.stringify(record), id).changes, 1)
   })
 }
@@ -202,6 +206,14 @@ function makeHost(cwd, sessionId, options = {}) {
   const activate = () => apply({ inject: (_names, cb) => cb(scoped) })
   activate()
   return { tools, routes, handlers, shell, tool, request, guard, delivered, activate }
+}
+
+// 流程库是整机一个（~/<DATA_DIR>/flowgate.sqlite）：这套用例要断言「盘上有什么」，
+// 必须独占一个数据目录，否则会写进真实 home。runner 已注入；单跑这套时这里补上。
+if (!process.env.DSH_FLOWGATE_HOME) {
+  const home = mkdtempSync(join(tmpdir(), 'flowgate-host-store-'))
+  process.env.DSH_FLOWGATE_HOME = home
+  process.on('exit', () => rmSync(home, { recursive: true, force: true }))
 }
 
 const cwd = mkdtempSync(join(tmpdir(), 'flowgate-'))
@@ -2401,17 +2413,12 @@ rmSync(cwd, { recursive: true, force: true })
   await tick()
   // 新实例 = 宿主重启：内存等待器全没了，只剩磁盘上的流程快照。
   const second = makeHost(cwd, 'sess-reboot')
-  const priorHubHome = process.env.DSH_FLOWGATE_HOME
-  process.env.DSH_FLOWGATE_HOME = join(testRoot, 'reboot-hub-home')
-  try {
-    const added = await registerHubWorkspace(second, cwd)
-    assert.equal(added.status, 200)
-    const listed = await second.request('/api/flowgate/hub/flows', { workspaceId: added.body.member.id })
-    assert.ok(listed.body.flows.some((flow) => flow.sessionId === 'sess-reboot' && !flow.finished))
-  } finally {
-    if (priorHubHome === undefined) delete process.env.DSH_FLOWGATE_HOME
-    else process.env.DSH_FLOWGATE_HOME = priorHubHome
-  }
+  // 名单与库现在同一个根：换根等于换机器，流程行会跟着消失。这条用例要的是
+  // 「同一个库、新的宿主进程」，所以根不动——重启由 second 这个新实例表达。
+  const added = await registerHubWorkspace(second, cwd)
+  assert.equal(added.status, 200)
+  const listed = await second.request('/api/flowgate/hub/flows', { workspaceId: added.body.member.id })
+  assert.ok(listed.body.flows.some((flow) => flow.sessionId === 'sess-reboot' && !flow.finished))
   // 不调用任何工具预热：工作台应能从磁盘摘要直接进入完整详情。
   const restored = await second.request('/api/flowgate/state?sessionId=sess-reboot')
   check('宿主重启后直接打开工作台可恢复待批准文档，无需先调用工具', () => {
@@ -3366,7 +3373,9 @@ for (const [kind, reason, expected] of [
   const unlisted = join(root, 'unlisted')
   for (const dir of [ws, empty, unlisted]) mkdirSync(dir)
   const previousHome = process.env.DSH_FLOWGATE_HOME
-  process.env.DSH_FLOWGATE_HOME = join(root, 'home')
+  const hubHome = join(root, 'home')
+  mkdirSync(hubHome, { recursive: true })
+  process.env.DSH_FLOWGATE_HOME = hubHome
   const cx = makeHost(ws, 'hub-new-flow')
   const post = (route, body) => cx.request('/api/flowgate/hub/' + route, body)
   const configFile = join(ws, '.dsh-flowgate', 'config.json')
@@ -3378,10 +3387,17 @@ for (const [kind, reason, expected] of [
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
     stages: Object.fromEntries(['S1', 'S2', 'S3', 'S4'].map((id) => [id, { status: 'done', gate: 'pass' }])),
   })
-  const insertFixture = (flow) => withTestDatabase(ws, (db) => {
-    db.prepare('INSERT INTO flows (id, revision, body) VALUES (?, 1, ?)').run(flow.id, JSON.stringify(flow))
+  const insertFixture = (flow) => withTestDatabase((db) => {
+    db.prepare(
+      'INSERT INTO flows (id, revision, cwd, cwd_key, session_id, live, body) VALUES (?, 1, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, body=excluded.body',
+    ).run(flow.id, flow.cwd ?? ws, cwdKeyOf(flow.cwd ?? ws), flow.sessionId ?? null,
+      flow.finished === true || flow.cancelled === true ? 0 : 1, JSON.stringify(flow))
   })
-  withTestDatabase(ws, (db) => db.exec('CREATE TABLE flows (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, body TEXT NOT NULL)'))
+  withTestDatabase((db) => db.exec(
+    'CREATE TABLE IF NOT EXISTS flows (id TEXT PRIMARY KEY NOT NULL, revision INTEGER NOT NULL, ' +
+    'cwd TEXT NOT NULL, cwd_key TEXT NOT NULL, session_id TEXT, live INTEGER NOT NULL, body TEXT NOT NULL)',
+  ))
   for (let n = 1; n < 25; n++) insertFixture(fixture(n))
   writeFileSync(join(flowsDir, 'f_00.json'), JSON.stringify(fixture(0)))
   const legacyShadow = join(flowsDir, 'f_24.json')
@@ -3469,9 +3485,9 @@ for (const [kind, reason, expected] of [
     })
     insertFixture(fixture(25))
     const pageAfterAdd = await post('flows', { workspaceId })
-    withTestDatabase(ws, (db) => db.prepare('DELETE FROM flows WHERE id = ?').run('f_01'))
+    withTestDatabase((db) => db.prepare('DELETE FROM flows WHERE id = ?').run('f_01'))
     const membersAfterRemove = await post('members', {})
-    withTestDatabase(ws, (db) => db.prepare('UPDATE flows SET body = ? WHERE id = ?').run('{bad', 'f_24'))
+    withTestDatabase((db) => db.prepare('UPDATE flows SET body = ? WHERE id = ?').run('{bad', 'f_24'))
     const pageAfterCorrupt = await post('flows', { workspaceId })
     const readsAfterCorruption = snapshotReads
     const pageAfterCorruptAgain = await post('flows', { workspaceId, page: 2 })
@@ -3622,7 +3638,7 @@ for (const [kind, reason, expected] of [
     await first.tool('flowgate_start', { title: '不能被漏掉的流程', preset: 'fast' })
     const state = (await first.request('/api/flowgate/state?sessionId=read-existing')).body
     const workspaceId = (await registerHubWorkspace(first, ws)).body.member.id
-    const database = databasePath(ws)
+    const database = databasePath()
     for (const [kind, code] of [
       ['数据库文件访问', 'EPERM'],
       ['数据库内容不可读', 'not a database'],
@@ -3910,14 +3926,18 @@ for (const [kind, reason, expected] of [
     // 冷恢复兜底：缺字段、坏字段、无法解析的库行都不能让整个工作台的流程功能崩掉。
     // 数据来源只有库这一处，所以残缺行也只能往库里种——旧 JSON 快照已经不在读取路径上了。
     const brokenId = 'f_broken000001'
-    withTestDatabase(ws, (db) => {
-      const insert = db.prepare('INSERT INTO flows (id, revision, body) VALUES (?, 1, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
-      insert.run(brokenId, JSON.stringify({
+    withTestDatabase((db) => {
+      // 库行必须带 cwd / cwd_key / live：这三列是「按目录取数」的依据，种行时绕不过去。
+      const insert = db.prepare(
+        'INSERT INTO flows (id, revision, cwd, cwd_key, session_id, live, body) VALUES (?, 1, ?, ?, ?, 1, ?) ' +
+        'ON CONFLICT(id) DO UPDATE SET body=excluded.body',
+      )
+      insert.run(brokenId, ws, cwdKeyOf(ws), 'broken-session', JSON.stringify({
         id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
         preset: 'turbo', stage: 'S9', finished: false,
         scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,
       }))
-      insert.run('f_noid', JSON.stringify({ sessionId: 'x' }))
+      insert.run('f_noid', ws, cwdKeyOf(ws), null, JSON.stringify({ sessionId: 'x' }))
     })
     const brokenHost = makeHost(ws, 'broken-session')
     const brokenState = await brokenHost.request('/api/flowgate/state?sessionId=broken-session')
@@ -6736,13 +6756,13 @@ async function startCommandGapHost(ws, sid) {
 }
 
 async function failCommandGapTransaction(cwd, run, operation = 'INSERT ON audit') {
-  withTestDatabase(cwd, (db) => db.exec(
+  withTestDatabase((db) => db.exec(
     `CREATE TRIGGER fail_command_gap BEFORE ${operation} BEGIN SELECT RAISE(ABORT, 'N02 事务失败'); END`,
   ))
   try {
     return await run()
   } finally {
-    withTestDatabase(cwd, (db) => db.exec('DROP TRIGGER fail_command_gap'))
+    withTestDatabase((db) => db.exec('DROP TRIGGER fail_command_gap'))
   }
 }
 
@@ -7102,7 +7122,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.match(status.summary, /数据还在盘上/)
     })
     check('G19 宿主不会因为快照超限就删掉用户数据', () => {
-      const row = withTestDatabase(ws, (db) => db.prepare('SELECT length(body) AS bytes FROM flows WHERE id = ?').get(started.flowId))
+      const row = withTestDatabase((db) => db.prepare('SELECT length(body) AS bytes FROM flows WHERE id = ?').get(started.flowId))
       assert.ok(row.bytes > 8 * 1024 * 1024)
     })
   } finally {
@@ -7405,14 +7425,14 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     const degradedFlow = currentService().get('g26-sweep')
     const auditBefore = readEvents(ws).events
     // 独立审计仍允许降级；需要原子保存的门禁和补录另有事务回滚用例。
-    withTestDatabase(ws, (db) => db.exec(
+    withTestDatabase((db) => db.exec(
       "CREATE TRIGGER fail_standalone_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'G26 审计流水写盘失败'); END",
     ))
     try {
       appendEvent(ws, degradedFlow, 'gate.mode.changed', { mode: 'manual', stage: 'S1' })
       appendEvent(ws, degradedFlow, 'gate.mode.changed', { mode: 'manual', stage: 'S1' })
     } finally {
-      withTestDatabase(ws, (db) => db.exec('DROP TRIGGER fail_standalone_audit'))
+      withTestDatabase((db) => db.exec('DROP TRIGGER fail_standalone_audit'))
     }
     const countAfterFailures = degradedFlow.auditFailures?.count ?? 0
     check('G26-3 独立审计失败逐次记账，只补一条 audit.degraded', () => {
@@ -7452,10 +7472,12 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   try {
     const aligned = makeHost(rootDir, 'g54-aligned')
     const alignedStart = await aligned.tool('flowgate_start', { title: '流程根一致', preset: 'fast' })
-    check('G54-1 start 回显流程根绝对路径，数据落在流程根下', () => {
+    check('G54-1 start 回显流程根绝对路径，流程库落在整机数据目录下', () => {
       assert.equal(alignedStart.cwd, rootDir)
       assert.match(alignedStart.message, /流程根目录：/)
-      assert.ok(existsSync(join(rootDir, '.dsh-flowgate')), 'scope 与证据必须落在流程根下')
+      // 库搬成整机一个之后，启动不再顺带在项目里建数据根；流程数据的落点是 storeRoot()。
+      assert.ok(existsSync(join(storeRoot(), 'flowgate.sqlite')), '流程库必须落在整机数据目录下')
+      assert.equal(existsSync(join(rootDir, '.dsh-flowgate', 'flowgate.sqlite')), false, '项目目录里不再有库')
     })
     const alignedStatus = await aligned.tool('flowgate_status', {})
     check('G54-2 status 念出流程根，一致时不给警告', () => {

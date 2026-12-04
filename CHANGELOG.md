@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.16
+
+- 流程数据不再跟着项目目录走（W2b-0b）。0.3.15 把读侧收成一套，但那一套仍写在每个项目的 `.dsh-flowgate/` 里——于是「这片目录上有没有别人在跑」只能靠翻文件夹猜，子目录这一半从机制上查不到。这一版把库搬到整机一个位置：`storeRoot() = DSH_FLOWGATE_HOME || ~/.dsh-flowgate`，`hub.json` 与 `flowgate.sqlite` 同处一室。
+  - 三张表都补 `cwd` / `cwd_key` / `session_id` 与索引：`flows` 加 `flows_cwd(cwd_key, live)`，`audit` 加 `audit_cwd(cwd_key, seq)`，`ward_history` 加 `ward_history_cwd(cwd_key)`。`cwd_key = compareKey(resolve(cwd))`（Windows 上大小写折叠），逻辑隔离靠它，不靠目录结构。
+  - `live` 做成**真实列**而不是读的时候现算：`finished === true || cancelled === true ? 0 : 1`。它只用来筛候选集、不裁决任何事——裁决仍然读 `body`。做成一列是为了让 `flows_cwd` 这个索引真的能挡住全表扫。
+  - `cleanupStoredRows` / `deleteCleanupStoredRow` 补目录过滤，这是**硬伤修复**：单库之后全表扫会把别的项目的终态流程一起删掉。那个硬伤在「一个库只装一个项目」时看不出来，正是搬库把它照出来的。
+  - `lib/sqlite-store.js` 整份重写，且**不新增任何本地 import**：`scripts/verify-layers.mjs` 的 `ALLOWED_EDGES` 只允许它依赖 `revisions.js`，所以 `DATA_DIR = '.dsh-flowgate'` 在文件里自己写一份字面量，注释写明为什么不从 `store.js` 引。分层白名单不是形式主义——存储层一旦能读配置，它就会开始替判定做决定。
+  - `lib/hub.js` 的 `hubRootDir()` 改为复用 `storeRoot()`，`hubSnapshotSignature()` 不再把 `flows/` 目录拼进签名。名单和流程库挨着放，两处各自算根只会算出两个答案。
+  - 目录不可写时明确报错，**绝不回落项目目录**：`EACCES` / `EPERM` / `EROFS` / `ENOTDIR` / `EEXIST` / `SQLITE_CANTOPEN` 一律转成「无法创建流程库目录 X：请检查该目录是否可写，或设置 DSH_FLOWGATE_HOME 指向可写目录。」回落会让用户以为数据存上了，而它其实散在某个项目里。
+  - `scripts/run-tests.mjs` 与 `scripts/node-test.mjs` 给每个套件注入独立的 `DSH_FLOWGATE_HOME`（`mkdtempSync`，跑完删）：单库之后所有套件共用一个真实 home，测试数据会互相污染，还会往用户自己的 `~/.dsh-flowgate` 里写。
+  - **诚实代价**：整机只有一个库，就只有一个坏了全家都没了的地方，备份要按这个位置做而不是按项目做；旧数据不自动接管，此前散在各项目 `.dsh-flowgate/` 里的流程不会出现在界面上。这是「不做迁移、不做水位表」的同一个决定——现在只有封闭开发阶段的一份数据，为它写一套迁移是把复杂度永久留在代码里。
 ## 0.3.15
 
 - 盘上只留一套流程数据来源（W2b-0a）。库已经把快照与审计都收下了，但读侧还留着两条旧路：`flows/*.json` 一份、`flows.jsonl` 一份，读的时候要和库合并、按 id 去重、再决定信哪一份。**这两条旧路的写侧早就没了**——`flowFile()` 只剩清理里一处调用，`appendFileSync` 只剩一个没人用的 import。也就是说，那一层「两份说法不一致怎么办」的代码，防守的是一件不会再发生的事。这一版把它整个删掉：净减 142 行，行为零变化。

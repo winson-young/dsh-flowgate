@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persist } from '../lib/write.js'
 import { hubFlows } from '../lib/hub.js'
-import { dataRoot } from '../lib/store.js'
+import { storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
 
 // ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@ const hubFinished = (service, cwd, id) => hubFlows(service, cwd).find((item) => 
 
 /** 让已初始化数据库的下一次快照写入失败，同时保留读能力。 */
 function breakWrites(cwd) {
-  const db = new DatabaseSync(join(dataRoot(cwd), 'flowgate.sqlite'))
+  const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
   db.exec("CREATE TRIGGER block_flow_write BEFORE INSERT ON flows BEGIN SELECT RAISE(ABORT, 'flow write blocked'); END")
   return () => {
     db.exec('DROP TRIGGER block_flow_write')

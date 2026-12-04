@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { commandCoveredBy, normalizeCommand, splitCommandChain, stripHarmlessSuffixes } from '../lib/shellchain.js'
 import { normalizeCriteria, scopeReadiness } from '../lib/acceptance.js'
 import { describeScopeCommand } from '../lib/index.js'
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, mkdirSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -155,7 +156,9 @@ function commandFlow(t, commands = []) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const scopeCycle = emptyScopeCycle()
   scopeCycle.draft = { commands }
-  return { id: 'command-supplement', cwd, events: [], stage: 'S2', scopeCycle, scope: { frozen: true, data: { in_scope: { commands } } } }
+  // 流程库是整机一个：id 是主键，同一套夹具里反复用同一个字面量会互相顶掉。
+  // 真实流程的 id 是 UUID，不会撞；这里照那个形状给。
+  return { id: 'command-supplement-' + randomUUID(), cwd, events: [], stage: 'S2', scopeCycle, scope: { frozen: true, data: { in_scope: { commands } } } }
 }
 
 test('shell 拒绝按实际入队结果返回结构化状态', (t) => {

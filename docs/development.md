@@ -355,7 +355,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
   { version, updatedAt, members: [{ path, addedAt }] }
 ```
 
-只存绝对路径与添加时间。任务与规则仍留在各自工作区的 `.dsh-flowgate/`，添加时按需读出展示，**不复制、不改写**——那个工作区里改了规则，面板下次读就跟着变。面板有三态：
+只存绝对路径与添加时间。流程库 `flowgate.sqlite` 就在同一个目录下，所以名单与流程数据共用一处根：换 `DSH_FLOWGATE_HOME` 等于换一台机器的视角，两边一起搬。任务与规则仍留在各自工作区的 `.dsh-flowgate/`，添加时按需读出展示，**不复制、不改写**——那个工作区里改了规则，面板下次读就跟着变。面板有三态：
 
 - **空名单**：读取用户级名单后，显示 **「添加目录…」** 与 **「添加工作区」** 两个入口。
 - **成员列表**：`POST /api/flowgate/hub/members` 只返回工作区摘要（流程总数、进行中 / 待确认计数、规则概况与目录状态），不返回全量 `flows`。
@@ -527,9 +527,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 ## 落盘与审计的收尾：草稿箱、降级记账、按字素截断
 
-流程快照与领域审计存入工作区的 `.dsh-flowgate/flowgate.sqlite`。独立产物仍沿用临时文件和原子改名。旧版的 `flows/*.json` 快照与 `flows.jsonl` 审计已经不在读取路径上——插件既不读也不删，留在磁盘上等用户自己决定。
+流程快照、领域审计与凭据历史存入**整机一个库** `<DSH_FLOWGATE_HOME | ~/.dsh-flowgate>/flowgate.sqlite`，与工作台名单 `hub.json` 同目录；表里带 `cwd_key` 列做逻辑隔离，读、清理、审计回读都按它过滤。库跟着人走、不跟着目录走，是因为「这片目录有没有别人在跑」必须有一个不随目录分裂的答案：库跟着目录时，子目录打开的是它自己那份空库，父目录那条流程在物理上就看不见。工作区目录里的 `.dsh-flowgate/` 仍然存在，但只放工作区事实——`config.json`、`scope.json`、`evidence/`、`ward.json`、`tmp/`。独立产物仍沿用临时文件和原子改名。旧版的 `flows/*.json` 快照与 `flows.jsonl` 审计已经不在读取路径上——插件既不读也不删，留在磁盘上等用户自己决定；项目目录里的旧库同理，不迁移、不接管。
 
-- **草稿箱**：临时文件不再与正式文件挤在同一个目录，而是落到 `<目录>/tmp/` 下，名字是 `<文件名>.<pid>-<uuid8>.draft`。`writeJsonAtomic` 用 `try/finally` 包住「写 + 改名」，无论成败都删草稿——正常路径下草稿连一毫秒都活不到。真正需要兜底的是崩溃：`sweepDrafts(dir)` 在加载流程时扫一遍 `.dsh-flowgate/tmp` 与 `.dsh-flowgate/flows/tmp`，删掉 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的草稿，清理结果记进 `draftSweeps` 并出现在 `flowgate_status` 的 `staleDrafts` 与工作台横幅里。留一小时而不是立刻清，是因为目录里可能同时有别的进程正在写的草稿；同盘 rename 仍然原子，换个目录不改变这一点。
+- **草稿箱**：临时文件不再与正式文件挤在同一个目录，而是落到 `<目录>/tmp/` 下，名字是 `<文件名>.<pid>-<uuid8>.draft`。`writeJsonAtomic` 用 `try/finally` 包住「写 + 改名」，无论成败都删草稿——正常路径下草稿连一毫秒都活不到。真正需要兜底的是崩溃：`sweepDrafts(dir)` 在加载流程时扫一遍工作区的 `.dsh-flowgate/tmp`，删掉 mtime 超过一小时（`TMP_DRAFT_TTL_MS`）的草稿，清理结果记进 `draftSweeps` 并出现在 `flowgate_status` 的 `staleDrafts` 与工作台横幅里。留一小时而不是立刻清，是因为目录里可能同时有别的进程正在写的草稿；同盘 rename 仍然原子，换个目录不改变这一点。
 - **审计失败处理**：门禁和追问的状态、回执与领域事件在同一事务中提交。写入失败时，事务回滚，调用方收到失败并可重试。独立的观察性审计仍通过 `appendEvent` 追加。后者写入失败时，由 `noteAuditFailure(flow, error)` 记录次数与最近一次失败，供状态摘要和工作台显示。
 - **按字素截断**：`lib/text.js` 提供 `graphemes(value)`、`graphemeLength(value)`、`clipGraphemes(value, limit)`（返回 `{ text, truncated, kept, total }`），底层是 `Intl.Segmenter(undefined, { granularity: 'grapheme' })`，环境不支持时退回 `Array.from`。用字素而不是码点，是因为家庭 emoji（`👨‍👩‍👧‍👦`）由七个码点、四个表情加连接符组成，`Array.from` 会把它切成十片；用码元（`String.prototype.slice`）则可能切在代理对中间，产出半个字符。截断的单位是「用户眼里的一格」。`sanitizeTitle`、`clampText`、`clampProof`、工作台的 `deriveTitle` 都走这条路；机器标识符（`randomUUID().slice(0, 8)`）不在此列，它只需要稳定唯一，不需要好看。
 - **上限单一来源**：`lib/limits.js` 导出 `MAX_INPUT_CHARS`（20000）与 `MAX_TITLE_CHARS`（24），宿主与 `lib/requirements.js` 从这里取；报错文案由常量插值生成（「需求描述最多 20000 个字符，当前 20001 个。」），改上限不会再出现文案与判定打架。工作台是独立产物、不能 import 宿主模块，所以 `lib/client.js` 各自留一份常量——这是唯一允许的重复，`test/text.test.mjs` 会读两份源码比对，改一边忘另一边当场红。超限判定也按字素算：一个家庭 emoji 记 1 个字符，不记 11 个。
