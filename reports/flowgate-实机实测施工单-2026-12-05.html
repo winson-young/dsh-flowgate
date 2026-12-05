@@ -88,17 +88,17 @@ tr:last-child td{border-bottom:0}
 <div class="wrap">
 
 <header class="hero">
-  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 8 张工单</h1>
+  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 9 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R9 是实测之后按界面复核追加的，行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
     <span>基线 <b>0.3.20</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
-    <span>工单 <b>8</b></span>
+    <span>工单 <b>9</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">4 / 28</b></span>
+    <span>完成 <b id="overall">4 / 33</b></span>
   </div>
 </header>
 
@@ -467,6 +467,46 @@ tr:last-child td{border-bottom:0}
     <label class="chk"><input type="checkbox" data-k="R8"><span>确认「未知归属」的严格化不会误伤普通用户会话（普通会话没有父流程，本来就不该被约束）</span></label>
   </div>
 
+  <div class="card" id="R9">
+    <div class="ch">
+      <span class="rid">R9</span>
+      <span class="rt">门禁按钮只留决策，不留状态排列</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">3 人日</span><span class="tag">待落地</span></span>
+      <button class="copybtn" data-src="tpl-R9">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 5</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>一个门禁上常驻的按钮数等于这个门禁真正不同的后果数。同一后果的多种记账（干净通过 / 带着建议通过 / 带着未核实带风险通过）合并成一个推进按钮，由系统按事实决定写哪种账，并在按钮正下方常驻一行「这次继续意味着」把判断摊开给用户核对。S1 的「跳过评审」从界面与服务端一起删除。</dd>
+      <dt>现在</dt><dd>S3 出口对同一个位置、同一个后果（都进 S4）给了三个文案（<code>lib/client.js:2114-2121</code> 的 <code>reviewExitOf</code>：<code>带风险进入测试</code> / <code>接受 N 条建议并进入测试</code> / <code>通过评审，进入测试</code>），用户从近义词里挑一个，挑错的那次静默改掉账本。全仓 <code>h(Btn,</code> 共 85 处，门禁主线约 20–24 个可点按钮。S1 另有「跳过评审，直接开发」（<code>lib/client.js:2090-2091</code>），它的后果与批准完全相同（照样跑体检、照样冻结 scope、照样进 S2），唯一差别是快照上记 <code>scope_frozen_without_doc_approval: true</code>（<code>lib/decisions.js:789</code>）——一步没省，只是让「这个范围被人看过」不留痕迹。</dd>
+      <dt>改哪里</dt><dd>① <code>lib/client.js:2114-2121</code> <code>reviewExitOf</code> 改 <code>continueDecisionOf</code>：pass 与 acceptAdvisories 共用文案、acceptRisk 保留「带风险进入测试」；② 新增 <code>continueConsequence(view, chosen)</code> 生成按钮下常驻的一行；③ S3（<code>lib/client.js:3938-3993</code>）删「跳过评审，直接测试」、把「请评审补证据后重提」收进「退回开发修复」的展开区；④ S4（<code>:3996-4045</code>）同形；⑤ S1（<code>:2062-2112</code>）删 skip 主按钮与 <code>pendingDecision</code> 分支；⑥ 服务端只删 S1 的 skip：<code>lib/decisions.js:41</code>（<code>WAKE_DECISIONS.doc</code>）、<code>lib/routes.js:572</code>、<code>lib/routes.js:317</code>。</dd>
+      <dt>不做</dt><dd>不动 S3/S4 的 decision 枚举（<code>pass</code>/<code>skip</code>/<code>back</code>/<code>accept-advisories</code>/<code>accept-risk</code> 全部保留，HTTP 层仍接受，只是界面不再给入口）；不改 <code>gateBlockers</code> 判据；不动 auto 档在 S1 的自动批准（那是用户点过的开关 + 外部事实判据）；不删 <code>flowgate_wait</code>。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li><code>doc</code> 动作传 <code>decision: skip</code> 返回 400，文案点明只接受 <code>approve</code> / <code>revise</code>，且 <code>view.scope.frozen === false</code>。</li>
+        <li>S1 渲染的按钮恰好三个：<code>批准并冻结 scope</code> / <code>修改需求</code> / <code>放弃这次流程</code>；「跳过评审，直接开发」在任何阶段都不出现。</li>
+        <li>S3、S4 主行常驻按钮各为 2（推进 + 退回）；「请评审补证据后重提」在退回的展开区里，「回到需求分析调整 scope」仍在 <code>更多操作</code> 里。</li>
+        <li>每个推进按钮正下方有「这次继续意味着」一行，数字与 <code>view</code> 计数一致；S3 干净 → 发 <code>pass</code>、有建议 → 发 <code>accept-advisories</code>（两者同文案）、有未核实 → 按钮变「带风险进入测试」发 <code>accept-risk</code>。</li>
+        <li><code>npm test</code> 与 <code>npm run check</code> 全绿；施工单页头完成数、卡片徽章、落地台账同步。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/client.js:2114-2121</code> <code>reviewExitOf</code></li>
+        <li><code>lib/client.js:2062-2112</code> S1 <code>DocGate</code>；<code>:3938-3993</code> S3 门禁；<code>:3996-4045</code> S4 门禁</li>
+        <li><code>lib/decisions.js:41</code> <code>WAKE_DECISIONS.doc</code>；<code>:1855-1917</code> <code>decideDoc</code> 的 skip 分支</li>
+        <li><code>lib/routes.js:572</code> decision 白名单；<code>:317</code> 回执文案</li>
+        <li><code>docs/principles.md</code>「按钮的数量等于决策的数量」</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R9"><span>先确认 <code>reviewExitOf</code> 的三个分支严格互斥（<code>lib/flow.js:908-916</code> 与 <code>:976-978</code>），否则合并后会漏掉一种账</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9"><span>删 S1 skip 前，列出 <code>scope_frozen_without_doc_approval</code> 的全部读取点，确认老流程仍能显示「未经文档批准」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9"><span>「这次继续意味着」的数字直接从 <code>view</code> 取，不在前端二次计算；取不到时整行不渲染而不是显示 0</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9"><span>S3/S4 的重提块收进退回展开区后，键盘与读屏顺序仍以「推进 / 退回」为主干</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+  </div>
+
   <h2><span class="num">4</span>修复台账</h2>
   <p class="lead">实测过的 19 个场景，按结论归档。标「已排除」的两条不是缺陷，留着是为了下次不用重跑。</p>
   <div class="tablewrap">
@@ -520,16 +560,16 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.20（R1 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.20（R1 已落地；R9 已入单、待 0.3.21 落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
 
 <script>
 (function () {
-  // v2：R1 已落地并把 4 个勾选写进 HTML 作为默认值。沿用 v1 的键名会让浏览器里旧的全 0 缓存
-  // 把默认值盖回去，页头显示 4 / 28、卡片却显示 0 / 4。换一代键名，旧缓存自然作废。
-  var KEY = 'flowgate-live-workorders-v2'
+  // v3：新增 R9 卡片（5 个勾选，总数 28 → 33），R1 的 4 个勾选仍作为 HTML 默认值。沿用 v2 的键名会让
+  // 浏览器里长度 28 的旧缓存与新勾选框数对不上而被整体忽略。换一代键名，旧缓存自然作废。
+  var KEY = 'flowgate-live-workorders-v3'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')
@@ -930,6 +970,54 @@ A19：主会话在 S2 越界写 `src/other.js` → denied，四行文案完整�
 
 ## 交付
 改动清单、三种 header 形态的实测输出、冲突场景的审计记录、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R9">
+# 工单 R9 · 门禁按钮只留决策，不留状态排列
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。授权按会话挂、随流程结束释放。测试入口 `npm test`，改完 `lib/` 跑 `node scripts/stamp-revisions.mjs`。
+理念见 `docs/principles.md` 的「按钮的数量等于决策的数量」与「文档评审不能跳过」。
+
+## 现在的问题
+S3 出口（`lib/client.js:2114-2121` 的 `reviewExitOf`）对同一个位置、同一个后果（都进 S4）给了三个文案：
+`带风险进入测试` / `接受 N 条建议并进入测试` / `通过评审，进入测试`。用户要从三个近义词里挑一个，
+挑错的那一次静默改掉账本。全仓 `h(Btn,` 85 处，门禁主线约 20–24 个可点按钮。
+
+S1 另有「跳过评审，直接开发」（`lib/client.js:2090-2091`）。它的后果与「批准并冻结 scope」完全相同：
+照样跑体检、照样冻结 scope、照样进 S2，唯一差别是快照上记 `scope_frozen_without_doc_approval: true`
+（`lib/decisions.js:789`）。也就是说它一步都没省，只是让「这个范围被人看过」不留痕迹——判据 2 与判据 4 同时命中。
+
+## 任务
+一个门禁上常驻的按钮数 = 这个门禁真正不同的后果数。同一后果的多种记账由系统按事实决定，
+并在按钮正下方常驻一行「这次继续意味着」把判断摊开。S1 的 skip 从界面与服务端一起删除。
+
+## 具体改动
+1. `lib/client.js:2114-2121`：`reviewExitOf` → `continueDecisionOf`。按 allowed 探测：pass → `pass`；acceptAdvisories → `accept-advisories`（与 pass 共用文案「通过评审，进入测试」，差别只在账本）；acceptRisk → `accept-risk`（文案「带风险进入测试」）。
+2. 新增 `continueConsequence(view, chosen)`：推进按钮正下方常驻一行。S1 写冻结的文件数与命令数；S3 写「N 项通过 / N 项未覆盖 / N 条建议」；S4 写缺口与干净两种。数字一律从 `view` 取。
+3. S3（`lib/client.js:3938-3993`）：删「跳过评审，直接测试」；「请评审补证据后重提」收进「退回开发修复」的展开区；「更多操作」只剩「回到需求分析调整 scope」。
+4. S4（`:3996-4045`）：重提块同样收进退回展开区。
+5. S1（`:2062-2112`）：删 skip 主按钮、`pendingDecision` 状态与 `:2224` 提示文案。
+6. 服务端只删 S1 的 skip：`lib/decisions.js:41`（`WAKE_DECISIONS.doc`）、`lib/routes.js:572`、`lib/routes.js:317`。`decideDoc` 的 `skipped` 分支（`lib/decisions.js:1855-1917`）一并清掉。
+
+## 不要做
+- 不动 S3/S4 的 decision 枚举：`pass`/`skip`/`back`/`accept-advisories`/`accept-risk` 全部保留，HTTP 层仍接受，只是界面不再给入口。
+- 不改 `gateBlockers` 判据（`lib/flow.js:1047`）。
+- 不动 auto 档在 S1 的自动批准（`lib/decisions.js:422-431`）：那是用户点过的开关 + 外部事实判据。
+- 不删 `flowgate_wait`。
+
+## 验收
+1. `doc` 动作传 `decision: skip` → 400，文案点明只接受 approve / revise，且 `view.scope.frozen === false`。
+2. S1 渲染按钮恰好三个：批准并冻结 scope / 修改需求 / 放弃这次流程；「跳过评审，直接开发」任何阶段都不出现。
+3. S3、S4 主行常驻按钮各为 2；「请评审补证据后重提」在退回展开区里。
+4. 每个推进按钮下方都有「这次继续意味着」一行，数字与 view 计数一致；S3 干净 → 发 pass、有建议 → 发 accept-advisories、有未核实 → 按钮变「带风险进入测试」发 accept-risk。
+5. `npm test` 与 `npm run check` 全绿。
+
+## 交付
+改动清单、三条验收的实际输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
 
 ## 通用纪律
 改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
