@@ -458,7 +458,8 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
     assert.equal(schema.properties[key]?.type, 'object', '写盘告警字段类型不符：' + key)
     assert.equal(schema.required.includes(key), false, '写盘告警应当只在真出过问题时出现：' + key)
   }
-  const optional = new Set(['testPlan', ...pauseFields, ...warnFields])
+  // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
+  const optional = new Set(['testPlan', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -707,14 +708,33 @@ check('未登记进白名单的工具默认被拒绝', () => {
     }
     check('G07 同目录、子目录、跨目录和多级真实后代始终受流程约束', () => assert.ok(flow))
     flow.stage = 'S1'
+    // R8：自称子代理却凑不出父链的会话一律拒绝。
+    // 原来这里断言 allow —— 那等于「少填一项就拿到全部权限」，比越界写省事得多。
     const invalid = [undefined, null, 0, -1, 1.5, '1', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]
-    for (const depth of invalid) assert.equal((await run(cx, { ...child('invalid', owner), delegationDepth: depth })).kind, 'allow')
-    await checkAsync('G07 异常元数据、循环、断链、服务异常与已结束最近流程安全终止', async () => {
+    for (const depth of invalid) {
+      const result = await run(cx, { ...child('invalid', owner), delegationDepth: depth })
+      assert.equal(result.kind, 'deny', 'delegationDepth=' + String(depth))
+      assert.match(result.reason, /无法确认这个会话属于哪条流程/u)
+    }
+    await checkAsync('R8 三项元数据缺一项就拒绝；字段齐全的异常父链仍按 G07 安全终止', async () => {
+      // R8 堵的是「少填一项就拿到全部权限」这条路：header 自称子代理，却凑不出
+      // origin / parentSession / delegationDepth，于是查不到它继承的是哪条 scope。
+      for (const header of [
+        { ...child('no-origin', owner), origin: undefined },
+        { ...child('wrong-origin', owner), origin: 'main' },
+        child('blank-parent', ''), child('null-parent', null),
+        { id: 'top-parent', cwd: ws, parentSession: owner, delegationDepth: 0 },
+        { id: 'no-depth', cwd: ws, parentSession: owner, origin: 'subagent' },
+      ]) {
+        const result = await run(cx, header)
+        assert.equal(result.kind, 'deny', String(header.id))
+        assert.match(result.reason, /无法确认这个会话属于哪条流程/u)
+      }
+      // 字段齐全时归属是能确认的（只是可能查不出流程）：循环、断链、id 为空的 header
+      // 一律交回 flowForSession，按 G07 的既有语义安全终止——那些不是「少填一项」。
       for (const header of [
         child('', owner), child('self', 'self'), child('broken', 'missing'),
-        { ...child('no-origin', owner), origin: undefined }, child('blank-parent', ''),
-        child('null-parent', null), { id: 'top-parent', cwd: ws, parentSession: owner, delegationDepth: 0 },
-      ]) assert.equal((await run(cx, header)).kind, 'allow', header.id)
+      ]) assert.equal((await run(cx, header)).kind, 'allow', String(header.id))
       headers.set('cycle-a', child('cycle-a', 'cycle-b'))
       headers.set('cycle-b', child('cycle-b', 'cycle-a'))
       assert.equal((await run(cx, headers.get('cycle-a'))).kind, 'allow')
@@ -1579,7 +1599,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem'])
+  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 

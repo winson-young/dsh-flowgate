@@ -509,21 +509,16 @@ await check('S2 工作台可提交多选答案', async () => {
   assert.equal((await getState()).grill.pending, null)
 })
 
-await check('S2 无关会话或不完整父链放行，不污染所属流程台账', async () => {
+await check('S2 无关会话或父链查不到流程时放行，不污染所属流程台账', async () => {
   const service = mod.currentService()
   const flow = service.get(SESSION)
   const pending = structuredClone(flow.scopeCycle.pendingCommands)
   const activity = structuredClone([...service.activity])
+  // R8：这一组是「归属能确认、只是不属于这条流程」——普通会话与父会话没有流程的子代理。
+  // 它们本来就不受约束（G07），放行是正确结论，不是漏判。
   const unrelated = [
     ['sess-independent', { delegationDepth: 0 }],
     ['sess-independent-child', { delegationDepth: 1, origin: 'subagent', parentSession: 'sess-independent' }],
-    ['sess-depth-zero', { delegationDepth: 0, origin: 'subagent', parentSession: SESSION }],
-    ['sess-depth-negative', { delegationDepth: -1, origin: 'subagent', parentSession: SESSION }],
-    ['sess-depth-fraction', { delegationDepth: 0.5, origin: 'subagent', parentSession: SESSION }],
-    ['sess-depth-string', { delegationDepth: '1', origin: 'subagent', parentSession: SESSION }],
-    ['sess-depth-unsafe', { delegationDepth: Number.MAX_SAFE_INTEGER + 1, origin: 'subagent', parentSession: SESSION }],
-    ['sess-wrong-origin', { delegationDepth: 1, origin: 'user', parentSession: SESSION }],
-    ['sess-no-parent', { delegationDepth: 1, origin: 'subagent', parentSession: '' }],
     ['sess-missing-chain', { delegationDepth: 2, origin: 'subagent', parentSession: 'sess-unloaded-parent' }],
   ]
   for (const [id, header] of unrelated) {
@@ -533,6 +528,37 @@ await check('S2 无关会话或不完整父链放行，不污染所属流程台�
   }
   assert.deepEqual(flow.scopeCycle.pendingCommands, pending, '无关命令不能进入流程待补清单')
   assert.deepEqual([...service.activity], activity, '无关调用不能覆盖流程活动或新增活动记录')
+})
+
+await check('R8 自称子代理却凑不出父链的会话一律拒绝，不再当作没有父流程放行', async () => {
+  // 这些 header 都声称自己是子代理（origin / parentSession / delegationDepth 至少给了一项），
+  // 却凑不齐 origin=subagent + parentSession 非空 + delegationDepth 正整数。
+  // 原来它们与普通会话同待遇：直接放行——于是少填一项就成了拿到全部权限的路径，
+  // 比越界写省事得多，而账本上什么都看不出来（R8）。
+  const service = mod.currentService()
+  const flow = service.get(SESSION)
+  const pending = structuredClone(flow.scopeCycle.pendingCommands)
+  const activity = structuredClone([...service.activity])
+  const unconfirmed = [
+    ['sess-depth-zero', { delegationDepth: 0, origin: 'subagent', parentSession: SESSION }],
+    ['sess-depth-negative', { delegationDepth: -1, origin: 'subagent', parentSession: SESSION }],
+    ['sess-depth-fraction', { delegationDepth: 0.5, origin: 'subagent', parentSession: SESSION }],
+    ['sess-depth-string', { delegationDepth: '1', origin: 'subagent', parentSession: SESSION }],
+    ['sess-depth-unsafe', { delegationDepth: Number.MAX_SAFE_INTEGER + 1, origin: 'subagent', parentSession: SESSION }],
+    ['sess-wrong-origin', { delegationDepth: 1, origin: 'user', parentSession: SESSION }],
+    ['sess-no-parent', { delegationDepth: 1, origin: 'subagent', parentSession: '' }],
+    ['sess-orphan-depth', { delegationDepth: 3 }],
+  ]
+  for (const [id, header] of unconfirmed) {
+    host.sessions.set(id, { header: { id, cwd: CWD, ...header } })
+    const denied = await guard('write', { file_path: 'src/outside.ts' }, id)
+    assert.equal(denied.kind, 'deny', id + ' 归属不明不能放行')
+    assert.match(denied.reason, /无法确认这个会话属于哪条流程/, id)
+    assert.match(denied.reason, /origin \/ parentSession \/ delegationDepth/, id + ' 文案要说清缺哪三项')
+    assert.equal((await guard('bash', { command: 'pnpm run ' + id }, id)).kind, 'deny', id + ' 命令同样拒绝')
+  }
+  assert.deepEqual(flow.scopeCycle.pendingCommands, pending, '被拒命令不进待补清单：它们没有一次真实授权作依据')
+  assert.deepEqual([...service.activity], activity, '拒绝也不能污染流程活动')
 })
 
 await check('S2 未登记真实后代沿 sessions 与 agents 父链拒绝越界并记录所属流程', async () => {

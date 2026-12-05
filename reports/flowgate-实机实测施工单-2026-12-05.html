@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺）。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.26</b></span>
+    <span>基线 <b>0.3.27</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">29 / 42</b></span>
+    <span>完成 <b id="overall">32 / 42</b></span>
   </div>
 </header>
 
@@ -438,15 +438,15 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R8</span>
       <span class="rt">子代理归属不靠调用方自报</span>
-      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">2 人日</span></span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">2 人日</span><span class="tag done">0.3.27 已落地</span></span>
       <button class="copybtn" data-src="tpl-R8">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 3</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">3 / 3</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>「这个子会话属于哪条流程」由插件自己的注册表回答，不由调用方在 header 里声明。声明可以补充，不能是唯一依据。</dd>
-      <dt>现在</dt><dd>A19：主会话 S2 越界写 → denied（四行文案完整）。用 <code>header={id, cwd}</code> 的子会话写同一文件 → <b>allowed</b>；补上 <code>origin:'subagent'</code>、<code>parentSession</code>、<code>delegationDepth</code> 后才 denied。归属解析在 <code>lib/index.js:457-465</code>，要求 <code>header.origin==='subagent'</code> 且 <code>parentSession</code> 是字符串且 <code>delegationDepth&gt;0</code>，三条缺一条就当作「没有父流程」——而「没有父流程」的语义是「完全自由」。</dd>
-      <dt>改哪里</dt><dd>宿主已有注册表：<code>registerChild(parentSessionId, childSessionId, policy)</code>（<code>lib/index.js:295-297</code>，由 <code>lib/subagents.js:145/151/153/174</code> 调用）。把归属解析改成「先查注册表，查不到再看 header」；两者都没有时，<b>不默认放行</b>——如果这条流程根目录下有活跃流程，未知归属的会话按最严处理（或直接拒绝并提示「无法确认这个会话属于哪条流程」）。</dd>
+      <dt>现在</dt><dd>A19（<code>.live-e2e/out-A19.json</code>）：主会话 S2 越界写 → denied，四行文案完整；同一个 <code>header={id, cwd}</code> 的子会话越界写 → <b>也是 denied</b>（这张卡原先记的是 allowed，复核实测输出后改正）。真正对不上的是归属有<b>两份答案</b>：同一个子会话接着调 <code>flowgate_status</code> 回 <code>active:false</code>，也就是「你没有流程」——而它的写操作刚刚被那条流程的 scope 拒过。原因是守卫走 <code>flowForSession</code>（认父链），12 处 <code>flowgate_*</code> 工具入口走 <code>service.require(sessionId)</code>（只认本会话登记的流程）。更根本的一条在归属判据本身：要求 <code>origin==='subagent'</code> 且 <code>parentSession</code> 是字符串且 <code>delegationDepth&gt;0</code>，三项缺一条就被当成「没有父流程」——而「没有父流程」的语义是完全自由，于是「少填一项」成了拿到全部权限的路径。</dd>
+      <dt>改哪里</dt><dd>宿主已有注册表：<code>registerChild(parentSessionId, childSessionId, policy)</code>（<code>lib/index.js:295-297</code>，由 <code>lib/subagents.js:145/151/153/174</code> 调用，插件自己写、调用方改不了）。把归属解析收成一份：新增 <code>flowForExec(service, exec)</code>——先查登记表，查不到再看 header 父链；12 处工具入口统一换成 <code>requireFlowFor(service, exec)</code>。子会话调 <code>flowgate_status</code> 返回父流程视图并附 <code>viaParent</code>；启动 / 放弃 / 暂停由 <code>requireOwnSession</code> 拒绝子代理代办。header 自称子代理却凑不齐三项时由 <code>attributionProblemOf</code> 一律拒绝，文案说清缺哪三项、两条出路。<b>但判据只能是 header 迹象，不能是「这个目录下有活跃流程」</b>：G07（<code>docs/invariants.md:37</code>）明确同一目录另开会话是正常用法，按目录硬拒会误伤别人——普通会话三项全无，照样放行。</dd>
       <dt>不做</dt><dd>不改「子代理继承父 scope」这个方向（principles 明确授权按会话挂、随流程释放）；不要求宿主改协议——注册表已经在，缺的只是优先读它。</dd>
     </dl></div>
     <div class="dod"><b>完成定义</b>
@@ -465,9 +465,9 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/guard.js:321</code> <code>scopeDenial</code> 入口</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R8"><span>先确认注册表在进程重启后是否需要恢复：内存表 + 持久化 store 谁是权威，写进注释</span></label>
-    <label class="chk"><input type="checkbox" data-k="R8"><span>A19 三种 header 形态各跑一次（全缺 / 部分缺 / 齐全），断言前两种 denied</span></label>
-    <label class="chk"><input type="checkbox" data-k="R8"><span>确认「未知归属」的严格化不会误伤普通用户会话（普通会话没有父流程，本来就不该被约束）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R8" checked><span>先确认注册表在进程重启后是否需要恢复：内存表 + 持久化 store 谁是权威，写进注释</span></label>
+    <label class="chk"><input type="checkbox" data-k="R8" checked><span>A19 三种 header 形态各跑一次（全缺 / 部分缺 / 齐全），断言前两种 denied</span></label>
+    <label class="chk"><input type="checkbox" data-k="R8" checked><span>确认「未知归属」的严格化不会误伤普通用户会话（普通会话没有父流程，本来就不该被约束）</span></label>
   </div>
 
   <div class="card" id="R9">
@@ -676,6 +676,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.26</code><br>修复提交与代码同批（<code>git log --grep=R11</code>）</td>
           <td><code>node test/guard.test.mjs</code> → 30 tests / 30 pass（含 2 条 R11 用例）<br><code>node test/client.test.mjs</code> → 全部通过：315 项<br><code>node test/integration.test.mjs</code> → 全部通过：50 项（C3 改成真越界写触发入队，并补了「不补」段）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2610 引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R8</b></td>
+          <td><code>0.3.27</code></td>
+          <td>归属有<b>两份答案</b>。守卫走 <code>flowForSession</code>（认祖先链），12 处 <code>flowgate_*</code> 工具入口走 <code>service.require(sessionId)</code>（只认本会话登记的流程）。于是同一个子会话：越界写被那条流程的 scope 拒掉（denied），紧接着 <code>flowgate_status</code> 回 <code>active:false</code>——同一个身份，两个结论，Agent 会以为「我没有流程」而去重新 <code>flowgate_start</code>。更根本的一条：归属判据要求 <code>origin==='subagent'</code>、<code>parentSession</code> 非空、<code>delegationDepth</code> 正整数，三项缺任何一项就被当成「没有父流程」，而「没有父流程」的语义是完全自由——「少填一项」于是成了拿到全部权限的路径，比越界写省事，账本上还什么都看不出来。</td>
+          <td><code>lib/index.js</code>（新增 <code>flowForExec</code>（登记表优先、父链兜底）、<code>parentLinkOf</code>、<code>requireOwnSession</code>（启动 / 放弃 / 暂停拒绝子代理代办）、<code>requireFlowFor</code>（先认自己的流程、结束态照原样返回）、<code>attributionProblemOf</code>（自称子代理却凑不齐三项即拒绝，文案说清缺哪三项与两条出路）；12 处工具入口换成 <code>requireFlowFor</code>；<code>flowgate_status</code> 对子会话返回父流程视图并附 <code>viaParent</code>）<br><code>test/host.test.mjs</code>（G07 段：非法 <code>delegationDepth</code> 由「当作没有父流程放行」改成 deny + 「无法确认这个会话属于哪条流程」；字段齐全的异常父链仍按 G07 安全终止）<br><code>test/integration.test.mjs</code>（归属用例拆成两条：能确认归属但不属于这条流程的仍放行；自称子代理却凑不出父链的一律拒绝，且不污染待补清单与活动记录）<br><code>package.json</code>（0.3.27）<br>本文件</td>
+          <td><code>0.3.27</code><br>修复提交与代码同批（<code>git log --grep=R8</code>）</td>
+          <td><code>node test/host.test.mjs</code> → 全部通过：518 项<br><code>node test/integration.test.mjs</code> → 全部通过：51 项<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、883 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2635 引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -686,7 +694,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.26（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.27（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -701,7 +709,8 @@ tr:last-child td{border-bottom:0}
   // 换键是为了让浏览器里那份 37 长度的旧缓存直接作废，不再参与任何判断。
   // v10：R5 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v9 缓存作废。
   // v11：R11 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v10 缓存作废。
-  var KEY = 'flowgate-live-workorders-v11'
+  // v12：R8 落地（3 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v11 缓存作废。
+  var KEY = 'flowgate-live-workorders-v12'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

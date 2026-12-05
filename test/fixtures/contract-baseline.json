@@ -1561,6 +1561,22 @@
           "version": {
             "type": "string"
           },
+          "viaParent": {
+            "type": "object",
+            "required": [
+              "owner",
+              "sessionId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "owner": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              }
+            }
+          },
           "waiting": {
             "type": "object",
             "additionalProperties": false,
