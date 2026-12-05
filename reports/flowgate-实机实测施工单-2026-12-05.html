@@ -88,17 +88,17 @@ tr:last-child td{border-bottom:0}
 <div class="wrap">
 
 <header class="hero">
-  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 9 张工单</h1>
+  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 10 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 是 R2 落地时发现的相邻路径、刚入单，行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
     <span>基线 <b>0.3.23</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
-    <span>工单 <b>9</b></span>
+    <span>工单 <b>10</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">17 / 33</b></span>
+    <span>完成 <b id="overall">17 / 37</b></span>
   </div>
 </header>
 
@@ -507,6 +507,43 @@ tr:last-child td{border-bottom:0}
     <label class="chk"><input type="checkbox" data-k="R9" checked><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
   </div>
 
+  <div class="card" id="R10">
+    <div class="ch">
+      <span class="rid">R10</span>
+      <span class="rt">冻结凭据与状态各写一次，写一半要留下可读的现场</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">1 人日</span></span>
+      <button class="copybtn" data-src="tpl-R10">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>批准范围要写两处（盘上的凭据 + 流程状态），这两处要么一起生效，要么都没发生。如果只能做成一半，用户必须当场看见「盘上留着一份没生效的凭据」，并且流程停下来——而不是带着两份互相矛盾的记录继续往下跑。</dd>
+      <dt>现在</dt><dd>R2 落地时发现的相邻路径：<code>commitFrozenScope</code>（<code>lib/decisions.js:931-980</code>）先覆盖 <code>.dsh-flowgate/scope.json</code>（<code>:954</code>），再提交流程快照（<code>:959-970</code>）。快照失败时进 catch 把 scope.json 恢复成 <code>previousScope</code>（<code>:973-974</code>）；<b>恢复也失败</b>时抛 <code>new AggregateError([error, restoreError], …)</code>（<code>:976</code>）。这条路径有三个后果。① <code>AggregateError</code> 没有 <code>code</code>，而 <code>pauseAfterStorageFailure</code>（<code>lib/index.js:847-865</code>）只认 <code>code === 'storage-failed'</code>——R2 刚接好的暂停，在这条最糟的路上反而不生效。② 盘上那份是从未生效的凭据，但 <code>settleReopenedWard</code>（<code>lib/decisions.js:913-929</code>）与下一次 <code>commitFrozenScope</code>（<code>:948-953</code>）都会把它当成「上一版批过什么」归档（<code>kind</code> 写 <code>supplement</code> / <code>reapproved</code>），账本于是记下一件没发生的事。③ 文案把第一因埋在中段（「〈状态错误〉 scope.json 也无法恢复：〈恢复错误〉」），读不出盘上留着什么、下一步该做什么。同一段还有一处反过来的误报：<code>previousScope</code> 读不出来（非 <code>ENOENT</code>，比如 JSON 损坏）时（<code>:940-943</code>）会被外层 catch 包成「scope.json 无法写入」（<code>:956</code>），把「读坏了」说成「写不进」。</dd>
+      <dt>改哪里</dt><dd>三处。① 恢复失败的错误带上 <code>code='storage-failed'</code>、<code>what='冻结 scope 凭据'</code>、<code>storageMessage</code>，交给既有暂停路径；文案写清盘上留着哪个文件、下一步是重试还是先移走它。② 归档前先判断盘上这份有没有生效过：内存 <code>flow.scope.frozen</code> 为假且盘上未解除，就是孤儿——不按「上一版批过什么」归档（要么不归档，要么 <code>kind='orphaned'</code> 并在历史里写明「这份从未生效」）。③ <code>previousScope</code> 的读取失败单独包一句「scope.json 读不出来（可能已损坏）：…，请先检查或移走这个文件后重试」，且不覆盖原文件。</dd>
+      <dt>不做</dt><dd>不改「先写 scope.json 再写状态」的顺序——反过来会让「流程说冻结了、盘上没有凭据」成为可能，那比现在更难查；不引入两阶段提交或事务日志；不删 <code>previousScope</code> 的恢复分支（它是能自愈的那一半）。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>注入「scope.json 写成功 → 状态写盘失败 → 恢复也失败」三连：抛出的错误 <code>code</code> 是 <code>storage-failed</code>，流程进入暂停（<code>pauseReason</code> 为 <code>storage</code>），文案同时含第一因与「盘上留着一份没生效的凭据」。</li>
+        <li>恢复成功、重试一次之后：历史表里没有把孤儿凭据当成「上一版批过什么」的归档行，<code>scope.json</code> 的条款指纹与 <code>flow.scope.data</code> 一致。</li>
+        <li><code>previousScope</code> 是坏 JSON 时：错误文案说的是「读不出来」而不是「写不进去」，原文件字节不变。</li>
+        <li><code>npm test</code> 与 <code>npm run check</code> 全绿，结果贴进交付说明与落地台账。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/decisions.js:931-980</code> <code>commitFrozenScope</code>（写凭据 → 写状态 → 失败回滚 → 回滚失败抛 <code>AggregateError</code>）</li>
+        <li><code>lib/decisions.js:948-953</code> 归档判定：<code>kind</code> 由 <code>released_at</code> 决定，不看这份到底有没有生效过</li>
+        <li><code>lib/index.js:847-865</code> <code>pauseAfterStorageFailure</code>：只认 <code>code === 'storage-failed'</code></li>
+        <li><code>lib/decisions.js:913-929</code> <code>settleReopenedWard</code>：退回 S1 时把盘上凭据当「上一版」归档</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R10"><span>先确认 <code>AggregateError</code> 上能挂 <code>code</code> / <code>what</code>（两侧都按普通字段读），不改它的 <code>errors</code> 数组</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10"><span>三连注入要在真 store 上跑（<code>test/host.test.mjs</code> 已有 <code>409 + storage-failed</code> 的样例可复用），不是打桩</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10"><span>孤儿凭据的判定只看「内存没冻结 + 盘上未解除」，不靠时间戳猜</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+  </div>
+
   <h2><span class="num">4</span>修复台账</h2>
   <p class="lead">实测过的 19 个场景，按结论归档。标「已排除」的两条不是缺陷，留着是为了下次不用重跑。</p>
   <div class="tablewrap">
@@ -584,7 +621,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.23（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.23（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23 已落地；R10 已入单、待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -593,7 +630,7 @@ tr:last-child td{border-bottom:0}
 (function () {
   // v5：R9 落地（卡片 5 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v4 的键名会让浏览器里
   // 长度同为 33 的旧缓存把 R9 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
-  var KEY = 'flowgate-live-workorders-v6'
+  var KEY = 'flowgate-live-workorders-v7'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')
@@ -1039,6 +1076,43 @@ S1 另有「跳过评审，直接开发」（`lib/client.js:2090-2091`）。它�
 3. S3、S4 主行常驻按钮各为 2；「请评审补证据后重提」在退回展开区里。
 4. 每个推进按钮下方都有「这次继续意味着」一行，数字与 view 计数一致；S3 干净 → 发 pass、有建议 → 发 accept-advisories、有未核实 → 按钮变「带风险进入测试」发 accept-risk。
 5. `npm test` 与 `npm run check` 全绿。
+
+## 交付
+改动清单、三条验收的实际输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R10">
+# R10 冻结凭据与状态各写一次，写一半要留下可读的现场
+
+## 背景
+批准范围要写两处：盘上的 `.dsh-flowgate/scope.json`（守卫与后续流程读它）和流程快照里的 `flow.scope`。这两处必须一起生效，或者都没发生。
+
+## 现在的问题
+`commitFrozenScope`（`lib/decisions.js:931-980`）先覆盖 scope.json（`:954`），再提交流程快照（`:959-970`）。快照失败时把 scope.json 恢复成 `previousScope`（`:973-974`）；恢复也失败时抛 `new AggregateError([error, restoreError], …)`（`:976`）。
+
+三个后果：
+1. `AggregateError` 没有 `code`，`pauseAfterStorageFailure`（`lib/index.js:847-865`）只认 `code === 'storage-failed'` —— R2 接好的暂停在这条最糟的路上不生效。
+2. 盘上那份是从未生效的凭据，`settleReopenedWard`（`lib/decisions.js:913-929`）与下一次 `commitFrozenScope`（`:948-953`）会把它当「上一版批过什么」归档，账本记下一件没发生的事。
+3. 文案把第一因埋在中段，读不出盘上留着什么、下一步做什么；另外 `previousScope` 读不出来时（`:940-943`）被包成「scope.json 无法写入」（`:956`），把读坏了说成写不进。
+
+## 任务
+1. 恢复失败的错误带上 `code='storage-failed'`、`what='冻结 scope 凭据'`、`storageMessage`，走既有暂停路径；文案写清盘上留着哪个文件、下一步是重试还是先移走它。
+2. 归档前判断盘上这份有没有生效过：内存 `flow.scope.frozen` 为假且盘上未解除就是孤儿，不按「上一版批过什么」归档（不归档，或 `kind='orphaned'` 并写明「这份从未生效」）。
+3. `previousScope` 读取失败单独包文案（「scope.json 读不出来（可能已损坏）：…」），且不覆盖原文件。
+
+## 不要做
+- 不改「先写 scope.json 再写状态」的顺序。
+- 不引入两阶段提交或事务日志。
+- 不删 `previousScope` 的恢复分支。
+
+## 验收
+1. 三连注入（scope.json 写成功 → 状态写盘失败 → 恢复也失败）：错误 `code` 是 `storage-failed`，流程暂停且 `pauseReason` 为 `storage`，文案含第一因与「盘上留着一份没生效的凭据」。
+2. 恢复成功并重试一次后：历史表里没有孤儿凭据的「上一版」归档行，scope.json 指纹与 `flow.scope.data` 一致。
+3. `previousScope` 是坏 JSON 时：文案说「读不出来」，原文件字节不变。
+4. `npm test` 与 `npm run check` 全绿。
 
 ## 交付
 改动清单、三条验收的实际输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
