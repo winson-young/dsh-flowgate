@@ -2971,6 +2971,16 @@ await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷�
   }
 })
 
+await check('R4：S4 证据缺口的重提入口说「测试证据」，S3 仍说「评审」', async () => {
+  currentView = baseView('S4', { revision: 43, instanceId: 'r4-host',
+    artifactDefects: { stage: 'S4', items: ['AC-1 缺少 citations'] } })
+  for (const component of [FlowDetail, stageHint]) {
+    const tree = (await render(component, {})).toJSON()
+    assert.ok(buttonByText(tree, '请补齐测试证据后重提'))
+    assert.equal(hasButton(tree, '请评审补证据后重提'), false)
+  }
+})
+
 await check('快捷评审报告单列因缺少证据被丢弃的条目', async () => {
   currentView = baseView('S3', { waiting: true, waitingKind: 'gate', review: { blocking: 0, advisories: 0,
     angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [],

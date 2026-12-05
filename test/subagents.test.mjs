@@ -1264,6 +1264,26 @@ for (const kind of ['review', 'test']) {
   })
 }
 
+await test('R4 测试子代理回报通过但退出码非零：同一份判据在交件期就拦住', async () => {
+  await fixture({ response: (activation) => {
+    const base = reportForActivation(activation)
+    const body = JSON.parse(base.output[0].text)
+    return { ...base, structured: { ...body, acceptance: [{
+      ac: 'AC-1', status: 'pass', method: 'unit',
+      citations: [{ file: 'src/auth/session.ts', line: 1, anchor: 'fixture source' }],
+      command: 'npm test', exitCode: 1,
+    }] } }
+  } }, async (host) => {
+    await host.advance('S4', { commands: ['npm test'], criteria: [{ id: 'AC-1', when: '运行', then: '可验证',
+      verification: { method: 'unit', procedure: '跑一次 npm test 并看退出码', commands: ['npm test'] } }] })
+    const { before, value } = await host.complete('test', host.call('flowgate_test_run'))
+    assert.equal(value.decision, 'needs-revision')
+    assert.match(value.revisions.join('；'), /AC-1 的退出码是 1，却标成通过/)
+    assert.equal(before.test.acceptance[0].rejection.code, 'evidence-incomplete')
+    assert.equal(before.gate.request ?? null, null)
+  })
+})
+
 await test('N18 子代理按已发布 ID 对齐改写以及乱序的结果', async () => {
   await fixture({ response: (activation) => ({
     stopReason: 'completed', structured: { points: (activation.pointPlan ?? []).map(({ id }) => ({ id, point: '措辞变化', result: 'pass' })).reverse() },

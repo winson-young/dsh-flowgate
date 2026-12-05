@@ -5844,12 +5844,17 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
     }))
     const rejected = await px.tool('flowgate_test', { directions, acceptance })
     const afterRejection = await state()
-    check('S4 手工交件的四种方法缺引用均退回，保持原有门禁', () => {
+    check('S4 手工交件的四种方法缺引用均退回：报告留在盘上并逐条打标记', () => {
       assert.equal(rejected.decision, 'needs-revision')
       assert.deepEqual(rejected.revisions, criteria.map(({ id }) => id + ' 缺少 citations'))
       assert.equal(afterRejection.stage, 'S4')
-      assert.equal(afterRejection.test ?? null, null)
+      // R4：退回不再靠「不落盘」。报告留着、标记打在条目上，
+      // 签收侧与账本读的都是这一份结论，不会一处说缺证据、一处说未覆盖。
+      assert.equal(afterRejection.test?.acceptance?.length, 4, JSON.stringify(afterRejection.test))
+      assert.deepEqual(afterRejection.test.acceptance.map((entry) => entry.rejection?.code),
+        criteria.map(() => 'evidence-incomplete'))
       assert.equal(afterRejection.gate.pending, false)
+      assert.equal(afterRejection.gate.request ?? null, null)
     })
 
     const citations = [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }]
@@ -5873,6 +5878,34 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
     })
     assert.equal((await act('gate', { decision: 'back', to: 'S2' })).status, 200)
     await pending
+  } finally {
+    rmSync(ws, { recursive: true, force: true })
+  }
+}
+
+{
+  const { ws, px, state, round, angles, directions } = await provenanceFixture('exit-code-mismatch')
+  try {
+    await round('flowgate_review', { angles, acceptance: [] }, { decision: 'pass' })
+    const atS4 = await state()
+    assert.equal(atS4.stage, 'S4')
+    const version = atS4.snapshot.id
+    const rejected = await px.tool('flowgate_test', {
+      directions,
+      acceptance: [{
+        ac: 'AC-1', status: 'pass', method: 'unit', summary: '命令跑过，但退出码是 1',
+        citations: [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }],
+        command: 'npm test', exitCode: 1, version,
+      }],
+    })
+    const after = await state()
+    check('R4 退出码非零却标成通过：交件当场退回，账本说的是同一句', () => {
+      assert.equal(rejected.decision, 'needs-revision')
+      assert.match(rejected.revisions[0], /AC-1 的退出码是 1，却标成通过/)
+      assert.equal(after.test?.acceptance?.[0]?.rejection?.code, 'evidence-incomplete')
+      assert.match(after.acceptance.items[0].reason, /AC-1 的退出码是 1，却标成通过/)
+      assert.equal(after.gate.request ?? null, null)
+    })
   } finally {
     rmSync(ws, { recursive: true, force: true })
   }
@@ -5903,13 +5936,14 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
       ? [{ ...directions[0], points: [{ point: '未验证的额外边界', result: 'uncovered' }] }]
       : directions
     if (evidenceCase === 'uncited') {
-      const rejected = await px.tool('flowgate_test', { directions: reportedDirections, acceptance: [{ ac: 'AC-1', status: 'pass' }] })
+      const rejected = await px.tool('flowgate_test', { directions: reportedDirections, acceptance: [{ ac: 'AC-1', status: 'pass', method: 'unit' }] })
       check('S4 缺证据字段时退回原交件并逐项指名', () => {
         assert.equal(rejected.decision, 'needs-revision')
         assert.deepEqual(rejected.revisions, ['AC-1 缺少 citations、command、exitCode'])
       })
       const status = await state()
-      assert.equal(status.test ?? null, null)
+      assert.equal(status.test?.acceptance?.[0]?.rejection?.code, 'evidence-incomplete')
+      assert.equal(status.gate.request ?? null, null)
     }
     const pending = px.tool('flowgate_test', { directions: reportedDirections, acceptance: evidenceCase === 'uncited' ? [] : acceptance })
     await tick()

@@ -480,7 +480,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `gate.mode.changed` | active | 用户切换门禁模式 auto / manual | `mode`、`stage` |
 | `gate.wait.changed` | active | 用户改门禁等待上限（分钟） | `minutes`、`rejected` |
 | `gate.artifact_blocked` | active | 交件被产物自身的缺陷拦下，门禁没有打开 | `stage`、`kind`、`items`、`auto` |
-| `gate.revision.requested` | active | 用户点「请评审补证据后重提」，要求 Agent 补齐证据重新交件 | `stage`、`attempts`、`items`、`repeat`、`delivered`、`reason` |
+| `gate.revision.requested` | active | 用户点「请评审补证据后重提」（S4 是「请补齐测试证据后重提」），要求 Agent 补齐证据重新交件 | `stage`、`attempts`、`items`、`repeat`、`delivered`、`reason` |
 | `gate.rejected` | active | 用户点了门禁但校验没过，这次点击没有生效 | `stage`、`decision`、`reason`、`kind` |
 | `scope.frozen` | active | 需求文档被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
 | `scope.supplemented` | active | 用户在 S2 追加条目并就地重新冻结 scope | `files`、`commands` |

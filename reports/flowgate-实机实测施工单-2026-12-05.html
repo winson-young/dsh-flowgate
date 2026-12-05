@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。R4 已按 0.3.28 修掉（三段校验归位：交件期就拦、报告照常落盘并把缺口逐条打在验收条目上、S4 也读同一份标记）。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.27</b></span>
+    <span>基线 <b>0.3.28</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">32 / 42</b></span>
+    <span>完成 <b id="overall">36 / 42</b></span>
   </div>
 </header>
 
@@ -290,15 +290,15 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R4</span>
       <span class="rt">S4 证据链三段校验归位</span>
-      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">3 人日</span></span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">3 人日</span><span class="tag done">0.3.28 已落地</span></span>
       <button class="copybtn" data-src="tpl-R4">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>一份不可能通过的测试报告，在交件那一刻就被挡住并说明缺什么；被挡住这件事留下痕迹，用户下次打开这条流程能看见「上次为什么没交上」。</dd>
       <dt>现在</dt><dd>A14：缺 citations → <code>needs-revision</code>、<code>revisions:['AC-1 缺少 citations']</code>，但 <code>artifactDefects=null</code>（只读 <code>flow.reviewDefects</code>，那是 S2 专用字段），<code>gate.request=null</code>，AC 回落 <code>pending</code> + 「尚未提交该验收标准的执行验证」。A17：<code>exitCode:1</code> 的 pass 交件成功、门禁照开，要到 <code>lib/acceptance.js:714</code> 才降级成 uncovered。</dd>
-      <dt>改哪里</dt><dd>三处：① <code>lib/index.js:3187-3189</code> 的 <code>testEvidenceRevisions</code> 补上 <code>exitCode !== 0</code> 与 <code>status==='pass'</code> 的自相矛盾检查，让它在交件期就返回 <code>needs-revision</code>；② 把 <code>needs-revision</code> 的诊断写进一个 S4 也能读的字段（现在是 <code>flow.reviewDefects</code> 独享，见 <code>lib/flow.js:82-103</code>），<code>lib/index.js:996-1008</code> 的 <code>artifactDefects</code> 一并读；③ <code>lib/acceptance.js:831</code> 的 reason 文案在有 <code>revisions</code> 时指向具体缺口，而不是「尚未提交」。</dd>
+      <dt>改哪里</dt><dd>落地时改成了<b>一份判据、一个落点</b>，比原计划少改一处：① <code>lib/acceptance.js</code> 把 <code>testEvidenceRevisions</code> 拆成 <code>evidenceMethodsOf</code> 与 <code>evidenceGapOf</code>，后者新增「<code>status==='pass'</code> 却带非零 <code>exitCode</code>」这条自相矛盾检查（只查这一个方向：未通过带 0 不拦）；② 新增 <code>annotateEvidenceRejections</code>，把每条缺口写成 <code>rejection: { code: 'evidence-incomplete', reason }</code> 打在<b>验收条目自己身上</b>——不另造 <code>reviewDefects</code> 那样的 stage 级字段，也就没有「挂错 stage 让 S2 读到 S4 缺陷」的可能；③ <code>lib/index.js</code> 的 <code>flowgate_test</code> 删掉交件前那段裸 return，报告照常落盘、带标记交件，<code>flowgate_test_run</code> 走同一个 <code>annotateEvidenceRejections</code>（子代理回报也走同一份判据）；④ <code>lib/flow.js</code> 的 <code>artifactSignals</code> 的 S4 分支不再 <code>return out</code>，改为读 <code>acceptanceRejections</code> 标记，<code>artifactDefects</code> 逐条列出。原计划③（改 <code>lib/acceptance.js:831</code> 的 reason）不用做了：账本本来就有 <code>rejectedByAc</code> 分支（条目带 rejection 就直接采用它的 reason），标记一落，账本说的就是同一句。</dd>
       <dt>不做</dt><dd>不放宽 citations 的要求（那是 G55 的根）；不在 ledger 里继续承担「交件期本该拦下」的判断——ledger 是账本，不是第一道闸。</dd>
     </dl></div>
     <div class="dod"><b>完成定义</b>
@@ -317,10 +317,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/flow.js:82-103</code>、<code>lib/decisions.js:530-559</code> <code>reviewDefects</code> 的读写</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R4"><span>先决定 <code>needs-revision</code> 的诊断字段叫什么、挂在哪个 stage 上——挂错 stage 会让 S2 的清单读到 S4 的缺陷</span></label>
-    <label class="chk"><input type="checkbox" data-k="R4"><span>A14/A17 重跑，两条断言：门禁没开、view 里有缺陷</span></label>
-    <label class="chk"><input type="checkbox" data-k="R4"><span>跑一遍正常 S4（exitCode:0 + citations 齐）确认没被新检查误伤</span></label>
-    <label class="chk"><input type="checkbox" data-k="R4"><span>改完 <code>lib/acceptance.js</code> 后确认 <code>evaluate</code> 的降级路径还在（交件放过的旧数据仍要被账本兜住）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4" checked><span>先决定 <code>needs-revision</code> 的诊断字段叫什么、挂在哪个 stage 上——挂错 stage 会让 S2 的清单读到 S4 的缺陷</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4" checked><span>A14/A17 重跑，两条断言：门禁没开、view 里有缺陷</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4" checked><span>跑一遍正常 S4（exitCode:0 + citations 齐）确认没被新检查误伤</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4" checked><span>改完 <code>lib/acceptance.js</code> 后确认 <code>evaluate</code> 的降级路径还在（交件放过的旧数据仍要被账本兜住）</span></label>
   </div>
 
 <h3>约束边界</h3>
@@ -677,6 +677,15 @@ tr:last-child td{border-bottom:0}
           <td><code>node test/guard.test.mjs</code> → 30 tests / 30 pass（含 2 条 R11 用例）<br><code>node test/client.test.mjs</code> → 全部通过：315 项<br><code>node test/integration.test.mjs</code> → 全部通过：50 项（C3 改成真越界写触发入队，并补了「不补」段）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2610 引用全部通过</td>
         </tr>
         <tr>
+          <td><b>R4</b></td>
+          <td><code>0.3.28</code></td>
+          <td>S4 的证据校验<b>分了三段</b>，每段只管自己那一截：<code>lib/acceptance.js</code> 的 <code>evidenceProof</code> 只在<b>账本</b>里把不合格证据降级成 uncovered，<code>lib/index.js</code> 的 <code>testEvidenceRevisions</code> 只在<b>交件期</b>检查「字段填没填」，<code>lib/flow.js</code> 的 <code>artifactSignals</code> 只在 <b>S3</b> 读标记（<code>if (stage !== 'S3') return out</code>）。于是三件事同时成立：A17 的 <code>exitCode:1</code> 标成 pass 交件成功、门禁照开，要到账本才降级；A14 被退回之后报告<b>根本没落盘</b>（裸 return 在 <code>commitStrict</code> 之前），view 读到的缺陷是 <code>null</code>，用户下次打开这条流程看不见「上次为什么没交上」；<code>flowgate_test_run</code> 的子代理回报只过 <code>normalizeAcceptance</code>（只校验格式，不查 pass 有没有 citations、退出码是不是 0），同样一路进到账本。判据三份、结论三种。</td>
+          <td><code>lib/acceptance.js</code>（拆出 <code>evidenceMethodsOf</code> / <code>evidenceGapOf</code>，<code>evidenceGapOf</code> 新增「pass 却带非零退出码」这一条自相矛盾检查；新增 <code>annotateEvidenceRejections</code> 把缺口逐条打成 <code>rejection: { code: 'evidence-incomplete', reason }</code>）<br><code>lib/index.js</code>（<code>flowgate_test</code> 删掉交件前的裸 return，报告照常落盘并带标记；<code>flowgate_test_run</code> 走同一份 <code>annotateEvidenceRejections</code>；重提文案按 <code>kind==='test'</code> / <code>stage==='S4'</code> 说「请补齐测试证据后重提」）<br><code>lib/flow.js</code>（<code>artifactSignals</code> 的 S4 分支读 <code>acceptanceRejections</code>，<code>artifactDefects</code> 逐条列出每条缺口而不是合并成一句）<br><code>lib/client.js</code>、<code>lib/decisions.js</code>、<code>lib/routes.js</code>、<code>lib/events.js</code>（重提文案与事件描述）<br><code>test/host.test.mjs</code>、<code>test/subagents.test.mjs</code>、<code>test/client.test.mjs</code>（新增三条 R4 用例）<br><code>package.json</code>（0.3.28）<br>本文件</td>
+          <td><code>0.3.28</code><br>修复提交与代码同批（<code>git log --grep=R4</code>）</td>
+          <td><code>node test/host.test.mjs</code> → 全部通过：519 项（新增「退出码非零却标成通过」一条）<br><code>node test/subagents.test.mjs</code> → 93 tests / 93 pass（新增「测试子代理回报通过但退出码非零」一条）<br><code>node test/client.test.mjs</code> → 全部通过：316 项（新增 S4「请补齐测试证据后重提」一条）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、885 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2643 引用全部通过</td>
+        </tr>
+
+        <tr>
           <td><b>R8</b></td>
           <td><code>0.3.27</code></td>
           <td>归属有<b>两份答案</b>。守卫走 <code>flowForSession</code>（认祖先链），12 处 <code>flowgate_*</code> 工具入口走 <code>service.require(sessionId)</code>（只认本会话登记的流程）。于是同一个子会话：越界写被那条流程的 scope 拒掉（denied），紧接着 <code>flowgate_status</code> 回 <code>active:false</code>——同一个身份，两个结论，Agent 会以为「我没有流程」而去重新 <code>flowgate_start</code>。更根本的一条：归属判据要求 <code>origin==='subagent'</code>、<code>parentSession</code> 非空、<code>delegationDepth</code> 正整数，三项缺任何一项就被当成「没有父流程」，而「没有父流程」的语义是完全自由——「少填一项」于是成了拿到全部权限的路径，比越界写省事，账本上还什么都看不出来。</td>
@@ -694,7 +703,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.27（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.28（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27、R4 按 0.3.28 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -710,7 +719,8 @@ tr:last-child td{border-bottom:0}
   // v10：R5 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v9 缓存作废。
   // v11：R11 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v10 缓存作废。
   // v12：R8 落地（3 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v11 缓存作废。
-  var KEY = 'flowgate-live-workorders-v12'
+  // v12 缓存里的勾选数与现在的 42 项相同，不换键会把 R4 那四条新勾选盖回未完成。
+  var KEY = 'flowgate-live-workorders-v13'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')
