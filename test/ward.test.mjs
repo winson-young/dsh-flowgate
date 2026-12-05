@@ -13,10 +13,10 @@ import {
   writeWard,
   readWard,
 } from '../lib/ward.js'
-import { archiveWardDoc, readJsonFile } from '../lib/store.js'
+import { archiveWardDoc, readJsonFile, writeJsonAtomic } from '../lib/store.js'
 import { appendWardHistory, readWardHistory } from '../lib/sqlite-store.js'
 import { createFlow } from '../lib/flow.js'
-import { settleReopenedWard } from '../lib/decisions.js'
+import { frozenScopeRestoreError, rollbackScopeFile, settleReopenedWard } from '../lib/decisions.js'
 
 const fixture = (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'flowgate-ward-'))
@@ -360,5 +360,62 @@ test('没有凭据时盖章什么都不做：不凭空造一份空凭据', (t) =
   const result = settleReopenedWard(flow)
   assert.equal(result.reason, 'missing')
   assert.equal(readJsonFile(wardFile(cwd)).ok, false)
+})
+
+// ---------------------------------------------------------------------------
+// R10：冻结凭据「写进盘了、状态没存上」时的回滚。
+// 盘上那份从没生效过，收不回去就会被下一次冻结当成「上一版批过什么」归档。
+// ---------------------------------------------------------------------------
+
+test('R10 回滚：写回原内容成功时盘上是旧凭据，不是这次没生效的那份', (t) => {
+  const cwd = fixture(t)
+  const file = wardFile(cwd)
+  const previous = wardDoc({ frozen_at: '2025-12-31T00:00:00.000Z' })
+  // 模拟「这次写进去了、状态没提交成功」：盘上已经换成新的一份。
+  writeJsonAtomic(file, wardDoc({ frozen_at: '2026-02-02T00:00:00.000Z' }))
+  const restored = rollbackScopeFile(file, previous)
+  assert.deepEqual(restored, { ok: true, removed: false })
+  assert.equal(readWard(cwd).doc.frozen_at, '2025-12-31T00:00:00.000Z')
+})
+
+test('R10 回滚：这次是新凭据（盘上原本没有）就直接删掉，不凭空留一份', (t) => {
+  const cwd = fixture(t)
+  const file = wardFile(cwd)
+  writeWard(cwd, wardDoc())
+  const restored = rollbackScopeFile(file, undefined)
+  assert.deepEqual(restored, { ok: true, removed: false })
+  assert.equal(readJsonFile(file).ok, false)
+})
+
+test('R10 回滚：写不回去就删掉——宁可盘上什么都没有，也不留一份像凭据的东西', (t) => {
+  const cwd = fixture(t)
+  const file = wardFile(cwd)
+  writeWard(cwd, wardDoc())
+  // BigInt 序列化不了：这正是「写回原内容失败」，而删除仍然可行的那条分支。
+  const restored = rollbackScopeFile(file, { ...wardDoc(), version: 1n })
+  assert.deepEqual(restored, { ok: true, removed: true })
+  assert.equal(readJsonFile(file).ok, false)
+})
+
+test('R10 回滚：写回和删除都失败时才报错，两件事都要写进错误里', (t) => {
+  const cwd = fixture(t)
+  const file = wardFile(cwd)
+  // 目录：写不进去（rename 到目录失败），也 unlink 不掉。
+  mkdirSync(file, { recursive: true })
+  const restored = rollbackScopeFile(file, wardDoc())
+  assert.equal(restored.ok, false)
+  assert.ok(restored.error, '要留下写回失败的原因')
+  assert.ok(restored.removeError, '要留下删除失败的原因')
+  const failed = frozenScopeRestoreError(new Error('流程状态快照没有保存'), restored, file)
+  // 只有 storage-failed 会被 pauseAfterStorageFailure 接住；以前的 AggregateError 没有 code，
+  // 于是最需要暂停的那条路反而不暂停。
+  assert.equal(failed.code, 'storage-failed')
+  assert.equal(failed.what, '冻结 scope 凭据')
+  assert.match(failed.message, /冻结 scope 凭据没有保存/u)
+  assert.match(failed.message, /流程状态快照没有保存/u)
+  assert.match(failed.message, /写回原内容失败/u)
+  assert.match(failed.message, /删除也失败/u)
+  assert.match(failed.message, /没有生效过的凭据/u)
+  assert.match(failed.message, /重试/u)
 })
 

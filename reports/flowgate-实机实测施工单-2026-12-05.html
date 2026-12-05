@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 10 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 是 R2 落地时发现的相邻路径、刚入单，行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.23</b></span>
+    <span>基线 <b>0.3.24</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>10</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">17 / 37</b></span>
+    <span>完成 <b id="overall">21 / 37</b></span>
   </div>
 </header>
 
@@ -511,11 +511,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R10</span>
       <span class="rt">冻结凭据与状态各写一次，写一半要留下可读的现场</span>
-      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">1 人日</span></span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">1 人日</span><span class="tag done">0.3.24 已落地</span></span>
       <button class="copybtn" data-src="tpl-R10">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>批准范围要写两处（盘上的凭据 + 流程状态），这两处要么一起生效，要么都没发生。如果只能做成一半，用户必须当场看见「盘上留着一份没生效的凭据」，并且流程停下来——而不是带着两份互相矛盾的记录继续往下跑。</dd>
       <dt>现在</dt><dd>R2 落地时发现的相邻路径：<code>commitFrozenScope</code>（<code>lib/decisions.js:931-980</code>）先覆盖 <code>.dsh-flowgate/scope.json</code>（<code>:954</code>），再提交流程快照（<code>:959-970</code>）。快照失败时进 catch 把 scope.json 恢复成 <code>previousScope</code>（<code>:973-974</code>）；<b>恢复也失败</b>时抛 <code>new AggregateError([error, restoreError], …)</code>（<code>:976</code>）。这条路径有三个后果。① <code>AggregateError</code> 没有 <code>code</code>，而 <code>pauseAfterStorageFailure</code>（<code>lib/index.js:847-865</code>）只认 <code>code === 'storage-failed'</code>——R2 刚接好的暂停，在这条最糟的路上反而不生效。② 盘上那份是从未生效的凭据，但 <code>settleReopenedWard</code>（<code>lib/decisions.js:913-929</code>）与下一次 <code>commitFrozenScope</code>（<code>:948-953</code>）都会把它当成「上一版批过什么」归档（<code>kind</code> 写 <code>supplement</code> / <code>reapproved</code>），账本于是记下一件没发生的事。③ 文案把第一因埋在中段（「〈状态错误〉 scope.json 也无法恢复：〈恢复错误〉」），读不出盘上留着什么、下一步该做什么。同一段还有一处反过来的误报：<code>previousScope</code> 读不出来（非 <code>ENOENT</code>，比如 JSON 损坏）时（<code>:940-943</code>）会被外层 catch 包成「scope.json 无法写入」（<code>:956</code>），把「读坏了」说成「写不进」。</dd>
@@ -538,10 +538,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/decisions.js:913-929</code> <code>settleReopenedWard</code>：退回 S1 时把盘上凭据当「上一版」归档</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R10"><span>先确认 <code>AggregateError</code> 上能挂 <code>code</code> / <code>what</code>（两侧都按普通字段读），不改它的 <code>errors</code> 数组</span></label>
-    <label class="chk"><input type="checkbox" data-k="R10"><span>三连注入要在真 store 上跑（<code>test/host.test.mjs</code> 已有 <code>409 + storage-failed</code> 的样例可复用），不是打桩</span></label>
-    <label class="chk"><input type="checkbox" data-k="R10"><span>孤儿凭据的判定只看「内存没冻结 + 盘上未解除」，不靠时间戳猜</span></label>
-    <label class="chk"><input type="checkbox" data-k="R10"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10" checked><span>恢复失败的错误带 <code>code=&#39;storage-failed&#39;</code> / <code>what</code>，交给既有暂停路径（不另造暂停机制）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10" checked><span>三连注入在真 store 上跑（<code>test/gatemode.test.mjs</code> 用 <code>audit</code> 触发器挡写盘），不是打桩</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10" checked><span>盘上那份没生效的凭据被收回去（写回原内容，写不回去就删掉），归档里不再出现「上一版」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R10" checked><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
   </div>
 
   <h2><span class="num">4</span>修复台账</h2>
@@ -611,6 +611,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.23</code><br>修复提交与代码同批（<code>git log --grep=R2</code>）</td>
           <td><code>node test/gatemode.test.mjs</code> → 全部通过：27 项（「自动通过模式下 S2 快照完整就当场放行进 S3」：<code>decision</code> 是 <code>pass</code>、<code>autoPassed</code> 为 true、<code>next</code> 是 <code>S3</code>、文案里不再出现「接下来调用 flowgate_wait」，随后再调一次 <code>flowgate_wait</code> 拿到同一张回执而不是重放；「替换交件、重启和写入失败后仍能按原 gateId 收到唯一决定」：写盘失败返回 <code>409</code> 与 <code>code='storage-failed'</code>，错误文案含「流程已暂停」）<br><code>node test/integration.test.mjs</code> → 全部通过：50 项（N16 改为交件即进 S3，交件前的确认单在推进后作废，拿它回退报 <code>rollback-stale</code>）<br><code>node test/host.test.mjs</code> → 全部通过：518 项<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、880 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2567 处引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R10</b></td>
+          <td><code>0.3.24</code></td>
+          <td>批准范围要写两处（盘上的 <code>scope.json</code> + 流程状态），<code>commitFrozenScope</code> 只做成了「先写凭据、再写状态」，两处之间失败靠一段回滚兜底。回滚本身再失败，抛出的是 <code>AggregateError</code>——它没有 <code>code</code>，而 <code>pauseAfterStorageFailure</code> 第一行就是 <code>if (error?.code !== &#39;storage-failed&#39;) return error</code>：R2 刚接好的「写盘失败即暂停」恰好在最需要它的那条路上不生效，流程带着「盘上一份没生效的凭据 + 内存里没冻结」继续往前跑。盘上那份还会被 <code>settleReopenedWard</code> 与下一次冻结当成「上一版批过什么」归档（<code>kind</code> 写 <code>supplement</code> / <code>reapproved</code>），账本记下一件没发生的事。同一段还有一处反向误报：<code>previousScope</code> 读不出来（非 <code>ENOENT</code>）会被外层 catch 包成「scope.json 无法写入」，把「读坏了」说成「写不进」。</td>
+          <td><code>lib/decisions.js</code>（读盘与写盘拆成两段，读失败单独说「scope.json 读不出来，这次冻结没有开始（盘上那份一个字节都没动）」；新增 <code>rollbackScopeFile(scopeFile, previousScope)</code>——先写回原内容，写不回去就删掉那份没生效的凭据，两条都失败才报错；新增 <code>frozenScopeRestoreError(error, restoreError, scopeFile)</code>，挂 <code>code=&#39;storage-failed&#39;</code>、<code>what=&#39;冻结 scope 凭据&#39;</code>、<code>storageMessage</code>，文案分三段说清「哪一步没存上 / 盘上那份收不回去 / 下一步做什么」）<br><code>test/ward.test.mjs</code>（新增 4 条：写回成功、盘上原本没有就删、写不回去就删、两条都失败才报错并带齐三项文案）<br><code>test/gatemode.test.mjs</code>（新增 2 条真链路：坏 JSON 报「读不出来」且原文件字节不变；状态写盘失败后盘上凭据被收回、重试成功才留下凭据且归档里没有 <code>supplement</code> / <code>reapproved</code>）<br><code>package.json</code>（0.3.24）<br>本文件</td>
+          <td><code>0.3.24</code><br>修复提交与代码同批（<code>git log --grep=R10</code>）</td>
+          <td><code>node test/ward.test.mjs</code> → 28 tests / 28 pass / 0 fail（含 4 条 R10 回滚用例）<br><code>node test/gatemode.test.mjs</code> → 全部通过：29 项（含 2 条 R10 链路用例）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2570 引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -621,7 +629,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.23（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23 已落地；R10 已入单、待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.24（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -630,7 +638,9 @@ tr:last-child td{border-bottom:0}
 (function () {
   // v5：R9 落地（卡片 5 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v4 的键名会让浏览器里
   // 长度同为 33 的旧缓存把 R9 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
-  var KEY = 'flowgate-live-workorders-v7'
+  // v8：R10 落地（卡片 4 个勾选在 HTML 里打上 checked，总数仍是 37）。v7 缓存长度同为 37，
+  // 长度相同就分不出新旧，只能换一代键名，否则浏览器会把新勾选盖回未完成。
+  var KEY = 'flowgate-live-workorders-v8'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

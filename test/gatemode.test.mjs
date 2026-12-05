@@ -8,6 +8,7 @@ import { apply } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
 import { dataRoot, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
+import { readWardHistory } from '../lib/sqlite-store.js'
 
 // 在当前进程运行真实夹具断言。交件里的 command 用于校验冻结范围的报告契约。
 async function runAcceptanceFixture(cwd) {
@@ -1128,6 +1129,77 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
     assert.deepEqual(await wait(submitted.gateId), receipt)
     assert.equal((await wait(old.gateId)).decision, 'stale')
     assert.equal((await host.state()).waiting, false)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('R10 坏掉的 scope.json 说「读不出来」，不是「写不进去」，原文件一个字节都不动', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-r10-broken-ward')
+  const { brief, args } = n06Doc()
+  try {
+    await host.tool('flowgate_start', { brief, preset: 'strict' })
+    await host.tool('flowgate_doc', args, { wait: false })
+    const file = join(dataRoot(cwd), 'scope.json')
+    mkdirSync(dataRoot(cwd), { recursive: true })
+    // 盘上那份读不动（坏 JSON）。以前这个错误会被外层 catch 包成「scope.json 无法写入」，
+    // 用户照着去查目录权限，而真正的问题是文件本身打不开。
+    writeFileSync(file, '{ 这不是 JSON', 'utf8')
+    const before = readFileSync(file)
+    const response = await host.act('doc', { decision: 'approve' })
+    assert.equal(response.status, 409, JSON.stringify(response.body))
+    assert.match(String(response.body.error), /scope\.json 读不出来/u)
+    assert.match(String(response.body.error), /一个字节都没动/u)
+    assert.deepEqual(readFileSync(file), before)
+    const state = await host.state()
+    assert.equal(state.stage, 'S1')
+    assert.equal(state.scope.frozen, false)
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('R10 状态没存上时盘上那份没生效的凭据被收回去，重试成功才留下凭据', async () => {
+  const cwd = freshCwd()
+  const sessionId = 'sess-r10-rollback'
+  let host = makeHost(cwd, sessionId)
+  const { brief, args } = n06Doc()
+  try {
+    const start = await host.tool('flowgate_start', { brief, preset: 'strict' })
+    const submitted = await host.tool('flowgate_doc', args, { wait: false })
+    const file = join(dataRoot(cwd), 'scope.json')
+    const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
+    try {
+      db.exec("CREATE TRIGGER block_r10_ward BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'r10 blocked'); END")
+      const failed = await host.act('doc', { decision: 'approve' })
+      assert.equal(failed.status, 409, JSON.stringify(failed.body))
+      assert.equal(failed.body.code, 'storage-failed', JSON.stringify(failed.body))
+      // 这次写进盘的那份凭据从没生效过。收不回去，下一次冻结就会把它当成
+      // 「上一版批过什么」归档——历史表里多一件没发生过的事。
+      assert.equal(existsSync(file), false)
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS block_r10_ward')
+      db.close()
+    }
+    host = makeHost(cwd, sessionId)
+    const paused = await host.state()
+    assert.equal(paused.doc.request.id, submitted.gateId)
+    if (paused.pause?.pauseReason === 'storage') {
+      const resumed = await host.tool('flowgate_resume', {})
+      assert.equal(resumed.paused, false, JSON.stringify(resumed))
+    }
+    const approved = await host.act('doc', { decision: 'approve' })
+    assert.equal(approved.status, 200, JSON.stringify(approved.body))
+    const state = await host.state()
+    assert.equal(state.stage, 'S2')
+    assert.equal(state.scope.frozen, true)
+    const written = JSON.parse(readFileSync(file, 'utf8'))
+    assert.equal(written.frozen_at, state.scope.frozenAt)
+    // 盘上从来只有一份生效过的凭据：失败那次没有留下「上一版」，
+    // 所以这条流程的归档里不该有 supplement / reapproved。
+    const rows = readWardHistory(cwd).filter((row) => row.flow_id === start.flowId)
+    assert.deepEqual(rows.filter((row) => row.kind === 'supplement' || row.kind === 'reapproved'), [])
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
