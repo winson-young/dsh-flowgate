@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径）；R5 与 R11 是复核「拒绝文案指向哪个入口」时追加的——R5 扩了一条（文案点名的按钮名在界面上根本不存在），R11 是同一判据在文件侧的空缺。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条）；R11 是复核「拒绝文案指向哪个入口」时新立的单——它是同一判据在文件侧的空缺。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.24</b></span>
+    <span>基线 <b>0.3.25</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">21 / 42</b></span>
+    <span>完成 <b id="overall">25 / 42</b></span>
   </div>
 </header>
 
@@ -329,11 +329,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R5</span>
       <span class="rt">暂停时的拒绝要说清是哪一条</span>
-      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">0.5 人日</span><span class="tag">已扩项</span></span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">0.5 人日</span><span class="tag">已扩项</span><span class="tag done">0.3.25 已落地</span></span>
       <button class="copybtn" data-src="tpl-R5">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>一次被拒的操作只给一个原因，而且是最本质的那个。越界就是越界，暂停只是附加状态。拒绝文案点名的每一个入口，界面上都得真的存在。</dd>
       <dt>现在</dt><dd>A7：S2 暂停中越界写 <code>src/other.js</code> → 回「流程已暂停，请先调用 flowgate_resume 恢复。」；越界命令 <code>npm run build</code> → 同一句话。用户恢复之后重试，才会看到真正的「这个文件不在冻结 scope 内」。<br>复核时另发现一处同类：越界拒绝的收尾句（<code>lib/guard.js:379</code>）写「请由用户在 S2 工作台点击<b>「补录范围」</b>并确认追加」，全仓搜「补录范围」只命中这句文案、<code>docs/development.md:42</code> 与两处测试断言——<b>界面上没有叫这个名字的按钮</b>，真实按钮是 <code>lib/client.js:2664</code> 的「补录 scope」，渲染在 S2 的冻结 scope 卡上。用户拿着提示去工作台，找不到。同一句还把另一条路含糊带过：「退回需求分析阶段」实际是门禁上的「回到需求分析调整 scope」（<code>lib/client.js:4000-4010</code>），代价是会清掉现有文档。</dd>
@@ -355,10 +355,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/guard.js:359-381</code> 收尾句，与真实入口 <code>lib/client.js:2664</code>、<code>lib/client.js:4000-4010</code></li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R5"><span>确认暂停判定挪位后，<code>run_code</code> 与 <code>SHELL_TOOLS</code> 两条早退分支（<code>:328-329</code>）不受影响</span></label>
-    <label class="chk"><input type="checkbox" data-k="R5"><span>A7 重跑，两种拒绝各断言一次文案</span></label>
-    <label class="chk"><input type="checkbox" data-k="R5"><span>恢复后重试同一操作，确认结果与暂停前一致</span></label>
-    <label class="chk"><input type="checkbox" data-k="R5"><span>收尾句点名的按钮名与界面一致（<code>test/host.test.mjs:1038</code>、<code>test/integration.test.mjs:574</code> 两处断言跟着改）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5" checked><span>确认暂停判定挪位后，<code>run_code</code> 与 <code>SHELL_TOOLS</code> 两条早退分支（<code>:328-329</code>）不受影响</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5" checked><span>A7 重跑，两种拒绝各断言一次文案</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5" checked><span>恢复后重试同一操作，确认结果与暂停前一致</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5" checked><span>收尾句点名的按钮名与界面一致（<code>test/host.test.mjs:1038</code>、<code>test/integration.test.mjs:574</code> 两处断言跟着改）</span></label>
   </div>
 
   <div class="card" id="R6">
@@ -660,6 +660,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.24</code><br>修复提交与代码同批（<code>git log --grep=R10</code>）</td>
           <td><code>node test/ward.test.mjs</code> → 28 tests / 28 pass / 0 fail（含 4 条 R10 回滚用例）<br><code>node test/gatemode.test.mjs</code> → 全部通过：29 项（含 2 条 R10 链路用例）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2570 引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R5</b></td>
+          <td><code>0.3.25</code></td>
+          <td>暂停是<b>附加状态</b>，却抢在<b>根因</b>之前返回：<code>scopeDenial</code> 的 <code>if (flow.pausedAt) return FLOW_PAUSED_MESSAGE</code> 排在 <code>targetDenial</code> 循环之前，<code>shellDenialResult</code> 的 <code>if (flow.pausedAt &amp;&amp; !readonly.every(Boolean))</code> 排在清单匹配之前。于是越界、未批命令、阶段闸门在暂停期间全都只回一句「流程已暂停」——用户先去恢复、重试一次，才第一次看到真正的理由，中间那一轮白跑。同源的第二处：越界收尾句点名「补录范围」，而界面上的按钮叫「补录 scope」，用户拿着提示去工作台找不到。</td>
+          <td><code>lib/guard.js</code>（新增 <code>pausedNote(flow)</code>；<code>scopeDenial</code> 改为先判越界、再判暂停，越界命中时把暂停作为<b>附加句</b>追加在末尾，目标都在 scope 里时才只回 <code>FLOW_PAUSED_MESSAGE</code>；<code>shellDenialResult</code> 的暂停判定挪进「已获授权」分支并保留 <code>!readonly.every(Boolean)</code>（只读照旧放行），未授权的两条出口各追加同一句附加句，<code>code</code> 仍为 <code>stage-readonly</code> / <code>scope-command-missing</code>；<code>scopeDenialText</code> 收尾句改成点「补录 scope」（流程留在 S2）与「回到需求分析调整 scope」（会清掉现有文档）；<code>lib/decisions.js</code> 把「补录范围」统一成「补录 scope」）<br><code>test/guard.test.mjs</code>（新增 2 条：越界写 / 越界命令 / 阶段闸门 / <code>run_code</code> 转发四种文案都含附加句且根因在前；合法操作只回一句、恢复后剥掉附加句与暂停前逐字相同）<br><code>test/host.test.mjs</code>、<code>test/integration.test.mjs</code>（「补录范围」断言换成点「补录 scope」与「回到需求分析调整 scope」）<br><code>docs/development.md</code>（按钮名统一）</td>
+          <td><code>0.3.25</code><br>修复提交与代码同批（<code>git log --grep=R5</code>）</td>
+          <td><code>node test/guard.test.mjs</code> → 28 tests / 28 pass（含 2 条 R5 用例）<br><code>node test/host.test.mjs</code> → 全部通过：518 项<br><code>node test/integration.test.mjs</code> → 全部通过：50 项<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2573 引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -670,7 +678,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.24（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24 已落地；R5 已扩项、R11 是新立的单，两张都待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.25（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25 已落地；R11 是新立的单，待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -683,7 +691,8 @@ tr:last-child td{border-bottom:0}
   // 长度相同就分不出新旧，只能换一代键名，否则浏览器会把新勾选盖回未完成。
   // v9：新立 R11、R5 扩成 4 条，勾选框总数 37 → 42。长度不同本就会被忽略（见下面的 length 判断），
   // 换键是为了让浏览器里那份 37 长度的旧缓存直接作废，不再参与任何判断。
-  var KEY = 'flowgate-live-workorders-v9'
+  // v10：R5 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v9 缓存作废。
+  var KEY = 'flowgate-live-workorders-v10'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, 
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import {
+  FLOW_PAUSED_MESSAGE,
   isToolAllowlisted,
   normalizeTarget,
   normalizeToolAllowlist,
@@ -279,6 +280,60 @@ test('暂停期间只允许读取和恢复，范围写入与命令补录均被�
   assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm run build' }), /flowgate_resume/u)
   assert.deepEqual(flow.scopeCycle.requests, [])
   assert.equal(flow.stage, 'S2')
+})
+
+test('R5 暂停中的越界先说越界，再把暂停作为附加句', (t) => {
+  const cwd = stageRoot(t)
+  const paused = { ...cmdFlow(cwd, 'S2', ['npm test']), pausedAt: '2026-12-02T00:00:00.000Z' }
+  const note = '另外：流程当前处于暂停状态'
+
+  // 越界写：根因（不在冻结 scope 内 + 文件名 + 清单）在前，暂停附加句在后。
+  const write = scopeDenial(paused, 'write', { file_path: 'src/outside.ts' })
+  assert.match(write, /不在冻结 scope 内/u)
+  assert.match(write, /src\/outside\.ts/u)
+  assert.ok(write.includes(note), '越界写要带暂停附加句')
+  assert.ok(write.indexOf('不在冻结 scope 内') < write.indexOf('另外：'), '根因必须排在暂停之前')
+
+  // 越界命令：同一形状。
+  const shell = shellDenial(paused, { command: 'npm run build' })
+  assert.match(shell, /未获授权/u)
+  assert.ok(shell.includes(note))
+  assert.ok(shell.indexOf('未获授权') < shell.indexOf('另外：'))
+
+  // 阶段闸门：根因是阶段，不是暂停。
+  const staged = shellDenial({ ...cmdFlow(cwd, 'S1', ['npm test']), pausedAt: '2026-12-02T00:00:00.000Z' }, { command: 'npm test' })
+  assert.match(staged, /只允许只读/u)
+  assert.ok(staged.includes(note + '（S1，需求分析）'), '阶段闸门的附加句要念对阶段')
+  assert.ok(staged.indexOf('只允许只读') < staged.indexOf('另外：'))
+
+  // run_code 经 forwardingDenial 递归回 scopeDenial，跟着改，不需要单独实现。
+  const forwarded = runCodeDenial(paused, { code: 'return await tools.write({"file_path":"src/outside.ts","content":"x"})' }, cwd)
+  assert.match(forwarded, /不在冻结 scope 内/u)
+  assert.ok(forwarded.includes(note))
+})
+
+test('R5 暂停只是附加状态：合法操作只回一句，恢复后判定逐字不变', (t) => {
+  const cwd = stageRoot(t)
+  const live = cmdFlow(cwd, 'S2', ['npm test'])
+  const paused = { ...live, pausedAt: '2026-12-02T00:00:00.000Z' }
+
+  // 目标在 scope 内、命令已获授权：暂停才是唯一原因，不掺附加句。
+  assert.equal(scopeDenial(paused, 'write', { file_path: 'src/a.ts' }), FLOW_PAUSED_MESSAGE)
+  assert.equal(shellDenial(paused, { command: 'npm test' }), FLOW_PAUSED_MESSAGE)
+  // 只读操作照旧放行。
+  assert.equal(scopeDenial(paused, 'ops_bash', { command: 'git status' }), null)
+  assert.equal(scopeDenial(paused, 'read', { file_path: 'src/a.ts' }), null)
+
+  // 恢复之后重试同一越界操作：剥掉附加句，与暂停前逐字相同。
+  const strip = (text) => String(text).split('\n另外：流程当前处于暂停状态')[0]
+  const pairs = [
+    [scopeDenial(live, 'write', { file_path: 'src/outside.ts' }), scopeDenial(paused, 'write', { file_path: 'src/outside.ts' })],
+    [shellDenial(live, { command: 'npm run build' }), shellDenial(paused, { command: 'npm run build' })],
+  ]
+  for (const [before, after] of pairs) {
+    assert.ok(before && after)
+    assert.equal(strip(after), before, '附加句之外一个字都不该变')
+  }
 })
 
 test('结束流程放行普通写入，历史冻结 scope 不再授权命令', (t) => {

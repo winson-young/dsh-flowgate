@@ -571,8 +571,8 @@ await check('S2 越界写被拒绝并给出回退指引', async () => {
   assert.equal(d.kind, 'deny')
   assert.match(d.reason, /不在冻结 scope 内/)
   assert.match(d.reason, /src\/auth\/session\.ts/)
-  assert.match(d.reason, /在 S2 工作台点击「补录范围」/)
-  assert.match(d.reason, /删改现有条款.*退回需求分析阶段/)
+  assert.match(d.reason, /点「补录 scope」/)
+  assert.match(d.reason, /删改现有条款.*回到需求分析调整 scope/)
 })
 
 // P0-2：数据目录由插件自己维护。以前是无条件放行，等于让 Agent 改自己的 scope 与状态快照。
