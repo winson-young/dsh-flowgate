@@ -765,7 +765,8 @@ await check('阶段提示：门禁在等时点名要点的按钮，并说明去�
   assert.ok(text.includes('S3 评审'))
   assert.ok(text.includes('等你点「通过评审，进入测试」'), '应点名要点的按钮：' + text)
   assert.ok(text.includes('流程工作台'), '应说明去哪里点：' + text)
-  assert.deepEqual(buttons(tree).map((node) => flat(node)), ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '跳过评审，直接测试', '放弃这次流程'], '等待门禁时给的是本阶段可点的按钮')
+  // R9：S3 出口只留「通过评审，进入测试」——跳过评审那条通道已删除。
+  assert.deepEqual(buttons(tree).map((node) => flat(node)), ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '放弃这次流程'], '等待门禁时给的是本阶段可点的按钮')
 })
 
 await check('阶段提示：S1 的两种等待各自点名要做的动作', async () => {
@@ -816,10 +817,11 @@ await check('阶段提示：没有流程、已结束或已放弃时仅保留快�
 await check('阶段提示：dock 给出本阶段的流转按钮，四个阶段各不相同', async () => {
   const labels = (tree) => buttons(nodeByClass(tree, 'fg-hint-actions') || tree).map((node) => flat(node))
   const cases = [
-    ['S1', { doc: { html: '<p>需求</p>', pending: true } }, ['需求文档', '批准并冻结 scope', '修改需求', '跳过评审，直接开发', '放弃这次流程']],
+    // R9：S1 只留批准与修改——「跳过评审，直接开发」与批准后果完全相同，删掉。
+    ['S1', { doc: { html: '<p>需求</p>', pending: true } }, ['需求文档', '批准并冻结 scope', '修改需求', '放弃这次流程']],
     // S2 不再给「跳过门禁，直接评审」：服务端对 S2 不做门禁校验，两个按钮只有阶段标记不同。
     ['S2', {}, ['完成开发', '查看 scope 问题', '放弃这次流程']],
-    ['S3', {}, ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '跳过评审，直接测试', '放弃这次流程']],
+    ['S3', {}, ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '放弃这次流程']],
     // S4 无缺口时只留结束流程：没有可修的东西，跳过门禁的结果还更差。
     ['S4', { acceptance: { items: [{ id: 'AC-1', status: 'pass', evidence: '日志' }], counts: { total: 1, pass: 1, fail: 0, uncovered: 0, pending: 0 } } }, ['结束流程', '放弃这次流程']],
   ]
@@ -839,7 +841,7 @@ await check('阶段提示：S1 未交文档只留放弃，S3 有 scope 外发现
   assert.deepEqual(buttons((await render(stageHint, {})).toJSON()).map((node) => flat(node)), ['放弃这次流程'])
   // 有发现落在冻结 scope 之外：退回开发也改不到，要先调 scope，顺序与工作台一致。
   currentView = baseView('S3', { reviewOutsideScope: [{ id: 'f1', file: 'src/other.ts', severity: 'CRITICAL', summary: '跨出 scope' }] })
-  assert.deepEqual(buttons((await render(stageHint, {})).toJSON()).map((node) => flat(node)), ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '跳过评审，直接测试', '放弃这次流程'])
+  assert.deepEqual(buttons((await render(stageHint, {})).toJSON()).map((node) => flat(node)), ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '放弃这次流程'])
   // 为什么冒出回 S1 的入口，工作台会用一句话说清，dock 也要说清。
   assert.match(flat((await render(stageHint, {})).toJSON()), /评审有 1 条发现落在冻结 scope 之外/)
 })
@@ -936,17 +938,17 @@ await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一�
   await click(buttonByText(renderer.toJSON(), '再想想'))
   assert.ok(buttonByText(renderer.toJSON(), '放弃这次流程'), '反悔后回到原按钮')
   assert.equal(posted.length, 0)
-  // 有未通过项时快捷入口不再给一键结束：这一排按钮摆不下缺口清单，
-  // 也就没法让人「看清了再接受」，所以例外结项只留在出口门禁里走两步确认。
+  // R9：按钮只按后果分档，不按「要不要弹确认」分文案——有缺口时按钮同样叫「结束流程」，
+  // 点下去先摊开缺口清单、第一次点击不投递，靠行为而不是靠按钮名保证「看清了再接受」。
   const hintTree = renderer.toJSON()
   const hintLabels = buttons(hintTree).map((node) => flat(node))
-  assert.equal(hintLabels.includes('结束流程'), false, '快捷入口不能绕开例外确认')
-  assert.ok(hintLabels.includes('结束流程（需确认）'), '有缺口时先摊开缺口，再点第二次确认')
+  assert.ok(hintLabels.includes('结束流程'), '快捷入口也有结束流程')
+  assert.equal(hintLabels.includes('结束流程（需确认）'), false, '文案不再随有没有缺口改口')
   assert.ok(buttonByText(hintTree, '退回开发修复'), '带缺口时仍能退回修复')
   // 两本账并排写在一行：只报测试要点会让人把「0 失败」读成验收通过。
   assert.match(flat(hintTree), /验收标准：通过 0 · 未通过 1 · 未覆盖 0 · 环境受限 0 · 待验证 0（共 1 条）/, '快捷入口要说清 AC 账本')
   assert.match(flat(hintTree), /测试要点：通过 0 · 失败 0 · 未覆盖 0 · 环境受限 0（共 0 个）/, '快捷入口要并排报测试要点')
-  assert.match(flat(hintTree), /带缺口结束要先看清缺口，再点「结束流程（需确认）」/)
+  assert.match(flat(hintTree), /带缺口结束要先看清缺口，再点「结束流程」，它会先把缺口清单摊开/)
   assert.equal(posted.length, 0, '摆说明本身不投递任何请求')
   // 放弃：两次确认后才真的投递 cancel。
   await click(buttonByText(renderer.toJSON(), '放弃这次流程'))
@@ -1842,10 +1844,11 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.ok(text.includes('大需求严格执行'))
   })
 
-  await check('门禁面板给出批准 / 修改 / 跳过三个按钮', () => {
+  await check('门禁面板只给批准 / 修改两个按钮', () => {
     assert.ok(buttonByText(tree, '批准并冻结 scope'))
     assert.ok(buttonByText(tree, '修改需求'))
-    assert.ok(buttonByText(tree, '跳过评审，直接开发'))
+    // R9：文档评审没有跳过通道——skip 与 approve 后果完全相同，只少了「这个范围被人看过」。
+    assert.equal(hasButton(tree, '跳过评审，直接开发'), false)
   })
 
   await check('点「批准并冻结 scope」提交 doc/approve', async () => {
@@ -1981,7 +1984,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     assert.ok(text.includes('验收方案缺口（批准前需确认）'), text)
     assert.ok(text.includes('test/fixtures/session.ts'))
     assert.ok(text.includes('批准并冻结 scope（需确认缺口）'))
-    assert.ok(text.includes('跳过评审，直接开发（需确认缺口）'))
+    assert.equal(text.includes('跳过评审，直接开发'), false, 'R9：跳过的入口整条删掉')
   })
   await check('点批准先展开缺口确认区，不直接投递', async () => {
     await click(buttonByText(renderer.toJSON(), '批准并冻结 scope（需确认缺口）'))
@@ -3066,14 +3069,14 @@ await check('接受风险阶段标识与接受原因不同于评审通过或跳�
   })
 
   await check('S4 门禁给出明确例外验收 / 退回，跳过不再是免检通道', () => {
-    assert.ok(buttonByText(tree, '结束流程（需确认）'))
+    assert.ok(buttonByText(tree, '结束流程'))
     assert.ok(buttonByText(tree, '退回开发修复'))
     assert.equal(hasButton(tree, '跳过测试门禁'), false, '有缺口时跳过和结束流程等价，留着只会点出错')
   })
 
   await check('S4 点例外按钮先展开缺口清单，不直接投递', async () => {
     assert.equal(posted.length, 0)
-    await click(buttonByText(renderer.toJSON(), '结束流程（需确认）'))
+    await click(buttonByText(renderer.toJSON(), '结束流程'))
     assert.equal(posted.length, 0, '第一次点击只展开缺口，不发请求')
     const panel = renderer.toJSON()
     assert.match(flat(panel), /这些项目不会被标记为通过/)
@@ -5119,7 +5122,7 @@ await check('N20 环境受限结项采用服务端文案并提交当前报告 ID
   })
   posted = []
   const renderer = await render(FlowDetail, {})
-  await click(buttonByText(renderer.toJSON(), '结束流程（需确认）'))
+  await click(buttonByText(renderer.toJSON(), '结束流程'))
   assert.equal(posted.length, 0)
   await click(buttonByText(renderer.toJSON(), '确认结束流程'))
   const payload = posted.find((item) => item.action === 'gate').payload
@@ -5134,8 +5137,9 @@ await check('S4未全通过时按钮标出需确认，两步确认后才提交�
     currentView = baseView('S4', { waiting: true, acceptance: acceptanceOf(statuses) })
     posted = []
     const renderer = await render(FlowDetail, {})
-    assert.equal(buttons(renderer.toJSON()).some((node) => flat(node) === '结束流程'), false, '有缺口时不能出现不带确认的结束按钮')
-    await click(buttonByText(renderer.toJSON(), '结束流程（需确认）'))
+    // R9：有缺口时按钮同样叫「结束流程」——第一次点击只摊开清单，第二次才投递。
+    assert.ok(buttons(renderer.toJSON()).some((node) => flat(node) === '结束流程'), '有缺口时也给结束流程')
+    await click(buttonByText(renderer.toJSON(), '结束流程'))
     assert.equal(posted.length, 0, '第一次点击只展开缺口，不发请求')
     await click(buttonByText(renderer.toJSON(), '确认结束流程'))
     const payload = posted.find((item) => item.action === 'gate').payload
@@ -5160,9 +5164,10 @@ await check('S4 缺少证据时留空采用系统判定，改写必须说清缺�
   const renderer = await render(FlowDetail, {})
   const tree = () => renderer.toJSON()
   assert.match(flat(tree()), /缺少证据/)
-  assert.equal(buttons(tree()).some((node) => flat(node) === '结束流程'), false, '有缺证条目时不能直接通过验收')
-  await click(buttonByText(tree(), '结束流程（需确认）'))
-  assert.equal(posted.length, 0)
+  // R9：按钮只有一个名字，缺证条目靠点下去先摊开清单来拦，而不是靠文案改口。
+  assert.ok(buttons(tree()).some((node) => flat(node) === '结束流程'), '有缺证条目时也给结束流程')
+  await click(buttonByText(tree(), '结束流程'))
+  assert.equal(posted.length, 0, '第一次点击只摊开缺口，不投递')
   assert.match(flat(tree()), /这些项目不会被标记为通过/)
   const confirm = () => buttonByText(tree(), '确认结束流程')
   const reasonFields = () => findTags(tree(), 'input').filter((node) => node.props['aria-label']?.endsWith('未覆盖原因'))
@@ -5192,7 +5197,7 @@ await check('AC全通过但测试要点未通过时仍明确接受例外', async
     currentView = baseView('S4', { waiting: true, acceptance: acceptanceOf(['pass']), test: { directions: [{ id: 'smoke', points: [{ point: '独立验证', result }] }] } })
     posted = []
     const renderer = await render(FlowDetail, {})
-    await click(buttonByText(renderer.toJSON(), '结束流程（需确认）'))
+    await click(buttonByText(renderer.toJSON(), '结束流程'))
     assert.equal(posted.length, 0)
     await click(buttonByText(renderer.toJSON(), '确认结束流程'))
     assert.equal(posted.find((item) => item.action === 'gate').payload.acceptUncovered, true)
@@ -5213,9 +5218,9 @@ await check('测试要点 failed: 0 但 AC 一条没过时，两套账分别显�
   assert.match(flat(tree), /验收标准：通过 0 · 未通过 0 · 未覆盖 3 · 环境受限 0 · 待验证 0（共 3 条）/)
   assert.match(flat(tree), /测试要点：通过 0 · 失败 0 · 未覆盖 1 · 环境受限 0（共 1 个）/)
   // 结束方式必须自成一档，不能读成「全部验收通过」。
-  assert.equal(buttons(tree).some((node) => flat(node) === '结束流程'), false)
-  assert.ok(hasButton(tree, '结束流程（需确认）'))
-  await click(buttonByText(tree, '结束流程（需确认）'))
+  assert.ok(buttons(tree).some((node) => flat(node) === '结束流程'))
+  assert.ok(hasButton(tree, '结束流程'))
+  await click(buttonByText(tree, '结束流程'))
   const confirmBtn = buttonByText(renderer.toJSON(), '确认结束流程')
   assert.equal(confirmBtn.props.disabled, false, '缺口已摊开，确认即接受')
   await click(buttonByText(renderer.toJSON(), '确认结束流程'))
@@ -6155,7 +6160,8 @@ await check('G10：操作回包迟到时，旧结果不会盖掉刷新得到的�
     const first = await render(FlowDetail, { sessionId }, false)
     const second = await render(FlowDetail, { sessionId }, false)
     await click(buttonByText(first.toJSON(), '批准并冻结 scope'))
-    assert.equal(buttonByText(second.toJSON(), '跳过评审，直接开发').props.disabled, true)
+    // 用同一实例上的「批准并冻结 scope」当探针：另一个实例正在投递时它也置灰。
+    assert.equal(buttonByText(second.toJSON(), '批准并冻结 scope').props.disabled, true)
     currentView = baseView('S1', { ...shared, title: '跳过后的状态', revision: 12 })
     await click(buttonByText(second.toJSON(), '刷新'))
     assert.match(flat(first.toJSON()), /跳过后的状态/)
@@ -6942,7 +6948,8 @@ await check('N14：工作台与快捷栏使用建议 ID，保留独立的重提�
     const renderer = await render(surface, {})
     const tree = renderer.toJSON()
     assert.equal(hasButton(tree, '带风险进入测试'), false)
-    await click(buttonByText(tree, '接受 2 条建议并进入测试'))
+    // R9：建议与干净通过后果相同（都进 S4），按钮共用一个名字，差别只在投递的 decision。
+    await click(buttonByText(tree, '通过评审，进入测试'))
     assert.equal(posted.at(-1).action, 'gate')
     assert.deepEqual(posted.at(-1).payload, advisory)
     assert.ok(posted.at(-1).requestId)

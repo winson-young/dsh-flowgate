@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 9 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 是实测之后按界面复核追加的，行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.21</b></span>
+    <span>基线 <b>0.3.22</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>9</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">8 / 33</b></span>
+    <span>完成 <b id="overall">13 / 33</b></span>
   </div>
 </header>
 
@@ -471,11 +471,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R9</span>
       <span class="rt">门禁按钮只留决策，不留状态排列</span>
-      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">3 人日</span><span class="tag">待落地</span></span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">3 人日</span><span class="tag done">0.3.22 已落地</span></span>
       <button class="copybtn" data-src="tpl-R9">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 5</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">5 / 5</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>一个门禁上常驻的按钮数等于这个门禁真正不同的后果数。同一后果的多种记账（干净通过 / 带着建议通过 / 带着未核实带风险通过）合并成一个推进按钮，由系统按事实决定写哪种账，并在按钮正下方常驻一行「这次继续意味着」把判断摊开给用户核对。S1 的「跳过评审」从界面与服务端一起删除。</dd>
       <dt>现在</dt><dd>S3 出口对同一个位置、同一个后果（都进 S4）给了三个文案（<code>lib/client.js:2114-2121</code> 的 <code>reviewExitOf</code>：<code>带风险进入测试</code> / <code>接受 N 条建议并进入测试</code> / <code>通过评审，进入测试</code>），用户从近义词里挑一个，挑错的那次静默改掉账本。全仓 <code>h(Btn,</code> 共 85 处，门禁主线约 20–24 个可点按钮。S1 另有「跳过评审，直接开发」（<code>lib/client.js:2090-2091</code>），它的后果与批准完全相同（照样跑体检、照样冻结 scope、照样进 S2），唯一差别是快照上记 <code>scope_frozen_without_doc_approval: true</code>（<code>lib/decisions.js:789</code>）——一步没省，只是让「这个范围被人看过」不留痕迹。</dd>
@@ -500,11 +500,11 @@ tr:last-child td{border-bottom:0}
         <li><code>docs/principles.md</code>「按钮的数量等于决策的数量」</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R9"><span>先确认 <code>reviewExitOf</code> 的三个分支严格互斥（<code>lib/flow.js:908-916</code> 与 <code>:976-978</code>），否则合并后会漏掉一种账</span></label>
-    <label class="chk"><input type="checkbox" data-k="R9"><span>删 S1 skip 前，列出 <code>scope_frozen_without_doc_approval</code> 的全部读取点，确认老流程仍能显示「未经文档批准」</span></label>
-    <label class="chk"><input type="checkbox" data-k="R9"><span>「这次继续意味着」的数字直接从 <code>view</code> 取，不在前端二次计算；取不到时整行不渲染而不是显示 0</span></label>
-    <label class="chk"><input type="checkbox" data-k="R9"><span>S3/S4 的重提块收进退回展开区后，键盘与读屏顺序仍以「推进 / 退回」为主干</span></label>
-    <label class="chk"><input type="checkbox" data-k="R9"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9" checked><span>先确认 <code>reviewExitOf</code> 的三个分支严格互斥（<code>lib/flow.js:908-916</code> 与 <code>:976-978</code>），否则合并后会漏掉一种账</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9" checked><span>删 S1 skip 前，列出 <code>scope_frozen_without_doc_approval</code> 的全部读取点，确认老流程仍能显示「未经文档批准」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9" checked><span>「这次继续意味着」的数字直接从 <code>view</code> 取，不在前端二次计算；取不到时整行不渲染而不是显示 0</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9" checked><span>S3/S4 的重提块收进退回展开区后，键盘与读屏顺序仍以「推进 / 退回」为主干</span></label>
+    <label class="chk"><input type="checkbox" data-k="R9" checked><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
   </div>
 
   <h2><span class="num">4</span>修复台账</h2>
@@ -558,6 +558,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.21</code><br>修复提交与代码同批（<code>git log --grep=R3</code>）</td>
           <td><code>node test/gatemode.test.mjs</code> → 全部通过：27 项（新增「自动通过被阻塞项拦下不算等待中断」：<code>doc.interrupted === false</code>、<code>autoBlocked.items.length === 1</code> 且与 <code>wait</code> 返回的 <code>blockers</code> 逐条相等、<code>statusTool</code> 同源、阻塞态下 <code>act(doc,{approve})</code> 仍 200 进 S2；「手动等待被取消仍报中断」：<code>interrupted === true</code>、<code>autoBlocked === null</code>）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、879 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2563 处引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R9</b></td>
+          <td><code>0.3.22</code></td>
+          <td>按钮数量等于系统状态的排列组合，而不是用户的决策数。S3 出口 <code>reviewExitOf</code>（<code>lib/client.js:2114-2121</code>）对同一个位置、同一个后果（都进 S4）给了三个文案：<code>带风险进入测试</code> / <code>接受 N 条建议并进入测试</code> / <code>通过评审，进入测试</code>——用户得先学会记账规则才敢点，挑错也不报错，账本静默改掉。<code>S1</code> 的 <code>跳过评审，直接开发</code> 与批准后果完全相同（照样体检、照样冻结 scope、照样进 S2），只让快照少一句「这个范围被人看过」（<code>lib/decisions.js:789</code> 的 <code>scope_frozen_without_doc_approval: true</code>）——那是替用户删证据，不是给他选项。服务端本来只有四个语义族：推进、返工、改范围、终止。</td>
+          <td><code>lib/client.js</code>（<code>reviewExitOf</code> → <code>continueDecisionOf</code>，三种记账合并成一个推进按钮；新增 <code>continueConsequence(view)</code>，5 处渲染 × <code>aria-label="继续的含义"</code>；删 S1 skip 按钮与 <code>pendingDecision</code> 状态；S3/S4 的重提块收进「退回开发修复」展开区；S4「结束流程（需确认）」统一成「结束流程」，缺口仍靠点下去先摊开清单拦；快捷栏同步删 <code>doc-skip</code> / <code>gate-skip</code>）<br><code>lib/decisions.js</code>（<code>WAKE_DECISIONS.doc</code> 收成 <code>approve</code> / <code>revise</code>；<code>decideDoc</code> 的 <code>skipped</code> 常量钉成 <code>false</code>，字段与老快照读取保留）<br><code>lib/routes.js</code>（<code>doc</code> 白名单收成 <code>approve</code> / <code>revise</code>；<code>docWakeText</code> 去掉跳过分支）<br><code>test/client.test.mjs</code>（17 处断言按两键模型改写：S1 只留批准 / 修改、S3/S4 删跳过入口、「结束流程（需确认）」全部合并、「不能一键结项」改由第一次点击不投递承担）<br><code>test/host.test.mjs</code>（AC-2 整段重写为「skip 被拒 + 改走批准后 S1 记 passed、<code>skippedCount</code> 为 0、<code>scope_frozen_without_doc_approval</code> 为 false」；空清单用例只跑 <code>approve</code>）<br><code>test/gatemode.test.mjs</code>、<code>test/n12-accept-risk.test.mjs</code> 未受影响（gate 层 skip 保留）<br><code>package.json</code>（<code>0.3.22</code>）<br>本文件</td>
+          <td><code>0.3.22</code><br>修复提交与代码同批（<code>git log --grep=R9</code>）</td>
+          <td><code>node test/client.test.mjs</code> → 全部通过：315 项（S1 按钮已是「批准并冻结 scope / 修改需求」；S3 干净 / 有建议 / 有未核实三种情况都只渲染一个推进按钮，投递的 <code>decision</code> 分别为 <code>pass</code> / <code>accept-advisories</code> / <code>accept-risk</code>；每个推进按钮下方都有「继续的含义」行）<br><code>node test/host.test.mjs</code> → 全部通过：518 项（<code>doc</code> + <code>skip</code> 被拒，S1 记 <code>passed</code>、<code>skippedCount</code> 为 0）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、880 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2563 处引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -568,16 +576,16 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.21（R1 按 0.3.20、R3 按 0.3.21 已落地；R9 已入单、待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.22（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
 
 <script>
 (function () {
-  // v4：R3 落地（卡片 4 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v3 的键名会让浏览器里
-  // 长度同为 33 的旧缓存把 R3 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
-  var KEY = 'flowgate-live-workorders-v4'
+  // v5：R9 落地（卡片 5 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v4 的键名会让浏览器里
+  // 长度同为 33 的旧缓存把 R9 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
+  var KEY = 'flowgate-live-workorders-v5'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

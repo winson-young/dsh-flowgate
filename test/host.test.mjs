@@ -1515,33 +1515,40 @@ check('AC-8 SQLite 审计记录完整阶段事件', () => {
 const afterFinish = await guard('write', { file_path: join(cwd, 'anywhere.ts'), content: 'x' })
 check('流程结束后守卫不再拦截', () => assert.equal(afterFinish.kind, 'allow'))
 
-// AC-2：S1 点「跳过评审，直接开发」——scope 仍冻结，S1 标记 skipped_by_user。
+// R9（0.3.22）：文档评审不能跳过。skip 以前与 approve 后果完全相同（scope 照样冻结、照样进 S2），
+// 唯一差别是快照上少一句「这个范围被人看过」——那不算给用户选项，算替他删证据。
+// 现在 doc 动作只收 approve / revise，这里钉住新契约：skip 被拒且门禁原地不动，然后照正常路径批准。
 const started2 = await runTool('flowgate_start', { title: '第二个任务', preset: 'fast' })
 check('新流程从 S1 开始', () => assert.equal(started2.stage, 'S1'))
 const docPending2 = runTool('flowgate_doc', {
-  html: '<!doctype html><html><body>跳过路径</body></html>',
+  html: '<!doctype html><html><body>没有跳过通道</body></html>',
   scope: { ...scopeInput, commands: [], files_expected_to_change: ['src/auth/session.ts'] },
 })
 await tick()
-const skipped = await postAction('doc', { decision: 'skip' })
+const skipDenied = await postAction('doc', { decision: 'skip' })
+check('R9 文档评审拒绝 skip，门禁与 scope 都没被动过', () => {
+  assert.equal(skipDenied.status, 409)
+  assert.match(skipDenied.body.error, /approve \/ revise/)
+})
+const approved2 = await postAction('doc', { decision: 'approve' })
 const docResult2 = await docPending2
-check('AC-2 跳过需求文档评审仍冻结 scope', () => {
-  assert.equal(skipped.status, 200)
+check('R9 改走批准后照常冻结 scope 并进入 S2', () => {
+  assert.equal(approved2.status, 200)
   assert.equal(docResult2.frozen, true)
-  assert.equal(docResult2.decision, 'skip')
-  assert.equal(skipped.body.stage, 'S2')
-  assert.equal(skipped.body.scope.frozen, true)
-  assert.equal(skipped.body.scope.withoutDocApproval, true)
+  assert.equal(docResult2.decision, 'approve')
+  assert.equal(approved2.body.stage, 'S2')
+  assert.equal(approved2.body.scope.frozen, true)
+  assert.equal(approved2.body.scope.withoutDocApproval, false)
 })
-check('AC-2 S1 记录为 skipped_by_user 且台账计数为 1', () => {
-  assert.equal(skipped.body.stages.find((s) => s.id === 'S1').status, 'skipped_by_user')
-  assert.equal(skipped.body.skippedCount, 1)
+check('R9 S1 记为通过，跳过计数为 0', () => {
+  assert.equal(approved2.body.stages.find((s) => s.id === 'S1').status, 'passed')
+  assert.equal(approved2.body.skippedCount, 0)
 })
-const writeAfterSkip = await guard('write', { file_path: join(cwd, 'src/auth/session.ts'), content: 'x' })
-check('AC-2 跳过后 S2 写操作放行', () => assert.equal(writeAfterSkip.kind, 'allow'))
-check('AC-2 跳过后 scope.json 带上 without_doc_approval 标记', () => {
+const writeAfterApprove = await guard('write', { file_path: join(cwd, 'src/auth/session.ts'), content: 'x' })
+check('批准后 S2 写操作放行', () => assert.equal(writeAfterApprove.kind, 'allow'))
+check('批准路径写出的 without_doc_approval 是 false', () => {
   const frozen = JSON.parse(readFileSync(join(cwd, '.dsh-flowgate', 'scope.json'), 'utf8'))
-  assert.equal(frozen.scope_frozen_without_doc_approval, true)
+  assert.equal(frozen.scope_frozen_without_doc_approval, false, 'R9：新流程不再产生 true')
 })
 
 // PRD 4.5：开发规则是结构化检查清单，用户可勾选，也可追加自定义规则。
@@ -6001,7 +6008,8 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     const live = currentService().get(sid)
     const saved = live.scopeCycle.draft
     live.scopeCycle.draft = { ...saved, files_expected_to_change: [] }
-    for (const decision of ['approve', 'skip']) {
+    // R9：doc 只剩 approve / revise，skip 在枚举处就被拒，走不到「空清单」这条校验。
+    for (const decision of ['approve']) {
       const denied = await host.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision } })
       check('旧待批准空清单不能在 ' + decision + ' 时冻结：' + listedCommands.length, () => {
         assert.equal(denied.status, 409)
