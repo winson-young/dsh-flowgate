@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flowgate 实机实测施工单 · 19 个场景跑出来的 8 张工单</title>
+<title>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</title>
 <style>
 :root{
   color-scheme:light dark;
@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。R4 已按 0.3.28 修掉（三段校验归位：交件期就拦、报告照常落盘并把缺口逐条打在验收条目上、S4 也读同一份标记）。R6 已按 0.3.29 修掉（选甲：承认 Agent 可以主动申请补录，界面按 by 分开写「你补的」/「Agent 申请」）。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。R4 已按 0.3.28 修掉（三段校验归位：交件期就拦、报告照常落盘并把缺口逐条打在验收条目上、S4 也读同一份标记）。R6 已按 0.3.29 修掉（选甲：承认 Agent 可以主动申请补录，界面按 by 分开写「你补的」/「Agent 申请」）。R7 已按 0.3.30 修掉（复述拆成三节，可逐节驳回；`restatement` 字符串保留给报告与旧调用方）。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.29</b></span>
+    <span>基线 <b>0.3.30</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">39 / 42</b></span>
+    <span>完成 <b id="overall">42 / 42</b></span>
   </div>
 </header>
 
@@ -402,15 +402,15 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R7</span>
       <span class="rt">需求复述结构化</span>
-      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">2.5 人日</span></span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">2.5 人日</span><span class="tag done">0.3.30 已落地</span></span>
       <button class="copybtn" data-src="tpl-R7">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 3</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">3 / 3</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>S1 门禁上用户核对的不是一个 Agent 视角的段落，而是三件可以逐条打勾的事：这次要做什么、明确不做什么、怎么算做完。<code>docs/principles.md</code> 推论 2 说「用户是校验者不是生产者」，这是当前最大的未落地项。</dd>
       <dt>现在</dt><dd><code>lib/index.js:2071</code> 的 <code>restatement</code> 是 <code>{ type:'string' }</code>，<code>:2231-2234</code> 只做非空与长度校验，<code>:2328</code> 原样存进 <code>flow.doc.restatement</code>；<code>lib/requirements.js:68</code> 把它整段塞进 <code>&lt;h2&gt;需求复述&lt;/h2&gt;&lt;p&gt;</code>；界面 <code>lib/client.js:2192-2197</code> 同样整段渲染。用户能做的只有「读完，点批准」。</dd>
-      <dt>改哪里</dt><dd>给 <code>restatement</code> 增加结构化形态（保持字符串向后兼容）：<code>{ doing, not_doing, done_when }</code> 三段，<code>not_doing</code> 与 <code>done_when</code> 必填（「不做」和「改什么」一样重要）；<code>minimalDocHtml</code> 渲染成三节；界面按节渲染并允许逐节标记「不同意」——标记了就退回 S1，而不是只能整份批准或整份驳回。</dd>
+      <dt>改哪里</dt><dd>新增 <code>restatement_parts</code>（<code>{ doing, not_doing, done_when }</code>），<code>restatement</code> 字符串保留给报告导出与旧调用方；<code>not_doing</code> 与 <code>done_when</code> 必填，缺了在交件期返回 <code>needs-revision</code> 说明缺哪节（<b>不设 schema required</b>：宿主 schema 不支持 union，required 只会让 Agent 收到英文报错、拿不到「缺哪一段」）；<code>minimalDocHtml</code> 按节渲染成三个 <code>&lt;h2&gt;</code>；界面按节渲染，每节一个「这一段不同意」，提交 revise 时带 <code>revisionTargets</code>，落进 <code>flow.doc.revisionTargets</code> 与 <code>doc.revised</code> 事件，唤醒文案点名那一节。</dd>
       <dt>不做</dt><dd>不要求用户自己填这三段（那是把校验变成生产）；不取消整份批准（逐节标记是补充，不是替代）；不改 <code>acceptance_criteria</code> 的现有结构（它已经承担了 <code>done_when</code> 的一部分，先确认两者边界再动手）。</dd>
     </dl></div>
     <div class="dod"><b>完成定义</b>
@@ -423,15 +423,15 @@ tr:last-child td{border-bottom:0}
     </div>
     <div class="src"><b>源码锚点</b>
       <ol>
-        <li><code>lib/index.js:2071</code>、<code>:2231-2234</code>、<code>:2328</code></li>
-        <li><code>lib/requirements.js:48-70</code> <code>minimalDocHtml</code></li>
-        <li><code>lib/client.js:2192-2197</code> 需求复述渲染</li>
-        <li><code>lib/routes.js:967-968</code> 报告里的 requirement 段</li>
+        <li><code>lib/requirements.js</code> <code>RESTATEMENT_SECTIONS</code>、<code>normalizeRestatementParts</code>、<code>missingRestatementSections</code>、<code>restatementTextOf</code>、<code>minimalDocHtml</code></li>
+        <li><code>lib/index.js</code> <code>flowgate_doc</code> 的 <code>restatement_parts</code> 与 <code>needs-revision</code> 段、view 的 <code>restatementParts</code> 投影</li>
+        <li><code>lib/client.js</code> <code>DocContent</code> 分节渲染、<code>DocGate</code> 的「这一段不同意」</li>
+        <li><code>lib/decisions.js</code> revise 分支的 <code>revisionTargets</code>；<code>lib/routes.js</code> <code>docWakeText</code></li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R7"><span>先划清 <code>done_when</code> 与 <code>acceptance_criteria</code> 的边界，写进交付说明（否则两处会各写一份「算做完」）</span></label>
-    <label class="chk"><input type="checkbox" data-k="R7"><span>旧格式回归：一条只有字符串的 doc 仍能提交、渲染、导出报告</span></label>
-    <label class="chk"><input type="checkbox" data-k="R7"><span>逐节不同意的通道实测一次，确认退回 S1 而不是直接结束</span></label>
+    <label class="chk"><input type="checkbox" data-k="R7" checked><span>先划清 <code>done_when</code> 与 <code>acceptance_criteria</code> 的边界，写进交付说明（否则两处会各写一份「算做完」）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R7" checked><span>旧格式回归：一条只有字符串的 doc 仍能提交、渲染、导出报告</span></label>
+    <label class="chk"><input type="checkbox" data-k="R7" checked><span>逐节不同意的通道实测一次，确认退回 S1 而不是直接结束</span></label>
   </div>
 
   <div class="card" id="R8">
@@ -692,6 +692,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.29</code><br>修复提交与代码同批（<code>git log --grep=R6</code>）</td>
           <td><code>node test/host.test.mjs</code> → 全部通过：519 项（含 3 处 R6 断言）<br><code>node test/client.test.mjs</code> → 全部通过：318 项（含 2 条 R6 用例）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、887 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2643 引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R7</b></td>
+          <td><code>0.3.30</code></td>
+          <td>需求复述只有<b>一个字符串</b>：<code>restatement</code> 是 <code>{ type:'string' }</code>，只校验非空与长度上限，原样存进 <code>flow.doc.restatement</code>；留痕副本把它整段塞进一个 <code>&lt;p&gt;</code>，界面也整段渲染，报告导出读的还是它。于是 S1 门禁上用户核对的是一段以 Agent 视角写的散文——「不做什么」被埋在中间，「怎么算做完」常常只写了一句愿景；而「不同意」只有一种表达方式：整份驳回加一段自由文本，Agent 不知道用户到底反对哪一段，只能整篇重写。判据 2 说「用户是校验者不是生产者」，一个无法被逐段检查的段落，把用户逼回「读完，点批准」。同一处还有第二条：<code>minimalDocHtml</code> 把复述揉成一段后，归档里再也分不出哪句是边界、哪句是验收口径。</td>
+          <td><code>lib/requirements.js</code>（新增 <code>RESTATEMENT_SECTIONS</code> / <code>RESTATEMENT_SECTION_LABEL</code> / <code>RESTATEMENT_REQUIRED_SECTIONS</code>；<code>normalizeRestatementParts</code> 只留白名单三节；<code>missingRestatementSections</code> 说缺哪节；<code>restatementTextOf</code> 拼成带小标题的纯文本给报告与旧调用方；<code>minimalDocHtml</code> 收到 <code>restatementParts</code> 就按节渲染成三个 <code>&lt;h2&gt;</code>）<br><code>lib/index.js</code>（<code>flowgate_doc</code> 新增 <code>restatement_parts</code> 参数，不设 schema required——宿主 schema 不支持 union，required 只会让 Agent 收到英文 schema 报错，拿不到「缺哪一段」；缺 <code>not_doing</code> / <code>done_when</code> 时返回 <code>needs-revision</code> 与 <code>revisions</code>，不落盘不开门禁；<code>flow.doc</code> 同时存 <code>restatement</code>（拼好的字符串）与 <code>restatementParts</code>；view 投影 <code>restatementParts</code> 给界面）<br><code>lib/client.js</code>（<code>DocContent</code> 按节渲染并标出被驳回的节；<code>DocGate</code> 每节一个「这一段不同意」，提交 revise 时带 <code>revisionTargets</code>，展开区标题点名那一节）<br><code>lib/decisions.js</code>（revise 分支收 <code>revisionTargets</code>，只留白名单节名，落进 <code>flow.doc.revisionTargets</code> 与 <code>doc.revised</code> 事件的 <code>targets</code>）<br><code>lib/routes.js</code>（<code>doc</code> 动作透传 <code>revisionTargets</code>；<code>docWakeText</code> 点名「用户点名要改的是「X」这一节」）<br><code>lib/events.js</code>（<code>doc.revised</code> 详情加 <code>targets?</code>）<br><code>test/client.test.mjs</code>、<code>test/host.test.mjs</code>（新增 R7 用例）<br><code>package.json</code>（0.3.30）<br>本文件</td>
+          <td><code>0.3.30</code><br>修复提交与代码同批（<code>git log --grep=R7</code>）</td>
+          <td><code>node test/client.test.mjs</code> → 全部通过：320 项（新增「三段复述按节摆开，被驳回的那节留下记号」「点某一节不同意：标题点名那节，提交时带上节名」）<br><code>node test/host.test.mjs</code> → 全部通过：525 项（新增 R7 段六条：缺节退回、退回后不落盘不开门禁、分节交件后中断只回 halt、三节按节落盘且 html 含三个 h2、编造节名被丢、唤醒消息点名节）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、895 处 check 契约、37 frozen、16 工具 8 路由、172 依赖、54 编号、2648 引用全部通过</td>
+        </tr>
 
         <tr>
           <td><b>R8</b></td>
@@ -711,7 +719,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.29（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27、R4 按 0.3.28、R6 按 0.3.29 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.30（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27、R4 按 0.3.28、R6 按 0.3.29、R7 按 0.3.30 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -729,7 +737,8 @@ tr:last-child td{border-bottom:0}
   // v12：R8 落地（3 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v11 缓存作废。
   // v12 缓存里的勾选数与现在的 42 项相同，不换键会把 R4 那四条新勾选盖回未完成。
   // v14：R6 落地后多勾了 3 项（总数不变，仍是 42）——旧缓存长度相同，不换键会把新勾选盖回去。
-  var KEY = 'flowgate-live-workorders-v14'
+  // v15：R7 落地后最后 3 项也勾上了（总数不变，仍是 42）——同理，长度相同，只能换键。
+  var KEY = 'flowgate-live-workorders-v15'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

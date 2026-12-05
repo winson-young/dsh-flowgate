@@ -359,6 +359,21 @@
           "restatement": {
             "type": "string"
           },
+          "restatement_parts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "doing": {
+                "type": "string"
+              },
+              "done_when": {
+                "type": "string"
+              },
+              "not_doing": {
+                "type": "string"
+              }
+            }
+          },
           "scope": {
             "type": "object",
             "required": [

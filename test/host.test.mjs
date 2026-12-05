@@ -2820,6 +2820,79 @@ rmSync(cwd, { recursive: true, force: true })
   })
 }
 
+// R7：需求复述按三节交。缺了「明确不做什么」「怎么算做完」就退回——
+// 那两节正是范围边界与验收口径，缺一节用户就只能整份同意或整份打回。
+{
+  const sid = 'sess-r7-restatement'
+  const cwd = workspace(sid)
+  const cx = makeHost(cwd, sid)
+  await cx.tool('flowgate_start', { title: '分节复述', preset: 'fast' })
+  const scope = {
+    commands: [],
+    files_expected_to_change: ['src/auth/session.ts'],
+    capabilities: ['会话过期检测'],
+    out_of_scope_explicitly: [],
+    acceptance_criteria: [{ id: 'AC-1', when: '过期时', then: '返回 401', verification: { method: 'manual', procedure: '用过期会话请求并检查响应状态码为 401' } }],
+  }
+  const partial = await cx.tool('flowgate_doc', { restatement_parts: { doing: '把会话过期判定改成服务端时间' }, scope })
+  check('R7 复述缺两节时当场退回，逐条说缺哪一节', () => {
+    assert.equal(partial.decision, 'needs-revision')
+    assert.deepEqual(partial.revisions, [
+      '需求复述缺少「明确不做什么」这一节。',
+      '需求复述缺少「怎么算做完」这一节。',
+    ])
+    assert.match(partial.message, /文档没有落盘/)
+  })
+  const partialState = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  check('R7 被退回的复述不进状态，门禁也没有打开', () => {
+    assert.equal(partialState.doc?.html ?? null, null)
+    assert.equal(partialState.doc?.restatementParts ?? null, null)
+    assert.equal(partialState.doc?.pending ?? false, false)
+    assert.equal(partialState.gate?.request ?? null, null)
+  })
+  const parts = {
+    doing: '把会话过期判定改成服务端时间',
+    not_doing: '不引入新的会话表，也不改现有表结构',
+    done_when: '过期请求返回 401，未过期请求照旧 200',
+  }
+  // 交件挂起后中断它：没人接手的门禁决定才会补发唤醒消息，这条用例要验的正是那句话。
+  const signal = new AbortController()
+  const docCall = cx.tool('flowgate_doc', { restatement_parts: parts, scope }, { signal: signal.signal })
+  await tick()
+  const submitted = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  signal.abort()
+  const waited = await docCall
+  check('R7 分节复述交件后等用户确认，中断也只返回 halt', () => {
+    assert.equal(waited.decision, 'halt')
+  })
+  check('R7 三节齐全时按节落盘，留痕文档也是三节', () => {
+    assert.deepEqual(submitted.doc.restatementParts, parts)
+    assert.equal(submitted.doc.restatement, '这次要做什么：' + parts.doing + '\n明确不做什么：' + parts.not_doing + '\n怎么算做完：' + parts.done_when)
+    assert.match(submitted.doc.html, /<h2>这次要做什么<\/h2>/)
+    assert.match(submitted.doc.html, /<h2>明确不做什么<\/h2>/)
+    assert.match(submitted.doc.html, /<h2>怎么算做完<\/h2>/)
+  })
+  const revised = await cx.request('/api/flowgate/action', {
+    sessionId: sid,
+    action: 'doc',
+    payload: { decision: 'revise', revisionNote: '不做什么这一节写得太窄', revisionTargets: ['not_doing', '不存在的节'] },
+  })
+  const revisedState = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  check('R7 点某一节不同意：节名落盘，编的节名被丢掉', () => {
+    assert.equal(revised.status, 200)
+    assert.deepEqual(revisedState.doc.revisionTargets, ['not_doing'])
+    const revisedEvent = readEvents(cwd).events.filter((event) => event.type === 'doc.revised').at(-1)
+    assert.deepEqual(revisedEvent.detail.targets, ['not_doing'])
+  })
+  check('R7 唤醒消息点名是哪一节，不让 Agent 自己猜', () => {
+    const last = cx.delivered[cx.delivered.length - 1]
+    const text = last.message.content.map((block) => block.text).join('\n')
+    assert.match(text, /用户点名要改的是「明确不做什么」这一节/)
+    assert.match(text, /只改这一节即可/)
+  })
+  await cx.tool('flowgate_cancel', {})
+}
+
 // 文档工具还挂在等待器上时点「修改需求」：这句意见必须原样回到工具返回值里。
 // 只有补发唤醒消息这条支路带备注是不够的 —— 用户大多数时候并不会中断工具再点按钮。
 {

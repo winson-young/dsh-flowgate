@@ -3455,6 +3455,55 @@ await check('修改意见为空时不提交，填写后原样交给宿主', asyn
   } finally { await act(async () => { renderer.unmount() }) }
 })
 
+await check('R7 三段复述按节摆开，被驳回的那节留下记号', async () => {
+  const parts = {
+    doing: '把会话过期判定改成服务端时间',
+    not_doing: '不引入新的会话表',
+    done_when: '过期请求返回 401',
+  }
+  currentView = baseView('S1', {
+    doc: { html: '<p>需求</p>', pending: true, restatement: '这次要做什么：把会话过期判定改成服务端时间', restatementParts: parts, revisionTargets: ['not_doing'] },
+  })
+  const renderer = await render(FlowDetail, {})
+  try {
+    const tree = renderer.toJSON()
+    const text = flat(tree)
+    // 三节都要摆出来：用户核对的是范围边界与验收口径，缺一节就少一个能核对的点。
+    assert.ok(text.includes('这次要做什么'))
+    assert.ok(text.includes('明确不做什么'))
+    assert.ok(text.includes('怎么算做完'))
+    assert.ok(text.includes(parts.doing))
+    assert.ok(text.includes(parts.not_doing))
+    assert.ok(text.includes(parts.done_when))
+    // 被驳回的那节必须留记号，否则用户看不出自己上次点了哪一段。
+    assert.equal(text.split('你上次对这一节提了修改意见').length - 1, 1, '只有被驳回的那节留记号')
+    for (const label of ['这次要做什么', '明确不做什么', '怎么算做完']) {
+      assert.ok(buttonByText(tree, '「' + label + '」这一段不同意'), label + ' 要有自己的入口')
+    }
+  } finally { await act(async () => { renderer.unmount() }) }
+})
+
+await check('R7 点某一节不同意：标题点名那节，提交时带上节名', async () => {
+  const parts = {
+    doing: '把会话过期判定改成服务端时间',
+    not_doing: '不引入新的会话表',
+    done_when: '过期请求返回 401',
+  }
+  currentView = baseView('S1', { doc: { html: '<p>需求</p>', pending: true, restatementParts: parts } })
+  posted = []
+  const renderer = await render(FlowDetail, {})
+  try {
+    await click(buttonByText(renderer.toJSON(), '「明确不做什么」这一段不同意'))
+    assert.ok(flat(renderer.toJSON()).includes('「明确不做什么」要改成什么？'), '标题要点名是哪一节')
+    const note = '  不引入新的会话表，也不改现有表结构  '
+    await changeValue(fieldByAria(renderer.toJSON(), '修改意见'), note)
+    await click(buttonByText(renderer.toJSON(), '提交修改意见'))
+    const call = posted.find((item) => item.action === 'doc')
+    assert.ok(call, '必须提交 doc 动作')
+    assert.deepEqual(call.payload, { decision: 'revise', revisionNote: note.trim(), revisionTargets: ['not_doing'] })
+  } finally { await act(async () => { renderer.unmount() }) }
+})
+
 await check('修改意见超过 2000 字时先拦下来，不提交也不静默截断', async () => {
   currentView = baseView('S1', { doc: { html: '<p>需求</p>', pending: true } })
   posted = []

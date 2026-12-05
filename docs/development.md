@@ -492,7 +492,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flow.tool_allow_requested` | active | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
 | `flow.tool_denial_decided` | active | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |
 | `doc.submitted` | active | S1 需求文档交件 | `decisions`、`assumptions`、`recommendedPreset`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks` |
-| `doc.revised` | active | 用户打回需求文档要求改 | `note?`、`truncated?`、`noteLength?` |
+| `doc.revised` | active | 用户打回需求文档要求改 | `note?`、`truncated?`、`noteLength?`、`targets?` |
 | `dev.summary` | active | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |
 | `review.submitted` | active | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
 | `test.submitted` | active | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
