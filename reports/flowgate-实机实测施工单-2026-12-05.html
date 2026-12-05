@@ -88,17 +88,17 @@ tr:last-child td{border-bottom:0}
 <div class="wrap">
 
 <header class="hero">
-  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 10 张工单</h1>
+  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径）；R5 与 R11 是复核「拒绝文案指向哪个入口」时追加的——R5 扩了一条（文案点名的按钮名在界面上根本不存在），R11 是同一判据在文件侧的空缺。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
     <span>基线 <b>0.3.24</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
-    <span>工单 <b>10</b></span>
+    <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">21 / 37</b></span>
+    <span>完成 <b id="overall">21 / 42</b></span>
   </div>
 </header>
 
@@ -329,33 +329,36 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R5</span>
       <span class="rt">暂停时的拒绝要说清是哪一条</span>
-      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">0.5 人日</span></span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">0.5 人日</span><span class="tag">已扩项</span></span>
       <button class="copybtn" data-src="tpl-R5">复制工单</button>
     </div>
     <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 3</div>
+    <div class="pn">0 / 4</div>
     <div class="cb"><dl class="kv">
-      <dt>目标</dt><dd>一次被拒的操作只给一个原因，而且是最本质的那个。越界就是越界，暂停只是附加状态。</dd>
-      <dt>现在</dt><dd>A7：S2 暂停中越界写 <code>src/other.js</code> → 回「流程已暂停，请先调用 flowgate_resume 恢复。」；越界命令 <code>npm run build</code> → 同一句话。用户恢复之后重试，才会看到真正的「这个文件不在冻结 scope 内」。</dd>
-      <dt>改哪里</dt><dd><code>lib/guard.js:340</code> 的 <code>if (flow.pausedAt) return FLOW_PAUSED_MESSAGE</code> 排在 <code>targetDenial</code> 循环（<code>:341-344</code>）之前。把暂停判定挪到越界判定之后，或让它与越界原因合并输出（「流程已暂停；另外这个文件也不在 scope 内：…」）。</dd>
-      <dt>不做</dt><dd>不放宽暂停期间的限制（暂停中仍不许改业务代码）；不改 <code>FLOW_PAUSED_MESSAGE</code> 的文案本身（<code>lib/guard.js:64</code>），它在「合法操作但流程暂停」时是准确的。</dd>
+      <dt>目标</dt><dd>一次被拒的操作只给一个原因，而且是最本质的那个。越界就是越界，暂停只是附加状态。拒绝文案点名的每一个入口，界面上都得真的存在。</dd>
+      <dt>现在</dt><dd>A7：S2 暂停中越界写 <code>src/other.js</code> → 回「流程已暂停，请先调用 flowgate_resume 恢复。」；越界命令 <code>npm run build</code> → 同一句话。用户恢复之后重试，才会看到真正的「这个文件不在冻结 scope 内」。<br>复核时另发现一处同类：越界拒绝的收尾句（<code>lib/guard.js:379</code>）写「请由用户在 S2 工作台点击<b>「补录范围」</b>并确认追加」，全仓搜「补录范围」只命中这句文案、<code>docs/development.md:42</code> 与两处测试断言——<b>界面上没有叫这个名字的按钮</b>，真实按钮是 <code>lib/client.js:2664</code> 的「补录 scope」，渲染在 S2 的冻结 scope 卡上。用户拿着提示去工作台，找不到。同一句还把另一条路含糊带过：「退回需求分析阶段」实际是门禁上的「回到需求分析调整 scope」（<code>lib/client.js:4000-4010</code>），代价是会清掉现有文档。</dd>
+      <dt>改哪里</dt><dd>三处，全在 <code>lib/guard.js</code>。① <code>:340</code> 的 <code>if (flow.pausedAt) return FLOW_PAUSED_MESSAGE</code> 排在 <code>targetDenial</code> 循环（<code>:341-344</code>）之前：把暂停判定挪到越界判定之后，越界命中时把暂停作为<b>附加句</b>追加在末尾。② <code>:741</code> 是同一处病灶在 shell 侧：<code>if (flow.pausedAt &amp;&amp; !readonly.every(Boolean))</code> 排在清单匹配（<code>:743-754</code>）之前，把它挪进「已获授权」分支，未授权的两条出口（<code>:762-767</code> 的 stage-readonly、<code>:771-784</code> 的 scope-command-missing）各在文案末尾追加同一句附加句。<code>denied()</code> 的 <code>code</code> 保持原值，只有「暂停是唯一原因」那条才保留 <code>flow-paused</code>。③ <code>:379</code> 的收尾句改成点名真实入口，并把两条路的代价写清。</dd>
+      <dt>不做</dt><dd>不放宽暂停期间的限制（暂停中仍不许改业务代码）；不改 <code>FLOW_PAUSED_MESSAGE</code> 的文案本身（<code>lib/guard.js:64</code>），它在「合法操作但流程暂停」时是准确的；不把两句揉成一句、也不把暂停句提到最前——用户要能分辨哪句是根因、哪句是附加状态；不动 <code>lib/decisions.js:463</code> / <code>:1902</code> 的 <code>throw new Error(FLOW_PAUSED_MESSAGE)</code>，那是流程推进类动作，暂停确实是唯一原因；不在本单给文件越界加留痕（那是 R11）。</dd>
     </dl></div>
     <div class="dod"><b>完成定义</b>
       <ol>
         <li>A7 重跑：暂停中越界写的拒绝文案包含文件名与 scope 清单，不只是「已暂停」。</li>
         <li>暂停中做一件本来合法的事（读文件、跑只读命令），仍回「已暂停」——两条路径分得开。</li>
         <li>恢复后行为与暂停前一致，没有因为调整顺序漏掉暂停检查。</li>
+        <li>越界拒绝的收尾句点名的入口在界面上真实存在——「补录 scope」（<code>lib/client.js:2664</code>）与「回到需求分析调整 scope」（<code>lib/client.js:4000-4010</code>），且写明后者会清掉现有文档。</li>
       </ol>
     </div>
     <div class="src"><b>源码锚点</b>
       <ol>
         <li><code>lib/guard.js:325-345</code> <code>scopeDenial</code> 的判定顺序</li>
-        <li><code>lib/guard.js:64</code> <code>FLOW_PAUSED_MESSAGE</code>，<code>:741</code> 同文案的第二处</li>
+        <li><code>lib/guard.js:64</code> <code>FLOW_PAUSED_MESSAGE</code>，<code>:741</code> 同一句在 shell 侧的第二处（<code>run_code</code> 不用单独改：<code>:934-936</code> 的 <code>runCodeDenial</code> 递归回 <code>scopeDenial</code>，跟着走）</li>
+        <li><code>lib/guard.js:359-381</code> 收尾句，与真实入口 <code>lib/client.js:2664</code>、<code>lib/client.js:4000-4010</code></li>
       </ol>
     </div>
     <label class="chk"><input type="checkbox" data-k="R5"><span>确认暂停判定挪位后，<code>run_code</code> 与 <code>SHELL_TOOLS</code> 两条早退分支（<code>:328-329</code>）不受影响</span></label>
     <label class="chk"><input type="checkbox" data-k="R5"><span>A7 重跑，两种拒绝各断言一次文案</span></label>
     <label class="chk"><input type="checkbox" data-k="R5"><span>恢复后重试同一操作，确认结果与暂停前一致</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5"><span>收尾句点名的按钮名与界面一致（<code>test/host.test.mjs:1038</code>、<code>test/integration.test.mjs:574</code> 两处断言跟着改）</span></label>
   </div>
 
   <div class="card" id="R6">
@@ -544,6 +547,44 @@ tr:last-child td{border-bottom:0}
     <label class="chk"><input type="checkbox" data-k="R10" checked><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
   </div>
 
+  <div class="card" id="R11">
+    <div class="ch">
+      <span class="rid">R11</span>
+      <span class="rt">文件越界要留下可核对的东西</span>
+      <span class="rtags"><span class="tag p2">P2</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span></span>
+      <button class="copybtn" data-src="tpl-R11">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>越界写被拒之后，用户下次走到门禁时能看见「有哪些文件被拒过」，并逐条决定补不补——与命令待补队列同一个形状、同一个位置。用户不必先知道被拒的路径长什么样，也不必把它手打进输入框。</dd>
+      <dt>现在</dt><dd>同一件事两种待遇，只因为当初先做了哪一个。<b>命令这一半做到了</b>：被拒的命令进 <code>rememberDeniedCommand</code>（<code>lib/guard.js:835</code>）写入 <code>scopeCycle.pendingCommands</code>，用户到门禁看到清单、逐条勾选、按「补进清单并重新批准」（<code>lib/client.js:2868-2896</code>）。<b>文件这一半是空的</b>：<code>scopeDenialText</code>（<code>lib/guard.js:359-381</code>）只返回一段文案，什么都不留。用户得自己记得刚才 Agent 想改哪个文件，再手打进 <code>lib/client.js:2667</code> 的补录输入框——写错一个字就是补了一条不存在的路径，而系统不会因此拦他。</dd>
+      <dt>改哪里</dt><dd>三处。① <code>lib/guard.js</code> 新增 <code>rememberDeniedPath</code>，形状对齐 <code>rememberDeniedCommand</code>（<code>:835</code>）：把路径、阶段、轮次、时间写进 <code>scopeCycle</code> 的新队列；同一条路径重复被拒只留一条。② 门禁缺口卡（<code>lib/client.js:2868-2896</code> 命令清单旁）加文件待补清单，勾选后走既有 <code>supplement-scope</code> 路由（<code>lib/routes.js:840-843</code> → <code>lib/decisions.js:1050</code> <code>supplementScopeEntries</code>），不新开写入口。③ 补录路由加校验：<code>files</code> 只接受队列里的路径（手打的值一律拒绝并说明「这条不在待补清单里」），让「用户批的」与「系统记的」永远是同一份。</dd>
+      <dt>不做</dt><dd>不自动补进 scope——被拒的写入不能因为 Agent 试过一次就进清单，那等于把越界变成申请；不与命令队列合并成一个列表（两者的校验方式不同：文件按路径比对，命令按逐段白名单，合成一列后用户看到的「一条」其实是两种东西）；不改 <code>supplementScopeEntries</code> 的语义（它只管追加与重批，不管来源）；不在本单动暂停与越界文案（那是 R5）。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>越界写被拒之后，<code>view</code> 里出现待补路径队列，每条含路径与「哪个阶段、哪一轮被拒」。</li>
+        <li>门禁卡片上逐条勾选并补录一次，队列清空、scope 条款真的加上、指纹随之更新。</li>
+        <li>用户选择「不补」之后这条不再出现，也不留下可点入口。</li>
+        <li><code>npm test</code> 与 <code>npm run check</code> 全绿，结果贴进交付说明与落地台账。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/guard.js:835</code> <code>rememberDeniedCommand</code>：命令待补队列的写法，文件侧要对齐它</li>
+        <li><code>lib/guard.js:359-381</code> <code>scopeDenialText</code>：越界写现在只有文案，没有留痕</li>
+        <li><code>lib/client.js:2868-2896</code> 命令待补卡（勾选 + 「补进清单并重新批准」/「不补，继续」）</li>
+        <li><code>lib/client.js:2664-2667</code> 补录 scope 的输入框：手打路径的现状</li>
+        <li><code>lib/routes.js:840-843</code> → <code>lib/decisions.js:1050</code> <code>supplementScopeEntries</code>：补录的唯一入口</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R11"><span>队列形状与 <code>pendingCommands</code> 对齐，含阶段与轮次（只说「哪个路径被拒过」不够用户判断）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11"><span>被拒路径与「已批清单」同屏可比，用户不用记</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11"><span>补录入口校验：非队列来源的路径被拒，文案说明原因</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+  </div>
+
   <h2><span class="num">4</span>修复台账</h2>
   <p class="lead">实测过的 19 个场景，按结论归档。标「已排除」的两条不是缺陷，留着是为了下次不用重跑。</p>
   <div class="tablewrap">
@@ -629,7 +670,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.24（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.24（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24 已落地；R5 已扩项、R11 是新立的单，两张都待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -640,7 +681,9 @@ tr:last-child td{border-bottom:0}
   // 长度同为 33 的旧缓存把 R9 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
   // v8：R10 落地（卡片 4 个勾选在 HTML 里打上 checked，总数仍是 37）。v7 缓存长度同为 37，
   // 长度相同就分不出新旧，只能换一代键名，否则浏览器会把新勾选盖回未完成。
-  var KEY = 'flowgate-live-workorders-v8'
+  // v9：新立 R11、R5 扩成 4 条，勾选框总数 37 → 42。长度不同本就会被忽略（见下面的 length 判断），
+  // 换键是为了让浏览器里那份 37 长度的旧缓存直接作废，不再参与任何判断。
+  var KEY = 'flowgate-live-workorders-v9'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')
@@ -1129,6 +1172,41 @@ S1 另有「跳过评审，直接开发」（`lib/client.js:2090-2091`）。它�
 
 ## 通用纪律
 改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R11">
+# R11 文件越界要留下可核对的东西
+
+## 背景
+守卫拦下一次越界写之后，Agent 会换一种写法继续，用户那边什么都没发生。于是「要不要把这个文件加进 scope」这个决定，用户根本不知道存在——补录清单是空的，不是因为没人被拒过，而是因为没人告诉过他。
+
+## 现在的问题
+同一件事两种待遇，差别只在于当初先做了哪一个：
+- 命令被拒 → `rememberDeniedCommand`（`lib/guard.js:835`）写入 `scopeCycle.pendingCommands`，用户到门禁看到清单、逐条勾选、按「补进清单并重新批准」（`lib/client.js:2868-2896`）。
+- 文件被拒 → `scopeDenialText`（`lib/guard.js:359-381`）只返回一段文案，**什么都不留**。用户得自己记得 Agent 想改哪个文件，再手打进 `lib/client.js:2667` 的输入框。
+
+手打还有一个隐性代价：写错一个字就补了一条不存在的路径，系统不会因此拦他——补录成了唯一一条「用户说什么就是什么」的入口。
+
+## 任务
+1. `lib/guard.js` 新增 `rememberDeniedPath`，形状对齐 `rememberDeniedCommand`（`:835`）：写路径、阶段、轮次、时间；同一条路径重复被拒只留一条。
+2. 门禁缺口卡（`lib/client.js:2868-2896` 命令清单旁）加文件待补清单，勾选后走既有 `supplement-scope` 路由（`lib/routes.js:840-843` → `lib/decisions.js:1050` `supplementScopeEntries`），不新开写入口。
+3. 补录路由加校验：`files` 只接受队列里的路径，手打的值拒绝并说明「这条不在待补清单里」。
+
+## 不要做
+- 不自动补进 scope——被拒的写入不能因为 Agent 试过一次就进清单。
+- 不与命令队列合并成一个列表（文件按路径比对，命令按逐段白名单，合成一列后用户看到的「一条」其实是两种东西）。
+- 不改 `supplementScopeEntries` 的语义（它只管追加与重批，不管来源）。
+- 不在本单动暂停与越界文案（那是 R5）。
+
+## 验收
+1. 越界写被拒之后，`view` 里出现待补路径队列，每条含路径与「哪个阶段、哪一轮被拒」。
+2. 门禁卡片上逐条勾选并补录一次：队列清空、scope 条款真的加上、指纹随之更新。
+3. 用户选「不补」之后这条不再出现，也不留下可点入口。
+4. 非队列来源的路径被补录路由拒绝，且文案说清原因。
+5. `npm test` 与 `npm run check` 全绿。
+
+## 交付
+改动清单、四条验收的实际输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
 </script>
 
 </div>
