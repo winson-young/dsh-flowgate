@@ -1375,7 +1375,10 @@ await check('E4：两条实际流程分别导出与预览一致的 Markdown，�
   for (const sessionId of [SESSION, 'sess-proof']) {
     const view = await getState(sessionId)
     assert.equal(view.finished, true)
-    assert.equal(view.stage, stage)
+    // R1：结束态不再输出进行中语义，真实停下的阶段在 endedStage；
+    // 导出报告用的仍是这个真实阶段，所以下面 report-target 校验照旧成立。
+    assert.equal(view.stage, null)
+    assert.equal(view.endedStage, stage)
     const entries = view.reportEntries
     assert.ok(Array.isArray(entries) && entries.length >= 2, '预览必须提供多个可比较的条目')
     assert.equal(typeof view.reportRevision, 'string')
@@ -1600,7 +1603,9 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   assert.equal(done.acceptanceDecision.status, 'passed')
   assert.ok(done.reportEntries.some(({ title }) => title === 'AC 已验证 · AC-1'))
   const exported = await post({ sessionId: S, action: 'export-report', payload: {
-    flowId: done.id, stage: done.stage, reportRevision: done.reportRevision,
+    // R1：与客户端同一读法（lib/client.js 的 view.endedStage ?? view.stage）：
+    // 结束态 stage 为 null，导出报告要拿真实停下的阶段。
+    flowId: done.id, stage: done.endedStage ?? done.stage, reportRevision: done.reportRevision,
     previewEntryIds: done.reportEntries.map(({ id }) => id),
   } })
   assert.equal(exported.status, 200, JSON.stringify(exported.data))

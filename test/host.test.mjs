@@ -2097,8 +2097,10 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   })
   const v = await gx.request('/api/flowgate/state?sessionId=sess-cancel-gate')
   const afterCancelStatus = await gx.tool('flowgate_status', {})
-  check('取消后阶段不再推进，S2 保持原状', () => {
-    assert.equal(v.body.stage, 'S2')
+  check('取消后阶段不再推进，S2 作为结束阶段保留在 endedStage', () => {
+    // R1：结束态 stage 为 null（不再自称进行中），真实停下的阶段留在 endedStage。
+    assert.equal(v.body.stage, null)
+    assert.equal(v.body.endedStage, 'S2')
     assert.equal(v.body.finished, true)
     assert.equal(v.body.cancelled, true)
     assert.equal(v.body.scope.frozen, false)
@@ -3278,7 +3280,9 @@ for (const [kind, reason, expected] of [
   })
   check('无等待器时显式接受证据缺口后说明流程已结束', () => {
     assert.equal(done.status, 200)
-    assert.equal(done.body.stage, 'S4')
+    // R1：结束态 stage 为 null，真实停下的阶段在 endedStage。
+    assert.equal(done.body.stage, null)
+    assert.equal(done.body.endedStage, 'S4')
     assert.equal(done.body.finished, true)
     const last = cx.delivered[cx.delivered.length - 1]
     const text = last.message.content.map((block) => block.text).join('\n')
@@ -6311,7 +6315,9 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     })
     check('G40-3 超时返回时范围已解冻，原本被拒的写入立即放行', () => {
       assert.equal(statusAfter.finished, true)
-      assert.equal(statusAfter.stage, 'S2')
+      // R1：超时也是结束态，status 不再念进行中的阶段，改念「已超时」。
+      assert.equal(statusAfter.stage, '-')
+      assert.equal(statusAfter.stageLabel, '已超时')
       assert.equal(statusAfter.scopeFrozen, false)
       assert.deepEqual(statusAfter.waiting, {})
       assert.match(statusAfter.summary, /约束当前：已解除（门禁等待超时）/)

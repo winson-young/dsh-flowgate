@@ -60,6 +60,10 @@ const testSuites = [
   // N12：被拦下的产物要有一条「带风险继续」的出口。判定只有一份、越过要留名、
   // 被拦下与门禁开着互斥——三件事都能静默退化，所以与 n11 分开钉。
   ...conditional('test/n12-accept-risk.test.mjs', ['n12', 'test:n12', completed]),
+  // R1：结束（通过/放弃/超时）之后，active 与 stage 必须跟着结束。
+  // 两个产出点（viewOf 与 status 工具）以前各写一个 active: true 字面量，
+  // 谁改了其中一个另一个都会静默留在旧语义里，所以两处一起钉。
+  ...conditional('test/r1-terminal.test.mjs', ['r1', 'test:r1', completed]),
   // 评审目标集合：提示列出的必读文件与校验要求的集合必须是同一份，
   // 多文件 scope 只改其一时才暴露（G45）。纯函数套，不搭宿主。
   ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),

@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flowgate 实机实测施工单 · 19 个场景跑出来的 8 张工单</title>
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#fbfbfa;--card:#fff;--ink:#1c1c1a;--muted:#6b6b66;--line:#e4e3df;
+  --accent:#2f6f4f;--warn:#8a5a12;--bad:#a33a2c;--soft:#f4f4f1;--code:#f0efeb;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141413;--card:#1c1c1b;--ink:#e8e7e2;--muted:#9a9a93;--line:#2e2e2b;
+    --accent:#6fbf95;--warn:#d6a45c;--bad:#e08b7c;--soft:#232322;--code:#262625;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px 80px}
+a{color:var(--accent)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;
+  background:var(--code);border-radius:4px;padding:1px 5px}
+.hero{padding:56px 0 28px;border-bottom:1px solid var(--line)}
+.hero h1{font-size:27px;line-height:1.35;margin:0 0 18px;letter-spacing:-.2px}
+.hero p{color:var(--muted);margin:0 0 10px;max-width:82ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.meta span{background:var(--soft);border:1px solid var(--line);border-radius:999px;
+  padding:4px 12px;font-size:12.5px;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:600}
+section{padding:44px 0 0}
+h2{font-size:20px;margin:0 0 6px;display:flex;align-items:baseline;gap:10px}
+h2 .num{font-size:12px;font-weight:600;color:var(--accent);letter-spacing:.08em;
+  border:1px solid var(--accent);border-radius:6px;padding:1px 7px;transform:translateY(-2px)}
+h3{font-size:16px;margin:34px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+p.lead{color:var(--muted);margin:8px 0 20px;max-width:84ch}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:600;font-size:12.5px;color:var(--muted);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.callout{border-left:3px solid var(--accent);background:var(--soft);border-radius:0 8px 8px 0;
+  padding:14px 18px;margin:20px 0;font-size:14px}
+.callout.warn{border-left-color:var(--warn)}
+.callout.bad{border-left-color:var(--bad)}
+.callout b{color:var(--ink)}
+.callout p{margin:0 0 8px}
+.callout p:last-child{margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:20px 22px;margin:16px 0}
+.card .ch{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.rid{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;font-weight:700;
+  color:var(--accent);background:var(--soft);border-radius:6px;padding:2px 8px;flex:none}
+.rt{font-size:16px;font-weight:650;flex:1 1 320px;line-height:1.4}
+.rtags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11.5px;border-radius:999px;padding:2px 9px;border:1px solid var(--line);
+  color:var(--muted);background:var(--soft);white-space:nowrap}
+.tag.p0{color:var(--bad);border-color:var(--bad)}
+.tag.p1{color:var(--warn);border-color:var(--warn)}
+.tag.ok{color:var(--accent);border-color:var(--accent)}
+.tag.done{color:var(--accent);border-color:var(--accent);background:transparent}
+.tag.void{text-decoration:line-through;opacity:.65}
+.copybtn{font:inherit;font-size:12px;color:var(--muted);background:var(--soft);
+  border:1px solid var(--line);border-radius:8px;padding:3px 10px;cursor:pointer;flex:none}
+.copybtn:hover{color:var(--ink);border-color:var(--muted)}
+.copybtn.done{color:var(--accent);border-color:var(--accent)}
+.progress{height:5px;background:var(--soft);border-radius:999px;overflow:hidden;margin:12px 0 4px}
+.progress .bar{height:100%;background:var(--accent);border-radius:999px;width:0;transition:width .18s}
+.pn{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin-bottom:14px}
+.cb dl.kv{display:grid;grid-template-columns:96px 1fr;gap:8px 14px;margin:0;font-size:14px}
+.cb dl.kv dt{color:var(--muted);font-size:12.5px;padding-top:2px}
+.cb dl.kv dd{margin:0}
+.dod,.src{margin-top:14px;font-size:13.5px;border-top:1px dashed var(--line);padding-top:12px}
+.dod b,.src b{display:block;font-size:12px;letter-spacing:.04em;color:var(--muted);
+  text-transform:uppercase;margin-bottom:6px}
+.dod ol,.src ol{margin:0;padding-left:20px}
+.dod li,.src li{margin:3px 0}
+.chk{display:flex;align-items:flex-start;gap:9px;margin-top:16px;padding:11px 14px;
+  background:var(--soft);border-radius:8px;font-size:13.5px;cursor:pointer}
+.chk input{margin:4px 0 0;accent-color:var(--accent);flex:none}
+.foot{margin-top:56px;padding-top:22px;border-top:1px solid var(--line);
+  font-size:12.5px;color:var(--muted)}
+.ev{font-size:12.5px;color:var(--muted);margin:0 0 4px}
+.ev b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 8 张工单</h1>
+  <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，行号会漂，锚点用函数名与原文）。</p>
+  <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
+  <div class="meta">
+    <span>基线 <b>0.3.20</b></span>
+    <span>依据 <b>docs/principles.md</b></span>
+    <span>实测场景 <b>19</b></span>
+    <span>工单 <b>8</b></span>
+    <span>已排除怀疑 <b>2</b></span>
+    <span>完成 <b id="overall">4 / 28</b></span>
+  </div>
+</header>
+
+<section id="how">
+  <h2><span class="num">0</span>怎么读这份文档</h2>
+  <p class="lead">每张卡是同一套三段式：<b>为什么</b>（理念里的哪条判据被踩到）→ <b>改什么</b>（具体到文件与函数）→ <b>怎么算做完</b>（可执行的验收，不是「感觉对了」）。「不做」和「改什么」一样重要：它挡住改过头。</p>
+  <div class="callout">
+    <p><b>编号是 R 线，不接 W 线。</b>上一份施工单（<code>reports/flowgate-工作区托管施工单-2026-12-03.html</code>）的 W1–W11 是读代码推出来的结构问题，已经发过一轮。这一份的 R1–R8 是跑出来的行为问题，两者可以并行修，但不要互相顶：W 线改的是「约束怎么表达」，R 线改的是「约束在实机上到底生效没有」。</p>
+    <p><b>每条都标了严重度。</b><code>P0</code> 是「用户读到的状态是假的」或「守卫的边界靠调用方自报」；<code>P1</code> 是「信息该给没给，用户得自己猜」。没有 P2：跑出来的问题都不是排版问题。</p>
+    <p><b>能复现。</b>场景脚本在 <code>.live-e2e/live-e2e3.mjs</code>，用法 <code>node .live-e2e/live-e2e3.mjs A4</code>，结果落 <code>.live-e2e/out-A4.json</code>。第一轮的六场景脚本是 <code>.live-e2e/live-e2e.mjs</code>。</p>
+  </div>
+</section>
+
+<section id="target">
+  <h2><span class="num">1</span>目标态：实测暴露的四个错位</h2>
+  <p class="lead">19 个场景跑下来，问题不是散点，集中在四个错位上。8 张工单都挂在这四个下面。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>理念里的判断</th><th>实机上怎么错位</th><th>改完之后</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>约束有生命周期，寿命等于流程寿命；流程一结束，插件对这件事一句话都不再说。</td>
+          <td><b>守卫释放了，状态没释放。</b>A4 流程走完、A5 用户放弃之后，越界写与未批命令都正确放行（推论 3 落地了），但 <code>flowgate_status</code> 仍报 <code>active:true</code>，A5 还同时报 <code>stage:'S2'</code> 与 <code>finished:true</code>——同一个对象里两个互相否定的字段。</td>
+          <td>结束就是结束：<code>active</code> 由 <code>isLive(flow)</code> 算，<code>stage</code> 归一成终态，界面上不再有「在 S2」和「已结束」并存的读法。<span class="mono">→ R1</span></td>
+        </tr>
+        <tr>
+          <td>门禁的价值不在「人点了同意」，而在「人能看见什么」；没有信息增量的门禁是签字。</td>
+          <td><b>门禁开了但界面读不出「在等谁」。</b>A10（auto）与 A12（manual）在同一位置读到的 view 完全同形：<code>gate.pending=false</code>、<code>summary</code> 空串、<code>actions</code> 里没有任何 doc 类动作。auto 档更糟：交件文案说「用户现在就能点按钮」，实际要等 Agent 再调一次 <code>flowgate_wait</code> 才会自动通过（A1）。</td>
+          <td>S1 交件后 view 明确区分两种模式、明确写出「在等 Agent 调 wait」还是「在等你点」，且文案与实现一致。<span class="mono">→ R2</span></td>
+        </tr>
+        <tr>
+          <td>自动通过不放开任何权限，只是少点几下；有阻塞项时才停下来等你。</td>
+          <td><b>停下来的时候说的是别的事。</b>A13 自动放行被拦（blockers 是「验收标准全部人工核验」），界面给的是 <code>doc.interrupted=true</code>，于是渲染成「上次的门禁等待已中断，刷新后可重新点」——用户读到的是故障，不是一条可解决的阻塞项；而 HTTP 通道此刻批准仍然成功。</td>
+          <td>自动放行被拦有独立的状态与文案，与「等待被中断」分开；被拦时界面给出的动作与 HTTP 通道能做的事一致。<span class="mono">→ R3</span></td>
+        </tr>
+        <tr>
+          <td>没有证据的验收项无法被标成通过，界面也不允许你替它补（G55）。</td>
+          <td><b>证据链的三段校验错位。</b>A14 缺 citations 被 <code>needs-revision</code> 退回，但退回没留痕（<code>artifactDefects=null</code>，那是 S2 专用的字段），AC 静默回落 <code>pending</code>；A17 的 <code>exitCode:1</code> 在交件期完全放行、门禁照开，要到 ledger 才降级成 uncovered。</td>
+          <td>退回留下可读的原因（哪个 AC、缺什么），交件期就把「不可能通过的证据」挡在门外，用户看到的门禁状态与证据账本永远一致。<span class="mono">→ R4</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <p><b>口径变更记录。</b>这一份不再写「已知偏离表」那种按代码行推断的条目，只写实测能复现的行为。上一份 W 线里指向 <code>lib/index.js:1580</code> 与 <code>:1424</code> 的两条（Agent 读到 <code>active:true</code>），实测行号已漂到 <code>:907</code> 与 <code>:1796</code>，本单 R1 接管，W 线那两条可以划掉。</p>
+    <p><b>一条被推翻的怀疑。</b>第一轮 A6 记了「别的会话的流程会串进本会话的 status」。第三轮 A18 用真正的两个 sessionId 重跑，第二个会话读到的是 <code>active:false / stage:'-'</code>，诚实。A6 是同 sessionId 重复 start，属于正确行为。这条不立项。</p>
+  </div>
+</section>
+
+<section id="overview">
+  <h2><span class="num">2</span>总表</h2>
+  <p class="lead">按「先修哪个」排：前三条决定用户此刻读到的状态是否可信，后五条决定信息够不够核对。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>编号</th><th>单子</th><th>解决什么</th><th>依赖</th><th>人日</th></tr></thead>
+      <tbody>
+        <tr><td><b>R1</b></td><td>结束之后状态要跟着结束</td><td><code>active</code> 恒真、放弃后 <code>stage</code> 不归一</td><td class="mono">—</td><td>1.5</td></tr>
+        <tr><td><b>R2</b></td><td>auto 档：交件文案与放行时机对齐</td><td>文案说已开门，实际要等 wait</td><td>R3</td><td>2</td></tr>
+        <tr><td><b>R3</b></td><td>自动放行被拦不该说成「等待中断」</td><td><code>interrupted</code> 语义被复用，动作与通道不一致</td><td class="mono">—</td><td>1.5</td></tr>
+        <tr><td><b>R4</b></td><td>S4 证据链三段校验归位</td><td>退回不留痕、exitCode 不拦、AC 静默回落</td><td class="mono">—</td><td>3</td></tr>
+        <tr><td><b>R5</b></td><td>暂停时的拒绝要说清是哪一条</td><td>越界原因被「流程已暂停」盖掉</td><td class="mono">—</td><td>0.5</td></tr>
+        <tr><td><b>R6</b></td><td>命令补录只有一个入口</td><td>Agent 可主动补，与报错文案自相矛盾</td><td>R2</td><td>1</td></tr>
+        <tr><td><b>R7</b></td><td>需求复述结构化</td><td>restatement 仍是纯字符串，用户只能核一段散文</td><td class="mono">—</td><td>2.5</td></tr>
+        <tr><td><b>R8</b></td><td>子代理归属不靠调用方自报</td><td>缺 header 的子会话实测越界写 allowed</td><td class="mono">—</td><td>2</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="line-r">
+  <h2><span class="num">3</span>R 线：8 张工单</h2>
+
+  <h3>状态可信</h3>
+
+  <div class="card" id="R1">
+    <div class="ch">
+      <span class="rid">R1</span>
+      <span class="rt">结束之后状态要跟着结束</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span><span class="tag done">0.3.20 已落地</span></span>
+      <button class="copybtn" data-src="tpl-R1">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>流程结束（通过、放弃、超时）之后，<code>flowgate_status</code> 与 <code>/state</code> 读到的每个字段都指向同一个事实：这条流程已经不再约束任何东西。</dd>
+      <dt>现在</dt><dd>A4 走完全流程 <code>finished=true</code> 但仍 <code>active:true</code>；A5 放弃后 <code>active:true</code> 且 <code>stage:'S2'</code>，同时 <code>finished:true</code>、<code>summary:undefined</code>；A11 在 <code>finished=true</code> 状态下重新 start 成功，新流程 <code>active:true</code>、<code>finished:false</code>，而 <code>active</code> 在两个流程之间从未变过 false。</dd>
+      <dt>改哪里</dt><dd><code>lib/index.js:907</code> 与 <code>lib/index.js:1796</code> 两处硬编码 <code>active: true,</code>，改成由 <code>isLive(flow)</code>（<code>lib/flow.js:66</code>，<code>!finished &amp;&amp; !cancelled</code>）计算；<code>lib/decisions.js:1319-1341</code> 的 <code>cancelFlow</code> 在收尾时把 <code>flow.stage</code> 归一到终态（或让 view 层在 <code>finished</code> 时不再输出 <code>stage</code> 的进行中语义）。</dd>
+      <dt>不做</dt><dd>不动 <code>releaseScope</code> 的时机（A4/A5 实测已经正确释放，推论 3 是落地的）；不给已结束的流程补 <code>summary</code> 文案，<code>summary</code> 为空是因为没有下一件事可做，不是缺陷。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>结束、放弃、超时三种收尾后，<code>/state</code> 与 <code>flowgate_status</code> 的 <code>active</code> 都是 <code>false</code>。</li>
+        <li>放弃后不再出现「<code>stage</code> 是 S2」与「<code>finished:true</code>」并存；view 的 <code>stage</code> 在 <code>finished</code> 时为空或终态值。</li>
+        <li>A4/A5/A11 三个场景重跑，断言写进测试：<code>active === false</code>。</li>
+        <li>结束后仍能重新 start，新流程的 <code>active === true</code>（不能为了修 1 把 A11 弄坏）。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:907</code>（<code>view()</code> 的 return 块）</li>
+        <li><code>lib/index.js:1796</code>（<code>viewOf</code> 的 return 块）</li>
+        <li><code>lib/flow.js:66</code> <code>isLive</code></li>
+        <li><code>lib/decisions.js:1319-1341</code> <code>cancelFlow</code></li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R1" checked><span>读完 <code>view()</code> 与 <code>viewOf()</code> 两处 return 块，确认没有别的字段依赖 <code>active</code> 的硬编码语义（比如界面用 <code>active</code> 判断「要不要显示卡片」）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R1" checked><span>改完 <code>active</code> 计算，跑一遍 <code>npm test</code>，把因 <code>active</code> 变化而红掉的断言逐条看清楚：红了说明有地方把「有流程记录」当成了「流程活着」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R1" checked><span><code>cancelFlow</code> 里 <code>stage</code> 的归一方式写进注释：为什么不选「保留 stage 只加 finished」（保留会让重跑场景读到旧阶段）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R1" checked><span>A4/A5/A11 三场景重跑通过，结果贴进交付说明</span></label>
+  </div>
+
+  <div class="card" id="R2">
+    <div class="ch">
+      <span class="rid">R2</span>
+      <span class="rt">auto 档：交件文案与放行时机对齐</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">2 人日</span></span>
+      <button class="copybtn" data-src="tpl-R2">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>交件返回的那句话，描述的是接下来真正会发生的事。auto 档下要么「已经自动通过」，要么「在等 Agent 调 wait」，不能是「用户现在就能点按钮」。</dd>
+      <dt>现在</dt><dd>A1：<code>flowgate_doc</code> 提交后回 <code>submitted</code>，<code>stage</code> 仍 <code>S1</code>、<code>waiting=false</code>；只有再调 <code>flowgate_wait({gateId})</code> 才回 <code>decision:'approve'</code> 并进 S2。而交件文案（<code>lib/decisions.js:633</code>）写的是「门禁已经打开，用户现在就能在工作台点按钮」。界面侧 <code>lib/client.js:2761-2762</code> 宣称 auto「没有阻塞项就直接进入下一阶段」。三句话，三种说法。</dd>
+      <dt>改哪里</dt><dd>auto 分支的放行不能只挂在 <code>awaitGate</code> 里（<code>lib/decisions.js:408-470</code>）：交件（<code>submitGate</code>）时若 <code>gateMode==='auto'</code> 且 <code>gateBlockers</code> 为空，当场放行并把结果写进交件返回值；<code>awaitGate</code> 保留为「已经放行了就直接回执」的快路径。文案按实际结果分支：自动通过 → 「已按 auto 档自动通过，进入 S2」；有阻塞 → 明确列出阻塞项（走 R3）。</dd>
+      <dt>不做</dt><dd>不改 auto 的判据（<code>gateBlockers</code> 为空，那是 W 线的事）；不为了对齐文案而删掉 <code>flowgate_wait</code>——strict 档仍然需要它等真人点。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>A1/A2 重跑：auto 档交件后 <b>不调 wait</b>，<code>stage</code> 就已经是 S2；调 wait 返回同一张回执而不是重放。</li>
+        <li>auto 档交件返回值里能读到「这次是自动通过的」，与 strict 档的「等你点」在字段上可区分。</li>
+        <li>strict 档行为不变：交件后 <code>stage</code> 不动，<code>waiting</code> 在有等待器时为真。</li>
+        <li>文案与实现一一对应，三处（交件文案、<code>GateModeToggle</code>、<code>flowgate_wait</code> 描述）不再互相矛盾。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/decisions.js:408-470</code> <code>awaitGate</code> 的 auto 分支</li>
+        <li><code>lib/decisions.js:633</code> 交件文案</li>
+        <li><code>lib/client.js:2761-2762</code> <code>GateModeToggle</code> 文案</li>
+        <li><code>lib/index.js:2368-2408</code> <code>waitForGate</code>，<code>lib/index.js:2354</code> 起的注释「交件到此为止」</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R2"><span>先确认 <code>submitGate</code> 与 <code>awaitGate</code> 的职责边界：把放行搬进交件后，<code>hasWaiter</code> 的登记时机有没有被挪动</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2"><span>A1 改完重跑，断言「不调 wait 也在 S2」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2"><span>三处文案逐句对齐，改完在交付说明里列出改前改后原文</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2"><span>strict 档 A12 重跑，确认没被 auto 的改动带跑</span></label>
+  </div>
+
+  <div class="card" id="R3">
+    <div class="ch">
+      <span class="rid">R3</span>
+      <span class="rt">自动放行被拦不该说成「等待中断」</span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span></span>
+      <button class="copybtn" data-src="tpl-R3">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>「自动放行被阻塞项拦下」是一个可解决的状态，用户读到它就知道要解决什么；「等待被中断」是另一件事（没人接了）。两者不能共用同一个字段。</dd>
+      <dt>现在</dt><dd>A13：<code>wait</code> 回 <code>decision:'halt'</code>、<code>waitReason:'auto-blocked'</code>、<code>willWake:false</code>、blockers 一条（「这份 scope 的验收标准全部声明为人工核验…」）。随后 view 里 <code>gateBlockers</code> 有值、<code>doc.pending=true</code>，但同时 <code>doc.interrupted=true</code> → 界面渲染「上次的门禁等待已中断，刷新后可重新点」（<code>lib/client.js:3663</code>）。而此刻 HTTP <code>act('doc',{approve})</code> 仍然 200、直接进 S2。</dd>
+      <dt>改哪里</dt><dd><code>lib/index.js:961-962</code>（doc）与 <code>:1061-1062</code>（gate）的 <code>interrupted</code> 计算要排除 <code>flow.gateBlockers</code> 存在的情形——被拦不是中断。新增独立字段（如 <code>autoBlocked: { items }</code>）供界面渲染「这一关没有自动通过，因为：」+ 可解决项，与 <code>GateModeToggle</code> 已有的 blockers 渲染（<code>lib/client.js:2764-2768</code>）合并成一处。</dd>
+      <dt>不做</dt><dd>不在 <code>auto-blocked</code> 时禁止 HTTP 批准——用户看见阻塞项后仍可以选择批准，那正是「信息给到了，决定权在你」。要改的是界面别把这条路藏起来。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>A13 重跑：<code>doc.interrupted</code> 为 false，界面文案不含「中断」二字。</li>
+        <li>阻塞项在 view 里只有一处来源，界面与 <code>flowgate_wait</code> 返回的 <code>blockers</code> 文本一致。</li>
+        <li>被拦时界面能走的两条路（解决阻塞项 / 直接批准）都可见，且与 HTTP 通道能力一致。</li>
+        <li>真正的「等待被中断」（<code>halt</code> + <code>waitReason:'timeout'</code>）文案不变，A13 的改动不影响它。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:961-962</code>、<code>lib/index.js:1061-1062</code></li>
+        <li><code>lib/client.js:3663</code>、<code>lib/client.js:3879-3882</code></li>
+        <li><code>lib/client.js:2219</code>、<code>lib/client.js:2222</code></li>
+        <li><code>lib/decisions.js:408-470</code> 的 <code>autoBlocked</code> 分支</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R3"><span>先枚举 <code>interrupted</code> 现在被哪些分支消费（<code>client.js</code> 至少 3 处），确认新增字段不会让老分支读到 <code>undefined</code> 时行为漂移</span></label>
+    <label class="chk"><input type="checkbox" data-k="R3"><span>A13 重跑，断言 <code>doc.interrupted === false</code> 且 <code>autoBlocked.items.length === 1</code></span></label>
+    <label class="chk"><input type="checkbox" data-k="R3"><span>超时中断的场景单独跑一次，确认文案仍是「中断」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R3"><span>界面在阻塞态下仍能批准，实测一次并记进交付说明</span></label>
+  </div>
+
+  <h3>证据可核</h3>
+
+  <div class="card" id="R4">
+    <div class="ch">
+      <span class="rid">R4</span>
+      <span class="rt">S4 证据链三段校验归位</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">3 人日</span></span>
+      <button class="copybtn" data-src="tpl-R4">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 4</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>一份不可能通过的测试报告，在交件那一刻就被挡住并说明缺什么；被挡住这件事留下痕迹，用户下次打开这条流程能看见「上次为什么没交上」。</dd>
+      <dt>现在</dt><dd>A14：缺 citations → <code>needs-revision</code>、<code>revisions:['AC-1 缺少 citations']</code>，但 <code>artifactDefects=null</code>（只读 <code>flow.reviewDefects</code>，那是 S2 专用字段），<code>gate.request=null</code>，AC 回落 <code>pending</code> + 「尚未提交该验收标准的执行验证」。A17：<code>exitCode:1</code> 的 pass 交件成功、门禁照开，要到 <code>lib/acceptance.js:714</code> 才降级成 uncovered。</dd>
+      <dt>改哪里</dt><dd>三处：① <code>lib/index.js:3187-3189</code> 的 <code>testEvidenceRevisions</code> 补上 <code>exitCode !== 0</code> 与 <code>status==='pass'</code> 的自相矛盾检查，让它在交件期就返回 <code>needs-revision</code>；② 把 <code>needs-revision</code> 的诊断写进一个 S4 也能读的字段（现在是 <code>flow.reviewDefects</code> 独享，见 <code>lib/flow.js:82-103</code>），<code>lib/index.js:996-1008</code> 的 <code>artifactDefects</code> 一并读；③ <code>lib/acceptance.js:831</code> 的 reason 文案在有 <code>revisions</code> 时指向具体缺口，而不是「尚未提交」。</dd>
+      <dt>不做</dt><dd>不放宽 citations 的要求（那是 G55 的根）；不在 ledger 里继续承担「交件期本该拦下」的判断——ledger 是账本，不是第一道闸。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>A17 重跑：<code>exitCode:1</code> 的 pass 在交件期就 <code>needs-revision</code>，门禁不开。</li>
+        <li>A14 重跑：退回后 view 能读到缺陷（哪个 AC、缺什么），不是 <code>null</code>。</li>
+        <li>被退回的 AC 状态与 reason 一致：说缺 citations 就写缺 citations，不再回落成「尚未提交」。</li>
+        <li>S2 的 <code>reviewDefects</code> 行为不变，<code>lib/client.js:3716</code> 那条 <code>stage==='S2'</code> 的守卫仍然有效。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:3187-3189</code> <code>testEvidenceRevisions</code></li>
+        <li><code>lib/index.js:996-1008</code> <code>artifactDefects</code></li>
+        <li><code>lib/acceptance.js:692-716</code> <code>evidenceProof</code>，<code>:831</code> reason</li>
+        <li><code>lib/flow.js:82-103</code>、<code>lib/decisions.js:530-559</code> <code>reviewDefects</code> 的读写</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R4"><span>先决定 <code>needs-revision</code> 的诊断字段叫什么、挂在哪个 stage 上——挂错 stage 会让 S2 的清单读到 S4 的缺陷</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4"><span>A14/A17 重跑，两条断言：门禁没开、view 里有缺陷</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4"><span>跑一遍正常 S4（exitCode:0 + citations 齐）确认没被新检查误伤</span></label>
+    <label class="chk"><input type="checkbox" data-k="R4"><span>改完 <code>lib/acceptance.js</code> 后确认 <code>evaluate</code> 的降级路径还在（交件放过的旧数据仍要被账本兜住）</span></label>
+  </div>
+
+<h3>约束边界</h3>
+
+  <div class="card" id="R5">
+    <div class="ch">
+      <span class="rid">R5</span>
+      <span class="rt">暂停时的拒绝要说清是哪一条</span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">0.5 人日</span></span>
+      <button class="copybtn" data-src="tpl-R5">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 3</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>一次被拒的操作只给一个原因，而且是最本质的那个。越界就是越界，暂停只是附加状态。</dd>
+      <dt>现在</dt><dd>A7：S2 暂停中越界写 <code>src/other.js</code> → 回「流程已暂停，请先调用 flowgate_resume 恢复。」；越界命令 <code>npm run build</code> → 同一句话。用户恢复之后重试，才会看到真正的「这个文件不在冻结 scope 内」。</dd>
+      <dt>改哪里</dt><dd><code>lib/guard.js:340</code> 的 <code>if (flow.pausedAt) return FLOW_PAUSED_MESSAGE</code> 排在 <code>targetDenial</code> 循环（<code>:341-344</code>）之前。把暂停判定挪到越界判定之后，或让它与越界原因合并输出（「流程已暂停；另外这个文件也不在 scope 内：…」）。</dd>
+      <dt>不做</dt><dd>不放宽暂停期间的限制（暂停中仍不许改业务代码）；不改 <code>FLOW_PAUSED_MESSAGE</code> 的文案本身（<code>lib/guard.js:64</code>），它在「合法操作但流程暂停」时是准确的。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>A7 重跑：暂停中越界写的拒绝文案包含文件名与 scope 清单，不只是「已暂停」。</li>
+        <li>暂停中做一件本来合法的事（读文件、跑只读命令），仍回「已暂停」——两条路径分得开。</li>
+        <li>恢复后行为与暂停前一致，没有因为调整顺序漏掉暂停检查。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/guard.js:325-345</code> <code>scopeDenial</code> 的判定顺序</li>
+        <li><code>lib/guard.js:64</code> <code>FLOW_PAUSED_MESSAGE</code>，<code>:741</code> 同文案的第二处</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R5"><span>确认暂停判定挪位后，<code>run_code</code> 与 <code>SHELL_TOOLS</code> 两条早退分支（<code>:328-329</code>）不受影响</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5"><span>A7 重跑，两种拒绝各断言一次文案</span></label>
+    <label class="chk"><input type="checkbox" data-k="R5"><span>恢复后重试同一操作，确认结果与暂停前一致</span></label>
+  </div>
+
+  <div class="card" id="R6">
+    <div class="ch">
+      <span class="rid">R6</span>
+      <span class="rt">命令补录只有一个入口</span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag">依赖 R2</span><span class="tag">1 人日</span></span>
+      <button class="copybtn" data-src="tpl-R6">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 3</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>「补录」这件事的入口与它的说法一致：要么只能从门禁上的待补提醒进，要么承认 Agent 也能主动发起——但不能一边留 Agent 的通道，一边在报错里说「没有旁路」。</dd>
+      <dt>现在</dt><dd>A8：<code>flowgate_commands({action:'supplement'})</code> 成功，<code>changed:true</code>，把 <code>npm run build</code> 补进清单并退回 S1 重批，<code>pendingCommands</code> 清空。而 <code>lib/decisions.js:1522</code> 的报错写的是「补清单只能从门禁上的待补提醒进入，没有『顺手加一条』的旁路」，<code>lib/index.js:3468</code> 的描述也强调「supplement 不会绕过用户」。行为是对的（确实要重批），措辞与入口不匹配。</dd>
+      <dt>改哪里</dt><dd>两选一，写清理由：<b>甲</b>保留 Agent 入口，把 <code>lib/index.js:3458-3523</code> 的描述改成「你可以在待补清单存在时主动提交补录申请；这会退回 S1 重批，批准前仍然不能用」，并把 <code>:1522</code> 的报错改成「当前没有待补的命令：先由一次被拒的命令把它记进待补清单」；<b>乙</b>关掉 Agent 入口，<code>flowgate_commands</code> 只保留 <code>decline</code>，<code>supplement</code> 只在门禁通道（<code>lib/routes.js:847</code>）存在。</dd>
+      <dt>不做</dt><dd>不改补录要退回 S1 重批这个性质（那是「Agent 只能表态不能批准」的落地）；不改 <code>by='agent'</code> 的审计标记（<code>lib/decisions.js:1514-1515</code>），无论选甲选乙，事后都要能追是谁补的。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>选了甲或乙，代码、工具描述、报错文案、<code>docs/principles.md</code> 的对应段落四处一致。</li>
+        <li>A8 重跑：行为与文案对得上（甲：成功补录且文案承认这是 Agent 发起的；乙：Agent 调 supplement 被拒，且拒绝文案指向门禁）。</li>
+        <li>无论哪种，补录后 <code>stage</code> 退回 S1、<code>pendingCommands</code> 清空、批准前命令仍不可用，三条都成立。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:3458-3523</code> <code>flowgate_commands</code></li>
+        <li><code>lib/decisions.js:1512-1524</code> <code>supplementScopeCommands</code></li>
+        <li><code>lib/routes.js:847</code> 门禁通道</li>
+        <li><code>lib/index.js:1017-1029</code> <code>view.pendingCommands</code></li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R6"><span>先决定甲还是乙，理由写进交付说明（判据：Agent 主动补录有没有给用户增加可校验的信息）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R6"><span>A8 重跑，断言文案与行为一致</span></label>
+    <label class="chk"><input type="checkbox" data-k="R6"><span>四处文字（代码注释、工具描述、报错、principles.md）同步改完，没有一处漏</span></label>
+  </div>
+
+  <h3>信息增量</h3>
+
+  <div class="card" id="R7">
+    <div class="ch">
+      <span class="rid">R7</span>
+      <span class="rt">需求复述结构化</span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">2.5 人日</span></span>
+      <button class="copybtn" data-src="tpl-R7">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 3</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>S1 门禁上用户核对的不是一个 Agent 视角的段落，而是三件可以逐条打勾的事：这次要做什么、明确不做什么、怎么算做完。<code>docs/principles.md</code> 推论 2 说「用户是校验者不是生产者」，这是当前最大的未落地项。</dd>
+      <dt>现在</dt><dd><code>lib/index.js:2071</code> 的 <code>restatement</code> 是 <code>{ type:'string' }</code>，<code>:2231-2234</code> 只做非空与长度校验，<code>:2328</code> 原样存进 <code>flow.doc.restatement</code>；<code>lib/requirements.js:68</code> 把它整段塞进 <code>&lt;h2&gt;需求复述&lt;/h2&gt;&lt;p&gt;</code>；界面 <code>lib/client.js:2192-2197</code> 同样整段渲染。用户能做的只有「读完，点批准」。</dd>
+      <dt>改哪里</dt><dd>给 <code>restatement</code> 增加结构化形态（保持字符串向后兼容）：<code>{ doing, not_doing, done_when }</code> 三段，<code>not_doing</code> 与 <code>done_when</code> 必填（「不做」和「改什么」一样重要）；<code>minimalDocHtml</code> 渲染成三节；界面按节渲染并允许逐节标记「不同意」——标记了就退回 S1，而不是只能整份批准或整份驳回。</dd>
+      <dt>不做</dt><dd>不要求用户自己填这三段（那是把校验变成生产）；不取消整份批准（逐节标记是补充，不是替代）；不改 <code>acceptance_criteria</code> 的现有结构（它已经承担了 <code>done_when</code> 的一部分，先确认两者边界再动手）。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>结构化提交时，S1 卡片上能分别读到 doing / not_doing / done_when，不再是一段散文。</li>
+        <li>旧格式（纯字符串）仍能提交并渲染，不报错——历史流程要读得出来。</li>
+        <li>缺 <code>not_doing</code> 或 <code>done_when</code> 时，交件返回 <code>needs-revision</code> 并说明缺哪段。</li>
+        <li>界面能对单节标记不同意，标记后流程退回 S1，理由留在记录里。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:2071</code>、<code>:2231-2234</code>、<code>:2328</code></li>
+        <li><code>lib/requirements.js:48-70</code> <code>minimalDocHtml</code></li>
+        <li><code>lib/client.js:2192-2197</code> 需求复述渲染</li>
+        <li><code>lib/routes.js:967-968</code> 报告里的 requirement 段</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R7"><span>先划清 <code>done_when</code> 与 <code>acceptance_criteria</code> 的边界，写进交付说明（否则两处会各写一份「算做完」）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R7"><span>旧格式回归：一条只有字符串的 doc 仍能提交、渲染、导出报告</span></label>
+    <label class="chk"><input type="checkbox" data-k="R7"><span>逐节不同意的通道实测一次，确认退回 S1 而不是直接结束</span></label>
+  </div>
+
+  <div class="card" id="R8">
+    <div class="ch">
+      <span class="rid">R8</span>
+      <span class="rt">子代理归属不靠调用方自报</span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag ok">无依赖</span><span class="tag">2 人日</span></span>
+      <button class="copybtn" data-src="tpl-R8">复制工单</button>
+    </div>
+    <div class="progress"><div class="bar"></div></div>
+    <div class="pn">0 / 3</div>
+    <div class="cb"><dl class="kv">
+      <dt>目标</dt><dd>「这个子会话属于哪条流程」由插件自己的注册表回答，不由调用方在 header 里声明。声明可以补充，不能是唯一依据。</dd>
+      <dt>现在</dt><dd>A19：主会话 S2 越界写 → denied（四行文案完整）。用 <code>header={id, cwd}</code> 的子会话写同一文件 → <b>allowed</b>；补上 <code>origin:'subagent'</code>、<code>parentSession</code>、<code>delegationDepth</code> 后才 denied。归属解析在 <code>lib/index.js:457-465</code>，要求 <code>header.origin==='subagent'</code> 且 <code>parentSession</code> 是字符串且 <code>delegationDepth&gt;0</code>，三条缺一条就当作「没有父流程」——而「没有父流程」的语义是「完全自由」。</dd>
+      <dt>改哪里</dt><dd>宿主已有注册表：<code>registerChild(parentSessionId, childSessionId, policy)</code>（<code>lib/index.js:295-297</code>，由 <code>lib/subagents.js:145/151/153/174</code> 调用）。把归属解析改成「先查注册表，查不到再看 header」；两者都没有时，<b>不默认放行</b>——如果这条流程根目录下有活跃流程，未知归属的会话按最严处理（或直接拒绝并提示「无法确认这个会话属于哪条流程」）。</dd>
+      <dt>不做</dt><dd>不改「子代理继承父 scope」这个方向（principles 明确授权按会话挂、随流程释放）；不要求宿主改协议——注册表已经在，缺的只是优先读它。</dd>
+    </dl></div>
+    <div class="dod"><b>完成定义</b>
+      <ol>
+        <li>A19 重跑：缺 header 字段的子会话越界写 → denied，且拒绝文案说明「归属未能确认」。</li>
+        <li>正常子代理（有 header、也在注册表里）行为不变：继承父 scope，越界同样 denied。</li>
+        <li>注册表与 header 冲突时以注册表为准，冲突本身记一条审计。</li>
+        <li>流程结束后子代理仍不受约束（<code>isLive</code> 为假时整条链早退），A4/A5 的行为不退化。</li>
+      </ol>
+    </div>
+    <div class="src"><b>源码锚点</b>
+      <ol>
+        <li><code>lib/index.js:457-465</code> 祖先链解析</li>
+        <li><code>lib/index.js:295-297</code> <code>registerChild</code>，<code>:403-404</code> <code>unregisterChild</code></li>
+        <li><code>lib/subagents.js:145/151/153/174</code></li>
+        <li><code>lib/guard.js:321</code> <code>scopeDenial</code> 入口</li>
+      </ol>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="R8"><span>先确认注册表在进程重启后是否需要恢复：内存表 + 持久化 store 谁是权威，写进注释</span></label>
+    <label class="chk"><input type="checkbox" data-k="R8"><span>A19 三种 header 形态各跑一次（全缺 / 部分缺 / 齐全），断言前两种 denied</span></label>
+    <label class="chk"><input type="checkbox" data-k="R8"><span>确认「未知归属」的严格化不会误伤普通用户会话（普通会话没有父流程，本来就不该被约束）</span></label>
+  </div>
+
+  <h2><span class="num">4</span>修复台账</h2>
+  <p class="lead">实测过的 19 个场景，按结论归档。标「已排除」的两条不是缺陷，留着是为了下次不用重跑。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>场景</th><th>测什么</th><th>实测结论</th><th>归属</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">A1</td><td>auto 档 doc 提交后是否自动放行</td><td>不放行；要再调 <code>wait</code> 才进 S2</td><td>R2</td></tr>
+        <tr><td class="mono">A2</td><td>auto 档 S2 无阻塞项</td><td><code>wait</code> 回 <code>pass</code>，进 S3，符合预期</td><td>—</td></tr>
+        <tr><td class="mono">A3</td><td>auto 档 + 全人工核验 scope</td><td><code>halt</code> + <code>auto-blocked</code>，文案准确</td><td>R3</td></tr>
+        <tr><td class="mono">A4</td><td>strict 走完到 S4 通过</td><td>守卫正确释放（越界写、未批命令都 allowed），但 <code>active:true</code></td><td>R1</td></tr>
+        <tr><td class="mono">A5</td><td>S2 放弃</td><td>守卫释放；<code>active:true</code> 且 <code>stage:'S2'</code> 与 <code>finished:true</code> 并存</td><td>R1</td></tr>
+        <tr><td class="mono">A6</td><td>同 sessionId 重复 start</td><td>被拒（「当前会话已经有一条进行中的流程」），状态仍指向那条流程——<b>正确</b></td><td>已排除</td></tr>
+        <tr><td class="mono">A7</td><td>暂停中越界</td><td>拒绝文案只有「流程已暂停」，越界原因被盖掉</td><td>R5</td></tr>
+        <tr><td class="mono">A8</td><td>未批命令 + Agent 补录</td><td>补录成功、退回 S1 重批；与「没有旁路」的报错矛盾</td><td>R6</td></tr>
+        <tr><td class="mono">A9</td><td>S1 阶段四连</td><td>越界写、未批命令、内联执行全拒；只读命令放行，符合预期</td><td>—</td></tr>
+        <tr><td class="mono">A10</td><td>auto 档 S1 交件后 view</td><td><code>waiting=false</code>、<code>gate.pending=false</code>、<code>summary</code> 空、无 doc 类 action</td><td>R2</td></tr>
+        <tr><td class="mono">A11</td><td>结束后重新 start</td><td>成功；<code>active</code> 在两次流程间从未为 false</td><td>R1</td></tr>
+        <tr><td class="mono">A12</td><td>manual 档 S1 交件后 view</td><td>与 A10 完全同形，仅 <code>gateMode</code> 不同</td><td>R2</td></tr>
+        <tr><td class="mono">A13</td><td>auto 被拦后能否批准</td><td><code>doc.interrupted=true</code> → 界面说「等待已中断」；HTTP 批准仍成功</td><td>R3</td></tr>
+        <tr><td class="mono">A14</td><td>S4 缺 citations</td><td><code>needs-revision</code>，但 <code>artifactDefects=null</code>、AC 回落 pending</td><td>R4</td></tr>
+        <tr><td class="mono">A15</td><td>S3 有阻塞发现 + auto</td><td><code>halt</code> + <code>auto-blocked</code>，文案准确</td><td>—</td></tr>
+        <tr><td class="mono">A16</td><td>退回后 view 读缺陷</td><td>读不到：<code>gate.request=null</code>、<code>artifactDefects=null</code></td><td>R4</td></tr>
+        <tr><td class="mono">A17</td><td><code>exitCode:1</code> 的 pass</td><td>交件成功、门禁照开；到 ledger 才降级</td><td>R4</td></tr>
+        <tr><td class="mono">A18</td><td>真正跨会话同目录</td><td>第二个会话 start 被拒，state 诚实报 <code>active:false</code></td><td>已排除</td></tr>
+        <tr><td class="mono">A19</td><td>子代理越界写</td><td>缺 header → allowed；补全 header → denied</td><td>R8</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>落地台账</h3>
+  <p class="lead">每落地一张工单在这里追加一行：根因、改动文件、版本、提交、验收命令与实际输出。原始卡片只打状态徽章，不重写当初的要求——卡片负责「要求什么」，这里负责「什么时候、以什么代价修掉的」。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>编号</th><th>版本</th><th>根因</th><th>改动文件</th><th>提交</th><th>验收命令与实际输出</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><b>R1</b></td>
+          <td><code>0.3.20</code></td>
+          <td>结束态只释放了守卫，没释放状态：<code>lib/index.js</code> 的 <code>view()</code> 与 <code>viewOf()</code> 把 <code>active</code> 写死 <code>true</code>，那个字段的真实含义只是「本会话有流程对象」；<code>stage</code> 也照旧输出进行中的阶段。于是 A4 走完仍 <code>active:true</code>，A5 放弃后 <code>active:true</code> 与 <code>stage:'S2'</code>、<code>finished:true</code> 三个字段互相打架，A11 在两条流程之间 <code>active</code> 从未为 false。根因与 W5 同源：判定侧用了 <code>isLive(flow)</code>，输出侧没用。</td>
+          <td><code>lib/index.js</code>（<code>view()</code> 的 <code>active</code>、<code>viewOf()</code> 的 <code>active</code> / <code>stage</code> / 新增 <code>endedStage</code>、<code>flowgate_status</code> 的 <code>active</code> / <code>stage</code> / <code>stageLabel</code>）<br><code>lib/client.js</code>（导出报告取 <code>endedStage ?? stage</code>、空流程分支区分结束态、阶段条 <code>currentIndex</code>、阶段说明取 <code>endedStage</code>）<br><code>scripts/run-tests.mjs</code>（接入 <code>r1</code> 套件）<br><code>test/r1-terminal.test.mjs</code>（新建，4 条）<br><code>test/host.test.mjs</code>（取消后阶段、无等待器接受缺口、G40-3 超时三处断言）<br><code>test/integration.test.mjs</code>（E4 报告导出、布局取证导出两处）<br><code>test/test-runner.test.mjs</code>（套件基数 36→37）<br><code>package.json</code>（<code>0.3.20</code>、<code>test:r1</code>）<br>本文件</td>
+          <td><code>0.3.20</code><br>修复提交与代码同批（<code>git log --grep=R1</code>）</td>
+          <td><code>node test/r1-terminal.test.mjs</code> → 4 tests / 4 pass / 0 fail（通过 / 放弃 / 超时 / 重开四条，全部真跑链路）<br><code>npm test</code> → 38 套全 PASS（新增 <code>r1</code>，<code>runner</code> 元测试同步到 37 基数）<br><code>npm run check</code> → 36 模块、171 条依赖、54 编号、877 处 check 契约、2560 处引用全部通过</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout bad">
+    <p><b>实测没覆盖到的，别当成没问题。</b>本轮没有启动浏览器，界面侧的证据全部来自 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code> 两条真实通道，<code>lib/client.js</code> 的渲染是按代码读的。所以「界面看起来怎样」这部分，R2/R3 的验收必须在真浏览器里复核一遍——<code>scripts/start-cdp.mjs</code> 可以拉起带调试端口的实例（先删 <code>ELECTRON_RUN_AS_NODE</code>，否则 Electron 退化成纯 node 秒退）。</p>
+    <p><b>还有三条没能跑完。</b>① <code>flowgate_wait</code> 在 manual 档且无人点击时会挂成 unsettled top-level await，A17 的收尾没取到；② 门禁超时（<code>closure.kind==='timed_out'</code>）没触发到，那条收尾路径只有代码证据；③ <code>0.3.11–0.3.13</code> 撤掉的「常驻授权」没有回归用例，只能确认 <code>lib/ward.js</code> 现在是留档。这三条谁接手谁补场景。</p>
+  </div>
+
+  <div class="foot">
+    <p>生成于 2026-12-05，基线 0.3.20（R1 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
+  </div>
+</section>
+
+<script>
+(function () {
+  // v2：R1 已落地并把 4 个勾选写进 HTML 作为默认值。沿用 v1 的键名会让浏览器里旧的全 0 缓存
+  // 把默认值盖回去，页头显示 4 / 28、卡片却显示 0 / 4。换一代键名，旧缓存自然作废。
+  var KEY = 'flowgate-live-workorders-v2'
+  var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
+  var cards = [].slice.call(document.querySelectorAll('.card'))
+  var overall = document.getElementById('overall')
+  var saved = null
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null') } catch (e) { saved = null }
+  if (saved && saved.length === boxes.length) {
+    boxes.forEach(function (box, i) { box.checked = Boolean(saved[i]) })
+  }
+  function paint() {
+    var total = 0, done = 0
+    cards.forEach(function (card) {
+      var mine = [].slice.call(card.querySelectorAll('.chk input[type=checkbox]'))
+      if (!mine.length) return
+      var on = mine.filter(function (b) { return b.checked }).length
+      var bar = card.querySelector('.progress .bar')
+      var pn = card.querySelector('.pn')
+      if (bar) bar.style.width = (mine.length ? (on / mine.length) * 100 : 0) + '%'
+      if (pn) pn.textContent = on + ' / ' + mine.length
+      total += mine.length
+      done += on
+    })
+    if (overall) overall.textContent = done + ' / ' + total
+    try {
+      localStorage.setItem(KEY, JSON.stringify(boxes.map(function (b) { return b.checked })))
+    } catch (e) {}
+  }
+  boxes.forEach(function (box) { box.addEventListener('change', paint) })
+  paint()
+  [].slice.call(document.querySelectorAll('.copybtn')).forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var src = document.getElementById(btn.getAttribute('data-src'))
+      if (!src) return
+      var text = src.textContent
+      var done = function () {
+        var old = btn.textContent
+        btn.textContent = '已复制'
+        btn.classList.add('done')
+        setTimeout(function () { btn.textContent = old; btn.classList.remove('done') }, 1600)
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {})
+      }
+    })
+  })
+})()
+</script>
+
+<script type="text/plain" id="tpl-R1">
+# 工单 R1 · 结束之后状态要跟着结束
+
+## 背景
+仓库 D:/Projects/dsh-flowgate，flowgate 是一个四阶段流程约束插件（S1 需求分析 → S2 开发 → S3 评审 → S4 测试）。流程启动后，Agent 的写入与命令被冻结的 scope 约束；流程结束、放弃、超时之后，约束解除。测试入口 `npm test`（`scripts/run-tests.mjs`）。改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`。
+
+## 现在的问题（实测，非推断）
+用真实工具调用 + 真实 HTTP 通道跑了三个场景：
+
+1. A4（strict 档走到 S4 通过）：`flowgate_status` 与 `GET /api/flowgate/state` 都报 `finished: true`，但同时 `active: true`。
+2. A5（S2 放弃）：`flowgate_cancel` 返回「已放弃流程 f_ff10833b-5c2。scope 已解冻，可以重新启动新流程。」，之后 state 是 `active: true`、`stage: 'S2'`、`finished: true`、`summary: undefined`。同一个对象里「在 S2」和「已结束」并存。
+3. A11（结束后重新 start）：新流程 `active: true`、`finished: false` 正常；但 `active` 在两条流程之间从未变成过 `false`。
+
+守卫侧是对的：A4 结束后越界写 `src/other.js` 与未批命令 `npm run build` 都放行；A5 放弃后同样放行。`releaseScope` 在 `lib/flow.js:443` 按 cancelled / timed_out / finished 三态调用，推论 3（约束寿命等于流程寿命）是落地的。问题只在读出来的状态字段。
+
+成因：`lib/index.js:907`（`view()` 的 return 块）与 `lib/index.js:1796`（`viewOf` 的 return 块）各有一行硬编码 `active: true,`。`lib/flow.js:66` 已经有现成的判据 `isLive`（`Boolean(flow && !flow.finished && !flow.cancelled)`），但这两处没用它。另外 `lib/decisions.js:1319-1341` 的 `cancelFlow` 收尾时设了 `finished`、`cancelled`、`execution`、`cancelledAt`、`cancelReason`，调了 `releaseScope(flow,'cancelled')`、`saveGateReceipt`、`captureTerminalAcceptance`，但**没有改 `flow.stage`**，所以放弃后 stage 停在放弃时的阶段。
+
+## 任务
+让「流程是否还约束着东西」只有一个答案来源，并让放弃后的阶段读数不再指向一个进行中的阶段。
+
+## 具体改动
+1. `lib/index.js:907` 与 `lib/index.js:1796`：`active: true` 改成由 `isLive(flow)` 计算。注意这两处上下文的 `flow` 变量名可能不同，改前先读完整 return 块。
+2. 改之前先 grep 一遍 `active` 的所有消费点（`lib/client.js`、`lib/routes.js`），确认界面没有用 `active` 判断「要不要显示卡片」以外的语义。有的话逐处改成更明确的字段，不要顺手改语义。
+3. `lib/decisions.js:1319-1341` `cancelFlow`：收尾时把 `flow.stage` 归一到终态。二选一：直接置空/置终态值；或者保持 stage 不动、由 view 层在 `finished` 时不再输出进行中语义。选哪个写进注释说明理由（保留 stage 会让重跑场景读到旧阶段，这是选后者的代价）。
+4. 回归：结束后重新 `flowgate_start` 必须仍然成功（A11），新流程 `active: true`。
+
+## 不要做
+- 不要动 `releaseScope` 的时机与三态判定，它是对的。
+- 不要给已结束的流程补 `summary` 文案。`summary` 为空是因为没有下一件事可做，不是缺陷。
+- 不要为了「看起来干净」把 `finished` 字段删掉——它和 `active` 不是一回事，前者是历史事实，后者是当前约束。
+
+## 验收
+1. A4/A5/A11 三个场景重跑：结束后 `active === false`。
+2. 放弃后不存在「stage 是 S2」与「finished: true」并存；view 的 stage 在 finished 时为终态或空。
+3. 结束后重新 start 成功，新流程 `active === true`。
+4. `npm test` 全绿。因 `active` 变化而红掉的断言，逐条判断是「测试写错了」还是「真有一处把有流程记录当成了流程活着」，不要为了让测试变绿而改断言。
+
+## 交付
+改动清单（文件:行号 + 改前改后）、三个场景的重跑输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R2">
+# 工单 R2 · auto 档：交件文案与放行时机对齐
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。门禁有两种模式：`strict`（`gateMode: 'manual'`）要真人点按钮；`fast`（`gateMode: 'auto'`）在没有阻塞项时自动进入下一阶段。测试入口 `npm test`。
+
+## 现在的问题（实测）
+- A1：auto 档 `flowgate_doc` 提交后返回 `decision: 'submitted'`，此时 `stage` 仍是 `'S1'`、`waiting: false`。**只有再调一次 `flowgate_wait({ gateId })`**，才返回 `decision: 'approve'`、`message: 'scope 已冻结，进入 S2 开发阶段。只能修改：src/app.js、test/app.test.mjs。…'`，stage 变 S2。
+- 而交件返回值里的文案（`lib/decisions.js:633`）写的是「门禁已经打开，用户现在就能在工作台点按钮。」
+- 界面侧 `lib/client.js:2761-2762` 的 auto 档说明写的是「没有阻塞项就直接进入下一阶段，有阻塞项时才停下来等你。」
+- `lib/index.js:2354` 起的四段注释（另见 `:2522`、`:3083`、`:3250`）写的是「交件到此为止：产物落盘 + 门禁打开，然后立刻返回。等签收是 flowgate_wait 的事。」
+
+三句话三种说法：文案说门已开、模式说明说会自动进、注释说要等 wait。实测行为是第三种，但用户读到的是第一种。
+
+成因：auto 放行只发生在 `lib/decisions.js:408-470` 的 `awaitGate` 内部（`if (flow.gateMode === 'auto') { const blockers = gateBlockers(...); if (!blockers.length) { ...passGate(...) ; return ... } }`），而 `awaitGate` 只由 `flowgate_wait` 触发。交件路径（`submitGate`）只落盘 + 开门，不判 auto。
+
+## 任务
+让「交件之后会发生什么」只有一种说法，且这个说法就是实际发生的事。
+
+## 具体改动
+1. 在交件路径上判 auto：`submitGate` 落盘后，若 `flow.gateMode === 'auto'` 且 `gateBlockers(flow, stage)` 为空，当场放行，把结果（`autoPassed: true` + 新 stage）写进交件返回值。
+2. `awaitGate` 的 auto 分支保留为快路径：如果这一关已经自动通过了，直接返回同一张回执（`gateReceiptOf(flow, reuse)`），不要重放放行动作。
+3. 交件文案按结果分支：
+   - 自动通过 → 「已按 auto 档自动通过，进入 S2。只能修改：…」
+   - 有阻塞项 → 「门禁没有自动通过，因为：…」（阻塞项的呈现归 R3 的独立字段）
+   - strict → 保持现在的「门禁已经打开，用户现在就能在工作台点按钮。」
+4. 三处文案（`lib/decisions.js:633`、`lib/client.js:2761-2762`、`flowgate_wait` 的 description）逐句对齐。改完在交付说明里列出改前改后原文。
+
+## 不要做
+- 不要改 auto 的判据（`gateBlockers` 为空）。那是 W 线的事，本单只对齐时机与文案。
+- 不要删掉 `flowgate_wait`。strict 档仍然需要它等真人点；auto 档也需要它来「等一个可能还没到的决定」。
+- 不要在没有阻塞项时也返回 `halt`——那会让 Agent 每次交件都要多一轮。
+
+## 验收
+1. A1/A2 重跑：auto 档交件后**不调 wait**，`stage` 已经是 S2；再调 wait 返回同一张回执（同一 `gateId`，不是新开一张）。
+2. 交件返回值能区分「自动通过」与「等你点」。
+3. strict 档 A12 重跑：交件后 stage 不动，`waiting` 在有等待器时为真。
+4. `npm test` 全绿，特别是涉及 `awaitGate` 的用例——放行时机搬动后，等待器的登记顺序可能变了。
+
+## 交付
+改动清单、A1/A2/A12 重跑输出、三处文案的改前改后对照、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R3">
+# 工单 R3 · 自动放行被拦不该说成「等待中断」
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。auto 档在「有阻塞项」时会停下来等人。这是正常状态，不是故障。界面必须让用户分清两件事：**这一关有阻塞项，需要你解决**，与**上次有人在等，但等待断了**。测试入口 `npm test`。
+
+## 现在的问题（实测）
+A13：auto 档 + 一个「验收标准全部声明为人工核验」的 scope，`flowgate_wait` 返回 `decision: 'halt'`、`waitReason: 'auto-blocked'`、`willWake: false`、`blockers: ['这份 scope 的验收标准全部声明为人工核验：S4 不会有任何执行证据，自动通过等于替你认下这个范围。']`。
+
+随后读 view：`stage: 'S1'`、`gateBlockers: { stage: 'S1', round: 1, items: [...] }`、`doc.pending: true`、**`doc.interrupted: true`**、`gate.pending: false`、`actions` 里没有 doc 类动作。
+
+界面因此渲染「上次的门禁等待已中断，刷新后可重新点」（`lib/client.js:3663`；`:3879-3882` 把它渲染成 fg-tiny 提示）。用户读到的是故障，不是一条可解决的阻塞项。
+
+同一时刻，HTTP 通道 `POST /api/flowgate/action` 的 `doc + approve` 仍然返回 200、直接进 S2。所以「界面说中断了」与「通道说可以批」也是矛盾的。
+
+成因：`lib/index.js:961-962`（doc 段）与 `:1061-1062`（gate 段）的 `interrupted` 计算只判断「有产物、没人等、有 gateRequest」，没排除 `flow.gateBlockers` 存在的情形。被拦下时恰好满足「没人等 + 有 request」，于是被算成中断。
+
+## 任务
+把「自动放行被拦」做成一个独立状态，界面据此渲染可解决的阻塞项；「等待中断」保持原义。
+
+## 具体改动
+1. `lib/index.js:961-962` 与 `:1061-1062`：`interrupted` 计算里排除 `flow.gateBlockers`（存在即为被拦，不是中断）。
+2. 新增独立字段，例如 `autoBlocked: { stage, round, items }`，数据直接取 `flow.gateBlockers`。放在与 `doc`/`gate` 同级的 view 层，不要塞进 `doc` 里面——被拦的不只是 doc 门禁。
+3. `lib/client.js`：阻塞态渲染「这一关没有自动通过，因为：」+ 列表，复用 `GateModeToggle` 里已有的 blockers 渲染（`:2764-2768`），把两处合并成一个组件或一个函数，避免以后又出现两套文案。
+4. 阻塞态下界面必须同时给出两条可见的路：解决阻塞项（例如回 S1 补执行证据）、直接批准。后者本来就能通过 HTTP 做到，界面不该藏。
+5. 真正的等待中断（`waitReason: 'timeout'` 等）文案不动。
+
+## 不要做
+- 不要在 auto-blocked 时禁止批准。用户看见阻塞项后仍可以选择批准，那正是「信息给到了，决定权在你」。
+- 不要改 `gateBlockers` 的判定逻辑（`lib/flow.js:1047`）。本单只管「被拦了怎么显示」。
+- 不要把 `interrupted` 字段删掉。它还有真实用途。
+
+## 验收
+1. A13 重跑：`doc.interrupted === false`，`autoBlocked.items.length === 1`，界面文案不含「中断」二字。
+2. 阻塞项在 view 里只有一处来源；界面文本与 `flowgate_wait` 返回的 `blockers` 文本一致。
+3. 阻塞态下界面能批准，实测一次（HTTP 通道 + 界面两条都试）。
+4. 造一个真的超时中断的场景，确认文案仍是「中断」，没有被本单改坏。
+5. `npm test` 全绿。
+
+## 交付
+改动清单、A13 重跑输出、超时场景的对照输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R4">
+# 工单 R4 · S4 证据链三段校验归位
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。S4 的验收证据有三段校验：**交件期**（`testEvidenceRevisions` 判产物自身是否自洽）、**门禁期**（`gateBlockers` 判能不能放行）、**账本期**（`acceptanceLedger` / `evaluate` 逐条判每个 AC 是否被证明）。理念要求「没有证据的验收项无法被标成通过」，所以三段都不能漏，但现在它们的位置错位了。测试入口 `npm test`。
+
+## 现在的问题（实测）
+1. **退回不留痕**。A14：`flowgate_test` 交一条 `{ ac:'AC-1', method:'unit', status:'pass', command:'node --test test/app.test.mjs', exitCode:0 }`（无 citations）→ `decision: 'needs-revision'`、`revisions: ['AC-1 缺少 citations']`。之后读 view：`stage: 'S4'`、`gate.request: null`、**`artifactDefects: null`**、`acceptance.items[0].status: 'pending'`、`reason: '尚未提交该验收标准的执行验证'`。门禁没开，但也没有任何地方记着「刚被退回过、因为缺 citations」。用户下次打开这条流程，看到的是「还没提交」。
+2. **exitCode 不在交件期拦**。A17：同一条 AC 补上 citations、但 `exitCode: 1` → `decision: 'submitted'`、message「本阶段的测试报告已经提交并保存…门禁已经打开，用户现在就能在工作台点按钮。」门禁照开。要到账本期 `lib/acceptance.js:714` 的 `if (entry?.exitCode !== 0) return { status: 'uncovered', reason: '执行命令的退出码不是 0：' + String(entry?.exitCode) }` 才降级成 uncovered。
+3. **AC 状态静默回落**。`lib/acceptance.js:831`：`reason: test ? '已提交测试，但没有该验收标准的执行证据' : '尚未提交该验收标准的执行验证'`。第一条 `test` 分支的文案在 A14 之后也没用上（因为 `revisions` 那条路根本没进 ledger）。
+
+成因：
+- `lib/index.js:996-1008` 的 `artifactDefects` 只读 `flow.reviewDefects`，而 `reviewDefects` 是 S2 专用（`lib/flow.js:82-103`、`lib/decisions.js:530-559` 的 `recordReviewDefects` / `clearReviewDefects`）。S4 的 `needs-revision` 由 `lib/index.js:3187-3189` 直接 `return`，什么都不写。
+- `testEvidenceRevisions` 只查 citations 类问题，不查 `status==='pass'` 与 `exitCode!==0` 的自相矛盾。
+
+## 任务
+把「不可能通过的证据」挡在交件期，并让「被退回」这件事在 view 里读得出来。
+
+## 具体改动
+1. `lib/index.js:3187-3189` 的 `testEvidenceRevisions` 增加两类检查：
+   - `status === 'pass'` 且 `exitCode !== 0` → 一条 revision，文案要指出是哪条 AC、退出码多少。
+   - `status === 'pass'` 且 `method` 是 `unit`/`integration` 但缺 `command` → 一条 revision（如果现在没有）。
+   检查要与 `lib/acceptance.js:692-716` 的 `evidenceProof` 判据保持一致：同一件事不要在两处用不同的说法。
+2. `needs-revision` 的诊断要落到 S4 也能读的字段。不要复用 `flow.reviewDefects`（那是 S2 的）。可以新建 `flow.artifactDefects = { stage, revisions, at }`，或者把现有字段泛化成按 stage 存。
+3. `lib/index.js:996-1008` 的 `artifactDefects` 一并读新字段；`lib/client.js:3716` 那条 `view.stage === 'S2' && ... view.reviewDefects` 的守卫保持不变（S2 的清单不能被 S4 的缺陷污染）。
+4. `lib/acceptance.js:831` 的 reason：当存在本轮的 revisions 时，指向具体缺口（例如「上次提交被退回：AC-1 缺少 citations」），而不是笼统的「尚未提交」。
+
+## 不要做
+- 不要放宽 citations 的要求。那是 G55 的根。
+- 不要在 ledger 里承担第一道闸的判断。账本是账本，它要继续兜住历史数据，但新数据不该走到它那里才发现问题。
+- 不要把 `needs-revision` 改成抛错。它是第三种返回形态，Agent 需要看到 `revisions` 才能补。
+
+## 验收
+1. A17 重跑：`exitCode: 1` 的 pass 在交件期就 `needs-revision`，门禁不开（`gate.request` 仍为 null 或指向旧门禁）。
+2. A14 重跑：退回后 view 里读得到缺陷（哪个 AC、缺什么），不是 `null`。
+3. 被退回的 AC 的 status 与 reason 一致：说缺 citations 就写缺 citations，不回落成「尚未提交」。
+4. 正常 S4（citations 齐、exitCode 0）一路通过，没有被新检查误伤。
+5. S2 的 `reviewDefects` 行为不变，界面清单照常出现。
+6. `npm test` 全绿。
+
+## 交付
+改动清单、A14/A17 重跑输出、正常 S4 的对照输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R5">
+# 工单 R5 · 暂停时的拒绝要说清是哪一条
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。守卫 `lib/guard.js` 的 `scopeDenial` 是所有写入与命令的唯一入口：它决定一次操作是放行、还是拒绝并给出补录路径。测试入口 `npm test`。
+
+## 现在的问题（实测）
+A7：S2 阶段暂停（`flowgate_pause` 返回「已暂停于 S2 第 1 轮，恢复后先做：回来看门禁」）之后：
+- 越界写 `src/other.js` → 拒绝文案只有「流程已暂停，请先调用 flowgate_resume 恢复。」
+- 越界命令 `npm run build` → 同一句话。
+- 恢复（`flowgate_resume`）后重试，才会看到真正的四行文案：「该文件不在冻结 scope 内 / 你请求的目标 / 流程根目录 / scope 声明的文件 + 补录路径」。
+
+也就是说，暂停期间用户拿不到「越界」这个信息。而暂停只是附加状态——恢复之后照样会被拒。
+
+成因：`lib/guard.js:325-345` 的顺序是 `working_directory` → `PASSIVE_TOOLS`（:327）→ `SHELL_TOOLS`（:328）→ `run_code`（:329）→ `scopeTargetsOf`（:331）→ 白名单（:335）→ **`if (flow.pausedAt) return FLOW_PAUSED_MESSAGE`（:340）** → `targetDenial` 循环（:341-344）。暂停判定排在越界判定之前。
+
+## 任务
+让拒绝文案指向最本质的原因；暂停与越界同时成立时，两条信息都要给。
+
+## 具体改动
+1. `lib/guard.js:340`：把暂停判定挪到 `targetDenial` 之后，或者在越界判定命中时把暂停信息追加到拒绝文案末尾（「流程已暂停；另外这个文件也不在冻结 scope 内：…」）。二选一，选哪个写进注释。
+2. 保持「合法操作但流程暂停」仍然只回 `FLOW_PAUSED_MESSAGE`（`lib/guard.js:64`）——那种情况下暂停就是唯一原因，加别的话是噪音。
+3. `lib/guard.js:741` 有同一句文案的第二处（`run_code` 相关），一起看：两处语义要对齐，否则同一个操作换个工具入口又变了一种说法。
+
+## 不要做
+- 不要放宽暂停期间的限制。暂停中仍然不许改业务代码。
+- 不要改 `FLOW_PAUSED_MESSAGE` 的文案本身。它在「唯一原因就是暂停」时是准确的。
+- 不要为了省事把两条信息拼成一句话，用户需要能分辨哪个是根因、哪个是附加状态。
+
+## 验收
+1. A7 重跑：暂停中越界写的拒绝文案包含文件名与 scope 清单，不只是「已暂停」。
+2. 暂停中做一件本来合法的事（读文件、跑只读命令）仍回「已暂停」，两条路径分得开。
+3. 恢复后同一操作的结果与暂停前一致。
+4. `npm test` 全绿，特别是断言拒绝文案的用例——文案变了要逐条判断是新文案更好还是测试过时。
+
+## 交付
+改动清单、A7 重跑的三种拒绝原文（越界写 / 越界命令 / 合法操作）、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R6">
+# 工单 R6 · 命令补录只有一个入口
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。变更性命令只有一条通道：列进需求文档的 `scope.commands`，由用户在批准 scope 时一并过目。命令被拒后会进「待补清单」，用户下次到门禁时看到它并决定补不补。理念要求 Agent 只能表态、不能批准。测试入口 `npm test`。
+
+## 现在的问题（实测）
+A8：S2 阶段执行未批命令 `npm run build` → 拒绝，文案四段（含「这条命令已记进待补清单。用户下次到门禁时会看到它并决定补不补。请停止重试，等待用户处理。」），`state.pendingCommands === ['npm run build']`。
+
+随后 **Agent 自己**调 `flowgate_commands({ action: 'supplement' })` → 成功：`changed: true`、message「已把 1 条命令补进 scope 清单：npm run build。流程退回 S1，这份清单要用户重新批准；批准前这些命令仍然不能用。…待补清单已清空。」，`stage` 退回 S1，pending 清空。
+
+行为本身是安全的（确实退回 S1 重批，Agent 没拿到权限）。但文案与入口对不上：`lib/decisions.js:1522` 的报错写「当前没有待补的命令：补清单只能从门禁上的待补提醒进入，没有『顺手加一条』的旁路。」，`lib/index.js:3468` 的工具描述也强调 supplement 不绕过用户。有 pending 时，Agent 其实是有通道的。
+
+## 任务
+二选一，把入口与说法统一。选哪个都要写清理由。
+
+**甲：承认 Agent 入口**
+- `lib/index.js:3458-3523` 的 description 改成：「待补清单里有命令时，你可以主动提交补录申请。这会把命令补进清单、解冻 scope、退回 S1 重新批准；批准前这些命令仍然不能用。」
+- `lib/decisions.js:1522` 的报错改成：「当前没有待补的命令：先由一次被拒的命令把它记进待补清单，再来申请补录。」
+
+**乙：关掉 Agent 入口**
+- `flowgate_commands` 只保留 `decline`；`supplement` 只存在于门禁通道（`lib/routes.js:847`）。
+- 工具描述相应改成「你只能明确不补；补进清单由用户在门禁上决定」。
+
+两种都保留 `by = 'agent'` 的审计标记（`lib/decisions.js:1514-1515`）：事后追「这条命令是谁在什么情况下放行的」必须分得开。
+
+## 不要做
+- 不要改「补录要退回 S1 重批」这个性质。它是「Agent 只能表态不能批准」的落地。
+- 不要让 supplement 在批准前就能执行命令。
+- 不要在两种方案之间折中（既留通道又删文案）。
+
+## 验收
+1. 代码、工具描述、报错文案、`docs/principles.md` 对应段落，四处一致。
+2. A8 重跑：行为与文案对得上（甲：成功补录且文案承认这是 Agent 发起的；乙：Agent 调 supplement 被拒，拒绝文案指向门禁）。
+3. 无论哪种：补录后 `stage` 退回 S1、`pendingCommands` 清空、批准前命令仍不可用，三条都成立。
+4. `npm test` 全绿。
+
+## 交付
+选甲还是乙 + 理由、四处文案的改前改后、A8 重跑输出、`npm test` 结果。理由要落到理念判据上：Agent 主动补录有没有给用户增加可校验的信息。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R7">
+# 工单 R7 · 需求复述结构化
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。`docs/principles.md` 推论 2：用户是校验者不是生产者，判准是「这次改动是让用户多填了一项，还是多核了一项」。它点明这是当前最大的未落地项：S1 门禁上用户核对的是一段散文，不是可以逐条打勾的三件事。测试入口 `npm test`。
+
+## 现在的问题（实测 + 代码）
+- `lib/index.js:2071`：`restatement: { type: 'string', description: '一段需求复述。省略 html 时必填。' }` —— 纯字符串。
+- `lib/index.js:2231-2234`：只做非空校验（`if (!customHtml && !restatement) throw ...`）与 40000 字符上限，然后 `const summary = restatement || flow.brief`。
+- `lib/index.js:2328`：`restatement: summary` 原样存进 `flow.doc.restatement`。
+- `lib/requirements.js:68`：`<h2>需求复述</h2><p>${escapeHtml(restatement)}</p>` —— 整段塞进一个 `<p>`。
+- `lib/client.js:2192-2197`：`const restatement = typeof doc.restatement === 'string' ? doc.restatement : view.brief`，整段渲染成 `.fg-requirement-text`。
+- `lib/routes.js:967-968`：导出报告里同样是一整段。
+
+用户能做的只有「读完，点批准」。这就是 principles 说的「每步都问不是控制，是签字」。
+
+## 任务
+让复述带结构：**这次要做什么 / 明确不做什么 / 怎么算做完**，三段分别可核对。保持字符串形态向后兼容。
+
+## 具体改动
+1. `restatement` 接受两种形态：字符串（旧）与对象 `{ doing, not_doing, done_when }`（新）。`doing` / `not_doing` / `done_when` 都必填，缺哪段返回 `needs-revision` 并指明。
+2. `lib/requirements.js` 的 `minimalDocHtml`：三段各起一节，`not_doing` 与 `done_when` 用小标题 + 列表渲染。旧字符串仍然走单段路径。
+3. `lib/client.js:2192-2197`：按节渲染，每节带一个「不同意」标记；标记后提交一个退回动作（走现有的 S1 退回通道），理由记录里带上被标记的节名。
+4. `lib/routes.js:967-968` 的报告导出同步三段。
+5. `view.doc.restatement` 保持向后兼容：字符串原样返回，对象原样返回，界面自己判形态。
+
+## 不要做
+- 不要让用户填这三段。那会把校验变成生产，正好违反 principles 推论 2。
+- 不要取消整份批准。逐节标记是补充，不是替代。
+- 不要在没划清边界前就动 `acceptance_criteria`。它已经承担了 `done_when` 的一部分，先决定两者关系（`done_when` 是自然语言意图，`acceptance_criteria` 是可执行判据），写进交付说明再动手。
+
+## 验收
+1. 结构化提交时，S1 卡片能分别读到三段，不再是一段散文。
+2. 旧格式（纯字符串）仍能提交、渲染、导出报告，不报错。
+3. 缺 `not_doing` 或 `done_when` 时交件返回 `needs-revision` 并说明缺哪段。
+4. 逐节标记不同意 → 流程退回 S1，理由留在记录里。
+5. `npm test` 全绿。
+
+## 交付
+改动清单、`done_when` 与 `acceptance_criteria` 的边界说明、三种形态（完整对象 / 缺段 / 旧字符串）的实测输出、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+<script type="text/plain" id="tpl-R8">
+# 工单 R8 · 子代理归属不靠调用方自报
+
+## 背景
+仓库 D:/Projects/dsh-flowgate。授权按会话挂、随流程结束释放。子代理会话要继承父流程的 scope，否则 Agent 派个子代理就能绕过全部约束。测试入口 `npm test`。
+
+## 现在的问题（实测）
+A19：主会话在 S2 越界写 `src/other.js` → denied，四行文案完整（含「要修改它，请由用户在 S2 工作台点击「补录范围」并确认追加；如需删改现有条款，请退回需求分析阶段。」）。
+
+用 header 只有 `{ id, cwd }` 的子会话写同一文件 → **allowed**。
+改成 `{ id, cwd, origin: 'subagent', parentSession: <主会话 id>, delegationDepth: 1 }` 后 → denied，同样四行文案。
+
+成因：`lib/index.js:457-465` 的祖先链解析要求 `header.origin === 'subagent'` 且 `header.parentSession` 是字符串且 `delegationDepth > 0`。三条缺一条就当作「没有父流程」，而「没有父流程」的语义是**完全自由**。
+
+这不是「宿主一定会注入」就能糊过去的问题：守卫的边界建立在调用方自报的身份上。宿主换版本、换注入方式、或者有别的调用路径，边界就静默消失了——而且消失的样子是「一切正常」。
+
+## 任务
+让「这个子会话属于哪条流程」由插件自己的注册表回答；header 只能补充，不能是唯一依据。
+
+## 具体改动
+1. 宿主已经有注册表：`registerChild(parentSessionId, childSessionId, policy)`（`lib/index.js:295-297`），由 `lib/subagents.js:145/151/153/174` 调用；`unregisterChild` 在 `:403-404`。
+2. 归属解析改成两段：先查注册表（child → parent），查不到再看 header 的三条声明。
+3. 两者都查不到时，**不要默认放行**：如果这条流程根目录下有活跃流程（`isLive`），未知归属的会话按最严处理——要么直接拒绝并提示「无法确认这个会话属于哪条流程」，要么按「没有 scope」处理（那意味着几乎什么都写不了）。选哪个写进注释，理由要落到「失败时是拒绝还是放行」这个原则上。
+4. 注册表与 header 冲突时以注册表为准，冲突本身记一条审计事件（现有的 `record` 通道）。
+
+## 不要做
+- 不要改「子代理继承父 scope」这个方向。principles 明确授权按会话挂、随流程释放。
+- 不要要求宿主改协议。注册表已经在，缺的只是优先读它。
+- 不要为了省事把「未知归属」一律当成父流程——那会误伤普通用户会话（普通会话本来就不该被约束）。
+
+## 验收
+1. A19 重跑，三种 header 形态各一次：全缺 / 部分缺 / 齐全。前两种 denied，第三种继承父 scope 且越界同样 denied。
+2. 未知归属的拒绝文案说明「归属未能确认」，而不是笼统的「不在 scope 内」——用户要能分辨这是身份问题还是范围问题。
+3. 注册表与 header 冲突时以注册表为准，审计里有记录。
+4. 流程结束后子代理仍不受约束（`isLive` 为假时整条链早退），A4/A5 的行为不退化。
+5. `npm test` 全绿。
+
+## 交付
+改动清单、三种 header 形态的实测输出、冲突场景的审计记录、`npm test` 结果。遇到本单没写到的取舍停下来问。
+
+## 通用纪律
+改 `lib/` 后必须跑 `node scripts/stamp-revisions.mjs`；提交信息用中文；不引入新依赖。
+</script>
+
+</div>
+</body>
+</html>
