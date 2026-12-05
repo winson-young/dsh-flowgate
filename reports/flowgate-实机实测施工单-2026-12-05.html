@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 9 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R9 是实测之后按界面复核追加的，行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 是实测之后按界面复核追加的，行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.20</b></span>
+    <span>基线 <b>0.3.21</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>9</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">4 / 33</b></span>
+    <span>完成 <b id="overall">8 / 33</b></span>
   </div>
 </header>
 
@@ -251,11 +251,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R3</span>
       <span class="rt">自动放行被拦不该说成「等待中断」</span>
-      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span></span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span><span class="tag done">0.3.21 已落地</span></span>
       <button class="copybtn" data-src="tpl-R3">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>「自动放行被阻塞项拦下」是一个可解决的状态，用户读到它就知道要解决什么；「等待被中断」是另一件事（没人接了）。两者不能共用同一个字段。</dd>
       <dt>现在</dt><dd>A13：<code>wait</code> 回 <code>decision:'halt'</code>、<code>waitReason:'auto-blocked'</code>、<code>willWake:false</code>、blockers 一条（「这份 scope 的验收标准全部声明为人工核验…」）。随后 view 里 <code>gateBlockers</code> 有值、<code>doc.pending=true</code>，但同时 <code>doc.interrupted=true</code> → 界面渲染「上次的门禁等待已中断，刷新后可重新点」（<code>lib/client.js:3663</code>）。而此刻 HTTP <code>act('doc',{approve})</code> 仍然 200、直接进 S2。</dd>
@@ -278,10 +278,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/decisions.js:408-470</code> 的 <code>autoBlocked</code> 分支</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R3"><span>先枚举 <code>interrupted</code> 现在被哪些分支消费（<code>client.js</code> 至少 3 处），确认新增字段不会让老分支读到 <code>undefined</code> 时行为漂移</span></label>
-    <label class="chk"><input type="checkbox" data-k="R3"><span>A13 重跑，断言 <code>doc.interrupted === false</code> 且 <code>autoBlocked.items.length === 1</code></span></label>
-    <label class="chk"><input type="checkbox" data-k="R3"><span>超时中断的场景单独跑一次，确认文案仍是「中断」</span></label>
-    <label class="chk"><input type="checkbox" data-k="R3"><span>界面在阻塞态下仍能批准，实测一次并记进交付说明</span></label>
+    <label class="chk"><input type="checkbox" data-k="R3" checked><span>先枚举 <code>interrupted</code> 现在被哪些分支消费（<code>client.js</code> 至少 3 处），确认新增字段不会让老分支读到 <code>undefined</code> 时行为漂移</span></label>
+    <label class="chk"><input type="checkbox" data-k="R3" checked><span>A13 重跑，断言 <code>doc.interrupted === false</code> 且 <code>autoBlocked.items.length === 1</code></span></label>
+    <label class="chk"><input type="checkbox" data-k="R3" checked><span>超时中断的场景单独跑一次，确认文案仍是「中断」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R3" checked><span>界面在阻塞态下仍能批准，实测一次并记进交付说明</span></label>
   </div>
 
   <h3>证据可核</h3>
@@ -550,6 +550,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.20</code><br>修复提交与代码同批（<code>git log --grep=R1</code>）</td>
           <td><code>node test/r1-terminal.test.mjs</code> → 4 tests / 4 pass / 0 fail（通过 / 放弃 / 超时 / 重开四条，全部真跑链路）<br><code>npm test</code> → 38 套全 PASS（新增 <code>r1</code>，<code>runner</code> 元测试同步到 37 基数）<br><code>npm run check</code> → 36 模块、171 条依赖、54 编号、877 处 check 契约、2560 处引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R3</b></td>
+          <td><code>0.3.21</code></td>
+          <td><code>interrupted</code> 的判据只有两条——这一关请求过门禁、此刻没有等待器（<code>lib/index.js:966-967</code> 的 <code>doc.interrupted</code>、<code>:1066-1067</code> 的 <code>gate.interrupted</code>）。而 auto 档遇阻塞项时 <code>awaitGate</code> 是<b>主动不挂起</b>：<code>lib/decisions.js:422-440</code> 先 <code>markGateRequested</code>，算完 blockers 立刻 <code>return { autoBlocked }</code>，请求登记了、等待器从来没有。于是「系统主动没挂」与「有人接过又走了（超时 / 重启 / 被取代）」在判据眼里完全同形，界面照着后者说话。根因与 W5 同源：判定侧区分了两种情形，输出侧没区分。</td>
+          <td><code>lib/flow.js</code>（新增 <code>autoBlockedOf(flow)</code>，实现即 <code>gateDiagnosticOf(flow, flow.gateBlockers)</code>，与阶段、轮次对齐；刻意不重读 <code>flow.gateMode</code>——用户随时可切，切回 manual 后清单还在，按它判断会让界面改口）<br><code>lib/index.js</code>（<code>viewOf</code> 新增 <code>const autoBlocked = autoBlockedOf(flow)</code>；<code>doc.interrupted</code> 与 <code>gate.interrupted</code> 各加 <code>&amp;&amp; !autoBlocked</code>；顶层新增 <code>autoBlocked</code>，与 <code>gateBlockers</code> 指向同一对象；<code>statusTool</code> 改读 <code>autoBlockedOf(flow)</code>，Agent 与界面同源）<br><code>lib/client.js</code>（新增 <code>AutoBlockedNote</code>；<code>GateModeToggle</code>、<code>DocCard</code>、<code>gateBlockedReason</code>、门禁页脚四处统一读 <code>view.autoBlocked</code>）<br><code>test/gatemode.test.mjs</code>（新增 2 条：阻塞不算中断 + 取消仍算中断）<br><code>package.json</code>（<code>0.3.21</code>）<br>本文件</td>
+          <td><code>0.3.21</code><br>修复提交与代码同批（<code>git log --grep=R3</code>）</td>
+          <td><code>node test/gatemode.test.mjs</code> → 全部通过：27 项（新增「自动通过被阻塞项拦下不算等待中断」：<code>doc.interrupted === false</code>、<code>autoBlocked.items.length === 1</code> 且与 <code>wait</code> 返回的 <code>blockers</code> 逐条相等、<code>statusTool</code> 同源、阻塞态下 <code>act(doc,{approve})</code> 仍 200 进 S2；「手动等待被取消仍报中断」：<code>interrupted === true</code>、<code>autoBlocked === null</code>）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、879 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2563 处引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -560,16 +568,16 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.20（R1 已落地；R9 已入单、待 0.3.21 落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.21（R1 按 0.3.20、R3 按 0.3.21 已落地；R9 已入单、待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
 
 <script>
 (function () {
-  // v3：新增 R9 卡片（5 个勾选，总数 28 → 33），R1 的 4 个勾选仍作为 HTML 默认值。沿用 v2 的键名会让
-  // 浏览器里长度 28 的旧缓存与新勾选框数对不上而被整体忽略。换一代键名，旧缓存自然作废。
-  var KEY = 'flowgate-live-workorders-v3'
+  // v4：R3 落地（卡片 4 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v3 的键名会让浏览器里
+  // 长度同为 33 的旧缓存把 R3 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
+  var KEY = 'flowgate-live-workorders-v4'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

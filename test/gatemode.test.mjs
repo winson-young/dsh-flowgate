@@ -304,6 +304,70 @@ await check('全部 AC 声明人工核验时自动通过会停下', async () => 
   assert.equal((await host.state()).stage, 'S2')
 })
 
+// R3：自动通过被阻塞项拦下 ≠ 等待被中断。
+//
+// 两者的判据本来是同一个（请求过门禁 + 没有等待器），但要说的话正好相反：
+// 中断是系统出了状况，用户该去刷新、该去对话里补一句「继续」；阻塞项是系统按规则
+// 替他停下了，用户该看那几条清单、该决定要不要切回每步确认。判据不分家，界面就会把
+// 「系统替你停」说成「系统坏了」——用户学会忽略这条提示之后，真中断也就没人看了。
+await check('自动通过被阻塞项拦下不算等待中断', async () => {
+  const host = makeHost(freshCwd(), 'sess-r3-auto-blocked')
+  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+  const pending = host.tool('flowgate_doc', {
+    html: '<p>需求</p>',
+    scope: cleanScope({
+      acceptance_criteria: [
+        { id: 'AC-1', when: '人工看', then: '看起来对', verification: { method: 'manual', procedure: '人工核验' } },
+      ],
+    }),
+  })
+  await tick()
+  const stopped = await pending
+  assert.equal(stopped.waitReason, 'auto-blocked')
+
+  const state = await host.state()
+  // 判据分家：这一关确实没有等待器，但那不是中断。
+  assert.equal(state.doc.interrupted, false, '自动通过拦下不能报成「等待已中断」')
+  assert.equal(state.gate.interrupted, false)
+  assert.equal(state.doc.pending, true, '文档仍然等着用户批准')
+  // 阻塞项本身一条不少：界面与 flowgate_wait 读的是同一份。
+  assert.ok(Array.isArray(state.autoBlocked?.items) && state.autoBlocked.items.length === 1,
+    JSON.stringify(state.autoBlocked))
+  assert.deepEqual(state.autoBlocked.items, stopped.blockers)
+  // 老字段保留（老快照冷恢复还要读它），新代码只是不再拿它当判据。
+  assert.deepEqual(state.gateBlockers.items, state.autoBlocked.items)
+
+  // Agent 那边念的必须是同一份清单：工具说「这一关没自动通过」，界面就不能说「等待已中断」。
+  const status = await host.tool('flowgate_status', {})
+  assert.match(status.summary, /这一关没有自动通过，因为：/)
+  assert.match(status.summary, /人工核验/)
+
+  // 阻塞不挡路：按钮照点，点了照样进 S2。
+  const approved = await host.act('doc', { decision: 'approve' })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  const after = await host.state()
+  assert.equal(after.stage, 'S2')
+  assert.equal(after.autoBlocked, null, '进了新阶段，上一关的阻塞项不能再挂在这里')
+})
+
+// R3 的反面：真中断不能因为这次改动被一起吞掉。
+// 手动模式下等待器被取消，请求还在、等待器没了——那才是「中断」，文案与判据都照旧。
+await check('手动等待被取消仍报中断，不退回成阻塞项', async () => {
+  const host = makeHost(freshCwd(), 'sess-r3-real-interrupt')
+  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'strict' })
+  const submission = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() }, { wait: false })
+  assert.equal(submission.decision, 'submitted', JSON.stringify(submission))
+  const controller = new AbortController()
+  const waiting = host.tool('flowgate_wait', { gateId: submission.gateId }, { signal: controller.signal })
+  for (let i = 0; i < 20 && !(await host.state()).waiting; i++) await tick()
+  controller.abort()
+  await waiting.catch(() => null)
+  const state = await host.state()
+  assert.equal(state.doc.interrupted, true, '等待器没了、请求还在，这就是中断')
+  assert.equal(state.autoBlocked, null, '手动模式从来不写阻塞项，不能凭空长出来')
+  assert.equal(state.gateBlockers, null)
+})
+
 await check('自动通过模式下 S2 快照完整就直接进入 S3', async () => {
   const host = makeHost(freshCwd(), 'sess-auto-s2')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
