@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.19
+
+- 冷恢复也能看见重叠目录的活流程（W2b-3）。0.3.16 把库搬成整机一个，为的是让「这片目录上有没有别人在跑」有个确定的地方可问；但两道闸（启动闸与提示条）问的仍是 `this.flows`——宿主重启后内存是空的，父目录那条流程只要还没被 `hydrate` 进内存，子目录就能照常启动，反方向同理。这一版把这道缝补上：不再沿祖先链逐层扫目录，而是按 `live=1` 问一次库。
+  - `lib/sqlite-store.js` 新增 `readLiveStoredFlows()`：`SELECT id, cwd, session_id, json_extract(body,'$.title'), json_extract(body,'$.stage') FROM flows WHERE live=1`。**不取 `body`**——一条快照可能几百 KB，而界面每 1.5 秒（`POLL_MS`）问一次。`json_extract` 遇坏 JSON 会直接报错，所以先用 `json_valid` 挡一道：坏行按「不知道」返回 null，一条读不出来的流程不该让目录闸整个失灵。
+  - 新增索引 `flows_live ON flows(live)`。`WHERE live=1` 没有 `cwd_key` 前缀，用不上 `flows_cwd(cwd_key, live)`。`live` 只有两档，这个索引之所以值得建，是因为活流程本来就少（通常 0–3 条）——它筛的是「极少数」这件事，不是「一半」。
+  - `lib/index.js` 新增 `blockersUnder(cwd)`：先取内存里的 `flowsUnder(cwd)`，再补库里 `directoriesOverlap` 命中且 id 不在内存的那些，按 id 去重后仍按「同目录 → 上级 → 子目录」排序。`workspaceHint` 与 `start` 都换成它。
+  - **查到的流程不塞进 `this.flows`**：它们没经过 `repairFlow`，而 `loaded` 是按目录记的，塞进去等于把一条半修复的流程冒充成「已载入」。代价是它没有视图可读——`flowSummary` 走 `this.view()`，对不在内存的流程返回空视图，硬拼 `view.progress.stageIndex` 会直接抛错。所以另给一条 `storedSummary(row)`，只出 `sessionId` / `title` / `cwd` / `stage` / `label`；活动与验收台账一律不给，那些对一条没载入的流程本来就没有答案。
+  - 界面一个字节没改。`blockedBy` 非空时「开始需求分析」按钮本来就不渲染（W2b-2 落地时就是这样），冷恢复后拿到的 `blockedBy` 与热态同形，于是「给了按钮、点了被拒」这条裂缝在重启后也不出现。
+  - 测试：`host` 套件补三条——重启后子目录仍看得见父目录那条（`neighbors[0].relation === 'ancestor'`、`blockedBy` 同时出现）、重启后子目录启动仍被挡（409 + `workspace-busy`）、反方向父目录也看得见子目录那条。
+  - **诚实代价**：每轮询多一次带索引的轻查询；库不存在时 `withDatabase` 的读路径直接返回 `null`，连库都不建。另外库里 `live=1` 但会话已经打不开的流程会一直占着这片目录——`live` 只在正常结束或 `flowgate_cancel` 时置 0，而放弃必须在原会话里操作。本单不做自动清理：自动判「这条死了」比挡住用户更危险；出路是界面上的放弃按钮，或者换一个不相干的目录。
+  - 顺带修了一批用例的夹具：目录闸跨目录生效之后，用例块之间不能再共享同一个祖先目录——上一块留下的活流程会挡住下一块在它的子目录里启动。新增 `workspace(label)`，每个块拿一个独立临时目录、`process.on('exit')` 统一清；`G07 已结束最近流程的持久化边界` 的 `endedCwd` 也挪到 `ws` 之外（它原来刻意开在活流程的子目录里，正是旧行为允许、新行为该拒的那种）。全量 37 套 PASS，`host` 519 项。
 ## 0.3.18
 
 - 写不进去就不算做完（W2b-0c-2）。0.3.17 补的是「等一等、把话说清」，这一版动的是顺序本身：以前 40 个调用点里有 23 处先改内存再去落盘，落盘失败时内存带着没存上的进度继续跑，重启才发现在哪个点上丢的；剩下 17 处顺序没错，但失败也只写一条 `persistError` 就继续往下走。现在统一成一条规矩——**先落盘、再进内存，落不下去就抛错并暂停流程**。

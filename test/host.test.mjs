@@ -218,7 +218,16 @@ if (!process.env.DSH_FLOWGATE_HOME) {
 }
 
 const cwd = mkdtempSync(join(tmpdir(), 'flowgate-'))
-const testRoot = cwd
+// 目录闸跨目录生效之后，用例块之间不能再共享同一个祖先目录：
+// 上一块留下的活流程会挡住下一块在它的子目录里启动。每个块拿一个自己的临时目录，
+// 退出时统一清掉（与上面数据目录的处理一致）。
+const extraDirs = []
+const workspace = (label) => {
+  const dir = mkdtempSync(join(tmpdir(), 'flowgate-' + label + '-'))
+  extraDirs.push(dir)
+  return dir
+}
+process.on('exit', () => { for (const dir of extraDirs) rmSync(dir, { recursive: true, force: true }) })
 const sessionId = 'sess_test'
 const host = makeHost(cwd, sessionId)
 
@@ -762,19 +771,25 @@ check('未登记进白名单的工具默认被拒绝', () => {
     })
 
     // 最近已结束的流程是父链边界；热态与第一次调用即守卫的冷态必须一致。
+    // endedCwd 刻意放在 ws 之外：ws 上有一条活流程，目录闸（冷恢复后按 cwd_key 查库）不允许在它的子目录里再开一条。
+    // 「不套用更远祖先」这条语义由父链承担——finished-middle 的父是 owner（ws 有活流程），
+    // 而它自己那条已结束流程把约束截断在这里，所以放行。
     await checkAsync('G07 已结束最近流程的持久化边界在冷热态一致，不套用更远祖先', async () => {
-      const endedCwd = join(ws, 'ended workspace')
-      mkdirSync(endedCwd)
-      const endedHost = makeHost(endedCwd, 'finished-middle', { services })
-      await endedHost.tool('flowgate_start', { title: '已经结束的最近流程' })
-      await endedHost.tool('flowgate_cancel', { reason: '结束边界回归' })
-      headers.set('finished-middle', child('finished-middle', owner, endedCwd))
-      for (const header of [headers.get('finished-middle'), child('cold-after-finish', 'finished-middle', endedCwd, 2)]) {
-        assert.equal((await run(cx, header)).kind, 'allow')
-        const cold = makeHost(ws, owner, { services })
-        assert.equal((await run(cold, header)).kind, 'allow', header.id)
-        assert.equal(currentService().get('finished-middle'), null, '不改变 hydrate 对结束快照的处理')
-        assert.equal((await run(cold, child('still-owned', owner))).kind, 'deny', '其他真实后代仍受活动流程约束')
+      const endedCwd = mkdtempSync(join(tmpdir(), 'flowgate-ended-'))
+      try {
+        const endedHost = makeHost(endedCwd, 'finished-middle', { services })
+        await endedHost.tool('flowgate_start', { title: '已经结束的最近流程' })
+        await endedHost.tool('flowgate_cancel', { reason: '结束边界回归' })
+        headers.set('finished-middle', child('finished-middle', owner, endedCwd))
+        for (const header of [headers.get('finished-middle'), child('cold-after-finish', 'finished-middle', endedCwd, 2)]) {
+          assert.equal((await run(cx, header)).kind, 'allow')
+          const cold = makeHost(ws, owner, { services })
+          assert.equal((await run(cold, header)).kind, 'allow', header.id)
+          assert.equal(currentService().get('finished-middle'), null, '不改变 hydrate 对结束快照的处理')
+          assert.equal((await run(cold, child('still-owned', owner))).kind, 'deny', '其他真实后代仍受活动流程约束')
+        }
+      } finally {
+        rmSync(endedCwd, { recursive: true, force: true })
       }
     })
   } finally {
@@ -1584,7 +1599,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
 {
   // 用独立 session 起一条新流程，避免被上面的流程状态污染。
   const d4Session = 'sess-d4'
-  const cwd = join(testRoot, d4Session)
+  const cwd = workspace(d4Session)
   const ctx4 = makeHost(cwd, d4Session)
   const state4 = await ctx4.request('/api/flowgate/state?sessionId=' + d4Session)
   assert.equal(state4.body.active, false)
@@ -1661,7 +1676,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
 
 {
   // 上面的用例已经跑过，这里用独立 session 起一条新流程。
-  const uiCtx = makeHost(join(cwd, 'ui'), 'sess-ui')
+  const uiCtx = makeHost(workspace('ui'), 'sess-ui')
   const started = await uiCtx.request('/api/flowgate/action', {
     sessionId: 'sess-ui',
     action: 'start',
@@ -1702,7 +1717,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.doesNotMatch(text, /需求原文：/)
   })
   // 需求描述：标题由第一行派生，原文进 brief，Agent 在 S1 直接读它提问。
-  const briefCtx = makeHost(join(cwd, 'brief'), 'sess-brief')
+  const briefCtx = makeHost(workspace('brief'), 'sess-brief')
   const withBrief = await briefCtx.request('/api/flowgate/action', {
     sessionId: 'sess-brief',
     action: 'start',
@@ -1732,7 +1747,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.match(text, /不要在阶段交界处/)
   })
   // 宿主没返回 live agent 时不能吞掉启动：流程照建，只是界面提示用户去对话里说一句。
-  const noAgent = await makeHost(join(cwd, 'no-agent'), 'sess-no-agent').request('/api/flowgate/action', {
+  const noAgent = await makeHost(workspace('no-agent'), 'sess-no-agent').request('/api/flowgate/action', {
     sessionId: 'sess-no-agent',
     action: 'start',
     payload: { brief: '宿主拿不到 Agent 时也要能开流程' },
@@ -1744,7 +1759,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.ok(noAgent.body.nudge.reason.length > 0)
   })
   // 已有流程即使唤醒失败，也需明确拒绝重复启动。
-  const lateCtx = makeHost(join(cwd, 'late-agent'), 'sess-late-agent')
+  const lateCtx = makeHost(workspace('late-agent'), 'sess-late-agent')
   const lateFirst = await lateCtx.request('/api/flowgate/action', {
     sessionId: 'sess-late-agent',
     action: 'start',
@@ -1766,7 +1781,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.equal(briefStatus.preset, 'fast')
     assert.ok(briefStatus.summary.includes('需求描述：' + withBrief.body.brief))
   })
-  const longTitle = await makeHost(join(cwd, 'brief-long'), 'sess-brief-long').request('/api/flowgate/action', {
+  const longTitle = await makeHost(workspace('brief-long'), 'sess-brief-long').request('/api/flowgate/action', {
     sessionId: 'sess-brief-long',
     action: 'start',
     payload: { brief: '一'.repeat(60) },
@@ -1774,7 +1789,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   check('过长的需求第一行按 24 字截断成标题', () => {
     assert.equal(longTitle.body.title, '一'.repeat(24))
   })
-  const rewritten = await makeHost(join(cwd, 'brief-rewritten'), 'sess-brief-rewritten').request('/api/flowgate/action', {
+  const rewritten = await makeHost(workspace('brief-rewritten'), 'sess-brief-rewritten').request('/api/flowgate/action', {
     sessionId: 'sess-brief-rewritten',
     action: 'start',
     payload: { title: '模型改写的标题', brief: '  原文不许动：路径 src/a.js 与 123\n第二行  ' },
@@ -1798,7 +1813,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
 
 // 工具的 title 不再必填，Agent 省略它也能启动。
 {
-  const toolCtx = makeHost(join(cwd, 'ui-tool'), 'sess-ui-tool')
+  const toolCtx = makeHost(workspace('ui-tool'), 'sess-ui-tool')
   const viaTool = await toolCtx.tool('flowgate_start', {})
   check('工具启动：title 可以省略', () => {
     assert.equal(viaTool.stage, 'S1')
@@ -1931,7 +1946,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
 // ---------------------------------------------------------------------------
 
 {
-  const cwd = join(testRoot, 'sess-cancel')
+  const cwd = workspace('sess-cancel')
   const cx = makeHost(cwd, 'sess-cancel')
   await cx.tool('flowgate_start', { title: '取消演示', preset: 'fast' })
 
@@ -2054,7 +2069,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
 
 // 开发阶段门禁挂起时放弃：gate 工具返回 cancelled，阶段不再推进。
 {
-  const cwd = join(testRoot, 'sess-cancel-gate')
+  const cwd = workspace('sess-cancel-gate')
   const gx = makeHost(cwd, 'sess-cancel-gate')
   await gx.tool('flowgate_start', { title: '取消开发门禁', preset: 'fast' })
   const docGate = gx.tool('flowgate_doc', {
@@ -2141,7 +2156,7 @@ rmSync(cwd, { recursive: true, force: true })
 // ---------------------------------------------------------------------------
 
 {
-  const cwd = join(testRoot, 'sess-live')
+  const cwd = workspace('sess-live')
   const cx = makeHost(cwd, 'sess-live')
   const exec = (name, args) => ({ name, arguments: args, agent: { session: { header: { id: 'sess-live', cwd } } }, signal: undefined })
   const pre = cx.handlers.get('tools/pre-execute')
@@ -2215,7 +2230,7 @@ rmSync(cwd, { recursive: true, force: true })
 // ---------------------------------------------------------------------------
 
 {
-  const cwd = join(testRoot, 'sess-split')
+  const cwd = workspace('sess-split')
   const cx = makeHost(cwd, 'sess-split')
   const sid = 'sess-split'
   // 绕过 chainWait：这一步要的是交件工具自己的返回值，不是签收结果。
@@ -2357,7 +2372,7 @@ rmSync(cwd, { recursive: true, force: true })
 // ---------------------------------------------------------------------------
 
 {
-  const cwd = join(testRoot, 'sess-resume')
+  const cwd = workspace('sess-resume')
   const cx = makeHost(cwd, 'sess-resume')
   await cx.tool('flowgate_start', { title: '中断恢复', preset: 'fast' })
   const controller = new AbortController()
@@ -2406,7 +2421,7 @@ rmSync(cwd, { recursive: true, force: true })
 }
 
 {
-  const cwd = join(testRoot, 'sess-reboot')
+  const cwd = workspace('sess-reboot')
   const first = makeHost(cwd, 'sess-reboot')
   await first.tool('flowgate_start', { title: '重启恢复', preset: 'fast' })
   const scope = {
@@ -2469,7 +2484,7 @@ rmSync(cwd, { recursive: true, force: true })
 }
 
 {
-  const cwd = join(testRoot, 'sess-race')
+  const cwd = workspace('sess-race')
   const cx = makeHost(cwd, 'sess-race')
   await cx.tool('flowgate_start', { title: '等待竞争', preset: 'fast' })
   const scope = {
@@ -2509,7 +2524,7 @@ rmSync(cwd, { recursive: true, force: true })
 
 // 门禁等待也可能被中断：S2 的变更摘要已经采集完，用户点「完成开发」不能因为等待器没了而失效。
 {
-  const cwd = join(testRoot, 'sess-gate')
+  const cwd = workspace('sess-gate')
   const cx = makeHost(cwd, 'sess-gate')
   await cx.tool('flowgate_start', { title: '门禁中断', preset: 'fast' })
   const scope = {
@@ -2578,7 +2593,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 期间用户点「完成开发」会把阶段推进到 S3。采集返回后若照写开发摘要再挂门禁，
 // Agent 会以一个按钮永远不会再出现的阶段身份等下去——卡到工具超时。
 {
-  const cwd = join(testRoot, 'sess-stale-gate')
+  const cwd = workspace('sess-stale-gate')
   const fastResult = {
     exitCode: 0,
     signal: null,
@@ -2666,7 +2681,7 @@ rmSync(cwd, { recursive: true, force: true })
 
 // AC-5 / AC-7：跳过门禁同样要给出下一阶段动作，且等待回执绑定门禁编号与原交件。
 {
-  const cwd = join(testRoot, 'sess-skip')
+  const cwd = workspace('sess-skip')
   const cx = makeHost(cwd, 'sess-skip')
   await cx.tool('flowgate_start', { title: '跳过门禁文案', preset: 'fast' })
   const scope = {
@@ -2721,7 +2736,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 评审回归：Agent 的工具已经中断时点「修改需求」，补发的消息不能宣称 scope 已冻结，
 // 否则 Agent 会跳过改文档、直接开始改代码——而 revise 分支里 scope 根本没有冻结。
 {
-  const cwd = join(testRoot, 'sess-revise')
+  const cwd = workspace('sess-revise')
   const cx = makeHost(cwd, 'sess-revise')
   await cx.tool('flowgate_start', { title: '修改需求', preset: 'fast' })
   const scope = {
@@ -2777,7 +2792,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 只有补发唤醒消息这条支路带备注是不够的 —— 用户大多数时候并不会中断工具再点按钮。
 {
   const sid = 'sess-revise-live'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '意见直达', preset: 'fast' })
   const scope = {
@@ -2814,7 +2829,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 空着意见点提交：工具值不能假装有意见，必须明确告诉 Agent 先问清要改什么。
 {
   const sid = 'sess-revise-empty'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '空白意见', preset: 'fast' })
   const scope = {
@@ -2839,7 +2854,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 2000 字是备注的硬上限：超出的部分不进快照，长度断言就是这条边界的证据。
 {
   const sid = 'sess-revise-long'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '超长意见', preset: 'fast' })
   const scope = {
@@ -2863,7 +2878,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 门禁被中断后点「退回开发修复」：Agent 必须被告知回到 S2 重做，否则它会停在 S3。
 {
   const sid = 'sess-back'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '退回唤醒', preset: 'fast' })
   const scope = {
@@ -2912,7 +2927,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 评审报告已经落盘但等待器中断：HTTP 仍必须阻止普通通过，风险例外仍需绑定报告。
 {
   const sid = 'sess-risk-interrupted'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '阻塞评审中断', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
@@ -2966,7 +2981,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 同一个 id 此后不再上报——用户不必靠「再退一轮、换一批新意见」来收敛。
 {
   const sid = 'sess-advisory-waiver'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '建议可接受', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
@@ -3033,7 +3048,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 形态是零发现——报告要么说没问题，要么根本交不了。未覆盖现在只认显式声明。
 {
   const sid = 'sess-review-minor-verified'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '已核实发现', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
@@ -3089,7 +3104,7 @@ rmSync(cwd, { recursive: true, force: true })
 // 未覆盖的另一半：真的没评审完时必须能说出来，而且文案要点名哪个角度、为什么。
 {
   const sid = 'sess-review-uncovered-declared'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '声明未覆盖', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
@@ -3127,7 +3142,7 @@ for (const [kind, reason, expected] of [
   ['unicode', 'x'.repeat(1999) + '😀', 'x'.repeat(1999) + '…（超长已截断）'],
 ]) {
   const sid = 'sess-risk-overlong-' + kind
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '风险理由边界 ' + kind, preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
@@ -3164,7 +3179,7 @@ for (const [kind, reason, expected] of [
 // 否则 Agent 跑完当前轮又收到一次退回，把刚重做的产物清掉（用户看到的「又退回一次」）。
 {
   const sid = 'sess-back-live'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '退回不重复', preset: 'fast' })
   const scope = {
@@ -3220,7 +3235,7 @@ for (const [kind, reason, expected] of [
 // 最后一个门禁通过后流程结束：补发的消息要说「结束了」，不能让 Agent 再找下一阶段。
 {
   const sid = 'sess-finish'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '结束唤醒', preset: 'fast' })
   const scope = {
@@ -4383,7 +4398,7 @@ for (const [kind, reason, expected] of [
 
 {
   const sid = 'sess-carry'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   const act = (action, payload) => cx.request('/api/flowgate/action', { sessionId: sid, action, payload })
   const state = () => cx.request('/api/flowgate/state?sessionId=' + sid)
@@ -4470,7 +4485,7 @@ for (const [kind, reason, expected] of [
 // 放在最后单独起一个 host：currentService 是模块级单例，中途再 apply 会顶掉前面的实例。
 // ---------------------------------------------------------------------------
 {
-  const cwd = join(testRoot, 'sess-typecheck')
+  const cwd = workspace('sess-typecheck')
   const typeCtx = makeHost(cwd, 'sess-typecheck')
   const startWith = (args) => typeCtx.tool('flowgate_start', args).catch((error) => error)
   const badBrief = await startWith({ title: '类型校验', brief: 12345 })
@@ -5182,6 +5197,59 @@ for (const [kind, reason, expected] of [
       assert.equal(fromRoot.body.blockedBy.relation, 'descendant')
     })
     await restored.request('/api/flowgate/action', { sessionId: 'nested', action: 'cancel', payload: {} })
+  } finally {
+    rmSync(ws, { recursive: true, force: true })
+  }
+}
+// 宿主重启后内存是空的：跨目录的活流程必须从库里查出来，否则父目录在子目录里看不见（W2b-3）。
+// 这个块刻意让「先碰哪个目录」成为唯一变量：restarted 从没访问过父目录，内存里没有那条流程。
+{
+  const ws = mkdtempSync(join(tmpdir(), 'flowgate-冷恢复跨目录-'))
+  const services = { sessions: { get: (id) => ({ header: { id, cwd: id === 'nested' ? join(ws, 'nested') : ws } }) } }
+  const state = (host, id) => host.request('/api/flowgate/state?sessionId=' + id)
+  try {
+    const first = makeHost(ws, 'owner', { services })
+    await first.tool('flowgate_start', { title: '父目录的一条' })
+    const restarted = makeHost(ws, 'owner', { services })
+    const nested = (await state(restarted, 'nested')).body.workspace
+    check('宿主重启后，子目录仍能从库里看见父目录的活流程', () => {
+      // 内存里没有任何流程：这条提示只能来自库。
+      assert.equal(nested.flow, null)
+      assert.equal(nested.neighbors.length, 1)
+      assert.equal(nested.neighbors[0].sessionId, 'owner')
+      assert.equal(nested.neighbors[0].title, '父目录的一条')
+      assert.equal(nested.neighbors[0].relation, 'ancestor')
+      // 提示条靠 blockedBy 决定给不给「开始需求分析」：它必须和邻居同时出现，
+      // 否则重启后界面会给一个点了就被拒的按钮。
+      assert.equal(nested.blockedBy.sessionId, 'owner')
+      assert.equal(nested.blockedBy.relation, 'ancestor')
+    })
+    const blocked = await restarted.request('/api/flowgate/action', { sessionId: 'nested', action: 'start', payload: { title: '子目录里的一条' } })
+    check('宿主重启后，子目录启动仍被父目录那条挡住', () => {
+      assert.equal(blocked.status, 409)
+      assert.equal(blocked.body.code, 'workspace-busy')
+      assert.equal(blocked.body.blockedBy.sessionId, 'owner')
+      assert.equal(blocked.body.blockedBy.relation, 'ancestor')
+    })
+    // 反方向：父目录也要看得见子目录里那条。先腾空父目录，再在子目录起一条。
+    // 放弃走的是会话级动作，得先让这个新宿主把 owner 的流程读进内存（界面上就是先看到进度条再点放弃）。
+    await state(restarted, 'owner')
+    const cancelled = await restarted.request('/api/flowgate/action', { sessionId: 'owner', action: 'cancel', payload: {} })
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body))
+    const nestedHost = makeHost(ws, 'nested', { services })
+    const nestedStart = await nestedHost.request('/api/flowgate/action', { sessionId: 'nested', action: 'start', payload: { title: '子目录的一条' } })
+    assert.equal(nestedStart.status, 200, JSON.stringify(nestedStart.body))
+    const rootAfter = makeHost(ws, 'root-after', { services })
+    const fromRoot = (await state(rootAfter, 'root-after')).body.workspace
+    check('宿主重启后，父目录也看得见子目录的活流程', () => {
+      assert.equal(fromRoot.flow, null)
+      assert.equal(fromRoot.neighbors.length, 1)
+      assert.equal(fromRoot.neighbors[0].sessionId, 'nested')
+      assert.equal(fromRoot.neighbors[0].relation, 'descendant')
+      // 反过来挡：父目录此时也起不了新流程。
+      assert.equal(fromRoot.blockedBy.relation, 'descendant')
+    })
+    await nestedHost.request('/api/flowgate/action', { sessionId: 'nested', action: 'cancel', payload: {} })
   } finally {
     rmSync(ws, { recursive: true, force: true })
   }
@@ -7661,7 +7729,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
 // ---------------------------------------------------------------------------
 {
   const sid = 'sess-review-unread-angle'
-  const cwd = join(testRoot, sid)
+  const cwd = workspace(sid)
   const cx = makeHost(cwd, sid)
   await cx.tool('flowgate_start', { title: '零发现要有读取痕迹', preset: 'fast' })
   const scope = { commands: [], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['会话过期检测'],
