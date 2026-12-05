@@ -1035,8 +1035,9 @@ check('AC-3 scope 外 write 被拒且给出路径与指引', () => {
   assert.equal(denyOut.kind, 'deny')
   assert.match(denyOut.reason, /不在冻结 scope 内/)
   assert.match(denyOut.reason, /middleware\.ts/)
-  // R5：文案点名的按钮必须真的在界面上（以前写「补录范围」，按钮其实叫「补录 scope」）。
-  assert.match(denyOut.reason, /点「补录 scope」/)
+  // R5/R11：文案点名的入口必须真的在界面上（以前写「补录范围」；现在入口是「待补文件」清单）。
+  assert.match(denyOut.reason, /处理「待补文件」/)
+  assert.match(denyOut.reason, /点「补进 scope」/)
   assert.match(denyOut.reason, /回到需求分析调整 scope/)
 })
 const allowIn = await guard('edit', { file_path: join(cwd, 'src/auth/session.ts'), old_string: 'a', new_string: 'b' })

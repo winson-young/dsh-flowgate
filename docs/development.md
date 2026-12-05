@@ -487,6 +487,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
 | `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto` |
 | `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
+| `scope.file_gap_decided` | active | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
 | `flow.tool_denied` | active | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
 | `flow.tool_allow_requested` | active | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
 | `flow.tool_denial_decided` | active | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |

@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条）；R11 是复核「拒绝文案指向哪个入口」时新立的单——它是同一判据在文件侧的空缺。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺）。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.25</b></span>
+    <span>基线 <b>0.3.26</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">25 / 42</b></span>
+    <span>完成 <b id="overall">29 / 42</b></span>
   </div>
 </header>
 
@@ -551,15 +551,15 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R11</span>
       <span class="rt">文件越界要留下可核对的东西</span>
-      <span class="rtags"><span class="tag p2">P2</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span></span>
+      <span class="rtags"><span class="tag p2">P2</span><span class="tag ok">无依赖</span><span class="tag">1.5 人日</span><span class="tag done">0.3.26 已落地</span></span>
       <button class="copybtn" data-src="tpl-R11">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>越界写被拒之后，用户下次走到门禁时能看见「有哪些文件被拒过」，并逐条决定补不补——与命令待补队列同一个形状、同一个位置。用户不必先知道被拒的路径长什么样，也不必把它手打进输入框。</dd>
       <dt>现在</dt><dd>同一件事两种待遇，只因为当初先做了哪一个。<b>命令这一半做到了</b>：被拒的命令进 <code>rememberDeniedCommand</code>（<code>lib/guard.js:835</code>）写入 <code>scopeCycle.pendingCommands</code>，用户到门禁看到清单、逐条勾选、按「补进清单并重新批准」（<code>lib/client.js:2868-2896</code>）。<b>文件这一半是空的</b>：<code>scopeDenialText</code>（<code>lib/guard.js:359-381</code>）只返回一段文案，什么都不留。用户得自己记得刚才 Agent 想改哪个文件，再手打进 <code>lib/client.js:2667</code> 的补录输入框——写错一个字就是补了一条不存在的路径，而系统不会因此拦他。</dd>
-      <dt>改哪里</dt><dd>三处。① <code>lib/guard.js</code> 新增 <code>rememberDeniedPath</code>，形状对齐 <code>rememberDeniedCommand</code>（<code>:835</code>）：把路径、阶段、轮次、时间写进 <code>scopeCycle</code> 的新队列；同一条路径重复被拒只留一条。② 门禁缺口卡（<code>lib/client.js:2868-2896</code> 命令清单旁）加文件待补清单，勾选后走既有 <code>supplement-scope</code> 路由（<code>lib/routes.js:840-843</code> → <code>lib/decisions.js:1050</code> <code>supplementScopeEntries</code>），不新开写入口。③ 补录路由加校验：<code>files</code> 只接受队列里的路径（手打的值一律拒绝并说明「这条不在待补清单里」），让「用户批的」与「系统记的」永远是同一份。</dd>
+      <dt>改哪里</dt><dd>三处。① <code>lib/guard.js</code> 新增 <code>rememberDeniedFile</code>，形状对齐 <code>rememberDeniedCommand</code>：把路径、阶段、轮次、时间写进 <code>scopeCycle</code> 的新队列；同一条路径重复被拒只留一条。② 门禁缺口卡（<code>lib/client.js:2868-2896</code> 命令清单旁）加文件待补清单，勾选后走既有 <code>supplement-scope</code> 路由（<code>lib/routes.js:840-843</code> → <code>lib/decisions.js:1050</code> <code>supplementScopeEntries</code>），不新开写入口。③ 补录路由加校验：<code>files</code> 只接受队列里的路径（手打的值一律拒绝并说明「这条不在待补清单里」），让「用户批的」与「系统记的」永远是同一份。</dd>
       <dt>不做</dt><dd>不自动补进 scope——被拒的写入不能因为 Agent 试过一次就进清单，那等于把越界变成申请；不与命令队列合并成一个列表（两者的校验方式不同：文件按路径比对，命令按逐段白名单，合成一列后用户看到的「一条」其实是两种东西）；不改 <code>supplementScopeEntries</code> 的语义（它只管追加与重批，不管来源）；不在本单动暂停与越界文案（那是 R5）。</dd>
     </dl></div>
     <div class="dod"><b>完成定义</b>
@@ -579,10 +579,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/routes.js:840-843</code> → <code>lib/decisions.js:1050</code> <code>supplementScopeEntries</code>：补录的唯一入口</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R11"><span>队列形状与 <code>pendingCommands</code> 对齐，含阶段与轮次（只说「哪个路径被拒过」不够用户判断）</span></label>
-    <label class="chk"><input type="checkbox" data-k="R11"><span>被拒路径与「已批清单」同屏可比，用户不用记</span></label>
-    <label class="chk"><input type="checkbox" data-k="R11"><span>补录入口校验：非队列来源的路径被拒，文案说明原因</span></label>
-    <label class="chk"><input type="checkbox" data-k="R11"><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11" checked><span>队列形状与 <code>pendingCommands</code> 对齐，含阶段与轮次（只说「哪个路径被拒过」不够用户判断）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11" checked><span>被拒路径与「已批清单」同屏可比，用户不用记</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11" checked><span>补录入口校验：非队列来源的路径被拒，文案说明原因</span></label>
+    <label class="chk"><input type="checkbox" data-k="R11" checked><span><code>npm test</code> + <code>npm run check</code> 收绿，结果贴进交付说明与落地台账</span></label>
   </div>
 
   <h2><span class="num">4</span>修复台账</h2>
@@ -668,6 +668,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.25</code><br>修复提交与代码同批（<code>git log --grep=R5</code>）</td>
           <td><code>node test/guard.test.mjs</code> → 28 tests / 28 pass（含 2 条 R5 用例）<br><code>node test/host.test.mjs</code> → 全部通过：518 项<br><code>node test/integration.test.mjs</code> → 全部通过：50 项<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2573 引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R11</b></td>
+          <td><code>0.3.26</code></td>
+          <td>同一件事两种待遇，只因为当初先做了哪一个：命令被拒会进 <code>scopeCycle.pendingCommands</code>（<code>lib/guard.js</code> <code>rememberDeniedCommand</code>），用户下次到门禁逐条勾选；文件被拒只返回一段文案（<code>scopeDenialText</code>），一个字节都不留——用户得自己记得 Agent 想改哪个路径，再手打进补录输入框，写错一个字就是补了一条不存在的路径，而系统不会因此拦他。更根本的一条：<code>supplementScopeEntries</code> 收手打的 files + commands，绕过了「补清单只能从门禁上的待补提醒进入」这条自我约束。</td>
+          <td><code>lib/scope.js</code>（<code>SCOPE_FILE_MAX</code>、<code>pendingFiles</code>/<code>declinedFiles</code>、<code>queuedFileKey</code>、<code>uncoveredScopeFiles</code>）<br><code>lib/guard.js</code>（<code>rememberDeniedFile</code>：写 <code>scopeCycle.pendingFiles</code>，按归一化路径去重、说过不补的不再入队、清单满与写盘失败各有说真话的文案；流程根之外的路径跳过——补不进 scope 就别让门禁问一个答不了的问题）<br><code>lib/decisions.js</code>（<code>supplementScopeEntries</code> 只认队列，<code>resolveChosenFiles</code> 拒手打路径；新增 <code>declineScopeFiles</code>）<br><code>lib/routes.js</code>（<code>supplement-scope</code> 只收 <code>files</code>，新增 <code>decline-scope-files</code>）<br><code>lib/client.js</code>（<code>ScopeSupplement</code> 改成逐条勾选，删掉手打输入框；待补清单为空时整卡不渲染）<br><code>lib/index.js</code>、<code>lib/flow.js</code>、<code>lib/events.js</code>（视图投影、冷恢复、<code>scope.file_gap_decided</code> 事件）<br><code>test/client.test.mjs</code>、<code>test/guard.test.mjs</code>、<code>test/host.test.mjs</code>、<code>test/integration.test.mjs</code></td>
+          <td><code>0.3.26</code><br>修复提交与代码同批（<code>git log --grep=R11</code>）</td>
+          <td><code>node test/guard.test.mjs</code> → 30 tests / 30 pass（含 2 条 R11 用例）<br><code>node test/client.test.mjs</code> → 全部通过：315 项<br><code>node test/integration.test.mjs</code> → 全部通过：50 项（C3 改成真越界写触发入队，并补了「不补」段）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、882 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2610 引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -678,7 +686,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.25（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25 已落地；R11 是新立的单，待落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.26（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -692,7 +700,8 @@ tr:last-child td{border-bottom:0}
   // v9：新立 R11、R5 扩成 4 条，勾选框总数 37 → 42。长度不同本就会被忽略（见下面的 length 判断），
   // 换键是为了让浏览器里那份 37 长度的旧缓存直接作废，不再参与任何判断。
   // v10：R5 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v9 缓存作废。
-  var KEY = 'flowgate-live-workorders-v10'
+  // v11：R11 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v10 缓存作废。
+  var KEY = 'flowgate-live-workorders-v11'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

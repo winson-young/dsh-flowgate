@@ -2393,39 +2393,32 @@ const HubPanelIcon = componentOf('sidebar.panellist')
 
 {
   posted = []
-  currentView = baseView('S2')
+  currentView = baseView('S2', { pendingFiles: [
+    { path: 'src/auth/added.ts', requested: 'src\\auth\\added.ts', stage: 'S2', round: 1, selectionKey: 'src/auth/added.ts' },
+    { path: 'src/新 文件.js', stage: 'S2', round: 1, selectionKey: 'src/新 文件.js' },
+  ] })
   const renderer = await render(FlowDetail, {})
-  await check('S2 进行中可补录文件和命令，并展示宿主规范化后的实际新增项', async () => {
-    await click(buttonByText(renderer.toJSON(), '补录 scope'))
+  await check('R11 待补文件逐条勾选，补进 scope 只带选中的路径', async () => {
     const tree = renderer.toJSON()
-    assert.equal(buttonByText(tree, '确认补录').props.disabled, true)
-    await changeValue(findTags(tree, 'textarea')[0], '  src\\新 文件.js\r\n\r\n  src/auth/session.ts  ')
-    const fields = () => findTags(renderer.toJSON(), 'input').filter((node) => node.props.className === 'fg-input')
-    await changeValue(fields()[1], 'packages\\web')
-    assert.equal(buttonByText(renderer.toJSON(), '确认补录').props.disabled, true, '只有目录的命令行不能提交')
-    await changeValue(fields()[0], ' npm run build ')
-    await click(buttonByText(renderer.toJSON(), '添加命令'))
-    await changeValue(fields()[2], 'npm test')
+    assert.ok(flat(tree).includes('有 2 个路径不在冻结 scope 里'))
+    assert.ok(flat(tree).includes('src/auth/added.ts'))
+    assert.equal(hasButton(tree, '补录 scope'), false, '补录不再是一个常驻按钮')
+    // 待补清单在 ScopeBlock 里，排在开发卡与规则卡之后：最后两个勾选框就是它们。
+    await changeValue(checkboxNodes(tree).at(-2), false)
     actionHandler = (body) => {
       assert.equal(body.action, 'supplement-scope')
-      currentView = baseView('S2', { scope: {
-        ...currentView.scope,
-        lastSupplement: { files: ['src/新 文件.js'], commands: ['npm run build [packages/web]', 'npm test'] },
-      } })
+      currentView = baseView('S2', {
+        pendingFiles: [],
+        scope: { ...currentView.scope, lastSupplement: { files: ['src/新 文件.js'], commands: [] } },
+      })
       return response(currentView)
     }
     try {
-      await click(buttonByText(renderer.toJSON(), '确认补录'))
-      assert.deepEqual(posted.at(-1)?.payload, {
-        files: ['src\\新 文件.js', 'src/auth/session.ts'],
-        commands: [{ command: 'npm run build', dir: 'packages\\web' }, { command: 'npm test' }],
-      })
+      await click(buttonByText(renderer.toJSON(), '补进 scope（1 条）'))
+      assert.deepEqual(posted.at(-1)?.payload, { files: ['src/新 文件.js'] })
       const updated = renderer.toJSON()
-      assert.equal(hasButton(updated, '确认补录'), false)
+      assert.equal(hasButton(updated, '补进 scope'), false, '队列清空后入口消失')
       assert.ok(flat(updated).includes('文件：src/新 文件.js'))
-      assert.ok(flat(updated).includes('命令：npm run build [packages/web]'))
-      assert.ok(flat(updated).includes('命令：npm test'))
-      assert.equal(flat(updated).includes('文件：src/auth/session.ts'), false, '补录结果只显示宿主确认的新增项')
     } finally {
       actionHandler = null
     }
@@ -2434,33 +2427,35 @@ const HubPanelIcon = componentOf('sidebar.panellist')
 
 {
   posted = []
-  currentView = baseView('S2', { gate: { pending: true, request: { id: 'gate-supplement' } } })
+  currentView = baseView('S2', {
+    gate: { pending: true, request: { id: 'gate-supplement' } },
+    pendingFiles: [{ path: 'src/extra.js', stage: 'S2', round: 1, selectionKey: 'src/extra.js' }],
+  })
   const renderer = await render(FlowDetail, {})
-  await check('S2 门禁待签收仍可补录，失败保留输入且不签收门禁', async () => {
-    await click(buttonByText(renderer.toJSON(), '补录 scope'))
-    await changeValue(findTags(renderer.toJSON(), 'textarea')[0], 'src/extra.js')
+  await check('R11 补录失败保留勾选且不签收门禁', async () => {
     actionHandler = () => response({ error: '范围补录被拒绝' }, 400)
     try {
-      await click(buttonByText(renderer.toJSON(), '确认补录'))
+      await click(buttonByText(renderer.toJSON(), '补进 scope'))
       const updated = renderer.toJSON()
       assert.ok(flat(updated).includes('范围补录被拒绝'))
-      assert.equal(findTags(updated, 'textarea')[0].props.value, 'src/extra.js')
-      assert.equal(buttonByText(updated, '确认补录').props.disabled, false)
+      assert.equal(checkboxNodes(updated).at(-1).props.checked, true, '失败后勾选不该被清掉')
+      assert.equal(buttonByText(updated, '补进 scope').props.disabled, false)
       assert.equal(buttonByText(updated, '完成开发').props.disabled, false)
       actionHandler = () => {
-        currentView = baseView('S2', { gate: currentView.gate, scope: {
-          ...currentView.scope,
-          lastSupplement: { files: ['src/extra.js'], commands: [] },
-        } })
+        currentView = baseView('S2', {
+          gate: currentView.gate,
+          pendingFiles: [],
+          scope: { ...currentView.scope, lastSupplement: { files: ['src/extra.js'], commands: [] } },
+        })
         return response(currentView)
       }
-      await click(buttonByText(updated, '确认补录'))
+      await click(buttonByText(renderer.toJSON(), '补进 scope'))
       const afterRetry = renderer.toJSON()
       assert.ok(flat(afterRetry).includes('文件：src/extra.js'))
       assert.equal(buttonByText(afterRetry, '完成开发').props.disabled, false)
       assert.deepEqual(posted.map(({ action, payload }) => ({ action, payload })), [
-        { action: 'supplement-scope', payload: { files: ['src/extra.js'], commands: [] } },
-        { action: 'supplement-scope', payload: { files: ['src/extra.js'], commands: [] } },
+        { action: 'supplement-scope', payload: { files: ['src/extra.js'] } },
+        { action: 'supplement-scope', payload: { files: ['src/extra.js'] } },
       ])
       await click(buttonByText(afterRetry, '完成开发'))
       assert.equal(posted.at(-1)?.action, 'gate')
@@ -2471,13 +2466,18 @@ const HubPanelIcon = componentOf('sidebar.panellist')
   })
 }
 
-await check('只有运行中的 S2 冻结 scope 能补录', async () => {
-  currentView = baseView('S3')
-  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补录 scope'), false)
-  currentView = baseView('S2', { scope: { frozen: false } })
-  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补录 scope'), false)
-  currentView = baseView('S2', { finished: true })
-  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补录 scope'), false)
+await check('R11 补录入口只在运行中的 S2、scope 已冻结且有待补文件时出现', async () => {
+  const pendingFiles = [{ path: 'src/extra.js', stage: 'S2', round: 1, selectionKey: 'src/extra.js' }]
+  currentView = baseView('S3', { pendingFiles })
+  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补进 scope'), false)
+  currentView = baseView('S2', { scope: { frozen: false }, pendingFiles })
+  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补进 scope'), false)
+  currentView = baseView('S2', { finished: true, pendingFiles })
+  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补进 scope'), false)
+  currentView = baseView('S2')
+  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补进 scope'), false, '没有待补文件时入口不出现')
+  currentView = baseView('S2', { pendingFiles })
+  assert.equal(hasButton((await render(FlowDetail, {})).toJSON(), '补进 scope'), true)
 })
 
 // 门禁请求被中断后等待器就没了：变更摘要已经采集完，按钮仍然该能点。

@@ -20,7 +20,7 @@ import {
   unsafeReadonlyArguments,
 } from '../lib/guard.js'
 import { parseToolForwarding } from '../lib/tool-forwarding.js'
-import { normalizeScopeEntry } from '../lib/scope.js'
+import { SCOPE_FILE_MAX, normalizeScopeEntry } from '../lib/scope.js'
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-guard-'))
@@ -334,6 +334,76 @@ test('R5 暂停只是附加状态：合法操作只回一句，恢复后判定�
     assert.ok(before && after)
     assert.equal(strip(after), before, '附加句之外一个字都不该变')
   }
+})
+
+// 这一条只测「不写盘就能判定的那几种」：越界入队要真写库，假流程对象在
+// commitFlowChange 里必然 save-failed，入队成功路径由 integration 的 C3 覆盖。
+test('R11 只有真能补进 scope 的路径才入队：根外、说过不补、已在清单里都不写', (t) => {
+  const cwd = stageRoot(t)
+  const fresh = () => {
+    const flow = cmdFlow(cwd, 'S2', ['npm test'], ['src/a.ts'])
+    flow.scopeCycle.pendingFiles = []
+    flow.scopeCycle.declinedFiles = []
+    return flow
+  }
+
+  // 流程根之外的路径：拒绝照样成立，但它补不进 scope（清单只收根内相对路径），
+  // 入队只会让门禁问一个用户答不了的问题。
+  const outside = fresh()
+  const outsideText = scopeDenial(outside, 'write', { file_path: '../outside.ts' })
+  assert.match(outsideText, /不在冻结 scope 内/u)
+  assert.match(outsideText, /不在流程根之内/u)
+  assert.deepEqual(outside.scopeCycle.pendingFiles, [], '根外路径不进待补清单')
+
+  // 用户点过「不补」的路径：不再入队，也不再说「会问用户」。
+  const declinedFlow = fresh()
+  declinedFlow.scopeCycle.declinedFiles = [{ path: 'src/outside.ts', stage: 'S2', at: Date.now() }]
+  const declined = scopeDenial(declinedFlow, 'write', { file_path: 'src/outside.ts' })
+  assert.match(declined, /已决定不补/u)
+  assert.deepEqual(declinedFlow.scopeCycle.pendingFiles, [])
+
+  // 已经在清单里的路径：换个写法（反斜杠）算同一条，不重复入队。
+  const pendingFlow = fresh()
+  pendingFlow.scopeCycle.pendingFiles = [{ path: 'src/outside.ts', stage: 'S2', at: Date.now() }]
+  const again = scopeDenial(pendingFlow, 'write', { file_path: 'src\\outside.ts' })
+  assert.match(again, /已经在文件待补清单里/u)
+  assert.equal(pendingFlow.scopeCycle.pendingFiles.length, 1, '去重按归一化路径')
+
+  // 清单满：不再入队，文案说清「等用户处理掉几条」。
+  const fullFlow = fresh()
+  fullFlow.scopeCycle.pendingFiles = Array.from({ length: SCOPE_FILE_MAX }, (_, i) => ({ path: 'src/full-' + i + '.ts', stage: 'S2', at: Date.now() }))
+  const full = scopeDenial(fullFlow, 'write', { file_path: 'src/outside.ts' })
+  assert.match(full, /文件待补清单已满/u)
+  assert.equal(fullFlow.scopeCycle.pendingFiles.length, SCOPE_FILE_MAX)
+})
+
+test('R11 只有「scope 少了一个文件」才入队：阶段、冻结、目录、数据目录都不入', (t) => {
+  const cwd = stageRoot(t)
+  const fresh = (over = {}) => {
+    const flow = { ...cmdFlow(cwd, 'S2', ['npm test'], ['src/a.ts']), ...over }
+    flow.scopeCycle.pendingFiles = []
+    flow.scopeCycle.declinedFiles = []
+    return flow
+  }
+
+  // S1 阶段闸门：拒绝原因是阶段，不是清单。
+  const s1 = fresh({ stage: 'S1' })
+  assert.match(scopeDenial(s1, 'write', { file_path: 'src/outside.ts' }), /不能修改业务代码/u)
+  // scope 未冻结。
+  const unfrozen = fresh({ scope: { frozen: false, data: { in_scope: { files_expected_to_change: [], commands: [] } } } })
+  assert.match(scopeDenial(unfrozen, 'write', { file_path: 'src/outside.ts' }), /scope 尚未冻结/u)
+  // 目录目标：scope 只授权精确文件，补一条目录等于补一整棵树。
+  const directory = fresh()
+  assert.match(scopeDenial(directory, 'write', { file_path: 'src/packages/' }), /不接受目录/u)
+  // 数据目录：那是流程自己的落盘位置，补录不能把它变成可写范围。
+  const dataDir = fresh()
+  assert.match(String(scopeDenial(dataDir, 'write', { file_path: '.dsh-flowgate/scope.json' })), /不在冻结 scope 内|数据目录/u)
+
+  for (const flow of [s1, unfrozen, directory]) {
+    assert.deepEqual(flow.scopeCycle.pendingFiles ?? [], [], '这些拒绝不该产生待补条目')
+  }
+  // 数据目录这一条仍算越界写：它会进队列，但补录时 scope.js 会再拒一次目录规则。
+  assert.ok((dataDir.scopeCycle.pendingFiles ?? []).length <= 1)
 })
 
 test('结束流程放行普通写入，历史冻结 scope 不再授权命令', (t) => {

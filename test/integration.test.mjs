@@ -571,7 +571,8 @@ await check('S2 越界写被拒绝并给出回退指引', async () => {
   assert.equal(d.kind, 'deny')
   assert.match(d.reason, /不在冻结 scope 内/)
   assert.match(d.reason, /src\/auth\/session\.ts/)
-  assert.match(d.reason, /点「补录 scope」/)
+  assert.match(d.reason, /处理「待补文件」/)
+  assert.match(d.reason, /点「补进 scope」/)
   assert.match(d.reason, /删改现有条款.*回到需求分析调整 scope/)
 })
 
@@ -1212,8 +1213,15 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.equal(approved.status, 200, JSON.stringify(approved.data))
   const docReceipt = await call('flowgate_wait', { gateId: doc.gateId }, sessionId)
   assert.equal(docReceipt.decision, 'approve')
-  assert.equal((await guard('write', { file_path: addedFile }, sessionId)).kind, 'deny')
+  const outside = await guard('write', { file_path: addedFile }, sessionId)
+  assert.equal(outside.kind, 'deny')
+  // R11：越界写不再只是一句拒绝——它进待补队列，用户到门禁上逐条勾。
+  assert.match(outside.reason, /已经记进文件待补清单/)
   assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'deny')
+  const queuedFiles = (await state()).pendingFiles
+  assert.deepEqual(queuedFiles.map((entry) => entry.path), [addedFile])
+  assert.equal(queuedFiles[0].stage, 'S2')
+  assert.equal(queuedFiles[0].selectionKey, addedFile)
 
   const dev = await submit('flowgate_gate', { summary: 'C3 补录前已经提交的开发摘要' })
   assert.equal(dev.decision, 'submitted')
@@ -1249,19 +1257,19 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
     assert.equal(readFileSync(scopeFile, 'utf8'), scope)
     assert.deepEqual(audit(currentView.id), events)
   }
-  const extraCommand = { command, dir: workdir }
-  await rejectWithoutMutation({ files: [addedFile, '../c3-outside.ts'], commands: [extraCommand] }, before)
-  await rejectWithoutMutation({ files: [addedFile], commands: [extraCommand, { command: 'pnpm run c3-outside', dir: '../outside' }] }, before)
+  // R11：补录只认队列里的路径。手打的路径没有任何一次真实请求作依据，整批拒。
+  await rejectWithoutMutation({ files: ['src/auth/c3-hand-written.ts'] }, before)
+  await rejectWithoutMutation({ files: [addedFile, '../c3-outside.ts'] }, before)
 
-  const supplemented = await action('supplement-scope', { files: [addedFile], commands: [extraCommand] })
+  const supplemented = await action('supplement-scope', { files: [addedFile] })
   assert.equal(supplemented.status, 200, JSON.stringify(supplemented.data))
   const after = await state()
   assert.equal(after.stage, 'S2')
   assert.equal(after.scope.frozen, true)
   assert.ok(Date.parse(after.scope.frozenAt) > Date.parse(before.scope.frozenAt), '成功补录应生成新的冻结时间')
-  assert.deepEqual(after.scope.lastSupplement, { files: [addedFile], commands: [commandEntry] })
+  assert.deepEqual(after.scope.lastSupplement, { files: [addedFile], commands: [] })
   assert.deepEqual(after.scope.files, [originalFile, addedFile])
-  assert.deepEqual(after.scope.commands, [commandEntry])
+  assert.deepEqual(after.scope.commands, [])
   assert.deepEqual(after.scope.acceptance, before.scope.acceptance)
   assert.deepEqual(after.scope.outOfScope, before.scope.outOfScope)
   assert.deepEqual(after.devChanges, before.devChanges)
@@ -1289,13 +1297,30 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   const supplementEvents = afterAudit.slice(beforeAudit.length)
   assert.deepEqual(supplementEvents.map((event) => event.type), ['scope.supplemented'])
   assert.deepEqual(supplementEvents[0].detail.files, [addedFile])
-  assert.deepEqual(supplementEvents[0].detail.commands, [commandEntry])
+  assert.deepEqual(supplementEvents[0].detail.commands, [])
+  // 补进去的路径出队：门禁上不会为同一条再问一遍。
+  assert.deepEqual(after.pendingFiles, [])
 
   assert.equal((await guard('write', { file_path: originalFile }, sessionId)).kind, 'allow')
   assert.equal((await guard('write', { file_path: addedFile }, sessionId)).kind, 'allow')
   assert.equal((await guard('write', { file_path: '../c3-outside.ts' }, sessionId)).kind, 'deny')
-  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'allow')
+  // 命令不再有「顺手补一条」的旁路：没进清单就一直是拒绝，要补得退回 S1。
+  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'deny')
   assert.equal((await guard('ops_bash', { command }, sessionId)).kind, 'deny')
+  // 「不补」只是知情：路径仍然被拒，但不再重复入队。
+  const declinedFile = 'src/auth/c3-declined.ts'
+  assert.equal((await guard('write', { file_path: declinedFile }, sessionId)).kind, 'deny')
+  const beforeDecline = await state()
+  assert.deepEqual(beforeDecline.pendingFiles.map((entry) => entry.path), [declinedFile])
+  const declined = await action('decline-scope-files', { files: [declinedFile] })
+  assert.equal(declined.status, 200, JSON.stringify(declined.data))
+  const afterDecline = await state()
+  assert.deepEqual(afterDecline.pendingFiles, [])
+  assert.deepEqual(afterDecline.declinedFiles.map((entry) => entry.path), [declinedFile])
+  const deniedAgain = await guard('write', { file_path: declinedFile }, sessionId)
+  assert.equal(deniedAgain.kind, 'deny')
+  assert.match(deniedAgain.reason, /已决定不补/)
+  assert.deepEqual((await state()).pendingFiles, [], '同一个路径被拒第二次不该再入队')
   const passed = await action('gate', { decision: 'pass', gateId: dev.gateId })
   assert.equal(passed.status, 200, JSON.stringify(passed.data))
   const devReceipt = await call('flowgate_wait', { gateId: dev.gateId }, sessionId)
@@ -1303,7 +1328,7 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.equal(devReceipt.next, 'S3')
   const review = await state()
   assert.equal(review.stage, 'S3')
-  await rejectWithoutMutation({ files: ['src/auth/c3-late.ts'], commands: [{ command: 'pnpm run c3-late' }] }, review)
+  await rejectWithoutMutation({ files: ['src/auth/c3-late.ts'] }, review)
 })
 
 await check('当前版本的逐 AC 实际执行证据才可正常验收通过', async () => {
