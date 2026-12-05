@@ -368,13 +368,18 @@ await check('手动等待被取消仍报中断，不退回成阻塞项', async (
   assert.equal(state.gateBlockers, null)
 })
 
-await check('自动通过模式下 S2 快照完整就直接进入 S3', async () => {
+await check('自动通过模式下 S2 快照完整就当场放行进 S3', async () => {
   const host = makeHost(freshCwd(), 'sess-auto-s2')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
   await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+  // R2：判定发生在交件这一刻，不再回一句「已提交」再去等一个不会由人点的按钮。
   const submitted = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
-  assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
-  assert.equal((await host.state()).stage, 'S2')
+  assert.equal(submitted.decision, 'pass', JSON.stringify(submitted))
+  assert.equal(submitted.autoPassed, true)
+  assert.equal(submitted.next, 'S3')
+  assert.doesNotMatch(submitted.message, /接下来调用 flowgate_wait/u)
+  assert.equal((await host.state()).stage, 'S3')
+  // 真去等也不会错：回执早就落了，调了只是立刻拿回同一个决定。
   const gate = await host.tool('flowgate_wait', { gateId: submitted.gateId }, { signal: AbortSignal.timeout(2000) })
   assert.equal(gate.decision, 'pass')
   // 返回里的 stage 是进入门禁时的阶段，next 才是推进后的阶段。
@@ -1076,6 +1081,12 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
         db.exec("CREATE TRIGGER block_gate_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'gate audit blocked'); END")
         const failed = await host.act('doc', { decision: 'approve' })
         assert.equal(failed.status, 409, JSON.stringify(failed.body))
+        // R2：写盘失败必须带 storage-failed——只有这个码会被 pauseAfterStorageFailure
+        // 接住，把流程停在原地；以前它抛的是不带码的普通 Error，流程会带着
+        // 「内存过了、盘上没过」的状态继续往前跑。
+        assert.equal(failed.body.code, 'storage-failed', JSON.stringify(failed.body))
+        // 收尾必须在同一条错误里说清：流程停了，或停不下来也照样要说清楚。
+        assert.match(String(failed.body.error), /流程已(在内存里)?暂停/u)
       } finally {
         db.exec('DROP TRIGGER IF EXISTS block_gate_audit')
         db.close()
@@ -1097,7 +1108,15 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
     }
 
     host = makeHost(cwd, sessionId)
-    assert.equal((await host.state()).doc.request.id, submitted.gateId)
+    // 那次写盘失败会把流程停下，但暂停位本身也要落盘——同一次故障里它同样可能没写进去，
+    // 那时错误文案会直说「重启后会回到未暂停」。所以这里不假设一定暂停：
+    // 还在暂停就先恢复，不在就说明磁盘上的状态本来就能继续。
+    const pausedState = await host.state()
+    assert.equal(pausedState.doc.request.id, submitted.gateId)
+    if (pausedState.pause?.pauseReason === 'storage') {
+      const resumed = await host.tool('flowgate_resume', {})
+      assert.equal(resumed.paused, false, JSON.stringify(resumed))
+    }
     const approved = await host.act('doc', { decision: 'approve' })
     assert.equal(approved.status, 200, JSON.stringify(approved.body))
     host = makeHost(cwd, sessionId)

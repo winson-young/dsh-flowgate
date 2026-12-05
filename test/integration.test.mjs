@@ -1495,18 +1495,17 @@ await check('N16：S2 未交件可退回，缺失或过期确认不能清空当�
   await rejectWithoutMutation(firstExpected, second)
 
   assert.equal((await action('setGateMode', { mode: 'auto' })).status, 200)
+  const beforeSubmit = expectedOf(await state())
+  // R2：自动通过模式下的判定发生在交件这一刻，S2 没有阻塞项就直接进 S3——不再先回
+  // 一句「已提交」再去等一个不会由人点的按钮。
   const submitted = await host.tools.get('flowgate_gate').execute({ summary: '开发完成' }, execFor(sessionId, 'flowgate_gate', {}))
-  assert.equal(submitted.decision, 'submitted')
-  const sameStageNewArtifact = await state()
-  assert.equal(sameStageNewArtifact.stage, 'S2')
-  assert.equal(sameStageNewArtifact.gate.pending, true)
-  assert.notEqual(sameStageNewArtifact.rollbackRevision, secondExpected.revision)
-  await rejectWithoutMutation(secondExpected, sameStageNewArtifact)
-  const advanced = await within(call('flowgate_wait', { gateId: submitted.gateId }, sessionId), 'N16 自动开发门禁')
-  assert.equal(advanced.decision, 'pass')
+  assert.equal(submitted.decision, 'pass', JSON.stringify(submitted))
+  assert.equal(submitted.autoPassed, true)
   const review = await state()
   assert.equal(review.stage, 'S3')
-  await rejectWithoutMutation(expectedOf(sameStageNewArtifact), review)
+  assert.notEqual(review.rollbackRevision, beforeSubmit.revision)
+  // 交件前的确认单在推进之后作废：拿它回退只会报 stale。
+  await rejectWithoutMutation(beforeSubmit, review)
 })
 
 await check('state 只根据真实上报的客户端代码指纹核对页面版本', async () => {

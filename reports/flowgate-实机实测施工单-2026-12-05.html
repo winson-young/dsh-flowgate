@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 9 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.22</b></span>
+    <span>基线 <b>0.3.23</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>9</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">13 / 33</b></span>
+    <span>完成 <b id="overall">17 / 33</b></span>
   </div>
 </header>
 
@@ -214,11 +214,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R2</span>
       <span class="rt">auto 档：交件文案与放行时机对齐</span>
-      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">2 人日</span></span>
+      <span class="rtags"><span class="tag p0">P0</span><span class="tag">依赖 R3</span><span class="tag">2 人日</span><span class="tag done">0.3.23 已落地</span></span>
       <button class="copybtn" data-src="tpl-R2">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 4</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">4 / 4</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>交件返回的那句话，描述的是接下来真正会发生的事。auto 档下要么「已经自动通过」，要么「在等 Agent 调 wait」，不能是「用户现在就能点按钮」。</dd>
       <dt>现在</dt><dd>A1：<code>flowgate_doc</code> 提交后回 <code>submitted</code>，<code>stage</code> 仍 <code>S1</code>、<code>waiting=false</code>；只有再调 <code>flowgate_wait({gateId})</code> 才回 <code>decision:'approve'</code> 并进 S2。而交件文案（<code>lib/decisions.js:633</code>）写的是「门禁已经打开，用户现在就能在工作台点按钮」。界面侧 <code>lib/client.js:2761-2762</code> 宣称 auto「没有阻塞项就直接进入下一阶段」。三句话，三种说法。</dd>
@@ -241,10 +241,10 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/index.js:2368-2408</code> <code>waitForGate</code>，<code>lib/index.js:2354</code> 起的注释「交件到此为止」</li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R2"><span>先确认 <code>submitGate</code> 与 <code>awaitGate</code> 的职责边界：把放行搬进交件后，<code>hasWaiter</code> 的登记时机有没有被挪动</span></label>
-    <label class="chk"><input type="checkbox" data-k="R2"><span>A1 改完重跑，断言「不调 wait 也在 S2」</span></label>
-    <label class="chk"><input type="checkbox" data-k="R2"><span>三处文案逐句对齐，改完在交付说明里列出改前改后原文</span></label>
-    <label class="chk"><input type="checkbox" data-k="R2"><span>strict 档 A12 重跑，确认没被 auto 的改动带跑</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2" checked><span>先确认 <code>submitGate</code> 与 <code>awaitGate</code> 的职责边界：把放行搬进交件后，<code>hasWaiter</code> 的登记时机有没有被挪动</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2" checked><span>A1 改完重跑，断言「不调 wait 也在 S2」</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2" checked><span>三处文案逐句对齐，改完在交付说明里列出改前改后原文</span></label>
+    <label class="chk"><input type="checkbox" data-k="R2" checked><span>strict 档 A12 重跑，确认没被 auto 的改动带跑</span></label>
   </div>
 
   <div class="card" id="R3">
@@ -566,6 +566,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.22</code><br>修复提交与代码同批（<code>git log --grep=R9</code>）</td>
           <td><code>node test/client.test.mjs</code> → 全部通过：315 项（S1 按钮已是「批准并冻结 scope / 修改需求」；S3 干净 / 有建议 / 有未核实三种情况都只渲染一个推进按钮，投递的 <code>decision</code> 分别为 <code>pass</code> / <code>accept-advisories</code> / <code>accept-risk</code>；每个推进按钮下方都有「继续的含义」行）<br><code>node test/host.test.mjs</code> → 全部通过：518 项（<code>doc</code> + <code>skip</code> 被拒，S1 记 <code>passed</code>、<code>skippedCount</code> 为 0）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、880 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2563 处引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R2</b></td>
+          <td><code>0.3.23</code></td>
+          <td>自动放行只写在 <code>awaitGate</code> 里（<code>lib/decisions.js:424-443</code>），而交件 <code>submitGate</code>（<code>:602</code>）登记完门禁就返回——于是「放行」被绑在<b>第二次工具调用</b>上：交件只能回一句「门禁已经打开，用户现在就能点按钮」，auto 档下这句话是假的；<code>doc.interrupted</code> 的判据（请求过门禁 + 没有等待器）在 auto 交件之后恰好成立，界面再把「系统按规则替你停下」说成「等待已中断」（R3 只分了词，根因在这）。同源问题还有一处：<code>commitGateDecision</code> 抛的是不带码的普通 <code>Error</code>，写盘失败时 <code>pauseAfterStorageFailure</code> 认不出来（它只认 <code>code='storage-failed'</code>），流程带着「内存过了、盘上没过」的状态继续往下跑。</td>
+          <td><code>lib/decisions.js</code>（抽出 <code>autoDecide(service, flow, sessionId, kind, expectedStage, request)</code>，<code>awaitGate</code> 与 <code>submitGate</code> 共用一份判据；放行后强制 <code>gateReceiptOf(flow, request.id)</code>，取不到就抛——挡住 <code>decideDoc</code> 幂等分支那种「回一句放行、阶段没动」的假成功；<code>submitGate</code> 加第 5 参 <code>hooks={service, sessionId}</code>，auto 档当场判定并回 <code>decision</code> 为 <code>pass</code>/<code>approve</code> 加 <code>autoPassed:true</code> 加 <code>next</code>，有阻塞项则回 <code>halt</code> 加 <code>waitReason:'auto-blocked'</code> 加 <code>blockers</code>；<code>commitGateDecision</code> 改走 <code>commitStrict</code>，写盘失败带 <code>code='storage-failed'</code>，交给既有的暂停路径）<br><code>lib/index.js</code>（四处 <code>submitGate</code> 调用补 <code>hooks</code>；四份交件 <code>output.schema</code> 加 <code>autoPassed</code> / <code>blockers</code>，<code>flowgate_doc</code> 补 <code>next</code>——原先没有，auto 放行时直接报 <code>"value.next" is not allowed</code>；<code>SUBMIT_DECISION_DESC</code> 与五个工具 description 补 auto 档说明；不完整读痕判断从「等于 submitted」放宽到「不是 needs-revision / stale」）<br><code>test/gatemode.test.mjs</code>、<code>test/integration.test.mjs</code>（改写 auto 交件断言）<br><code>test/fixtures/contract-baseline.json</code>（<code>node test/contract-baseline.test.mjs --update</code> 重新生成）<br><code>package.json</code>（0.3.23）、本文件</td>
+          <td><code>0.3.23</code><br>修复提交与代码同批（<code>git log --grep=R2</code>）</td>
+          <td><code>node test/gatemode.test.mjs</code> → 全部通过：27 项（「自动通过模式下 S2 快照完整就当场放行进 S3」：<code>decision</code> 是 <code>pass</code>、<code>autoPassed</code> 为 true、<code>next</code> 是 <code>S3</code>、文案里不再出现「接下来调用 flowgate_wait」，随后再调一次 <code>flowgate_wait</code> 拿到同一张回执而不是重放；「替换交件、重启和写入失败后仍能按原 gateId 收到唯一决定」：写盘失败返回 <code>409</code> 与 <code>code='storage-failed'</code>，错误文案含「流程已暂停」）<br><code>node test/integration.test.mjs</code> → 全部通过：50 项（N16 改为交件即进 S3，交件前的确认单在推进后作废，拿它回退报 <code>rollback-stale</code>）<br><code>node test/host.test.mjs</code> → 全部通过：518 项<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、880 处 check 契约、37 个 frozen 文件、16 工具 8 路由、171 条依赖、54 编号、2567 处引用全部通过</td>
+        </tr>
       </tbody>
     </table>
   </div>
@@ -576,7 +584,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.22（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.23（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -585,7 +593,7 @@ tr:last-child td{border-bottom:0}
 (function () {
   // v5：R9 落地（卡片 5 个勾选在 HTML 里打上 checked，总数仍是 33）。沿用 v4 的键名会让浏览器里
   // 长度同为 33 的旧缓存把 R9 的勾选盖回未完成——长度相同就分不出新旧，只能换一代键名。
-  var KEY = 'flowgate-live-workorders-v5'
+  var KEY = 'flowgate-live-workorders-v6'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

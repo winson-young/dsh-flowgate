@@ -480,6 +480,15 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "autoPassed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "decision": {
             "type": "string"
           },
@@ -490,6 +499,9 @@
             "type": "string"
           },
           "message": {
+            "type": "string"
+          },
+          "next": {
             "type": "string"
           },
           "preset": {
@@ -581,6 +593,15 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "autoPassed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "decision": {
             "type": "string"
           },
@@ -999,6 +1020,15 @@
             "items": {
               "type": "object",
               "additionalProperties": true
+            }
+          },
+          "autoPassed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "blocking": {
@@ -1806,6 +1836,15 @@
             "items": {
               "type": "object",
               "additionalProperties": true
+            }
+          },
+          "autoPassed": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           },
           "decision": {
