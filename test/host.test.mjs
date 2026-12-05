@@ -6938,6 +6938,7 @@ await checkAsync('N02 首次拒绝即保存，立即冷恢复后仍可补，重�
     assert.equal(supplemented.status, 200, JSON.stringify(supplemented.body))
     assert.equal(supplemented.body.stage, 'S1')
     assert.deepEqual(supplemented.body.scopeRequests.map((entry) => entry.command), [N02_COMMAND])
+    assert.equal(supplemented.body.scopeRequests[0].by, 'user', '门禁按钮补的记 user：界面才能说「你补的」')
   } finally { rmSync(ws, { recursive: true, force: true }) }
 })
 
@@ -7752,6 +7753,9 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(record.detail.auto, false)
       // 队列空了再表态没有可处理的东西：不能变成「顺手加一条」的旁路。
       await assert.rejects(cx.tool('flowgate_commands', { action: 'supplement' }), /当前没有待补的命令/)
+      // R6：文案不能再说「只能从门禁上的待补提醒进入」——Agent 确实可以主动申请，
+      // 它真正的边界是「这条命令必须真的被拒过一次」，文案要说这条边界。
+      await assert.rejects(cx.tool('flowgate_commands', { action: 'supplement' }), /只能针对真的被拒过一次的命令/)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
@@ -7777,6 +7781,10 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(supplemented.remaining, 1, '没选的那条还留在待补清单')
       assert.match(supplemented.message, /退回 S1/)
       assert.match(supplemented.message, /批准前这些命令仍然不能用/)
+      // R6：申请单要记是谁补的。界面按这个字段分档说话，缺了它就只能一律说成「你补的」。
+      const afterSupplement = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.equal(afterSupplement.scopeRequests.length, 1)
+      assert.equal(afterSupplement.scopeRequests[0].by, 'agent', 'Agent 申请的记 agent')
       const flow = service.get(sid)
       assert.equal(flow.stage, 'S1')
       assert.notEqual(flow.scope?.frozen, true, '补录不会替用户批准 scope')

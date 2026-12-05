@@ -90,15 +90,15 @@ tr:last-child td{border-bottom:0}
 <header class="hero">
   <h1>flowgate 实机实测施工单 · 19 个场景跑出来的 11 张工单</h1>
   <p>这份单子不是读代码读出来的，是<b>跑出来的</b>。19 个场景全部在独立 node 进程里执行：每个场景自带一份 store 与一个临时工作区，调的是真实的 <code>tools.get('flowgate_*').execute(args, exec)</code>、真实的守卫、真实的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code>。门禁按钮用 HTTP 通道模拟点击，Agent 侧用工具调用模拟流转，两边都走产品自己的代码路径，没有桩。</p>
-  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。R4 已按 0.3.28 修掉（三段校验归位：交件期就拦、报告照常落盘并把缺口逐条打在验收条目上、S4 也读同一份标记）。行号会漂，锚点用函数名与原文）。</p>
+  <p>所以下面每一条「现在」都带场景编号，你可以照着复现；每一条「改哪里」都是实测那一刻读到的行号（实测基线 0.3.19；R1 已按 0.3.20 修掉，R3 已按 0.3.21 修掉，R9 已按 0.3.22 修掉（它是实测之后按界面复核追加的），R2 已按 0.3.23 修掉，R10 已按 0.3.24 修掉（它是 R2 落地时发现的相邻路径），R5 已按 0.3.25 修掉（含复核时扩的那一条），R11 已按 0.3.26 修掉（它是复核「拒绝文案指向哪个入口」时新立的单——同一判据在文件侧的空缺），R8 已按 0.3.27 修掉（卡片「现在」栏按 A19 实测输出改正：子会话越界写当时就是 denied，真正对不上的是同一个子会话的 flowgate_status 回 active:false）。R4 已按 0.3.28 修掉（三段校验归位：交件期就拦、报告照常落盘并把缺口逐条打在验收条目上、S4 也读同一份标记）。R6 已按 0.3.29 修掉（选甲：承认 Agent 可以主动申请补录，界面按 by 分开写「你补的」/「Agent 申请」）。行号会漂，锚点用函数名与原文）。</p>
   <p>判据只有 <code>docs/principles.md</code> 的四条：有没有扩大 Agent 能做的事而不需要重新批准；有没有让某个结论在缺证据时也能显示为通过；有没有给用户增加要生产的信息却没增加可校验的信息；有没有让门禁更容易被点过却没让它更容易被核对。</p>
   <div class="meta">
-    <span>基线 <b>0.3.28</b></span>
+    <span>基线 <b>0.3.29</b></span>
     <span>依据 <b>docs/principles.md</b></span>
     <span>实测场景 <b>19</b></span>
     <span>工单 <b>11</b></span>
     <span>已排除怀疑 <b>2</b></span>
-    <span>完成 <b id="overall">36 / 42</b></span>
+    <span>完成 <b id="overall">39 / 42</b></span>
   </div>
 </header>
 
@@ -365,11 +365,11 @@ tr:last-child td{border-bottom:0}
     <div class="ch">
       <span class="rid">R6</span>
       <span class="rt">命令补录只有一个入口</span>
-      <span class="rtags"><span class="tag p1">P1</span><span class="tag">依赖 R2</span><span class="tag">1 人日</span></span>
+      <span class="rtags"><span class="tag p1">P1</span><span class="tag">依赖 R2</span><span class="tag">1 人日</span><span class="tag done">0.3.29 已落地</span></span>
       <button class="copybtn" data-src="tpl-R6">复制工单</button>
     </div>
-    <div class="progress"><div class="bar"></div></div>
-    <div class="pn">0 / 3</div>
+    <div class="progress"><div class="bar" style="width:100%"></div></div>
+    <div class="pn">3 / 3</div>
     <div class="cb"><dl class="kv">
       <dt>目标</dt><dd>「补录」这件事的入口与它的说法一致：要么只能从门禁上的待补提醒进，要么承认 Agent 也能主动发起——但不能一边留 Agent 的通道，一边在报错里说「没有旁路」。</dd>
       <dt>现在</dt><dd>A8：<code>flowgate_commands({action:'supplement'})</code> 成功，<code>changed:true</code>，把 <code>npm run build</code> 补进清单并退回 S1 重批，<code>pendingCommands</code> 清空。而 <code>lib/decisions.js:1522</code> 的报错写的是「补清单只能从门禁上的待补提醒进入，没有『顺手加一条』的旁路」，<code>lib/index.js:3468</code> 的描述也强调「supplement 不会绕过用户」。行为是对的（确实要重批），措辞与入口不匹配。</dd>
@@ -391,9 +391,9 @@ tr:last-child td{border-bottom:0}
         <li><code>lib/index.js:1017-1029</code> <code>view.pendingCommands</code></li>
       </ol>
     </div>
-    <label class="chk"><input type="checkbox" data-k="R6"><span>先决定甲还是乙，理由写进交付说明（判据：Agent 主动补录有没有给用户增加可校验的信息）</span></label>
-    <label class="chk"><input type="checkbox" data-k="R6"><span>A8 重跑，断言文案与行为一致</span></label>
-    <label class="chk"><input type="checkbox" data-k="R6"><span>四处文字（代码注释、工具描述、报错、principles.md）同步改完，没有一处漏</span></label>
+    <label class="chk"><input type="checkbox" data-k="R6" checked><span>先决定甲还是乙，理由写进交付说明（判据：Agent 主动补录有没有给用户增加可校验的信息）</span></label>
+    <label class="chk"><input type="checkbox" data-k="R6" checked><span>A8 重跑，断言文案与行为一致</span></label>
+    <label class="chk"><input type="checkbox" data-k="R6" checked><span>四处文字（代码注释、工具描述、报错、principles.md）同步改完，没有一处漏</span></label>
   </div>
 
   <h3>信息增量</h3>
@@ -684,6 +684,14 @@ tr:last-child td{border-bottom:0}
           <td><code>0.3.28</code><br>修复提交与代码同批（<code>git log --grep=R4</code>）</td>
           <td><code>node test/host.test.mjs</code> → 全部通过：519 项（新增「退出码非零却标成通过」一条）<br><code>node test/subagents.test.mjs</code> → 93 tests / 93 pass（新增「测试子代理回报通过但退出码非零」一条）<br><code>node test/client.test.mjs</code> → 全部通过：316 项（新增 S4「请补齐测试证据后重提」一条）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、885 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2643 引用全部通过</td>
         </tr>
+        <tr>
+          <td><b>R6</b></td>
+          <td><code>0.3.29</code></td>
+          <td><b>入口与说法两头都不对</b>。说法这头：<code>flowgate_commands</code> 的描述写「supplement 不会绕过用户」却不提 Agent 可以主动发起，<code>supplementScopeCommands</code> 的报错更直接写「补清单只能从门禁上的待补提醒进入，没有『顺手加一条』的旁路」——而 A8 里 Agent 的 supplement 就是成功的。界面这头：补录申请单标题写死「<b>你</b>补进清单的 N 条命令」、说明写死「这些命令是<b>你</b>在门禁上补进来的」，而 <code>by</code> 只写进了事件 detail，<code>requests</code> 申请单里没有这个字段，界面<b>没有能力</b>分辨是谁补的。用户看到的是一份变了样的清单，却被告知这是自己干的；出事时没人说得清这条有权限的命令是谁在什么时候放进来的。</td>
+          <td><code>lib/index.js</code>（<code>flowgate_commands</code> 描述承认「待补清单里有命令时你可以主动提交补录申请」，写清边界「只能针对真的被拒过一次的命令」与后果「解冻、退回 S1、界面标成 Agent 申请」；<code>action</code> 的 supplement 说明同步）<br><code>lib/decisions.js</code>（队列空的报错改成「补录只能针对真的被拒过一次的命令，加不进清单里没有的东西」；<code>requests.push</code> 记 <code>by</code>，注释写明门禁按钮是 user、Agent 申请是 agent）<br><code>lib/client.js</code>（<code>ScopeRequestList</code> 按 <code>by</code> 分档：有 Agent 申请时标题改「清单里新加了 N 条命令」，lead 分开写几条是你补的、几条是 Agent 申请的，逐条前缀「你补的」/「Agent 申请」）<br><code>docs/principles.md</code>（第三条推论的现状段按 R11 落地改写；补一段「Agent 申请补录为什么不算旁路」——队列由守卫在真实拒绝时写，Agent 只能推进队列里的条目，补进之后仍要用户重批；反过来把这条通道说成用户自己补的才是真越权）<br><code>test/host.test.mjs</code>（用户补录断言 <code>by==='user'</code>；G58-2 断言 <code>by==='agent'</code>；队列空断言新文案）<br><code>test/client.test.mjs</code>（新增 2 条：混合来源分档、全部由用户补时仍说「你补进清单的」）</td>
+          <td><code>0.3.29</code><br>修复提交与代码同批（<code>git log --grep=R6</code>）</td>
+          <td><code>node test/host.test.mjs</code> → 全部通过：519 项（含 3 处 R6 断言）<br><code>node test/client.test.mjs</code> → 全部通过：318 项（含 2 条 R6 用例）<br><code>npm test</code> → 38 套全 PASS<br><code>npm run check</code> → 36 模块、92 文件、887 处 check 契约、37 frozen、16 工具 8 路由、171 依赖、54 编号、2643 引用全部通过</td>
+        </tr>
 
         <tr>
           <td><b>R8</b></td>
@@ -703,7 +711,7 @@ tr:last-child td{border-bottom:0}
   </div>
 
   <div class="foot">
-    <p>生成于 2026-12-05，基线 0.3.28（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27、R4 按 0.3.28 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
+    <p>生成于 2026-12-05，基线 0.3.29（R1 按 0.3.20、R3 按 0.3.21、R9 按 0.3.22、R2 按 0.3.23、R10 按 0.3.24、R5 按 0.3.25、R11 按 0.3.26、R8 按 0.3.27、R4 按 0.3.28、R6 按 0.3.29 已落地；实测原始数据取自 0.3.19）。场景脚本 <code>.live-e2e/live-e2e3.mjs</code>（每场景独立进程、独立 store 与工作区），结果 <code>.live-e2e/out-&lt;场景&gt;.json</code>。勾选状态存在浏览器本地，换机器不同步。</p>
     <p>改 <code>lib/</code> 之后必须跑 <code>node scripts/stamp-revisions.mjs</code>；测试入口 <code>npm test</code>（<code>scripts/run-tests.mjs</code>）。提交信息用中文。不引入新依赖。遇到本单没写到的取舍，停下来问，不要自己拍。</p>
   </div>
 </section>
@@ -720,7 +728,8 @@ tr:last-child td{border-bottom:0}
   // v11：R11 落地（4 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v10 缓存作废。
   // v12：R8 落地（3 个勾选在 HTML 里打上 checked）。换键是为了让浏览器里那份未勾选的 v11 缓存作废。
   // v12 缓存里的勾选数与现在的 42 项相同，不换键会把 R4 那四条新勾选盖回未完成。
-  var KEY = 'flowgate-live-workorders-v13'
+  // v14：R6 落地后多勾了 3 项（总数不变，仍是 42）——旧缓存长度相同，不换键会把新勾选盖回去。
+  var KEY = 'flowgate-live-workorders-v14'
   var boxes = [].slice.call(document.querySelectorAll('.chk input[type=checkbox]'))
   var cards = [].slice.call(document.querySelectorAll('.card'))
   var overall = document.getElementById('overall')

@@ -2326,6 +2326,43 @@ const HubPanelIcon = componentOf('sidebar.panellist')
   })
 }
 
+// R6：补录申请单有两个来源——门禁按钮（用户点的）与 Agent 主动申请（flowgate_commands）。
+// 界面必须按事实分开说：一律写成「你补的」，用户会为一件自己没做过的事负责。
+{
+  currentView = baseView('S1', {
+    scopeRequests: [
+      { command: 'npm run build', entry: 'npm run build', by: 'user', deniedStage: 'S2', deniedAt: '2026-11-17T10:05:00Z', attestedBy: ['AC-2'] },
+      { command: 'npm run lint', entry: 'npm run lint', by: 'agent', deniedStage: 'S2', deniedAt: '2026-11-17T10:06:00Z', attestedBy: [] },
+    ],
+  })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  await check('R6 补录申请单按来源分开写：你补的 / Agent 申请', () => {
+    const all = flat(tree)
+    assert.ok(all.includes('清单里新加了 2 条命令'), '有 Agent 申请时不能再说「你补进清单的」')
+    assert.equal(all.includes('你补进清单的 2 条命令'), false)
+    assert.ok(all.includes('其中 1 条是你在门禁上补的，1 条是 Agent 主动申请的'), '要说清两条通道各几条')
+    assert.ok(all.includes('Agent 只能申请「真的被拒过一次」的命令'), '要说清 Agent 的边界')
+    assert.ok(all.includes('你补的 · S2 阶段被拒'), '用户补的那条标「你补的」')
+    assert.ok(all.includes('Agent 申请 · S2 阶段被拒'), 'Agent 申请的那条单独标出来')
+  })
+}
+
+// 全是用户自己补的时候，标题照旧说「你补的」——也不能把用户做的事说成 Agent 做的。
+{
+  currentView = baseView('S1', {
+    scopeRequests: [
+      { command: 'npm run build', entry: 'npm run build', by: 'user', deniedStage: 'S2', attestedBy: ['AC-2'] },
+    ],
+  })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  await check('R6 全部由用户补录时，申请单仍说「你补进清单的」', () => {
+    const all = flat(tree)
+    assert.ok(all.includes('你补进清单的 1 条命令'))
+    assert.ok(all.includes('这些命令是你在门禁上补进来的'))
+    assert.equal(all.includes('Agent 申请'), false)
+  })
+}
+
 // 「不补」要把缺口记进结项账本，点一下就落定太轻：先二次确认。
 {
   posted = []
