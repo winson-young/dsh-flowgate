@@ -113,4 +113,6 @@ S3 按启用的评审角度汇总问题及文件位置，S4 按验证方向展�
 
 - [开发与维护](<docs/development.md>)：桌面端安装、内部协议与权限边界、工具索引、测试及排障。
 - [验证记录](<docs/verification.md>)：已验证的环境与结果。
-- [更新记录](<CHANGELOG.md>) · [MIT 许可](<LICENSE>)。
+- [更新记录](<CHANGELOG.md>)：0.3.0 起的版本变更。
+- [旧版更新记录](<CHANGELOG-legacy.md>)：0.1.x / 0.2.x 的归档。
+- [MIT 许可](<LICENSE>)。
