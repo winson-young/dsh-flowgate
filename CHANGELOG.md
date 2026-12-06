@@ -1,5 +1,205 @@
 # Changelog
 
+## 0.3.45
+
+- S1 的追问改成问用户能拍板的事，用项目的说法问（R25）。约束 Agent 追问的六句话全在讲数量——一次一个问题、未决问题清零、把模糊表述逼出来——没有一句讲问题该长什么样，`flowgate_ask` 对问题本身只校验 500 字符。于是 Agent 会问出「`workspaceActionsOf` 返回的 `allowed` 字段要不要在 S1 也投影」这种替用户选实现的问题，用户只能点「自定义」写一句「你看着办」，追问退化成形式。第二层缺口在 `lib/profile.js`：项目体检读 scripts、测试框架、生态，唯独不读 `package.json` 的 name / description 与 README 标题，Agent 不知道这个仓库是干什么的，只能拿通用技术词问通用问题。
+  - `lib/stages.js`：`clarify-goal` 与 `grill-until-agreed` 各补问题形态句——只问用户说了算的事（要什么、给谁用、什么算做完、能接受什么代价），怎么实现是自己的决定，写进 assumptions 不拿去问用户；用户答不上来说明问错了，换成「上次遇到这种情况你们是怎么处理的」再问；用用户的话问，不出现类名、函数名、文件路径、协议名；每个问题都要落到「什么情况下、做了什么、看到什么」这三格，填不出三格的问题不是用户能拍板的。原「一次一个问题」「未决问题清零」逐字保留。
+  - `lib/profile.js` 新增 `projectSummary(cwd)`：只读 `package.json` 的 name / description 与 README 第一个一级标题，都没有返回 `null`（那一行整行不出现，不写一句空话）。`flowgate_start` 回执在「流程根目录」之后插入这一行，`lib/routes.js` 的 `wakeMessage` 接同一份文本。
+  - 测试：新增 `test/grill-wording.test.mjs` 4 例（新句进了规则、旧句还在、项目背景有与没有两种输入、回执里这一行的位置）。
+  - **没有做**：保存时提醒（正则只认技术词，认不出「一个技术词都没有、但问的是实现」那种更常见的毛病，误判代价高）；问题数量硬上限（会让 Agent 被拒，等于扩大拦截面）；问题质量打分；禁止技术词；不动原生 `ask_user_question` 通道与 S1 交件硬校验。
+  - 真机验收（0.3.45）：发布 `dsh-flowgate-0.3.45-20261206T2158.tgz`（1744 KB，sha256 `f3ad5a9a181a48730bd98c883b40df68bbf435deaf629d28177fa3c6e467bb5c`）+ profile 目录 `pnpm install` + 完全重启 DSH 之后：`projectSummary('D:\\Projects\\dsh-flowgate')` 返回「项目背景：这个仓库是「dsh-flowgate」——四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转。追问时用这个项目的说法——不要用类名、函数名、文件路径这类只有翻过代码的人才懂的词。」，空目录返回 `null`；`flowgate_start` 回执里这一行确实出现在「流程根目录」之后；`flowgate_status` 的「需求分析规则」逐条念出新句。第一问实测问出「以后 Agent 再问出你答不上来的问题，你希望它怎么做？」——整句没有类名、函数名、路径、协议名。**用户未作答**（等待 120 秒超时），所以这一栏只证到「问题形态改对了」，证不到「用户能否顺畅作答」。
+## 0.3.44
+
+- 把最慢的两套测试按主题拆开，全量并发从 88 s 降到 55.6 s。卡点只有两处：`subagents` 一套 65 s、`client` 一套约 40 s；这两处不拆，其余套件并行度再高也只能等它们。这一版只动测试结构，插件行为与判据一个字节没改。
+  - `subagents`：1–366 行的共享夹具抽成 `test/helpers/subagent-host.mjs`（12 个符号导出），65 条用例按主题拆成 `subagents`（评审 42 项）、`subagents-guard`（守卫 29 项）、`subagents-test`（S4 方向 22 项）。
+  - `client`：1–536 行共享环境抽成 `test/helpers/client-host.mjs`，模块级可变状态收进一个 `state` 对象（绕开 ESM import 绑定只读），317 条用例按主题拆成 `client`（门禁、弹窗、阶段提示，192 项）与 `client-hub`（工作台面板、验收表、追问卡，129 项）。
+  - runner 元测试不再为了验证「没有 Git 时退出 0」去重跑整份 `host.test.mjs`：改用桩套件直接验证 SKIP 判定；顺带删掉一条只为测临时目录的 12.6 s 用例。`integration` 补一条断言：夹具的流程库落在自己的临时目录里，不再只靠注释承诺。
+  - 实测（同一台机器，51 套全 PASS）：单套 `client` 21.5 s、`client-hub` 33 s；四路并发 55.6 s（原 88 s），`FLOWGATE_TEST_CONCURRENCY=8` 时 37.6 s。默认并发度不变（2–4 路），八路只在核数够的机器上按需开。**用例一条没删**：317 条仍是 317 条，`subagents` 65 条仍是 65 条。
+## 0.3.43
+
+- 会话里的原生提问也落到工作台，但作答入口只能有一个（R24）。两层叠起来让原生通道虽通却没人走。一是插件自己把 Agent 推走：`flowgate_start` 回执、`flowgate_ask` 的 description 首句、`open_questions` 与 `resume` 的报错、`lib/routes.js` 两处唤醒文案，五处一律说「用 `flowgate_ask`」，原生只是附注。二是结构性缺口：原生路径没有等待器、没有 pending、也不投影到工作台卡片，用户在工作台上看不出 Agent 在等什么，只剩一句「Agent 正在工作」。设计要的「一个对象，两个投影」于是落成了「两套实现」。
+  - `lib/guard.js` 新增 `auditAskStart(flow, exec)`：原生提问写进 `flow.grill.pending`，标 `source: 'native'` 与 `answerable: false`，一次问多个只投影第一个，选项剥掉「（推荐）」后缀。新增 `clearNativeAsk(next)`：答案回来与宿主报错两条路都清投影，不留幽灵等待。
+  - `lib/index.js` 在 `tools/pre-execute` 里调它，整体 try/catch 吞异常——投影失败只影响可见性，不能把正常提问变成异常。`viewOf` 的 grill 投影显式给出 `source` / `answerable`。
+  - `lib/routes.js` 的 answer 动作对 `source === 'native'` 显式 409「请回到会话里回答」；`lib/client.js` 新增 `nativeAskOnly`，`GrillCard` 与 `HintAnswer` 在不可答时渲染成静态选项（虚线边框、不可点）、隐藏提交与自定义输入、顶部写「Agent 正在会话里问你，请回到会话回答」。五处文案改向。
+  - **没有做**：不改原生通道本身的接线（它本来就是对的）；不把工作台卡片做成「也能答」——那样同一道题有两次作答机会，正是判据 ④ 要防的那一侧；不给原生提问造等待器（等待归宿主，再造一个会让同一次等待有两个唤醒源）。
+  - 测试：新增 `test/r24-native-ask.test.mjs` 8 例（投影形状、工作台 answer 被拒且 `answered` 不增长、答案回来清空、宿主报错清空、卡片路径仍是 `card` + `answerable:true`、一次问多个只投影第一个、流程结束后不投影）。全量 47 套 PASS。
+  - 真机验收（0.3.43）：重启后在本会话真实调一次 `ask_user_question`（3 选项、首个 label 带「（推荐）」）→ 返回 `{"answers":[{"id":"r24-live-check","selected":["能看到，且卡片点不动（推荐）"]}]}`；用户当场确认工作台上出现了这张卡片、写着「Agent 正在会话里问你」、选项点不动，作答只在会话里完成。
+## 0.3.42
+
+- 宿主没注入目录服务时要「问不到」而不是崩，降级路径真的走得到（R23）。`lib/session.js` 把服务探测写在 `try` 之外，而真宿主的作用域对象是代理，读未注入的属性直接抛 `cannot get property "workingDirectory" without inject`——抛点在条件求值里，紧跟其后的 catch 根本轮不到，本来存在的降级路径（探测失败返回 `null` → `rootUnverified: true` → 结项证据如实标未核验）永远走不到。`flowgate_status` 的第一句 `flowRootOf` 与 `flowgate_start` 因此在真实会话里必崩；走 `sessionOf` 且有 `header.cwd` 的 ask / doc / gate / review / test 因为短路活着，分界线正是「要不要探测真实目录」。离线测试全绿是因为夹具是普通对象，读未声明属性得 `undefined`。
+  - `lib/session.js` 新增 `softService(scoped, name)`：先 `scoped.get(name)` 再退到 `scoped[name]`，两处各自 try/catch。只认 `get` 会让属性挂法的老夹具探测不到目录、把正常流程标成未核验——那是换个地方说谎。`sessionOf` 与 `workingDirectoryOf` 改用它，取不到一律当 `null`。
+  - **没有做**：不动「启动与 status 时比对实际目录与流程根」这个设计（G54 / G64 的落点）；不把 `workingDirectory` 写进 `ctx.inject` 名单（宿主缺该服务时插件可能整个不激活，代价比一次探测失败大得多）；不把「读不到」记成「不一致」。
+  - 测试：新增 `test/r23-soft-inject.test.mjs` 12 例，用 Proxy 复刻真机作用域（未声明属性读取即抛）。全量 46 套 PASS。
+  - 实测：`.live-e2e/soft-inject-probe.mjs` 五个场景，修复前 `flowgate_status` 与 `flowgate_start` 都返回那句 inject 报错；修复后 `status` 返回 `{"active":false,"stage":"-","stageLabel":"未启动"}`、`start` 返回 `{"flowId":"f_3b13e39a-24a","stage":"S1","preset":"fast"}`，而「`header.cwd` 为空且探测不到」从 inject 报错变成显式拒绝「无法确定当前会话的工作目录，流程无法启动。」——问不到就说问不到，不再整条崩掉。
+  - 真机验收（0.3.43）：发布 + `pnpm install`（0.3.30 → 0.3.43）+ 完全重启之后，真实调用 `flowgate_status` → `{active:false, stageLabel:'未启动', cwd:'D:\\Projects\\dsh-flowgate', runtimeStatus:'verified'}`；`flowgate_start` → `{flowId:'f_06c2128d-07a', stage:'S1', preset:'fast', cwd:'D:\\Projects\\dsh-flowgate'}`。崩溃消失，且 cwd 是真读出来的——**说明真宿主确实注入了 `workingDirectory`，之前那次崩正是「裸读作用域代理属性」这个动作本身，不是服务缺失**。这一条推翻了施工期「宿主没注入该服务」的推断。
+## 0.3.41
+
+- 旧数据在迁移表里升成新形状，消费点不再替它猜谁批准的（R22）。R13 / R16 / R19 / R21 落地的字段都是新的，但读取侧为了「老记录也能读」各自留了兜底，而这些兜底全都在替旧数据猜一个对用户有利的值：`lastSupplement` 没有 `by` 时界面把 Agent 的扩权申请显示成「用户点「补进 scope」」，正好是判据 ① 要防的那一侧；`supplementScopeEntries` 的 `by = 'user'` 默认参数把「没传」翻译成「用户批准」；`submission?.kind ?? kind` 把写侧漏传静默翻译成门禁种类，与 R17 要消灭的「一个字段两种含义」相悖；`recordAutoPass` 的老记录没有 checks，事后翻旧账读到的仍是「系统按规则判的」，正是 R19 要消灭的那句话。这个插件不需要兼容旧数据，这些兜底只剩副作用。
+  - `lib/snapshot.js`：`FLOW_SNAPSHOT_VERSION` 1 → 2，`STEPS` 末尾新增 `v1ToV2` 纯函数——`scope.lastSupplement` 补 `by: 'unknown'` / `at: null` / `acceptance: []`；`reviewDefects` 的 `kind === 'gate'` 按阶段改名为产物口径并补齐其余字段；`autoPassed` 每关补 `checks`，旧记录填 `null` 而不是 `[]`——`null` 读作「没留下判据」，`[]` 会被读成「判据零条所以没问题」。新增 `ARTIFACT_KIND_BY_STAGE` 与 `artifactKindOfStage`，注释说明不从 `lib/flow.js` 导入是为了让迁移步骤保持纯函数、避免与 flow.js 成环。
+  - `lib/decisions.js` 删掉 `by = 'user'` / `declared = []` 默认值，`submission?.kind ?? kind` 改为 `submission.kind`，`recordAutoPass` 的 checks 不再给默认空数组。`lib/client.js` 的 `supplementSourceText` 改三档：`agent` →「Agent 申请」、`user` →「用户点「补进 scope」」、其余 →「来源未记录（这一条记于还没有区分批准方的版本）」。`lib/index.js` 的 `artifactDefectsView` 六处删掉 `?? null` / `?? ''` / `?? 0` / `?? 1` 与 `Array.isArray` 三元；`at` / `lastAt` / `lastRequest` / `override` 的 `?? null` 保留——新记录里本来就允许为空。
+  - **没有做**：不判断迁移出来的值是否可信（那是 `repairFlow` 的活，它按阶段与轮次把对不上的诊断丢掉）；不做「旧字段名也认」的兼容读取——那正是这一单要删的东西；不加回滚到第 1 代的路径。
+  - 测试：新增 `test/r22-migrate.test.mjs` 7 例 + `client` 的「旧记录显示来源未记录」用例。全量 45 套 PASS。实测（冷恢复）：往 store 里种一条第 1 代快照再冷启动读回，`lastSupplement` = `{ files:['src/extra.js'], commands:[], by:'unknown', at:null, acceptance:[] }`，「冒充用户批准」为 false；`artifactDefects.kind` 已是 `'test'` 而非 `'gate'`；`autoPassed` 的 checks 是 `null`、snapshot 原样保留。
+## 0.3.40
+
+- 交件被拦后门禁留在 blocked 态，界面与 Agent 一处就能读到在等谁（R21）。被拦下时 `submitGate` 先把请求以 `'blocked'` 撤掉，原因只留在 `flow.reviewDefects` 上。于是 `view.gate` 读起来是「没有等待中的门禁」：`pending: false`、`request: null`、`waiting: false`。同一件事有两种读法——`pending` 是「等用户点」，`blocked` 是「等 Agent 补」——服务端只提供了一种，界面就只能把「等 Agent 补」显示成「没有等待中的门禁」。
+  - `lib/index.js` 把原来内联的 artifactDefects 抽成局部变量 `artifactDefectsView`，`artifactDefects` 与 `view.gate.blocked` 都从它取（服务端只构造一次，两种读法不会分叉）。`gate.blocked` 形状是 `{ stage, kind, items, details, since, attempts, repeats, override }`，与 `pending` 并列且互斥。
+  - `lib/client.js` 的 `reportDefectsOf` 改读 `view.gate?.blocked`（界面只认一处），`revisionNoteNode` 首句改为「这一关被拦下了，门禁没有打开——现在等 Agent 补齐后重新交件。」
+  - **没有做**：不改 needs-revision 的判定逻辑（该拦的都拦住了，是对的）；没有另起一个 blocked 态请求登记进 `gateRequestOf`——那会让 `gate.request` 同时表示「用户可签收的请求」和「Agent 要补的账」，正是 R17 修掉的同一种毛病。
+  - 测试：新增 `test/r21-gate-blocked.test.mjs` 6 例。全量 44 套 PASS。实测：S4 被拦后 `view.gate` 的键变成 `['pending','interrupted','request','recovered','waitReason','blocked']`，`gate.blocked` 与 `artifactDefects` 同源同值（`since` 就是 `at`）；点「请补齐测试证据后重提」→ 200，之后 blocked 仍在、`attempts` 从 0 变 1、`waiting` 仍为 `false`。
+## 0.3.39
+
+- 包管理查询命令进只读白名单，看一眼不该逼人去申请授权（R20）。只读白名单是一张手写正则，只认 `pwd` / `ls` / `cat` / `head` / `tail` / `wc` / `echo` / `git status|diff|log|show|rev-parse|ls-files`，一个包管理器都没有。Agent 想「先看一眼装了什么」——`npm ls`——被拒，而同样不写工作区、不改历史的 `git status` 放行。拒绝一条纯读取的命令，换来的是换个写法重试，或者干脆不看；代价落在每一轮开发里。另一半问题在结构上：生态相关规则（`node --version` 只读、`node --check` 纯解析、内联执行名单、测试命令识别）本来都登记在 `lib/ecosystems.js` 那张表里由表派生，唯独「查询子命令」这一类没有入口，只能往 `shellchain.js` 里再手写一条正则——那正是这张表想避免的分叉。
+  - `lib/ecosystems.js`：node 生态块新增 `query` 字段登记查询子命令（npm 的 `ls/list/view/info/why/explain/outdated/pkg get/config get`、pnpm 的 `ls/list/why/view/info/outdated/config get`、yarn 的 `list/why/info/outdated/config get`、bun 的 `pm ls/pm list`），新增 `queryRule` 把子命令按词边界拼成规则——`npm lsinstall` 不算命中，`npm install` 也进不来；尾参比通用表多排除一个冒号，挡掉 `npm view lodash --registry=http://…` 这种「查询顺手改配置」。导出 `READONLY_QUERY`。
+  - `lib/shellchain.js`：`readonlyCommandOk` 的返回式加 `|| READONLY_QUERY.test(command)`，注释写明「登记在生态表、判定仍只在这一处、三个调用方一起变」。`lib/guard.js` 的拒绝文案补上 `npm ls` / `npm view` 举例，否则文案教人走的路与白名单不一致。
+  - **没有做**：不放宽 `node -e` / `python -c` / `npx`（内联执行本来就有明确的拒绝理由）；不动 `git diff --stat`——查证后发现它已被 `git diff` 分支覆盖（尾参任意），本单只在测试里把它钉住，避免以后收紧时无声回退。判定逻辑没有第二份：`readonlyCommandOk` 仍是唯一入口，主 Agent 的 `shellDenial`、子代理的 `readonlyDenial`、验收记账的 `commandAuthorized` 三处共用。
+  - 测试：新增 `test/r20-readonly.test.mjs` 7 例（只读清单全真、变更性命令全假、词边界不误放行、冒号尾参被拒、`npm ls && rm -rf src` 不因第一段只读就整条放行、主通道与子代理通道逐条同答案、记账通道里只读命令不必写进批准清单而 `npm install` 作证据仍退回未覆盖）。全量 43 套 PASS。
+  - 实测：19 条命令只读 11 条全 allowed（含新增的 `npm ls --depth=0` / `npm view lodash version` / `pnpm list` / `git diff --stat`）、写命令 8 条全 denied；`npm ls && rm -rf src` 的拒绝文案点名「第 2 段「rm -rf src」不在白名单、也不在 scope 清单」，第一段只读没有把整条链带过去；同一批命令再走子代理通道（`delegationDepth: 1` 的 `ops_bash`）逐条对照，`same: true`、`diff: []`——三处通道确实是同一份判定。
+## 0.3.38
+
+- 自动放行留下逐条判据，事后能回答凭什么放它过去（R19）。`recordAutoPass` 只写 `{ at, round, snapshot }`。快照回答的是「按哪份代码放行的」，不回答「凭什么放行」；四关的 snapshot 还是同一个哈希（脚本没改代码），所以 `view.autoPassed` 事后读起来等于一句「系统看过」，与文案「这次放行是系统按规则判的」互相印证同一件没有信息量的事。判据本身一直都在（`gateBlockers` / `artifactSignals` / 验收账本），能走到自动放行就说明它们当时一条都没报错——只是没人把它写下来。
+  - `lib/flow.js` 新增导出 `autoPassChecks(flow, stage, snapshot)`：按阶段把当时真核过的东西陈述成字符串数组——S1 逐条 AC 的验证方式与步骤 + 文件/命令清单条数 + 无缺口与不全人工核验；S2 快照完整性与开发摘要改动数；S3 评审快照一致、角度数与阻塞发现数、读取痕迹、无未核实/被丢弃/未覆盖；S4 逐条 pass 的 AC 的 citation 与退出码、测试要点与验收账本计数。账本不存在时返回空数组，不臆造。
+  - `lib/decisions.js` 的 `autoDecide` 在放行之前取判据（放行会推进阶段），经 `autoChecks` 传给 `decideDoc` / `passGate`；`recordAutoPass(flow, record, checks)` 写进 `autoPassed[stage].checks` 与 `gate.auto_passed` 事件；自动放行的交件文案改为「这次放行是系统按规则判的，判据是：」逐条列出。`lib/acceptance.js` 的 `METHOD_LABEL` 改为导出，供 S1 判据翻译验证方式。
+  - **没有做**：不加 `checks[].ok`——「没有阻塞项」本身就是结论，再补一套布尔就是两套判据，迟早分叉；被拦下时由 `autoBlocked.items` 承担（同源于 `gateBlockers`）；不加工作台「判据」面板（客户端本就不读 `autoPassed`）；不改 auto 档语义、不改 `gateBlockers`、不动 snapshot 字段。
+  - 测试：新增 `test/r19-auto-checks.test.mjs` 4 例（四关 checks 非空且对得上 AC-1 / citation / 退出码；事件与视图一致；anchor 做坏时不再自动放行；空账本返回空数组）。全量 42 套 PASS。
+  - 实测：四关自动放行后每关都带 checks——S1 4 条（含「AC-1 的验证方式是 单元测试，步骤：跑 node --test test/app.test.mjs」）、S2 2 条、S3 4 条、S4 3 条（含「AC-1 有 citation：src/app.js:1 anchor「value」，退出码 0」），四关 snapshot 仍同为 `1302c3296854…`——快照回答「按哪份代码」，checks 回答「凭什么」，两件事现在分开记。把 anchor 写成 `NOPE-ANCHOR` 再走 fast 档：S4 交件 `decision: 'needs-revision'`、`autoPassed` 只到 S3、`artifactDefects.details[0].code: 'citation-mismatch'`——判据做坏时这一关根本走不到自动放行。
+## 0.3.37
+
+- 点名了不存在的节就报错，不再静默升级成整份打回（R18）。`decideDoc` 的 revise 分支把「用户点名的节」当成建议——`options.revisionTargets.filter((key) => RESTATEMENT_SECTIONS.includes(key))` 把认不出的值直接丢掉，丢空之后又写成 `null`，而 `null` 的既有语义是「整份打回」。于是 `['bogus']` 这样一次拼错，会让三节全部被打回：用户以为只否掉一节，Agent 收到的唤醒消息却是整份重写，事件里也只留下「整份打回」，事后无法查证他到底点了哪一节——范围被悄悄放宽，用户还得再核一遍。
+  - `lib/decisions.js` 新增私有 `revisionTargetsOf(value)`，在 `commitGateDecision` 之前校验：非数组仍返回 `[]`（不带节名 = 整份，R7 的约定不改）；逐项 trim，空串跳过，不在三节之内的收进 unknown，非空即抛 `code: 'revision-target-unknown'`，文案列出 doing（这次要做什么） / not_doing（明确不做什么） / done_when（怎么算做完）与收到的值。`lib/routes.js` 的注释写明非法节名以该 code 由错误映射回 409；路由层仍不复制节名白名单，只透传。
+  - **为什么不选「容忍 + 记 revisionTargetsIgnored」**：那条路要永久加一个 view 字段、一处门禁文案、一套测试，只服务一次手滑；而且它把「你以为驳回一节、其实驳回三节」从「当场被拒」降级成「事后读到一句解释」。判据 ④ 要的是让门禁更容易被核对，不是更容易被点过。
+  - **没有做**：不改 `revisionTargets` 存 `null` 表示「整份」的约定（R7）；不改客户端「按节提意见」入口（它只发三个合法 key，非法值只可能来自手打脚本或 Agent）。
+  - 测试：新增 `test/r18-sections.test.mjs` 5 例；`host` 原「编的节名被丢掉」用例改成先验 409 + 无 `doc.revised` 事件，再验合法分节驳回照旧。全量 41 套 PASS。实测：只给 doing → `needs-revision` 并点名缺两节；`revisionTargets: ['done_when']` → 200、`view.doc.revisionTargets` 为 `['done_when']`、stage 仍 S1（只打回一节，不回退）；`['bogus']` → 409、文案「「修改需求」只能点名这几节：doing（这次要做什么） / not_doing（明确不做什么） / done_when（怎么算做完）。收到的是 bogus。这一节不存在——按整份打回会变成你没有点过的决定，所以这次没有生效。」，状态一个字节没动。
+## 0.3.36
+
+- 缺陷记录只用一个口径说产物种类，阶段交给 stage（R17）。`view.artifactDefects` 的 `kind` 装的是门禁种类（`submitGate` 第 2 参传入，S3/S4 恒为 `'gate'`），而界面与摘要要读的是产物种类（`submission.kind`，`'review'` | `'test'` | `'dev-summary'`）。同一个字段名回答两个问题，判定只能写成 `kind === 'test' || stage === 'S4'`——一处按种类、一处按阶段，两边迟早分叉；S2 的开发交付还会被念成「请评审补证据后重提」，而那个位置根本没有这个按钮。
+  - `lib/decisions.js` 删掉私有 `revisionButtonText(submission)`，新增导出 `revisionActionText(kind)` 一张三值表：`test` →「请补齐测试证据后重提」、`dev-summary` →「补齐开发交付后重新交件」、其余 →「请评审补证据后重提」。`submitGate` 第 5 参改传 `submission?.kind ?? kind`，`recordArtifactBlocked` 注释写明 `kind` 只装产物种类、阶段看 `stage`。
+  - `lib/index.js` 的 Agent 摘要、`lib/routes.js` 的 `revisionWakeText` 按钮名都取自 kind（补完调哪个工具仍按 stage）；`lib/client.js` 的 `revisionButtonLabel` 拆出本地 `revisionActionText(kind)` 副本，不再用 stage 兜底。
+  - **按纯 kind、不兜底**：曾评估「kind 认得就用、认不得回落 stage」，但老记录的 kind 恒为 `'gate'`（非空），所谓「优先 + 兜底」的兜底是死代码；回落分支只会掩盖写侧传错。代价是升级瞬间正卡着的那条 S4 旧记录会念错一次（下次交件重写即自愈），已记在台账。
+  - **没有做**：不改 `revisionResult` 的默认参数签名；不动 `lib/routes.js` 只对 S2 投影 `reviewDefects` 的另一处字段（那是 S2 评审退回的问题清单，与 artifactDefects 不同字段）；`recordGateRejected` 里的 `kind: 'gate'` 语义本来就对（那是门禁被拒的账），不改。
+  - 测试：新增 `test/r17-kind.test.mjs` 5 例（S2/S3/S4 三次真被拦 + kind 不再是 `'gate'` + 一张表三值）。全量 40 套 PASS。实测：S4 交件被拦后 `artifactDefects.kind` 已是 `'test'`、`actions.requestRevision.allowed: true`、无 `passReview`；S3 被拦时 `kind: 'review'`、S2 被拦时 `kind: 'dev-summary'` 由新增用例覆盖。
+## 0.3.35
+
+- 引用对不上与退出码矛盾走同一严重度，假引用在交件那一刻就被退回（R16）。同一个 S4 交件里两种「证据不成立」被分到两条严重度上：`exitCode: 1` 却标 `status: 'pass'` 走 `evidenceGapOf` 判成 `evidence-incomplete`，进 `artifactDefects`，交件当场 `needs-revision` 退回；而 citations 的 anchor 对不上只在同一条证据链里被记成 AC 未覆盖的 reason，交件照样 `submitted`、门禁照开。两件事摆在同一张验收账本上，用户读到的结论是「一条退回、一条通过」，于是把假引用当成「问题不大」。实际上引用对不上等于这条证据根本不存在，和「说通过但实际失败」是同一性质；放行的代价是用户在 S4 之后才发现要重跑一整轮。
+  - `lib/acceptance.js` 新增 `citationDefectOf(entry, runtime)`：按 `runtime.evidenceSources` 预读到的文件内容核 citations——条数超 `CITATION_LIMIT`、`citationProblem` 非空、`citationInScope` 为假，分别产出 `citation-limit` / `citation-mismatch` / `citation-outside-scope` 三种码并带 ac / file / line / anchor 定位；没有预读内容时返回 `null`，不做无依据的判定。`evidenceGapOf` 改为返回结构化对象 `{ code, ac, reason, file?, line?, anchor? }`，两种毛病走同一个返回形状。
+  - `lib/flow.js` 新增 `runtimeOf(flow, extraAcceptance)`，把交件期的 `runtime.evidenceSources` 扩成「已提交证据 + 本次提交的 citations」；`artifactSignals` 内部产出 `details` 数组，`artifactDefects` 改成 `details.map(message)`，新增导出 `artifactDefectDetails`。`lib/decisions.js` 的 `recordArtifactBlocked` / `revisionResult` 透传 details，被拦下的产物多记一份按 message 对齐的 details。`lib/index.js` 四处交件点（S3 手工 / S4 手工 / S3 子代理 / S4 子代理）统一传 `runtimeOf(flow, records)`，`view.artifactDefects` 投影加 details。`lib/client.js` 新增 `revisionSpotText`，每条退回理由后面追加「定位：AC-1 · src/app.js:1 · anchor「X」」。
+  - **没有做**：不改 `ANCHOR_WINDOW = 3` 与 `CITATION_LIMIT = 20`（窗口容差本来就合理）；不动缺陷记录的 kind 语义（留给 R17）；不放宽签收侧——S4 通过仍要证据站得住。
+  - 测试：新增 `test/r16-citation.test.mjs` 6 例。全量 40 套 PASS。
+  - 实测：C4 三行（`exitCode=1` 却 pass / anchor 不存在 / 无 citations）全部 `decision: 'needs-revision'`，`artifactDefects` 都是 items=1，details 码依次 `evidence-incomplete` / `citation-mismatch` / `evidence-incomplete`；anchor 那行的 revisions[0] 是「AC-1 证据引用对不上：src/app.js 第 1–2 行里找不到 anchor「NOPE-ANCHOR」」，三行的 AC-1 status 都是 uncovered。
+## 0.3.34
+
+- 缺凭据的报错点名缺什么，不再让调用方去刷新一份没变的视图（R15）。四种缺失被压成两句没有信息量的话——暂停不带 expected 报「流程状态已变化。请查看当前工作台后重试。」（状态根本没变，缺的是凭据）、切档不带 expected 报「流程、档位或交件已变化，请刷新后重新确认切换档位」、接受缺口缺 testId 报「测试报告已更新或缺少报告 ID」、缺 gateId 报「请刷新工作台后重新点确认结束流程」。调用方（尤其是工作台之外的客户端）只能靠猜：是重放旧凭据，还是漏带了字段；文案把它们说成同一件事，还可能把人送回去刷新一份没变的视图。
+  - `lib/flow.js` 新增 `credentialDiff(expected, target)` 返回 `{ kind: 'missing' | 'mismatch' | null, fields, changed }`，字段清单由 `Object.keys(target)` 算出而不手写；新增 `credentialProblem(expected, target, label)`——缺字段说「这一项没有带：需要在请求里给出 …（从当前工作台视图里原样取那一份，不要自己拼）」，对不上说「哪一项变了，说明这份确认是在状态改变之前拿到的」。新增 `gapTicketProblem(payload, { gateId, testId, gaps })` 逐项判断，`gapTicketMatches` 改为它的空串判定；`gateValidation` 的 testId 分支拆成「没有带测试报告 ID」与「报告已更新：你确认时那份是 X、当前是 Y」。
+  - `lib/routes.js` 的暂停 / 恢复分支拆成四支：没有流程 / 已结项 / 重复暂停 / 没有可恢复状态，最后一支才用 `credentialProblem` 校验 `pauseTarget(flow)`；doc 与 gate 确认同样改用 `credentialProblem(payload?.expected, actionTarget(flow))`。`lib/decisions.js` 的 `gapSignatureSource` 先判 `options.gateId == null` 再核对票——不先判漏带就会误报「门禁已经换过一轮」；`changePreset` 的 expected 校验拆成「没有带」与「哪几项变了」。
+  - **没有做**：不动凭据有效期与绑定关系（绑定当前门禁 + 当前报告 + 当前缺口清单这一层是对的），这一单只改怎么说话。
+  - 测试：`test/host.test.mjs`、`test/integration.test.mjs` 按新文案逐条改。全量 38 套 PASS。
+  - 实测：B29 只缺 gateId → 409「接受缺口需要工作台签发的确认凭据。这次确认没有带门禁号（gateId）：请把工作台视图里这一场的门禁号原样带上再确认。」，三件套齐全 → 200、`finished: true`、`closureKind: accepted_with_gaps`、AC-1 仍 uncovered；D5 不带凭据暂停 → 409「expected 这次没有带：需要在请求里给出 flowId、stage、revision、pauseRevision（从当前工作台视图里原样取那一份，不要自己拼）。」；C12 不带 expected 切档 → 409 点名 `flowId、stage、round、preset、marker`。三处都不再出现「已变化 / 请刷新工作台」。
+## 0.3.33
+
+- 暂停只有用户能解除，Agent 手里那条恢复通道改成只解释不生效（R14）。暂停是用户踩刹车，但松开刹车的通道对两边不对称——用户在门禁上点暂停 / 恢复都要带 expected（不带就 409），Agent 调 `flowgate_resume({})` 却直接 200 且不带任何凭据；暂停中的拒绝文案还明写「请先调用 `flowgate_resume` 恢复」，等于拒绝之后再递给它一把钥匙。`flowgate_status` 的 `resumeAction: 'flowgate_resume'` 与 summary 里的「恢复动作：」行是同一件事的两处投影，都在教 Agent 自己松闸。
+  - `lib/index.js`：`pauseControlTool.execute` 在 `pause === false` 时直接抛错并说明「恢复只能由用户在工作台门禁上点「恢复」」；恢复工具的 description 改成「不会恢复流程：暂停只能由用户在工作台门禁上点「恢复」解除，Agent 不能自己松开刹车」；`setPaused` 两处与 `pauseAfterStorageFailure` 一处的文案改口径；`statusTool` 删掉 `resumeAction` 投影与 summary 里的「恢复动作」行。`lib/guard.js` 的 `FLOW_PAUSED_MESSAGE` 与 `pausedNote` 不再指向 resume 工具。
+  - **没有采用「只在 pause === true 时注册工具」**：那样 Agent 侧根本看不到这条边界，也没法在被拦时得到一句解释；保留工具但一律拒绝，既不改守卫白名单与契约基线，又让 Agent 一眼看到「这条路不通，用 `flowgate_ask` 说清你在等什么」。
+  - 同步：`docs/development.md` 工具表、`test/fixtures/contract-baseline.json` 的 `descriptionHead`。
+  - 测试：暂停用例改为「用户经动作路由带 expected 恢复」，并新增「Agent 调 resume 必失败且不改状态」断言；gatemode / host 三处存储失败恢复改走 HTTP；guard 文案断言放宽为「点恢复」。全量 38 套 PASS。
+  - 实测：D5 暂停后 `view.pause = { pausedAt, resumeHint: '回来看门禁', pauseReason: 'user' }`；Agent 调 `flowgate_resume({})` → `refused: true`，错误原文「恢复只能由用户在工作台门禁上点「恢复」：暂停是用户踩的刹车，Agent 不能自己松开。…需要用户恢复时，用 `flowgate_ask` 说清你在等什么。」且 `pauseKept: true`（状态没被改动）；用户带 expected 恢复 → 200、`view.pause = null`、随后写 scope 内文件 allowed。C8 三处拒绝文案分别落在「越界主因 / 未获授权主因 / 暂停」上，暂停那句已改为「流程恢复要等用户在门禁上点「恢复」」。
+## 0.3.32
+
+- 文件补录补齐 by 与 AC 举证，和命令补录同一套纪律（R13）。`supplementScopeEntries` 的 `lastSupplement` 只有 `{ files, commands }`——补录是「扩大 Agent 能改的范围」的路，却答不出谁批准、什么时候、凭什么；动作层 `supplement-scope` 也只认 sessionId，不带任何身份字段就 200。待补文件条目的七个字段里没有拒绝原因，用户看不出该补还是该改。
+  - `lib/acceptance.js` 新增 `sameScopeTarget` / `fileAttestationOf`：按 AC 的 `verification.procedure` 里的变更动词与路径，由系统算出哪个文件被哪条 AC 作证——**不采信申请方自报**。
+  - `lib/decisions.js`：`supplementScopeEntries(service, flow, sessionId, wanted, by, declared)` 加身份与举证两个参数，新增 `requireAgentAttestation`，`lastSupplement` 扩成 `{ files, commands: [], by, at, acceptance }`。`lib/routes.js` 按 `sessionHeaderOf` 的 `origin` / `delegationDepth` 推出 by，**不读 payload**；补录申请可由子会话提出，其余动作仍只认流程所属会话。`lib/guard.js` 的 `rememberDeniedFile` 补 `reason`。`lib/client.js` 的 `supplementSourceText` 显示来源与作证 AC，待补条目显示 reason。
+  - 测试：`test/integration.test.mjs` 新增 1 例，旧断言改逐字段。全量 38 套 PASS（integration 52 项）。
+  - 实测：D6 补录后 `lastSupplement = { files: ['src/other.js'], commands: [], by: 'user', at: '2026-12-06T06:29:39.950Z', acceptance: [] }`；D3 待补条目含 `reason: '目标路径不在冻结 scope 的 files_expected_to_change 里：src/other.js'`；D6A 子会话不带 AC → 409「你点名的是 （一条都没有），但它们的验证步骤里都没有这个文件；能作证的是 AC-2」、点错 AC-1 → 409 同样点名、点名 AC-2 → 200 且 `by: 'agent'`、`acceptance: [{ file: 'src/other.js', acs: ['AC-2'] }]`；两次被拒后 `scope.files` 与 `lastSupplement` 均未变（拒绝不是部分补录）；主会话手打不在队列的路径仍 409「没有「顺手加一条」的旁路」。
+## 0.3.31
+
+- 门禁动作按阶段裁剪，按钮位只放此刻能做的决策（R12）。`workspaceActionsOf` 无条件返回同一批七个键，缺件文案固定用 S3 那句，`canRevise` 只看 `reviewDefects`——于是 S1 能读到「通过评审」、S2 能读到「接受风险」、S4 有测试缺陷时 `requestRevision` 仍是 false。按钮位的键数不等于决策数量，等于「曾经有过多少种决策」；用户与 Agent 都得先学会「哪几个此刻不算数」才敢点，点错了还得靠 409 兜。
+  - `lib/routes.js` 按 `flow.stage` 组装：S1 给 `docApprove` / `docRevise` + 档位 + 暂停；S2 给 `passDev` + 档位 + 暂停；S3 保留 `passReview` / `acceptAdvisories` / `acceptRisk` / `requestRevision` + 档位 + 暂停；S4 给 `passTest` / `requestRevision` + 档位 + 暂停；结束态给空对象。缺件文案按阶段分开（`missingArtifactReason`）。`canRevise` 改取「未结项缺陷」——S4 的测试缺陷也写在 `flow.reviewDefects` 里，按阶段放宽即可，不必另造字段。
+  - `lib/client.js` 的 `docApprove` / `docRevise` / `passDev` / `passTest` 一律读 `allowed` 并兜底 `=== false`：视图里没有这个键就是不能点，不猜。
+  - **没有做**：不改按钮文案；不动 R9 定下的「出口只有一个推进按钮」；不动 `lib/flow.js` 的 `gateValidation`（服务端仍按阶段拒，客户端只是不再摆出点不动的按钮）。
+  - 测试：新增 `test/stage-actions.test.mjs` 9 例，逐阶段断言键集合。全量 38 套 PASS。
+  - 实测：C11 的 S1 `view.actions` 只剩 `docApprove` / `docRevise` / `preset` / `upgrade` / `pauseControl`，`docApprove.allowed: false` 理由「当前没有待确认的需求文档。」；S2 只剩 `passDev`（「当前没有可确认的开发交付：门禁还没开。」），发 `requestRevision` 得 409「当前没有被拦下的产物，不需要请求重提。」；S4 被拦后 `requestRevision.allowed: true`、键集合里没有 `passReview`；结项后 `actions` 为 `{}`（n:0）、`stage: null`、`finished: true`。
+## 0.3.30
+
+- 需求复述拆成三节，可以只驳回一节（R7）。复述原来是一段散文，用户在门禁上只有「批准」与「整份打回」两个动作。一段散文写三件事——要做什么、不做什么、怎么算做完——用户不同意其中一件，只能把三件一起退回去，Agent 也不知道该改哪一件，下一轮改错地方的概率与整份重写差不多。
+  - `lib/requirements.js` 定下三节 `RESTATEMENT_SECTIONS = ['doing', 'not_doing', 'done_when']`，其中 `not_doing` 与 `done_when` 必填（`RESTATEMENT_REQUIRED_SECTIONS`）。缺了在交件期回 `needs-revision` 并说缺哪节，不落盘也不开门禁。
+  - `lib/decisions.js` 的 `decideDoc` 接受 `revisionTargets`，落进 `flow.doc.revisionTargets` 与 `doc.revised` 事件的 targets，唤醒文案点名那一节。界面按节渲染，每节一个「这一段不同意」。
+  - **保留 `restatement` 字符串**给报告导出与旧调用方；三节是新的权威形状，字符串是它的渲染结果。
+  - 测试：`test/requirements.test.mjs` 与 `test/host.test.mjs` 的 C7 段。全量 38 套 PASS。
+  - 实测：缺节被逐条点名；`revisionTargets: ['done_when']` 只打回那一节，stage 仍停在 S1（不回退）。
+## 0.3.29
+
+- 命令补录只有一个入口，Agent 主动申请也要走同一条路（R6）。补录原来有两条路：用户在工作台的待补提醒里勾选，和 `supplementScopeEntries` 收一份手打的 files + commands。后一条绕过了「补清单只能从门禁上的待补提醒进入」这条自我约束——Agent 想改什么，自己写一条进去就行；队列空着的时候报错文案又写着「只能从门禁上的待补提醒进入」，与代码里的实际能力不符。
+  - 承认 Agent 可以主动申请补录：工具描述写清边界（只能针对真的被拒过一次的命令）与后果（解冻 scope、退回 S1 重新批准、界面标成「Agent 申请」）。队列空的报错改成说真边界。
+  - 补录申请单记 `by`，界面按来源分档说话：有 Agent 申请时说「清单里新加了 N 条」，逐条标「你补的」/「Agent 申请」。
+  - `docs/principles.md`：第三条推论的现状段按 R11 落地改写，补一段说明 Agent 申请补录为什么不算旁路——它不是绕过门禁，而是**多一道必须由用户重新批准的门**（解冻 + 退回 S1）。
+  - 测试：host 三处 by 断言、client 两条分档用例。全量 38 套 PASS。
+  - 实测：B8 的 `pendingCommands` 带 `supplementEntry` / `canSupplement`；`reopenScopeForCommands` 可用并退回 S1。
+## 0.3.28
+
+- S4 证据链三段校验归位，交件期与签收侧不再各算一遍（R4）。交件期只把「这条证据缺什么」拼进一条消息就 `return`，报告留在盘上却没有标记；签收侧只能自己重算一遍——两边一旦分叉，就会出现「交件说被拦了、账本却说未覆盖」。更硬的一处是退出码：`exitCode: 1` 却标 `status: 'pass'` 的报告自己跟自己打架，签收侧把它降级成未覆盖，「通过」被悄悄改成「未覆盖」，交件的人根本不知道自己写错了。
+  - `lib/acceptance.js` 抽出 `evidenceMethodsOf(flow)`（每条 AC 声明了哪种核验方式，判「证据够不够」要先知道该要哪些字段）与 `evidenceGapOf(methods, entry)`（一条证据自己站不站得住，返回原因或 null）；退出码非 0 却标 pass 当场返回「要么把它改成未通过并写明失败原文，要么把命令跑通、拿新的退出码重新提交」。`testEvidenceRevisions` 改为调它。
+  - 新增 `annotateEvidenceRejections(flow, records)`：把「这条证据自己站不住」写进条目本身（`rejection: { code: 'evidence-incomplete', reason }`），随报告一起落盘。签收侧（`artifactSignals`）读标记、账本（`acceptanceLedger`）直接采用 `rejection.reason` 当理由——于是「交件被拦下的那几条」和「账本上显示的那几条」是同一份判据的同一个结论。
+  - 测试：`test/host.test.mjs` 42 行、`test/client.test.mjs` 10 行、`test/subagents.test.mjs` 20 行。全量 38 套 PASS。
+  - 实测：C4 里退出码矛盾与缺 citations 都当场退回；假 anchor 当时只记账，这一条由 R16 补齐（0.3.35）。
+## 0.3.27
+
+- 子代理归属不靠调用方自报（R8）。归属原来有两份答案：守卫走 `flowForSession`（认祖先链），12 处 `flowgate_*` 工具入口走 `service.require(sessionId)`（只认本会话登记的流程）。于是同一个子会话越界写被 denied，紧接着 `flowgate_status` 却回 `active: false`——同一个身份两个结论，Agent 会以为「我没有流程」而去重新 `flowgate_start`。更根本的一条在归属判据：header 的 `origin` / `parentSession` / `delegationDepth` 缺任何一项就被当成「没有父流程」，而「没有父流程」的语义是完全自由——「少填一项」于是成了拿到全部权限的路径，比越界写省事，账本上还什么都看不出来。
+  - 新增 `flowForExec`（登记表优先、父链兜底）、`parentLinkOf`、`requireOwnSession`、`requireFlowFor`、`attributionProblemOf`；12 处工具入口统一换成 `requireFlowFor`；子会话调 `flowgate_status` 返回父流程视图并附 `viaParent`；启动 / 放弃 / 暂停拒绝子代理代办。
+  - **判据只认 header 迹象，不按目录判归属**（G07）：同一个仓库里跑两个流程是允许的，按 cwd 归属会把并行的两条流程搅在一起。
+  - 测试：`test/subagents.test.mjs` 全量扩写。全量 38 套 PASS。
+  - 实测：C10 子会话（`origin: 'subagent'` + `parentSession`）越界写仍被拒，`flowgate_status` 回的是父流程。
+## 0.3.26
+
+- 文件越界要留下可核对的东西（R11）。命令被拒会进待补队列，用户下次到门禁逐条勾选；文件被拒只返回一段文案，一个字节都不留——用户得自己记得 Agent 想改哪个路径，再手打进补录输入框，写错一个字就是补了一条不存在的路径，系统还不会拦他。更根本的一条：`supplementScopeEntries` 收手打的 files + commands，绕过了「补清单只能从门禁上的待补提醒进入」这条自我约束。
+  - `lib/guard.js` 新增 `rememberDeniedFile`：越界写按归一化路径入队 `scopeCycle.pendingFiles`，含阶段、轮次与执行目录；同一路径只一条；用户说过「不补」的不再入队；清单满、写盘失败、根外路径各有说真话的文案（根外路径补不进 scope，不入队，只说明该核对 cwd）。
+  - `lib/decisions.js` 的 `supplementScopeEntries` 只认队列，`resolveChosenFiles` 拒绝手打路径；新增 `declineScopeFiles` 记下「不补」。`lib/routes.js` 的 `supplement-scope` 只收 files，新增 `decline-scope-files`。
+  - `lib/client.js` 的补录卡改成逐条勾选待补文件，删掉手打输入框；待补清单为空时整卡不渲染。`lib/scope.js` / `lib/flow.js` / `lib/index.js` / `lib/events.js` 补队列字段、冷恢复、视图投影与 `scope.file_gap_decided` 事件。
+  - 测试：guard 30 项、client 315 项、integration 50 项（C3 改成真越界写触发入队，并补「不补」段）。全量 38 套 PASS。
+  - 实测：C2 / B28 / D3 的越界文案给出目标 / 根目录 / scope 清单三段对照，待补队列可用。条目缺 reason 这一处由 R13 补上（0.3.32）。
+## 0.3.25
+
+- 暂停时先说清是哪一条被拒（R5）。暂停是附加状态，不是被拒的根因——越界、未批命令、阶段闸门在暂停之前就已经成立，恢复流程之后它们照样拦。但 `scopeDenial` 与 `shellDenialResult` 都先判暂停：Agent 撞上的是「流程已暂停，请先调用 `flowgate_resume` 恢复」。用户照着恢复，再被同一条拒一次，中间那一轮白跑；更糟的是它把「暂停」说成了原因，而真正的原因（这条路径不在冻结 scope 里）一直没说。
+  - `lib/guard.js` 新增 `pausedNote(flow)`：暂停只作末尾补充，并且明说「恢复之后这个操作仍然会被拒绝——暂停不是它被拒的原因，先解决上面那一条」。`scopeDenial` 改成先判越界再判暂停，越界成立时返回 `denial + '\n' + pausedNote(flow)`；目标都在 scope 里时才只回暂停那一句，不掺别的。
+  - `shellDenialResult` 把暂停判定移到「授权成立」之后：只读命令在暂停时照旧放行，只有变更性命令被暂停挡住；未获授权那条路的文案末尾追加 `pausedNote`。
+  - 顺带修掉一处把用户挡住的话：`scopeDenialText` 原来写「请由用户在 S2 工作台点击「补录范围」」，而按钮叫「补录 scope」——用户拿着提示去工作台找不到。改成点名真按钮，并把两条路的代价写明：「补录 scope」留在 S2、不重走文档评审；「回到需求分析调整 scope」会清掉现有文档、重新冻结一次。
+  - `lib/decisions.js` 的同一句文案同步改成「补录 scope」。测试：`test/guard.test.mjs` 55 行。全量 38 套 PASS。
+  - 实测：C8 / D1 暂停中越界写仍给完整越界原因；未批命令仍给「未获授权」主因，暂停只作末尾补充。
+## 0.3.24
+
+- 冻结凭据写一半失败要留下可读现场（R10）。`commitFrozenScope` 先写盘上的 `scope.json`、再提交流程状态。状态写不进去时它把 `scope.json` 恢复成 `previousScope`；恢复也失败时抛 `AggregateError`——那个错误没有 `code`，而 `pauseAfterStorageFailure` 第一行就按 code 判定，于是 R2 刚接好的「写盘失败即暂停」恰好在最需要它的那条路上不生效，流程带着「盘上一份没生效的凭据 + 内存里没冻结」继续跑。盘上那份还会被 `settleReopenedWard` 与下一次冻结当成「上一版批过什么」归档，账本记下一件没发生的事。同一段还有一处反向误报：`previousScope` 读不出来（非 ENOENT）会被外层 catch 包成「scope.json 无法写入」，把「读坏了」说成「写不进」。
+  - 读盘与写盘拆成两段。读失败单独报「scope.json 读不出来，这次冻结没有开始（盘上那份一个字节都没动）」，不再被包成写入失败。
+  - 新增 `rollbackScopeFile`：先写回原内容，写不回去就删掉那份没生效的凭据，两条都失败才报错。盘上干净了，下一次冻结与 `settleReopenedWard` 就不会把它当上一版。
+  - 新增 `frozenScopeRestoreError`：挂 `code: 'storage-failed'` / `what: '冻结 scope 凭据'`，交给既有暂停路径；文案分三段说清哪一步没存上、盘上那份收不回去、下一步做什么。
+  - 测试：`test/ward.test.mjs` 28/28（含 4 条回滚用例）、`test/gatemode.test.mjs` 29 项（含 2 条真链路：坏 JSON 报读不出来且原文件字节不变；状态写盘失败后盘上凭据被收回、重试成功才留下凭据且归档里没有 supplement / reapproved）。全量 38 套 PASS。
+  - 实测：这一轮没有制造磁盘写失败，未复测——施工单第 5 节如实记为未覆盖，由上面两条真链路用例承担。
+## 0.3.23
+
+- auto 档交件当场判定，放行失败即暂停（R2）。`fast` 档的判据与 `manual` 档是同一份，但交件时的行为不一致：`submitGate` 在 auto 档下登记完门禁就等——用户看到的是「交件成功」，真正的判定要等他下一次刷新，而 auto 档的语义本来是「系统当场判」。放行之后还有一处假成功：`decideDoc` 的幂等分支可能回一句「已放行」而阶段没动。
+  - `submitGate` 在 auto 档下登记完门禁立刻判定：没有阻塞项当场放行（`decision` 是 `approve` / `pass`、`autoPassed: true`、`next` 是新阶段），有阻塞项当场返回 `halt` 与 `blockers`。交件文案不再在 auto 档说「用户现在就能点按钮」，`doc.interrupted` 也不再在自动交件之后误报「等待已中断」。
+  - 放行后**强制取回执**，取不到就抛——挡住上面那种「回一句放行、阶段没动」的假成功。`commitGateDecision` 改走 `commitStrict`，写盘失败带 `storage-failed`，交给既有的暂停路径：状态没写进库就暂停流程并说明原因，不带着「内存过了、盘上没过」的状态继续往下跑。
+  - `flowgate_doc` 的 `output.schema` 补 `next`（原先没有，auto 放行会报 `value.next is not allowed`），四份交件 schema 补 `autoPassed` / `blockers`，contract 基线重新生成。
+  - 测试：`test/gatemode.test.mjs` 扩写。全量 38 套 PASS。
+  - 实测：C6 / D8 四关全部 `autoPassed: true`，交件即返回 `decision`，无需 `flowgate_wait`。
+## 0.3.22
+
+- 门禁按钮只留决策，不留状态排列（R9）。S3 出口对同一个位置、同一个后果（都进 S4）给了三个近义文案——「带风险进入测试」/「接受 N 条建议并进入测试」/「通过评审，进入测试」。用户要先学会系统的记账规则才敢点，挑错也不报错，账本静默改掉。S1 的「跳过评审，直接开发」是另一个方向的同一种病：后果与批准完全相同（照样体检、照样冻结 scope、照样进 S2），只让快照少一句「这个范围被人看过」，等于替用户删证据。
+  - `lib/client.js`：`reviewExitOf` → `continueDecisionOf`，三种记账合成一个推进按钮；新增 `continueConsequence`，在 S1 / S3 / S4 五处常驻一行「这次继续意味着」；删 S1 的 skip 入口与 `pendingDecision`；S3 / S4 的重提块收进「退回开发修复」；S4 的「结束流程（需确认）」统一成「结束流程」，缺口仍靠点下去先摊开清单；快捷栏同步删 `doc-skip` / `gate-skip`。
+  - `lib/decisions.js` 的 `WAKE_DECISIONS.doc` 收成 `approve` / `revise`，`decideDoc` 的 `skipped` 钉成 false（字段与老快照读取保留）。`lib/routes.js` 的 doc 白名单收成 `approve` / `revise`，`docWakeText` 去掉跳过分支。
+  - 测试：client 17 处、host 的 AC-2 整段重写（skip 被拒 + 改走批准后 S1 记 passed、`skippedCount` 为 0、`scope_frozen_without_doc_approval` 为 false）。全量 38 套 PASS。`localStorage` 键 v4 → v5（旧键里存着已删按钮的折叠状态）。
+  - 实测：C11 里 doc 的 skip 已被拒——「decision 必须是 approve / revise」。按钮位的键数当时仍是 7，这一条由 R12 收掉（0.3.31）。
+## 0.3.21
+
+- 自动放行被拦不再说成「等待中断」（R3）。`interrupted` 的判据只有两条：这一关请求过门禁、此刻没有等待器。auto 档遇阻塞项时 `awaitGate` 是主动不挂起——请求登记了，等待器从来没有。于是「系统主动没挂」与「有人接过又走了」在判据眼里完全同形，界面照着后者说话：A13 里 `doc.interrupted = true`，界面渲染「上次的门禁等待已中断，刷新后可重新点」，而那一刻 HTTP `act(doc, { approve })` 仍是 200、直接进 S2。用户被劝去刷新，刷完发现门禁本来就开着。
+  - `lib/flow.js` 新增 `autoBlockedOf(flow)`，实现即 `gateDiagnosticOf(flow, flow.gateBlockers)`，与阶段、轮次对齐。**刻意不重读 `flow.gateMode`**——用户随时可切，切回 manual 后清单还在，按它判断会让界面改口。
+  - `lib/index.js` 的 `doc.interrupted` 与 `gate.interrupted` 各加 `&& !autoBlocked`，`viewOf` 顶层新增 `autoBlocked`（与 `gateBlockers` 同一对象），`statusTool` 改读 `autoBlockedOf`——Agent 与界面同源。`lib/client.js` 新增 `AutoBlockedNote`，`GateModeToggle` / `DocCard` / `gateBlockedReason` / 门禁页脚四处统一读 `view.autoBlocked`。
+  - **真中断不动**：auto 档根本不走 `gates.wait`，不可能出现 timeout / superseded / aborted；manual 档下 `gateBlockers` 从不被写，`autoBlockedOf` 恒 null，判据与今天完全一致。
+  - 测试：`test/gatemode.test.mjs` 新增 2 条（阻塞不算中断，且 `autoBlocked.items` 与 wait 返回的 blockers 逐条相等、阻塞态下仍能批准进 S2；手动取消仍报中断），gatemode 27 项全通过。全量 38 套 PASS。
+  - 实测：C5 / D7 角度声明 `coverage: 'uncovered'` 却判 pass → `needs-revision`；退出码矛盾同样被拦。
+## 0.3.20
+
+- 结束之后状态跟着结束（R1）。结束态只释放了守卫，没释放状态：`view()` 与 `viewOf()` 把 `active` 写死 true，那个字段真实含义只是「本会话有流程对象」，于是 A4 走完仍 `active: true`，A5 放弃后 `active: true` 与 `stage: 'S2'`、`finished: true` 三个字段互相打架。Agent 读到 `active: true` 会以为自己还有一条流程在跑，用户在工作台上看到的是「还在 S2」。
+  - `view()` / `viewOf()` / `status` 的 `active` 一律由 `isLive(flow)` 计算。结束后 `view.stage` 输出 `null`，真实阶段留在新增的 `endedStage`；导出报告按 `endedStage ?? stage` 取，别拿 `null` 去撞 routes 的阶段校验。`status` 的 stage 输出 `'-'`，`stageLabel` 区分「已放弃 / 已超时 / 已结束」。
+  - `lib/client.js`：空流程分支区分结束态，阶段条与阶段说明取 `endedStage`。
+  - 测试：新增 `test/r1-terminal.test.mjs`（通过 / 放弃 / 超时 / 重开四条真跑链路），接入 `scripts/run-tests.mjs`；host / integration 五处旧断言按新语义改并写明原因。全量 38 套 PASS。
+  - 实测：C1 / C2 结项与放弃后 `view.stage` 为 `null`、`finished: true`、`flowgate_status` 读 `active: false`、`stage: '-'`。
 ## 0.3.19
 
 - 冷恢复也能看见重叠目录的活流程（W2b-3）。0.3.16 把库搬成整机一个，为的是让「这片目录上有没有别人在跑」有个确定的地方可问；但两道闸（启动闸与提示条）问的仍是 `this.flows`——宿主重启后内存是空的，父目录那条流程只要还没被 `hydrate` 进内存，子目录就能照常启动，反方向同理。这一版把这道缝补上：不再沿祖先链逐层扫目录，而是按 `live=1` 问一次库。
