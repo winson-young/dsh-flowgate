@@ -20,7 +20,6 @@
 | T2 | 流程状态写盘、结项证据归档写盘的失败路径 | 只有工作区配置的 EACCES 注入 | 高 |
 | T3 | 宿主进程重启后的状态恢复 | 只有「放弃后重开一条新流程」 | 高 |
 | T4 | Agent 交件与用户点按钮同时发生 | 只有子代理、追问与 Hub 修订的并发 | 中 |
-| T5 | `run_code` 里 Node IO 写法被拒 | 只有合法转发与非法语法形态 | 中 |
 
 ## T1 没有真实 DOM 下的组件测试
 
@@ -90,24 +89,6 @@
 **真要补。** 在 host.test.mjs 里让两个请求同时进入，断言其中一个拿到明确的拒绝，而不是静默覆盖。
 如果现在做不到「拒绝」，那说明这条缺口比预想的大——需要先有版本号才能补测试，
 那就先记在这里，不要写一条假绿的用例。
-
-## T5 `run_code` 里 Node IO 写法被拒
-
-**现在有什么。** [lib/guard.js](../lib/guard.js#L1043) 的 `FORWARDING_ONLY` 常量写明
-只允许 `await tools.<工具名>(<严格 JSON 对象>)` 或 `Promise.all` 形式。
-`test/guard.test.mjs` 的「主流程和只读子代理共用受限转发语法」覆盖 8 条合法/非法形态，
-「G66：解析失败时念出位置、那一行原文与改法」覆盖 10 个诊断码
-（`newline-in-string`、`single-quote-key`、`unquoted-key`、`template-literal`、
-`not-a-forwarding-statement`、`return-not-await`、`args-not-object`、`forwarding-run-code`、
-`missing-tools-prefix`、`trailing-code`）。
-
-**缺什么。** 没有任何一条断言 `import('node:fs')`、`require('fs')`、`writeFileSync`、
-`child_process` 这类写法被拒。它们现在确实被拒——因为整条语句不是合法的转发形式，
-会落到 `not-a-forwarding-statement`——但那是**顺带被拒**，不是**按意图被拒**。
-一旦解析器放宽（例如将来支持多语句），它们就会静默放行，而不会有任何测试变红。
-
-**真要补。** 在 `test/guard.test.mjs` 的 checks 表里加几行，把「Node IO 写法必须被拒」
-写成显式用例，并在 `FORWARDING_ONLY` 旁边留一句注释指向它们。
 
 ## 不在本文范围
 

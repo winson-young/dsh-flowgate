@@ -8,6 +8,18 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## T5 `run_code` 里的 Node IO 判定（2026-12-06）
+
+[测试缺口](test-gaps.md) 原先记着 T5：`run_code` 里的 Node IO 写法只被「顺带拒绝」——整条语句不是合法的转发形式，落到 `not-a-forwarding-statement`，不是按意图拒绝；解析器一旦放宽就会静默放行，而且不会有任何测试变红。0.3.47 把这条补上，本节是证据。
+
+判定层新增第 37 个模块 `lib/run-code-io.js`：`bareCodeOf` 把可执行代码从源码里取出来（字符串、注释、正则字面量换空格），`ioTraceOf` 用痕迹表扫一遍并回出 `{ label, index, line, column, text }`。剥离器只抹模板字面量的静态段，`${...}` 插值原样保留——0.2.16 那版把整个模板字面量换成空串，插值里的 `require('fs').writeFileSync(...)` 跟着一起消失。`lib/guard.js` 的 `forwardingRejection` 在 `explainToolForwarding` 报错之后才问 `ioTraceOf`：合法转发根本不经过痕迹表，所以剥离器即使误判，最坏也只是把一段本来就要被拒的代码的理由说得不够准。命中时走 `nodeIoRejection`，诊断码 `node-io`。
+
+`node test/guard.test.mjs` → `tests 32 / pass 32 / fail 0`（原有 8 条合法/非法形态之外，新增剥离器 8 条断言、九种写法逐条拒绝、三条历史 bug 回归、四条放行回归）。`npm test` → 52 套全 `PASS`；`npm run check` → exit 0（37 模块 176 条本地依赖、`references` 37 files / 2758 calls）。
+
+真机端到端：宿主重启到 0.3.47（`runtimeStatus: verified`、host 指纹 `542a7535` 与磁盘一致）后起一条 S1 流程，在流程激活状态下于 `run_code` 里发 `const fs = await import("node:fs")`，被当场拦下、程序未执行；文案带诊断码 `node-io`、命中的标签、行列位置与改法，读起来指向「改用登记的工具」而不是「改格式」。插值形式（`${(await import("node:fs")).readdirSync(".").length}` 写在模板字面量里）同样被拦，位置落在插值那一列；注释与字符串里的同名文字、以及正常工具调用都不受影响。
+
+补上之后，`docs/test-gaps.md` 里 T5 那一行与整节已删除——那份文档只记还没钉住的东西，补完就删。
+
 ## C5 追问配图与核验（2026-12-02）
 
 使用 Windows、Node.js `v26.13.1` 和独立 Chrome `158.0.8127.37` 运行 `npm run ui -- --questions-only`。覆盖 264 / 320 / 390 / 768 / 1280 像素及明暗主题，共 30 个场景、30 次布局快照、62 项检查，全部通过。两种 S2 答题入口均验证了键盘选中、空选禁用提交、选中时不发送请求，以及确认后一次发送两项。图像来自源码组件与模拟接口。

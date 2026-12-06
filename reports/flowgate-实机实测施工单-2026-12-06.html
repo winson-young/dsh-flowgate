@@ -666,6 +666,58 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </div>
 </section>
 
+<section>
+<h2><span class="num">6</span>甲乙丙组清单的去向</h2>
+<p class="lead">第 5 节是「这一轮实测没覆盖到什么」，这一节是「这一轮之外还剩什么」。三组问题分别落在两份文档里，这里只做索引与现状快照；细节以文档为准，改到对应模块前先读文档那一节。</p>
+
+<h3>6.1 甲组：产品设计上的已知偏离</h3>
+<p>全部记在 <code>docs/principles.md:287-306</code> 的「已知偏离」表里。那份表只增不减，条目修好后在表里标注落地位置。下表是当前快照：<b>七条里没有一条落地</b>。</p>
+<div class="tablewrap"><table>
+<tr><th>偏离</th><th>位置</th><th>状态</th></tr>
+<tr><td>文件 / 命令清单仍由用户手填且为必填</td><td class="mono">lib/index.js#L2416</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td><code>open_questions</code> 非空仍被硬拒绝，未决事项不能作为正常状态提交</td><td class="mono">lib/index.js#L2518<br>lib/acceptance.js#L292</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td>S1 门禁 kind 仍是 <code>doc</code>，不是 <code>align</code></td><td class="mono">lib/decisions.js#L302</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td>scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮</td><td class="mono">docs/auto-approval-boundary.md</td><td><span class="tag">已拍板推迟</span></td></tr>
+<tr><td>自动放行判据是产物内部自洽，不是外部事实</td><td class="mono">lib/flow.js#L1259</td><td><span class="tag p2">部分</span></td></tr>
+<tr><td>出口未记录「断言计数」与失败行引用</td><td class="mono">lib/evidence.js#L33<br>lib/evidence.js#L150</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td>S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 <code>scopeCycle.riskLast</code> 与 <code>strikes</code>），复述缺节只回 <code>needs-revision</code>、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 <code>reviewDefects</code> 只对 S2 投影</td><td class="mono">lib/index.js#L2486<br>lib/index.js#L2519<br>lib/index.js#L2536<br>lib/client.js#L3953</td><td><span class="tag p1">未落地（判据 4）</span></td></tr>
+</table></div>
+<p>最后一条是补写这张表时才发现漏记的：它不在这轮 14 条工单里，也不是 R1–R25 任何一条的残留，是照着判据 4 逐条核对「用户看得到什么」时找出来的。它比前六条更贴近用户——前六条是「系统少记了什么」，这条是「用户当场就看不见为什么被拦」。</p>
+
+<h3>6.2 乙组：理念文档自身的欠账</h3>
+<p>五条（实为七处），已在 <code>26b59ef</code> 一次改完，<code>docs/principles.md</code> 36 行增 36 行删。这一组不是产品缺口，是文档与实现对不上：表里写的「未落地」有些其实早就落地了，正文的状态块还停在旧口径。</p>
+<div class="tablewrap"><table>
+<tr><th>欠账</th><th>实际状态</th></tr>
+<tr><td>正文「这一条是当前最大的未落地项」已过时</td><td>改成「一半落地」，真缺口写明是文件与命令清单仍由用户手填</td></tr>
+<tr><td>表里两行重复（<code>active: true</code> 与「解除只对用户可见」）且行号失效</td><td>合并成一行，指向 <code>lib/index.js#L941</code></td></tr>
+<tr><td>「复述没有结构化」标着未落地</td><td>已落地（0.3.29），<code>lib/requirements.js#L50</code></td></tr>
+<tr><td>S3 出口三种文案，按钮数随状态排列组合膨胀</td><td>已落地（R9 / 0.3.22），<code>lib/client.js#L2181</code></td></tr>
+<tr><td><code>skip</code> 让「没人看过」不留痕迹</td><td>已落地（0.3.21），<code>lib/decisions.js#L42</code></td></tr>
+<tr><td>越界写被拒之后不落任何记录</td><td>已落地（R11 / 0.3.26），<code>lib/guard.js#L486</code></td></tr>
+<tr><td>越界拒绝文案点名界面上的按钮「补录范围」，真实按钮叫「补录 scope」</td><td>已落地（R11 / 0.3.26），文案改为「补进 scope」，<code>lib/guard.js#L398</code></td></tr>
+</table></div>
+<p>正文 38 个 <code>#L</code> 链接用脚本逐个核对过，全部在目标文件的行数范围内。</p>
+
+<h3>6.3 丙组：测试面的缺口</h3>
+<p>单独立档在 <code>docs/test-gaps.md</code>。那份文档的规矩是「补上一条就从这里删一行，并把证据记进验证记录」，所以它记的是<b>还没钉住什么</b>，不是验证过什么。六条里已有两条补上：</p>
+<div class="tablewrap"><table>
+<tr><th>编号</th><th>缺口</th><th>状态</th></tr>
+<tr><td class="mono">T1</td><td>没有真实 DOM 下的组件测试（只有 <code>react-test-renderer</code> 加手写 <code>createNodeMock</code>）</td><td><span class="tag p1">未补</span></td></tr>
+<tr><td class="mono">T2</td><td>流程状态写盘与结项证据归档的失败路径（只注入过工作区配置的 EACCES）</td><td><span class="tag p0">未补（风险高）</span></td></tr>
+<tr><td class="mono">T3</td><td>宿主进程重启后的状态恢复（现有「重启」用例其实是「放弃后重开一条新流程」）</td><td><span class="tag p0">未补（风险高）</span></td></tr>
+<tr><td class="mono">T4</td><td>Agent 交件与用户点按钮同时发生（两条路径都写流程状态，<code>commitFlowChange</code> 只有一个修订号）</td><td><span class="tag p1">未补</span></td></tr>
+<tr><td class="mono">T5</td><td><code>run_code</code> 里 Node IO 写法被拒</td><td><span class="tag done">已补（0.3.47）</span></td></tr>
+<tr><td class="mono">—</td><td>真实 DSH 宿主下的插件加载</td><td><span class="tag done">已补（0.3.42 / 0.3.43 / 0.3.45 真机验收）</span></td></tr>
+</table></div>
+<p><b>T5 的补齐方式</b>：0.3.47 恢复痕迹判定（新增第 37 个模块 <code>lib/run-code-io.js</code>），<code>test/guard.test.mjs</code> 从 8 条合法/非法形态扩到两套（剥离器 8 条断言、判定 9 种写法 + 3 条历史 bug 回归 + 4 条放行回归，32 项全过），并做完真机验收——宿主重启后流程激活时 <code>await import("node:fs")</code> 被当场拦下、程序未执行，插值里的同一段代码同样被拦。证据已记进 <code>docs/verification.md</code>，<code>docs/test-gaps.md</code> 里对应的 T5 行与整节已删除。</p>
+<p><b>还剩四条没有测试钉住</b>，其中 T2 与 T3 的风险标的是「高」：前者关系到「写失败了但界面说成功」，后者关系到「重启后读到的是不是磁盘上的那一份」。这两条不补，等于把「保存成功」这件事继续交给人工核对。</p>
+
+<h3>6.4 没有「丁组」</h3>
+<p>当时分类只到丙组。如果「丁组」指的是后来发现的 CHANGELOG 欠账（<code>0.3.20</code>–<code>0.3.45</code> 共 26 个版本一条没写），那一条也已经补完：<code>da712ea</code> 按提交与实测台账逐条还原 26 个版本，<code>0394047</code> 修正其中四处测试文件描述，<code>c3c70e2</code> 把 <code>0.1.x</code> / <code>0.2.x</code> 共 46 条拆到 <code>CHANGELOG-legacy.md</code>，主文件只留 <code>0.3.0</code> 起。</p>
+
+<p class="lead" style="margin-top:18px">这一节是索引，不是待办清单。要动手时按文档走：甲组改 <code>docs/principles.md</code> 的对应行与实现，丙组改 <code>docs/test-gaps.md</code> 的对应节并补测试，乙组已经关账。</p>
+</section>
+
 <div class="foot">
 <p>实测版本 <code>0.3.45</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
 <p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。</p>
