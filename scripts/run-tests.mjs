@@ -123,6 +123,10 @@ const testSuites = [
   // 'unknown'（而不是冒充 'user'）、缺陷账 kind 有没有按阶段改名、自动放行判据有没有
   // 补成 null；再看新流程写出来就是第 2 代。
   ...conditional('test/r22-migrate.test.mjs', ['r22', 'test:r22', completed]),
+  // R23：宿主 inject 作用域对未注入服务读属性即抛。跑一遍「没有 workingDirectory 的
+  // 严格作用域」，确认探测返回 null 而不是崩，再真起一条流程看 rootUnverified 有没有
+  // 如实落到状态与文案里。
+  ...conditional('test/r23-soft-inject.test.mjs', ['r23', 'test:r23', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
