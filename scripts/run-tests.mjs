@@ -105,6 +105,9 @@ const testSuites = [
   ...conditional('test/ward.test.mjs', ['ward', 'test:ward', tap]),
   // R12：门禁动作按阶段裁剪。纯函数套，只喂 flow 对象看这一屏有哪些决策，不搭宿主。
   ...conditional('test/stage-actions.test.mjs', ['stage-actions', 'test:stage-actions', tap]),
+  // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
+  // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
+  ...conditional('test/r16-citation.test.mjs', ['r16', 'test:r16', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
