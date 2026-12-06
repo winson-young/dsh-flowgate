@@ -473,7 +473,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `gate.risk_accepted` | active | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
 | `gate.advisories_accepted` | active | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
 | `gate.accepted_with_gaps` | active | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
-| `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage` |
+| `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage`、`checks` |
 | `gate.auto_blocked` | active | 自动模式下这一关有阻塞项，没有自动通过，也没有进入等待 | `stage`、`items`、`pending` |
 | `gate.timeout` | active | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |
 | `gate.interrupted` | active | 门禁等待被中断（不是超时） | `gateId`、`kind`、`stage`、`endKind` |

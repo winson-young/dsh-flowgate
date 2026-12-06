@@ -114,6 +114,9 @@ const testSuites = [
   // R18：点名不存在的节不能静默变成「整份打回」。真跑一次非法节名，
   // 看它有没有被拒、流程状态有没有被改，再跑一次合法的看分节驳回有没有回退。
   ...conditional('test/r18-sections.test.mjs', ['r18', 'test:r18', completed]),
+  // R19：自动放行要留下逐条判据。跑一遍 fast 档四关，看每关 checks 是否非空、
+  // 是否与事件一致，再把一条判据做坏，确认它不再放行。
+  ...conditional('test/r19-auto-checks.test.mjs', ['r19', 'test:r19', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
