@@ -2447,7 +2447,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
       assert.equal(body.action, 'supplement-scope')
       currentView = baseView('S2', {
         pendingFiles: [],
-        scope: { ...currentView.scope, lastSupplement: { files: ['src/新 文件.js'], commands: [] } },
+        scope: { ...currentView.scope, lastSupplement: { files: ['src/新 文件.js'], commands: [], by: 'user', at: '2026-12-06T08:00:00.000Z', acceptance: [] } },
       })
       return response(currentView)
     }
@@ -2460,6 +2460,23 @@ const HubPanelIcon = componentOf('sidebar.panellist')
     } finally {
       actionHandler = null
     }
+  })
+}
+
+{
+  posted = []
+  currentView = baseView('S2', {
+    scope: {
+      ...currentView.scope,
+      lastSupplement: { files: ['src/旧 文件.js'], commands: [], by: 'unknown', at: null, acceptance: [] },
+    },
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('R22 旧记录的补录来源显示「未记录」，不冒充用户点的', async () => {
+    const text = texts(renderer.toJSON()).join('\n')
+    assert.match(text, /来源未记录/)
+    assert.equal(text.includes('用户点「补进 scope」'), false, '不能把 Agent 的旧申请显示成用户自己点的')
+    assert.ok(text.includes('文件：src/旧 文件.js'))
   })
 }
 
@@ -2483,7 +2500,7 @@ const HubPanelIcon = componentOf('sidebar.panellist')
         currentView = baseView('S2', {
           gate: currentView.gate,
           pendingFiles: [],
-          scope: { ...currentView.scope, lastSupplement: { files: ['src/extra.js'], commands: [] } },
+          scope: { ...currentView.scope, lastSupplement: { files: ['src/extra.js'], commands: [], by: 'user', at: '2026-12-06T08:00:00.000Z', acceptance: [] } },
         })
         return response(currentView)
       }

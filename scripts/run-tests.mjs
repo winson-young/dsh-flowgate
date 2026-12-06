@@ -119,6 +119,10 @@ const testSuites = [
   ...conditional('test/r19-auto-checks.test.mjs', ['r19', 'test:r19', completed]),
   ...conditional('test/r20-readonly.test.mjs', ['r20', 'test:r20', completed]),
   ...conditional('test/r21-gate-blocked.test.mjs', ['r21', 'test:r21', completed]),
+  // R22：旧数据在迁移表里升成新形状。跑一条第 1 代快照，看补录来源有没有被补成
+  // 'unknown'（而不是冒充 'user'）、缺陷账 kind 有没有按阶段改名、自动放行判据有没有
+  // 补成 null；再看新流程写出来就是第 2 代。
+  ...conditional('test/r22-migrate.test.mjs', ['r22', 'test:r22', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
