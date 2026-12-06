@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flowgate 实机实测施工单（第二轮 · 0.3.33）</title>
+<title>flowgate 实机实测施工单（第二轮 · 0.3.34）</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#15181d;--muted:#5d6673;--line:#dfe3e9;--accent:#2b6cb0;--warn:#b45309;--bad:#b42318;--ok:#15803d;--soft:#eef2f7;--code:#f2f4f7}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#171b21;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2a313a;--accent:#7cb3e8;--warn:#f0b429;--bad:#f97066;--ok:#6ee7a8;--soft:#1d232b;--code:#1b2027}}
@@ -76,10 +76,10 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
   <h1>flowgate 实机实测施工单 · 第二轮</h1>
   <p>按 <code>docs/principles.md</code> 的四条判据，在独立 node 进程里跑真实工具、真实守卫、真实 HTTP 动作，把「设计说该这样」与「实机跑出来是这样」逐条对上。本单只收这一轮实测新暴露的错位，已落地的 R1–R11 不重复。</p>
   <div class="meta">
-    <span>实测版本<b>0.3.33</b></span>
+    <span>实测版本<b>0.3.34</b></span>
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
-    <span>工单<b>R12–R21 共 10 条（已完成 3 条）</b></span>
+    <span>工单<b>R12–R21 共 10 条（已完成 4 条）</b></span>
   </div>
 </div>
 
@@ -233,7 +233,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <div class="card" id="R15">
 <div class="ch"><span class="rid">R15</span><span class="rt">缺凭据的报错要点名缺什么</span>
-<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ④</span><span class="tag">场景 D5 / C12 / B29</span><button class="copybtn" data-src="tpl-R15">复制提示词</button></div></div>
+<div class="rtags"><span class="tag done">已完成 0.3.34</span><span class="tag p1">P1</span><span class="tag">判据 ④</span><span class="tag">场景 D5 / C12 / B29</span><button class="copybtn" data-src="tpl-R15">复制提示词</button></div></div>
 <div class="cb">
 <dl class="kv">
 <dt>目标</dt><dd>凭据协议自己要说清缺哪一项。调用方（尤其是工作台之外的任何客户端）不该靠猜。</dd>
@@ -257,8 +257,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <div class="src"><b>源码锚点</b><ul>
 <li><code>lib/routes.js:418-425</code>、<code>lib/flow.js:915</code> <code>gapTicketMatches</code>、<code>:1031-1036</code>、<code>lib/decisions.js:733-737</code></li>
 </ul></div>
-<label class="chk"><input type="checkbox" data-k="R15a">缺字段与不匹配分成两句文案</label>
-<label class="chk"><input type="checkbox" data-k="R15b">B29 / D5 / C12 三处断言全绿</label>
+<label class="chk"><input type="checkbox" data-k="R15a" checked>缺字段与不匹配分成两句文案</label>
+<label class="chk"><input type="checkbox" data-k="R15b" checked>B29 / D5 / C12 三处断言全绿</label>
 </div>
 </div>
 
@@ -451,6 +451,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>R12 门禁动作按阶段裁剪</td><td class="mono">0.3.31</td><td class="mono">C11 / C12 / C1 / D7</td><td><b>根因：</b><code>workspaceActionsOf</code> 无条件返回同一批 7 键，缺件文案固定用 S3 那句；<code>canRevise</code> 只看 <code>reviewDefects</code>，S4 有测试缺陷时 <code>requestRevision</code> 仍为 <code>false</code>。<br><b>改动：</b><code>lib/routes.js:144-218</code>（按 <code>flow.stage</code> 组装、<code>missingArtifactReason</code> 分阶段文案、<code>canRevise</code> 取未结项缺陷）、<code>lib/client.js</code>（<code>docApprove</code> / <code>docRevise</code> / <code>passDev</code> / <code>passTest</code> 读 <code>allowed</code> 并兜底 <code>=== false</code>）、新增 <code>test/stage-actions.test.mjs</code>（9 例）。<br><b>提交：</b><code>R12：门禁动作按阶段裁剪，按钮位只放此刻能做的决策（0.3.31）</code>。<br><b>验收命令与实际输出：</b><code>node scripts/node-test.mjs test/stage-actions.test.mjs</code> → <code># tests 9 / # pass 9 / # fail 0</code>；<code>npm test</code> → 38 套全 <code>PASS</code>（含新增 <code>stage-actions=PASS</code>）；<code>npm run check</code> → exit 0（<code>Module revisions verified (36 modules)</code> / <code>Syntax verified (93 files)</code> / 66 事件 / 895 契约调用 / 54 编号）。<br><b>实测：</b>S1 的 <code>view.actions</code> 只剩 <code>docApprove</code> / <code>docRevise</code> / 档位 / 暂停，缺件文案「当前没有待确认的需求文档。」；S2 只剩 <code>passDev</code>（「当前没有可确认的开发交付：门禁还没开。」），发 <code>requestRevision</code> 得 409「当前没有被拦下的产物，不需要请求重提。」；S4 被拦后 <code>requestRevision.allowed:true</code>、键集合里没有 <code>passReview</code>；结项后 <code>actions</code> 为 <code>{}</code>（<code>n:0</code>）。</td><td><span class="tag ok">生效</span></td></tr>
 <tr><td>R13 文件补录补齐 by 与 AC 举证</td><td class="mono">0.3.32</td><td class="mono">D6 / D6A / D3</td><td><b>根因：</b><code>supplementScopeEntries</code> 的 <code>lastSupplement</code> 只有 <code>{files, commands}</code>——补录是「扩大 Agent 能改的范围」的路，却答不出谁批准、什么时候、凭什么；动作层 <code>supplement-scope</code> 也只认 <code>sessionId</code>，不带任何身份字段就 200。待补文件条目七个字段没有拒绝原因，用户看不出该补还是该改。<br><b>改动：</b><code>lib/acceptance.js</code>（新增 <code>sameScopeTarget</code> / <code>fileAttestationOf</code>：按 AC 的 <code>verification.procedure</code> 里的变更动词与路径，由系统算出哪个文件被哪条 AC 作证，不采信申请方自报）、<code>lib/decisions.js</code>（<code>supplementScopeEntries(service, flow, sessionId, wanted, by = 'user', declared = [])</code>、<code>requireAgentAttestation</code>、<code>lastSupplement = { files, commands: [], by, at, acceptance }</code>）、<code>lib/routes.js</code>（按 <code>sessionHeaderOf</code> 的 <code>origin</code> / <code>delegationDepth</code> 推出 <code>by</code>，不读 payload；补录申请可由子会话提出，其余动作仍只认流程所属会话）、<code>lib/guard.js</code>（<code>rememberDeniedFile</code> 补 <code>reason</code>）、<code>lib/client.js</code>（<code>supplementSourceText</code> 显示来源与作证 AC、待补条目显示 <code>reason</code>）、<code>test/integration.test.mjs</code>（新增 1 例 + 旧断言改逐字段）。<br><b>提交：</b><code>R13：文件补录补齐 by 与 AC 举证，和命令补录同一套纪律（0.3.32）</code>。<br><b>验收命令与实际输出：</b><code>npm test</code> → 38 套全 <code>PASS</code>（<code>integration</code> 52 项）；<code>npm run check</code> → exit 0。<br><b>实测：</b>D6 补录后 <code>lastSupplement</code> = <code>{ files:['src/other.js'], commands:[], by:'user', at:'2026-12-06T06:29:39.950Z', acceptance:[] }</code>；D3 待补条目含 <code>reason:'目标路径不在冻结 scope 的 files_expected_to_change 里：src/other.js'</code>；D6A 子会话不带 AC → 409「你点名的是 （一条都没有），但它们的验证步骤里都没有这个文件；能作证的是 AC-2」、点错 AC-1 → 409「你点名的是 AC-1…能作证的是 AC-2」、点名 AC-2 → 200 且 <code>by:'agent'</code>、<code>acceptance:[{file:'src/other.js', acs:['AC-2']}]</code>；两次被拒后 <code>scope.files</code> 与 <code>lastSupplement</code> 均未变（拒绝不是部分补录）；主会话手打不在队列的路径仍 409「没有「顺手加一条」的旁路」。</td><td><span class="tag ok">生效</span></td></tr>
 <tr><td>R14 暂停只有用户能解除</td><td class="mono">0.3.33</td><td class="mono">D5 / D1 / C8</td><td><b>根因：</b>暂停是用户踩刹车，但松开刹车的通道对两边不对称——用户在门禁上点暂停/恢复都要带 <code>expected</code>（不带就 409），Agent 调 <code>flowgate_resume({})</code> 却直接 200 且不带任何凭据；暂停中的拒绝文案还明写「请先调用 flowgate_resume 恢复」，等于拒绝之后再递给它一把钥匙。<code>flowgate_status</code> 的 <code>resumeAction:'flowgate_resume'</code> 与 summary 里的「恢复动作：」行是同一件事的两处投影，都在教 Agent 自己松闸。<br><b>改动：</b><code>lib/index.js</code>（<code>pauseControlTool.execute</code> 在 <code>pause === false</code> 时直接抛错并说明「恢复只能由用户在工作台门禁上点恢复」、恢复工具 description 改成「不会恢复流程：暂停只能由用户…解除」、<code>setPaused</code> 两处与 <code>pauseAfterStorageFailure</code> 一处文案改口径、<code>statusTool</code> 删掉 <code>resumeAction</code> 投影与 summary 拼接）、<code>lib/guard.js</code>（<code>FLOW_PAUSED_MESSAGE</code> 与 <code>pausedNote</code> 不再指向 resume 工具）、<code>docs/development.md:618</code> 工具表同步、<code>test/fixtures/contract-baseline.json</code> 的 descriptionHead 同步。<br><b>没有采用</b>「只在 <code>pause === true</code> 时注册工具」：那样 Agent 侧根本看不到这条边界，也没法在被拦时得到一句解释；保留工具但一律拒绝，既不改守卫白名单与契约基线，又让 Agent 一眼看到「这条路不通，用 flowgate_ask 说清你在等什么」。<br><b>提交：</b><code>R14：暂停只有用户能解除，Agent 手里那条恢复通道改成只解释不生效（0.3.33）</code>。<br><b>验收命令与实际输出：</b><code>npm test</code> → 38 套全 <code>PASS</code>（<code>host</code> 525 项、<code>integration</code> 52 项、<code>contract</code> 通过）；<code>npm run check</code> → exit 0。<br><b>实测：</b>D5 暂停后 <code>view.pause={pausedAt:'2026-12-06T06:48:39.267Z', resumeHint:'回来看门禁', pauseReason:'user'}</code>；Agent 调 <code>flowgate_resume({})</code> → <code>refused:true</code>，错误原文「恢复只能由用户在工作台门禁上点「恢复」：暂停是用户踩的刹车，Agent 不能自己松开。…需要用户恢复时，用 flowgate_ask 说清你在等什么。」且 <code>pauseKept:true</code>（状态没被改动）；用户经动作路由带 <code>expected</code> 恢复 → 200、<code>view.pause=null</code>、随后写 scope 内文件 <code>allowed</code>。C8 三处拒绝文案分别落在「越界主因 / 未获授权主因 / 暂停」上，暂停那句已改为「流程恢复要等用户在门禁上点「恢复」」；Agent 调 resume 同样 <code>refused:true</code> 且 <code>pauseKept:true</code>，用户点恢复 200。D1 仍 <code>DONE</code>。</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R15 缺凭据的报错点名缺什么</td><td class="mono">0.3.34</td><td class="mono">B29 / D5 / C12</td><td><b>根因：</b>四种缺失被压成两句没有信息量的话——暂停不带 <code>expected</code> 报「流程状态已变化。请查看当前工作台后重试。」（状态根本没变，缺的是凭据）、切档不带 <code>expected</code> 报「流程、档位或交件已变化，请刷新后重新确认切换档位」、接受缺口缺 <code>testId</code> 报「测试报告已更新或缺少报告 ID」、缺 <code>gateId</code> 报「请刷新工作台后重新点确认结束流程」。调用方（尤其是工作台之外的客户端）只能靠猜：是重放旧凭据、还是漏带了字段，文案把它们说成同一件事，还可能把人送回去刷新一份没变的视图。<br><b>改动：</b><code>lib/flow.js</code>（新增 <code>credentialDiff(expected, target)</code> 返回 <code>{kind:'missing'|'mismatch'|null, fields, changed}</code>，字段清单由 <code>Object.keys(target)</code> 算出而不手写；新增 <code>credentialProblem(expected, target, label)</code>，缺字段说「这一项没有带：需要在请求里给出 …（从当前工作台视图里原样取那一份，不要自己拼）」、对不上说「哪一项变了，说明这份确认是在状态改变之前拿到的」；<code>gapTicketProblem(payload, {gateId, testId, gaps})</code> 逐项判断，<code>gapTicketMatches</code> 改为它的空串判定；<code>gateValidation</code> 的 <code>testId</code> 分支拆成「没有带测试报告 ID」与「报告已更新：你确认时那份是 X、当前是 Y」）、<code>lib/routes.js</code>（暂停/恢复分支拆成四支：没有流程 / 已结项 / 重复暂停 / 没有可恢复状态，最后一支才用 <code>credentialProblem</code> 校验 <code>pauseTarget(flow)</code>；doc 与 gate 确认同样改用 <code>credentialProblem(payload?.expected, actionTarget(flow))</code>）、<code>lib/decisions.js</code>（<code>gapSignatureSource</code> 先判 <code>options.gateId == null</code> 再核对票——不先判漏带就会误报「门禁已经换过一轮」；<code>changePreset</code> 的 <code>expected</code> 校验拆成「没有带」与「哪几项变了」）。<br><b>没有做</b>凭据有效期与绑定关系的改动：绑定当前门禁 + 当前报告 + 当前缺口清单这一层在 B29 里是对的，这一单只改怎么说话。<br><b>提交：</b><code>R15：缺凭据的报错点名缺什么，不再让调用方去刷新一份没变的视图（0.3.34）</code>。<br><b>验收命令与实际输出：</b><code>npm test</code> → 38 套全 <code>PASS</code>（<code>integration</code> 52 项）；<code>npm run check</code> → exit 0（<code>references</code> 36 files / 2677 calls）。<br><b>实测：</b>B29 只缺 <code>gateId</code> → 409「接受缺口需要工作台签发的确认凭据。这次确认没有带门禁号（gateId）：请把工作台视图里这一场的门禁号原样带上再确认。」，三件套齐全 → 200、<code>finished:true</code>、<code>closureKind:accepted_with_gaps</code>、AC-1 仍 <code>uncovered</code>；D5 不带凭据暂停 → 409「expected 这次没有带：需要在请求里给出 flowId、stage、revision、pauseRevision（从当前工作台视图里原样取那一份，不要自己拼）。」；C12 不带 <code>expected</code> 切档 → 409「切换档位需要带上当前工作台视图里的 expected 凭据（flowId、stage、round、preset、marker），这次没有带。」，三处都不再出现「已变化 / 请刷新工作台」。</td><td><span class="tag ok">生效</span></td></tr>
 </table></div>
 
 <h3>4.2 这一轮被推翻的旧判断</h3>
@@ -479,8 +480,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </section>
 
 <div class="foot">
-<p>实测版本 <code>0.3.33</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
-<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33），台账续在第 4.1 节表尾。</p>
+<p>实测版本 <code>0.3.34</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34），台账续在第 4.1 节表尾。</p>
 </div>
 
 </div>

@@ -841,7 +841,17 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   }
   assert.equal((await send(pause, 'wrong-child', 'sess-review')).data.code, 'flow-context-mismatch')
   assert.equal((await send(pause, 'wrong-session', 'sess-other')).data.code, 'action-stale')
-  assert.deepEqual(pauseEvents(), [])
+  // R15：缺凭据与凭据对不上是两件事。以前两者共用「流程状态已变化」，
+  // 于是漏带字段的调用方会去刷新一份本来就没变的视图——刷多少次都不会通过。
+  const noExpected = await post({ sessionId: SESSION, action: 'pause', payload: {} })
+  assert.equal(noExpected.status, 409)
+  assert.match(noExpected.data.error, /expected 这次没有带/)
+  assert.match(noExpected.data.error, /pauseRevision/, '缺凭据要把缺的字段名点出来')
+  assert.doesNotMatch(noExpected.data.error, /已变化|刷新/)
+  const notPaused = await post({ sessionId: SESSION, action: 'resume', payload: { expected: pause.payload.expected } })
+  assert.equal(notPaused.status, 409)
+  assert.match(notPaused.data.error, /没有暂停/)
+  assert.deepEqual(pauseEvents(), [], '被拒的暂停/恢复不能落事件')
   const first = await send(pause, 'pause-via-http', SESSION, resumeHint)
   assert.equal(first.status, 200, JSON.stringify(first.data))
   assert.equal(first.data.pause.resumeHint, resumeHint)
@@ -1032,6 +1042,17 @@ await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结
   const unsigned = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, gapTicket: null, uncoveredReasons: { 'AC-1': '没有执行会话请求' } } })
   assert.equal(unsigned.status, 409, '没有工作台签发的凭据不能替用户签下「已明确接受缺口」')
   assert.match(unsigned.data.error, /确认凭据/)
+  // R15：缺口凭据的失效要说得清是哪一件变了——缺 field、门禁换了、报告更新、缺口清单变了，
+  // 对调用方来说是四件要做不同事的事，压成一句「请刷新工作台」等于让它挨个试。
+  const expected = beforeGaps.actions.passTest.payload.expected
+  const noTestId = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, testId: undefined, expected } })
+  assert.equal(noTestId.status, 409)
+  assert.match(noTestId.data.error, /没有带测试报告 ID（testId）/)
+  const noGateId = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, gateId: undefined, expected } })
+  assert.equal(noGateId.status, 409)
+  assert.match(noGateId.data.error, /gateId/)
+  assert.doesNotMatch(noGateId.data.error, /请刷新工作台/)
+  assert.equal((await getState()).waiting, true, '凭据不足的确认不能推进门禁')
   // E2E-05：一句话搪塞不算说明——要写出缺的是什么，或者留空采用系统判定。
   for (const uncoveredReasons of [{ 'AC-1': '退了很多次了' }, { 'AC-1': '做不完' }]) {
     const invalid = await post({ sessionId: SESSION, action: 'gate', payload: { ...closure, uncoveredReasons } })
