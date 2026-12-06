@@ -111,6 +111,9 @@ const testSuites = [
   // R17：缺陷记录只用一个口径说产物种类。三条出路由 kind 决定，stage 只回答阶段，
   // 所以这里真跑 S2/S3/S4 三次被拦，看同一字段有没有再说回门禁种类。
   ...conditional('test/r17-kind.test.mjs', ['r17', 'test:r17', completed]),
+  // R18：点名不存在的节不能静默变成「整份打回」。真跑一次非法节名，
+  // 看它有没有被拒、流程状态有没有被改，再跑一次合法的看分节驳回有没有回退。
+  ...conditional('test/r18-sections.test.mjs', ['r18', 'test:r18', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))

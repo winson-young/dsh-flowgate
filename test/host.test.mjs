@@ -2872,13 +2872,31 @@ rmSync(cwd, { recursive: true, force: true })
     assert.match(submitted.doc.html, /<h2>明确不做什么<\/h2>/)
     assert.match(submitted.doc.html, /<h2>怎么算做完<\/h2>/)
   })
-  const revised = await cx.request('/api/flowgate/action', {
+  // R18：编的节名不再被丢掉——丢掉会剩空数组、进而变成「整份打回」。
+  // 现在整次被拒，流程状态不动，也不落 doc.revised 事件。
+  const bogus = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'doc',
     payload: { decision: 'revise', revisionNote: '不做什么这一节写得太窄', revisionTargets: ['not_doing', '不存在的节'] },
   })
+  const bogusState = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  check('R18 编的节名让这次驳回整次被拒，不再静默丢掉', () => {
+    assert.equal(bogus.status, 409)
+    assert.equal(bogus.body.code, 'revision-target-unknown')
+    assert.match(bogus.body.error, /不存在的节/)
+    assert.match(bogus.body.error, /done_when/)
+    assert.ok(!bogusState.doc?.decision, '被拒的这次不该落决定')
+    assert.equal(bogusState.stage, 'S1')
+    const revisedEvents = readEvents(cwd).events.filter((event) => event.type === 'doc.revised')
+    assert.equal(revisedEvents.length, 0, '被拒的这次不该落 doc.revised 事件')
+  })
+  const revised = await cx.request('/api/flowgate/action', {
+    sessionId: sid,
+    action: 'doc',
+    payload: { decision: 'revise', revisionNote: '不做什么这一节写得太窄', revisionTargets: ['not_doing'] },
+  })
   const revisedState = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
-  check('R7 点某一节不同意：节名落盘，编的节名被丢掉', () => {
+  check('R7 点某一节不同意：节名落盘', () => {
     assert.equal(revised.status, 200)
     assert.deepEqual(revisedState.doc.revisionTargets, ['not_doing'])
     const revisedEvent = readEvents(cwd).events.filter((event) => event.type === 'doc.revised').at(-1)
