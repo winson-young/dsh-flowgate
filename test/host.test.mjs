@@ -6528,11 +6528,14 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(view.gate.request.id, gateId)
       assert.equal(view.gate.waitReason, 'timeout')
     })
-    const resumed = await cx.tool('flowgate_resume', {})
+    // R14：恢复只有用户能做。这里扮用户点工作台上的「恢复」，走的是带 expected 的动作路由；
+    // Agent 那条 flowgate_resume 已经被关掉，下面单独验它必然失败。
+    const pauseControl = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.actions.pauseControl
+    const resumed = await cx.request('/api/flowgate/action', { sessionId: sid, action: pauseControl.action, payload: pauseControl.payload })
     const applied = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { gateId, decision: 'pass' } })
-    check('G40 暂停等待超时后，恢复即可签收原门禁', () => {
-      assert.equal(resumed.changed, true)
-      assert.equal(resumed.paused, false)
+    check('G40 暂停等待超时后，用户恢复即可签收原门禁', () => {
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+      assert.equal(resumed.body.pause, null)
       assert.equal(applied.status, 200, JSON.stringify(applied.body))
       assert.equal(applied.body.stage, 'S3')
       assert.equal(applied.body.scope.frozen, true)
@@ -8049,7 +8052,15 @@ for (const { label, action, signal, stage, resultField, queueField } of [
         assert.equal(schema.required.includes(key), false, key + ' 应当可选：没有写盘失败时不该伪造一个空对象')
       }
       assert.equal(schema.properties.persistError.additionalProperties, false)
-      await cx.tool('flowgate_resume', {})
+      // R14：恢复是用户的动作。Agent 手里那条工具必须失败，并且失败之前不能改动流程状态——
+      // 半途停下（比如先解了暂停再报错）等于给了它一把真钥匙。
+      await assert.rejects(cx.tool('flowgate_resume', {}), /恢复只能由用户在工作台门禁上点「恢复」/)
+      assert.equal((await cx.tool('flowgate_status', {})).pauseReason, 'user', 'Agent 调 resume 不该改动流程状态')
+      const view = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      const pauseControl = view.actions.pauseControl
+      assert.equal(pauseControl.action, 'resume')
+      const resumed = await cx.request('/api/flowgate/action', { sessionId: sid, action: pauseControl.action, payload: pauseControl.payload })
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
     })
 
     await checkAsync('W2b-0c-2 写盘失败直接 409，并且流程必须当场停下', async () => {
@@ -8076,8 +8087,11 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       // 这一笔的错误已经当场抛给调用方了，不该再往 status 上挂一份（挂上就成了永远读不完的旧账）。
       assert.equal(status.persistError, undefined, 'commitStrict 失败不写 persistError')
       assert.equal(flow.persistError, null)
-      // 恢复之后写盘又能成功，账要清干净。
-      await cx.tool('flowgate_resume', {})
+      // 恢复之后写盘又能成功，账要清干净。恢复是用户的动作：走工作台那条带 expected 的路。
+      const pauseControl = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.actions.pauseControl
+      assert.equal(pauseControl.action, 'resume')
+      const resumed = await cx.request('/api/flowgate/action', { sessionId: sid, action: pauseControl.action, payload: pauseControl.payload })
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
       const clean = await cx.tool('flowgate_status', {})
       assert.equal(clean.pauseReason, undefined, '恢复之后不该还留着上次的暂停原因')
       assert.doesNotMatch(clean.summary, /状态写盘失败/)
@@ -8100,7 +8114,10 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.match(status.summary, /先确认存储可用/)
       const view = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
       assert.equal(view.pause.pauseReason, 'storage')
-      await cx.tool('flowgate_resume', {})
+      const pauseControl = view.actions.pauseControl
+      assert.equal(pauseControl.action, 'resume')
+      const resumedReply = await cx.request('/api/flowgate/action', { sessionId: sid, action: pauseControl.action, payload: pauseControl.payload })
+      assert.equal(resumedReply.status, 200, JSON.stringify(resumedReply.body))
       const resumed = await cx.tool('flowgate_status', {})
       assert.equal(resumed.pauseReason, undefined, '恢复之后不该还留着上次的暂停原因')
       assert.equal(flow.pauseReason, null)

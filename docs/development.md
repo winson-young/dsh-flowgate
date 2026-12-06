@@ -615,7 +615,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_test` | 当前 Agent 提交结构化测试报告，交件立即返回 |
 | `flowgate_cancel` | 放弃流程、解冻 scope、记录事件并通知当前等待门禁 |
 | `flowgate_pause` | 暂停当前流程，可用 `resumeHint` 记录恢复后的下一步 |
-| `flowgate_resume` | 恢复当前会话暂停的流程，无参数 |
+| `flowgate_resume` | 不会恢复流程：暂停只能由用户在工作台门禁上解除，调用它一律失败并说明原因（R14） |
 | `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照并保留证据与审计 |
 | `flowgate_commands` | 对被拒的变更性命令表态：`supplement` 补进清单（解冻 scope、退回 S1 等批准），`decline` 明确不补（之后仍然被拒） |
 

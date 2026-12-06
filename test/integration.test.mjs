@@ -854,23 +854,32 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(paused.scopeFrozen, true)
   assert.ok(Number.isFinite(Date.parse(paused.pausedAt)))
   assert.equal(paused.resumeHint, resumeHint)
-  assert.equal(paused.resumeAction, 'flowgate_resume')
+  // R14：恢复是用户的动作。状态里不再给「去调哪个工具恢复」这个指针，文案也不再教 Agent 自己松开刹车——
+  // 留着它们等于拒绝之后再递一把钥匙。
+  assert.equal(paused.resumeAction, undefined)
   assert.match(paused.summary.split('\n')[0], /暂停/)
-  assert.match(paused.summary, /flowgate_resume/)
+  assert.match(paused.summary, /只能由用户在工作台点「恢复」/)
+  assert.doesNotMatch(paused.summary, /flowgate_resume/)
   await call('flowgate_pause', { resumeHint })
   assert.equal((await call('flowgate_status', {})).pausedAt, paused.pausedAt)
   assert.deepEqual(pauseEvents().map((event) => event.type), ['flow.paused'])
   await assertPreservedS2()
 
-  await assert.rejects(submitDev('暂停期间尝试替换开发摘要'), /flowgate_resume/)
-  await assert.rejects(call('flowgate_wait', { gateId: dev.gateId }), /flowgate_resume/)
+  await assert.rejects(submitDev('暂停期间尝试替换开发摘要'), /需要用户在工作台点「恢复」/)
+  await assert.rejects(call('flowgate_wait', { gateId: dev.gateId }), /需要用户在工作台点「恢复」/)
   const blockedGate = await gate()
   assert.equal(blockedGate.status, 409, JSON.stringify(blockedGate.data))
-  assert.match(blockedGate.data.error, /flowgate_resume/)
+  assert.match(blockedGate.data.error, /需要用户在工作台点「恢复」/)
   await assertPreservedS2()
 
   const oldResume = (await getState()).actions.pauseControl
-  await call('flowgate_resume', {})
+  // R14：Agent 手里这条路必须先失败，并且要在说清「谁来恢复」之前就失败——
+  // 恢复凭据防的是重放与过期确认，不是越权，所以恢复通道本身对 Agent 关闭。
+  await assert.rejects(call('flowgate_resume', {}), /恢复只能由用户在工作台门禁上点「恢复」/)
+  assert.equal((await getState()).pause?.pausedAt, paused.pausedAt, 'Agent 调 resume 不该改动流程状态')
+  const userResume = await send(oldResume, 'resume-by-user')
+  assert.equal(userResume.status, 200, JSON.stringify(userResume.data))
+  assert.equal(userResume.data.pause, null)
   assert.equal((await send(pause, 'stale-pause')).data.code, 'action-stale')
   await call('flowgate_pause', { resumeHint })
   const current = await getState()
@@ -881,7 +890,6 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(second.data.pause, null)
   assert.equal(second.data.actions.pauseControl.action, 'pause')
   assert.ok(second.data.actionReceipt)
-  await call('flowgate_resume', {})
   const resumed = await call('flowgate_status', {})
   assert.equal(resumed.pausedAt, undefined)
   assert.equal(resumed.resumeHint, undefined)

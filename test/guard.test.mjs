@@ -275,9 +275,10 @@ test('暂停期间只允许读取和恢复，范围写入与命令补录均被�
   assert.match(readonlyDenial('flowgate_resume', {}), /只读/u)
   assert.equal(scopeDenial(flow, 'read', { file_path: 'src/a.ts' }), null)
   assert.equal(scopeDenial(flow, 'ops_bash', { command: 'git status' }), null)
-  assert.match(scopeDenial(flow, 'write', { file_path: 'src/a.ts' }), /flowgate_resume/u)
-  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm test' }), /flowgate_resume/u)
-  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm run build' }), /flowgate_resume/u)
+  // R14：暂停文案不再教 Agent 去调 flowgate_resume（那条路已经封了），只说这件事要等用户点「恢复」。
+  assert.match(scopeDenial(flow, 'write', { file_path: 'src/a.ts' }), /点「恢复」/u)
+  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm test' }), /点「恢复」/u)
+  assert.match(scopeDenial(flow, 'ops_bash', { command: 'npm run build' }), /点「恢复」/u)
   assert.deepEqual(flow.scopeCycle.requests, [])
   assert.equal(flow.stage, 'S2')
 })

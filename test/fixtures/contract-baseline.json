@@ -710,7 +710,7 @@
     },
     {
       "name": "flowgate_resume",
-      "descriptionHead": "恢复当前暂停的流程，并提示原阶段的下一步。",
+      "descriptionHead": "不会恢复流程：暂停只能由用户在工作台门禁上点「恢复」解除，Agent 不能自己松开刹车。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

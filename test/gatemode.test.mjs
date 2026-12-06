@@ -1115,8 +1115,12 @@ await check('替换交件、重启和写入失败后仍能按原 gateId 收到�
     const pausedState = await host.state()
     assert.equal(pausedState.doc.request.id, submitted.gateId)
     if (pausedState.pause?.pauseReason === 'storage') {
-      const resumed = await host.tool('flowgate_resume', {})
-      assert.equal(resumed.paused, false, JSON.stringify(resumed))
+      // R14：暂停只能由用户解除。夹具扮演用户，走界面点「恢复」的那条动作路由（带 expected）。
+      const descriptor = pausedState.actions.pauseControl
+      assert.equal(descriptor.action, 'resume')
+      const resumed = await host.act(descriptor.action, { ...descriptor.payload, resumeHint: '核对开发摘要' })
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+      assert.equal(resumed.body.pause, null)
     }
     const approved = await host.act('doc', { decision: 'approve' })
     assert.equal(approved.status, 200, JSON.stringify(approved.body))
@@ -1186,8 +1190,11 @@ await check('R10 状态没存上时盘上那份没生效的凭据被收回去，
     const paused = await host.state()
     assert.equal(paused.doc.request.id, submitted.gateId)
     if (paused.pause?.pauseReason === 'storage') {
-      const resumed = await host.tool('flowgate_resume', {})
-      assert.equal(resumed.paused, false, JSON.stringify(resumed))
+      const descriptor = paused.actions.pauseControl
+      assert.equal(descriptor.action, 'resume')
+      const resumed = await host.act(descriptor.action, { ...descriptor.payload, resumeHint: '核对开发摘要' })
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+      assert.equal(resumed.body.pause, null)
     }
     const approved = await host.act('doc', { decision: 'approve' })
     assert.equal(approved.status, 200, JSON.stringify(approved.body))
