@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { graphemes, graphemeLength, clipGraphemes } from '../lib/text.js'
-import { MAX_INPUT_CHARS, MAX_TITLE_CHARS, assertBriefSize } from '../lib/limits.js'
+import { MAX_INPUT_CHARS, MAX_TITLE_CHARS, README_HEAD_BYTES, assertBriefSize } from '../lib/limits.js'
 import { prepareRequirement, sanitizeTitle, SYSTEM_PROMPT } from '../lib/requirements.js'
 
 const FAMILY = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}'
@@ -112,6 +112,12 @@ test('宿主侧上限判定只有一处：lib/ 里没有裸 20000，两处调用
     const source = readFileSync(new URL(name, libDir), 'utf8')
     assert.match(source, /assertBriefSize\(/u, name + ' 应当调用 assertBriefSize')
   }
+  // 读外部文本的上限也归这里：R25 在 profile.js 里裸写了一个 20000，这条规则当场红，
+  // 而那一次没跑全量，红着发了一个版本。数字来源写死在这里，别再靠「碰巧一样」维持一致。
+  const profile = readFileSync(new URL('profile.js', libDir), 'utf8')
+  assert.match(profile, /import \{[^}]*README_HEAD_BYTES[^}]*\} from '\.\/limits\.js'/u, 'profile.js 的读取上限应当来自 lib/limits.js')
+  assert.match(profile, /slice\(0, README_HEAD_BYTES\)/u, 'profile.js 应当用 README_HEAD_BYTES 截取，而不是写死的数字')
+  assert.ok(README_HEAD_BYTES > 0 && Number.isInteger(README_HEAD_BYTES), 'README_HEAD_BYTES 应当是个正整数')
 })
 
 test('assertBriefSize 按字素判定：两万个 emoji 放行，两万零一个才拒', () => {

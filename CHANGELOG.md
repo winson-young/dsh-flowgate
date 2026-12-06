@@ -2,6 +2,14 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.46
+
+- 修：README 扫描上限并入 `lib/limits.js`，text 套件转绿（R25 遗留）。0.3.45 新增的 `readmeHeading` 在 `lib/profile.js` 里裸写了一个 20000，撞上 0.1.44 立的规则「宿主模块不许再写一份上限」，`test/text.test.mjs` 当场红；那一次没跑全量，于是红着发了一个版本。功能没坏（这条规则只是静态检查），但「全量测试绿」在 0.3.45 上不成立，而且两个 20000 分属两把尺子——一个是「用户能输入多少个字素」，一个是「我们愿意读多少字节来找 README 标题」——今天碰巧相等，调了一个另一个不会跟着动。
+  - `lib/limits.js` 新增 `README_HEAD_BYTES = 20_000`，注释写明它与 `MAX_INPUT_CHARS` 数值相同纯属巧合、是两把不同的尺子，放在一起只为「宿主侧的魔法数字只在一个文件里」。
+  - `lib/profile.js` 改为 `import { README_HEAD_BYTES } from './limits.js'`，`readmeHeading` 用 `slice(0, README_HEAD_BYTES)`。分层检查不受影响：`profile.js` 不在 `scripts/verify-layers.mjs` 的 `ALLOWED_EDGES` 表里，`limits.js` 也只依赖 `revisions` 与 `text`，不成环。
+  - `test/text.test.mjs` 补三条断言：`profile.js` 必须从 `lib/limits.js` 导入 `README_HEAD_BYTES`、必须用常量截取而不是写死数字、常量是正整数——防止下一次再长回来。
+  - `npm test` 52 套全 PASS（此前 51 PASS + `text` FAIL），`npm run check` 退出码 0。
+
 ## 0.3.45
 
 - S1 的追问改成问用户能拍板的事，用项目的说法问（R25）。约束 Agent 追问的六句话全在讲数量——一次一个问题、未决问题清零、把模糊表述逼出来——没有一句讲问题该长什么样，`flowgate_ask` 对问题本身只校验 500 字符。于是 Agent 会问出「`workspaceActionsOf` 返回的 `allowed` 字段要不要在 S1 也投影」这种替用户选实现的问题，用户只能点「自定义」写一句「你看着办」，追问退化成形式。第二层缺口在 `lib/profile.js`：项目体检读 scripts、测试框架、生态，唯独不读 `package.json` 的 name / description 与 README 标题，Agent 不知道这个仓库是干什么的，只能拿通用技术词问通用问题。
