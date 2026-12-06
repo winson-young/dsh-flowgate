@@ -140,6 +140,10 @@ const testSuites = [
   // 不能变成第二个作答入口。跑一遍投影与收回，再确认工作台的 answer 动作对 native
   // pending 会拒绝。
   ...conditional('test/r24-native-ask.test.mjs', ['r24', 'test:r24', completed]),
+  // R25：S1 追问的口径。问题问得对不对没有自动判据，所以钉的是「规则里写了、
+  // 工具描述里写了、启动与唤醒文案带上了项目背景」这三件可核对的事。
+  // 这一套用 node:test 直跑（输出 `ℹ tests N`），不是自打印汇总，完成标记随之换掉。
+  ...conditional('test/grill-wording.test.mjs', ['grill-wording', 'test:grill-wording', directNodeTest]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
