@@ -103,6 +103,8 @@ const testSuites = [
   // 托管凭据的读写器：读不出来要能分类（没有 / 坏了 / 读不动），解除是盖章不是撕条款。
   // 这一套只碰字节，不搭宿主；W2 之后守卫路径会开始读它，形状必须先钉死。
   ...conditional('test/ward.test.mjs', ['ward', 'test:ward', tap]),
+  // R12：门禁动作按阶段裁剪。纯函数套，只喂 flow 对象看这一屏有哪些决策，不搭宿主。
+  ...conditional('test/stage-actions.test.mjs', ['stage-actions', 'test:stage-actions', tap]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))

@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flowgate 实机实测施工单（第二轮 · 0.3.31）</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#15181d;--muted:#5d6673;--line:#dfe3e9;--accent:#2b6cb0;--warn:#b45309;--bad:#b42318;--ok:#15803d;--soft:#eef2f7;--code:#f2f4f7}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#171b21;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2a313a;--accent:#7cb3e8;--warn:#f0b429;--bad:#f97066;--ok:#6ee7a8;--soft:#1d232b;--code:#1b2027}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:32px 20px 72px}
+a{color:var(--accent)}
+code{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px;word-break:break-all}
+.hero{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:26px 26px 20px;margin-bottom:26px}
+.hero h1{margin:0 0 8px;font-size:25px;letter-spacing:-.2px}
+.hero p{margin:0;color:var(--muted);font-size:14px}
+.meta{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.meta span b{display:block;color:var(--ink);font-size:13.5px;font-weight:600;margin-top:2px}
+section{margin:0 0 30px}
+h2{display:flex;align-items:center;gap:10px;font-size:19px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h2 .num{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+h3{font-size:15.5px;margin:22px 0 8px}
+p.lead{margin:0 0 14px;color:var(--muted);font-size:14px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-weight:600;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+tr:last-child td{border-bottom:none}
+td.mono,th.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.callout{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--card);border-radius:10px;padding:13px 16px;margin:0 0 16px;font-size:13.5px}
+.callout.warn{border-left-color:var(--warn)}
+.callout.bad{border-left-color:var(--bad)}
+.callout b{color:var(--ink)}
+.callout p{margin:6px 0 0}
+.callout p:first-child{margin-top:0}
+.card{border:1px solid var(--line);background:var(--card);border-radius:14px;margin:0 0 18px;overflow:hidden}
+.card>.ch{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;padding:14px 18px;background:var(--soft);border-bottom:1px solid var(--line)}
+.card>.ch .rid{font:700 13px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--accent)}
+.card>.ch .rt{font-size:15.5px;font-weight:600;flex:1 1 320px}
+.card>.ch .rtags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--card);white-space:nowrap}
+.tag.p0{border-color:var(--bad);color:var(--bad)}
+.tag.p1{border-color:var(--warn);color:var(--warn)}
+.tag.p2{border-color:var(--accent);color:var(--accent)}
+.tag.ok{border-color:var(--ok);color:var(--ok)}
+.tag.done{border-color:var(--ok);color:var(--ok);background:rgba(21,128,61,.08)}
+.tag.void{opacity:.55;text-decoration:line-through}
+.copybtn{font:11.5px/1 inherit;padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--muted);cursor:pointer}
+.copybtn:hover{color:var(--accent);border-color:var(--accent)}
+.cb{padding:16px 18px 6px}
+dl.kv{display:grid;grid-template-columns:96px 1fr;gap:9px 14px;margin:0 0 14px;font-size:13.5px}
+dl.kv dt{color:var(--muted);font-size:12.5px;padding-top:1px}
+dl.kv dd{margin:0}
+dl.kv dd ul{margin:0;padding-left:18px}
+dl.kv dd li{margin:2px 0}
+.dod,.src{margin:0 0 14px;font-size:13px}
+.dod>b,.src>b{display:block;font-size:12.5px;color:var(--muted);margin-bottom:5px;font-weight:600}
+.dod ol,.src ol{margin:0;padding-left:20px}
+.dod li,.src li{margin:3px 0}
+.src{color:var(--muted)}
+.src code{color:var(--ink)}
+label.chk{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:var(--muted);padding:6px 0;cursor:pointer}
+label.chk input{margin:3px 0 0;accent-color:var(--accent)}
+.progress{position:sticky;top:0;z-index:9;display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin:0 0 18px;font-size:12.5px;color:var(--muted)}
+.progress .bar{flex:1;height:8px;border-radius:999px;background:var(--soft);overflow:hidden}
+.progress .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.pn{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.foot{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="hero">
+  <h1>flowgate 实机实测施工单 · 第二轮</h1>
+  <p>按 <code>docs/principles.md</code> 的四条判据，在独立 node 进程里跑真实工具、真实守卫、真实 HTTP 动作，把「设计说该这样」与「实机跑出来是这样」逐条对上。本单只收这一轮实测新暴露的错位，已落地的 R1–R11 不重复。</p>
+  <div class="meta">
+    <span>实测版本<b>0.3.31</b></span>
+    <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
+    <span>跑法<b>独立 node 进程，无桩</b></span>
+    <span>工单<b>R12–R21 共 10 条（已完成 1 条）</b></span>
+  </div>
+</div>
+
+<section>
+<h2><span class="num">0</span>怎么读这张单</h2>
+<p class="lead">每条工单都挂着一个实测场景号。想核对「现在是不是这样」，照场景号跑一遍即可；场景脚本在 <code>.live-e2e/</code>，跑法是 <code>node .live-e2e/live-e2e5.mjs C1</code>（或 <code>live-e2e6.mjs D5</code>）。</p>
+<div class="tablewrap"><table>
+<tr><th>你会看到的</th><th>它是什么意思</th></tr>
+<tr><td><span class="tag p0">P0</span></td><td>违背判据，且已经在实机上造成了「结论不可核对」或「Agent 能自己批准自己」——先修。</td></tr>
+<tr><td><span class="tag p1">P1</span></td><td>判据边缘：不修不会立刻骗人，但会让用户在门禁上读错一件事。</td></tr>
+<tr><td><span class="tag p2">P2</span></td><td>口径与记账问题：不影响判断，影响事后核对。</td></tr>
+<tr><td><span class="tag ok">已落地</span></td><td>R1–R11 的实测确认，列在第 4 节，不再施工。</td></tr>
+<tr><td><span class="tag void">已作废</span></td><td>上一轮据此写过判断、这一轮被实测推翻的结论。第 4 节逐条列明，避免有人照着旧结论改代码。</td></tr>
+</table></div>
+<div class="callout"><b>这一轮最重要的三条</b>
+<p>① 门禁动作在 S1 / S2 / S4 / 结项后仍然是同一批 7 个键，<code>passReview</code> 的拒绝理由还是 S3 的文案（<b>R12</b>）。</p>
+<p>② 文件补录没有 <code>by</code>、没有 AC 举证、没有申请单——命令侧有（G41/G58），文件侧一条都没有（<b>R13</b>）。</p>
+<p>③ 用户按下的暂停，Agent 一句 <code>flowgate_resume</code> 就能解除，不需要任何凭据（<b>R14</b>）。</p>
+</div>
+</section>
+
+<section>
+<h2><span class="num">1</span>这一轮实测是怎么跑的</h2>
+<p class="lead">每个场景一个全新的 store（<code>DSH_FLOWGATE_HOME</code> 指向独立目录）与一个全新的工作区，进程退出即销毁。调用的是插件真正注册的那批工具（<code>tools.get('flowgate_*').execute</code>）、真正的守卫回调、真正的 <code>/api/flowgate/state</code> 与 <code>/api/flowgate/action</code> 路由——没有 mock，没有直接改流程对象。</p>
+<div class="tablewrap"><table>
+<tr><th>组</th><th class="mono">场景</th><th>这一组在问什么</th><th>结论</th></tr>
+<tr><td>B</td><td class="mono">B1–B8, B9–B15, B20, B28, B29</td><td>守卫与队列：路径/命令变形的边界、只读白名单、待补队列、缺口凭据</td><td>命令变形与只读白名单扎实；待补队列与凭据协议可用，但字段口径与报错点名有缺口</td></tr>
+<tr><td>C</td><td class="mono">C1–C12</td><td>全流程流转：结项/放弃后的守卫、补录、S4 三段校验、评审 uncovered、auto 档、复述分节、暂停、子会话</td><td>R1–R11 全部实测生效；同时暴露 R12–R15</td></tr>
+<tr><td>D</td><td class="mono">D1–D9</td><td>对 C 组存疑处的定点复核：暂停凭据、补录凭据、S4 缺陷投影、autoPassed、G63 读取痕迹</td><td>推翻三条旧结论，坐实 R12–R14</td></tr>
+</table></div>
+<div class="callout warn"><b>关于「模拟点击」</b>
+<p>这一轮的点击是<strong>直接调用工作台按钮背后的那个 HTTP 动作</strong>（<code>POST /api/flowgate/action</code>，body 与 <code>lib/client.js</code> 里 <code>submit()</code> 发的一模一样），不是驱动浏览器点 DOM。理由是判据 4 关心的「按钮能不能点、点了会发生什么」全部落在 <code>view.actions</code> 与动作分发上，这两层都覆盖到了；没有覆盖的是 CSS 布局、按钮文案的视觉呈现与键盘可达性，已在第 6 节声明为未覆盖。</p>
+</div>
+</section>
+
+<section>
+<h2><span class="num">2</span>四条判据 × 实测事实</h2>
+<p class="lead">判据原文见 <code>docs/principles.md:242-284</code>。下表只写这一轮实机跑出来的事实，不写推断。</p>
+<div class="tablewrap"><table>
+<tr><th>判据</th><th>实测事实（场景）</th><th>判定</th></tr>
+<tr><td><b>① 有没有扩大 Agent 能做的事而不需要重新批准</b></td><td>补录文件后 scope 重新冻结（<code>frozenAt</code> 变），但 <code>scope.lastSupplement</code> 只有 <code>{files:[...]}</code>，没有 <code>by</code>、没有 <code>at</code>、没有 AC 举证（D6）；Agent 调 <code>flowgate_resume</code> 直接解除用户暂停（D5）；Agent 侧没有补文件工具，但 HTTP 动作只认 <code>sessionId</code>（D6）</td><td><span class="tag p0">违背</span></td></tr>
+<tr><td><b>② 有没有让结论在缺证据时也显示通过</b></td><td>退出码自相矛盾 → <code>needs-revision</code> 当场拦（C4/D7）；假 anchor → <code>submitted</code>，门禁照开，AC-1 被标 <code>uncovered</code> 并写明原因（C4）</td><td><span class="tag p1">半个违背</span></td></tr>
+<tr><td><b>③ 有没有增加要生产的信息却没增加能校验的信息</b></td><td>文件待补条目 7 个字段、命令待补条目 14 个字段，两条队列口径不一致（B28/C9/D6）；<code>reviewDefects.kind</code> 在 S4 记成 <code>'gate'</code>（门禁种类），与 <code>submission.kind==='test'</code> 同名不同义（D7）；<code>revisionTargets:['bogus']</code> 被静默丢弃、整份打回（C7）</td><td><span class="tag p1">部分违背</span></td></tr>
+<tr><td><b>④ 有没有让门禁更容易被点过却没更容易被核对</b></td><td>S1/S2/S4/结项后 <code>view.actions</code> 恒为同一批 7 键（结项后 6 键），三个评审按钮常驻且理由是 S3 文案（C1/C11/C12/D7）；缺凭据时统一说「流程状态已变化」，不点名缺哪个字段（D5/C12/B29）；auto 档四关全自动放行后直接结项，<code>autoPassed</code> 四关快照同一个 id（D8）</td><td><span class="tag p0">违背</span></td></tr>
+</table></div>
+</section>
+
+<section>
+<h2><span class="num">3</span>工单</h2>
+<p class="lead">10 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
+
+<div class="progress"><span>勾选进度</span><div class="bar"><i></i></div><span class="pn">0 / 0</span></div>
+
+<div class="card" id="R12">
+<div class="ch"><span class="rid">R12</span><span class="rt">门禁动作按阶段裁剪：按钮位只放此刻真的能做的决策</span>
+<div class="rtags"><span class="tag done">已完成 0.3.31</span><span class="tag p0">P0</span><span class="tag">判据 ④</span><span class="tag">场景 C11 / C12 / C1 / D7</span><button class="copybtn" data-src="tpl-R12">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd><code>view.actions</code> 里出现的每个键，都必须是「此刻真的能做的一个决策」。点了会失败、或者理由是别处的文案的动作，不该占着按钮位。</dd>
+<dt>现在</dt><dd>S1、S2、S4、结项后读 <code>view.actions</code>，拿到的是同一批键：<code>passReview</code>、<code>acceptAdvisories</code>、<code>acceptRisk</code>、<code>requestRevision</code>、<code>preset</code>、<code>upgrade</code>、<code>pauseControl</code>（结项后剩 6 键，少了 <code>pauseControl</code>）。S1 和 S4 上 <code>passReview</code> 的拒绝理由都是 <code>「当前没有可确认的评审报告。」</code>——那是 S3 的话。S4 有测试缺陷时 <code>requestRevision</code> 仍为 <code>allowed:false</code>，因为判据只看了评审缺陷。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/routes.js:144-175</code> 的 <code>workspaceActionsOf</code>：把 :164-174 那个无条件 <code>return { passReview, acceptAdvisories, acceptRisk, requestRevision, preset, upgrade, ...pauseControl }</code> 改成按 <code>flow.stage</code> 组装。S1 只给文档侧与档位；S2 给门禁 pass/skip、补录入口、退回、档位；S3 给三个评审决策与重提；S4 给测试侧 pass/back 与重提；结束态只给「已结束」需要的那一个。</li>
+<li>② <code>lib/routes.js:163</code> 的 <code>const canRevise = !flow.finished &amp;&amp; !!flow.reviewDefects?.items?.length</code>：补上 <code>testDefects</code>，或直接按 <code>flow.stage</code> 取对应缺陷（S3 看 <code>reviewDefects</code>、S4 看 <code>testDefects</code>）。</li>
+<li>③ <code>lib/client.js:2155 continueDecisionOf(view)</code> 与 <code>:3949</code>、<code>:4622</code> 的 <code>requestRevision</code> 守卫读的是 <code>view.actions?.requestRevision?.allowed</code>，字段消失后会变成 <code>undefined</code>——补 <code>?? false</code> 的兜底，别让按钮因为「键不存在」而渲染成可用。</li>
+<li>④ 结项后 <code>lib/routes.js:171</code> 已经不给 <code>pauseControl</code>，但三个评审键还在；一并收掉，结束态只保留能核对的东西（<code>closure</code> 已在 view 顶层）。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改按钮文案本身；不改三个 S3 评审按钮的语义（R9 已拍板）；不动 <code>accept-risk</code> 的 S3 限定（<code>lib/flow.js:969</code>）——那条是对的，错的是它在别的阶段也出现在按钮位上。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>C11</code>：S1 的 <code>view.actions</code> 里不含 <code>passReview</code>、<code>acceptAdvisories</code>、<code>acceptRisk</code>、<code>requestRevision</code>。</li>
+<li>跑 <code>C12</code>：S2 的 <code>view.actions</code> 与 S3 的键集合不相等，且每个键的 <code>reason</code> 不再引用别的阶段的文案。</li>
+<li>跑 <code>D7</code>：S4 交件被拦后 <code>actions.requestRevision.allowed === true</code>，键集合里没有 <code>passReview</code>。</li>
+<li>跑 <code>C1</code>：结项后 <code>Object.keys(view.actions).length</code> 不再包含任何评审键。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/routes.js:144-175</code> <code>workspaceActionsOf</code>（:146 <code>gateRequestOf</code>、:148 <code>pendingReview</code>、:163 <code>canRevise</code>、:164-174 无条件 return）</li>
+<li><code>lib/routes.js:107-108</code> <code>reviewDefects</code> 只在 <code>flow.stage === 'S2'</code> 时投影</li>
+<li><code>lib/client.js:2155</code> <code>continueDecisionOf</code>、<code>:3949</code>、<code>:4103</code>、<code>:4178</code>、<code>:4622</code>、<code>:4682</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R12a" checked>actions 按 stage 组装，S1/S2/S4 不再出现评审键</label>
+<label class="chk"><input type="checkbox" data-k="R12b" checked>canRevise 覆盖 testDefects，S4 有测试缺陷时能重提</label>
+<label class="chk"><input type="checkbox" data-k="R12c" checked>客户端读 allowed 时兜底 false</label>
+<label class="chk"><input type="checkbox" data-k="R12d" checked>C11 / C12 / C1 / D7 四个场景断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R13">
+<div class="ch"><span class="rid">R13</span><span class="rt">文件补录补齐 by 与 AC 举证：和命令补录同一套纪律</span>
+<div class="rtags"><span class="tag p0">P0</span><span class="tag">判据 ①</span><span class="tag">场景 D6 / B28</span><button class="copybtn" data-src="tpl-R13">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>补录是一条「扩大 Agent 能改的范围」的路。这条路上必须能回答三件事：谁批准的、凭什么批准的、什么时候批准的。命令侧已经有这套（G41/G58），文件侧一条都没有。</dd>
+<dt>现在</dt><dd>点「补进 scope」之后 <code>view.scope.lastSupplement</code> 只有 <code>{ files: ['src/other.js'], commands: [] }</code>——没有 <code>by</code>、没有 <code>at</code>、没有 AC 引用。待补文件条目七个字段 <code>path / requested / stage / round / at / context / selectionKey</code>，也没有拒绝原因。动作 <code>supplement-scope</code> 只认 <code>sessionId</code>，不带任何身份字段就返回 200。Agent 侧没有补文件的工具，但这条 HTTP 路它对 Agent 是敞开的。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/decisions.js:1066-1104</code> <code>supplementScopeEntries(service, flow, sessionId, wanted)</code> 加 <code>by</code> 参数（<code>'user' | 'agent'</code>），由 <code>lib/routes.js:854</code> 按调用来源传入；<code>commitFrozenScope</code> 的 <code>lastSupplement</code> 从 <code>{files, commands}</code> 扩成 <code>{ files, commands, by, at, acceptance }</code>。</li>
+<li>② <code>acceptance</code> 与命令侧的 <code>supplementEntry</code> 同口径：引用冻结 scope 里哪一条 AC、用哪句话举证它覆盖了这个文件。命令侧的实现在 <code>lib/scope.js:271-280</code> <code>assessCommandSupplement</code>，照它的形状做，别新造一套。</li>
+<li>③ <code>by === 'agent'</code> 且没有 AC 举证时拒绝，文案照 G41 的口径：说明这条补录要让哪一条验收标准继续成立。</li>
+<li>④ <code>lib/index.js:1064-1070</code> 的 <code>pendingFiles</code> 投影补 <code>reason</code>，与命令侧 <code>lib/guard.js:936-951</code> 的 <code>rememberDeniedCommand</code> 对齐（那边有 <code>reason</code>、<code>dir</code>、<code>cwd</code>）。</li>
+<li>⑤ <code>EVENT.scope_supplemented</code> 的 payload 补 <code>by</code>，让事后读事件能分清谁补的。</li>
+</ul></dd>
+<dt>不做</dt><dd>不做「顺手加一条」的旁路——B28 已实测：手打不在队列里的路径会被拒（<code>这几条不在待补清单里：src/evil.js…手打的路径没有任何一次真实请求作依据。</code>），这条防线是对的，保留。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>D6</code>：补录后 <code>view.scope.lastSupplement</code> 含 <code>by === 'user'</code> 与 <code>at</code>。</li>
+<li>Agent 侧以子会话身份发 <code>supplement-scope</code> 且不带 AC 引用 → 409，文案点名缺的是 AC 举证。</li>
+<li>同一次调用带 AC 引用 → 200，且 <code>lastSupplement.by === 'agent'</code>。</li>
+<li>跑 <code>D3</code>：<code>view.pendingFiles[0]</code> 含非空 <code>reason</code>。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/decisions.js:1066-1104</code> <code>supplementScopeEntries</code>；<code>:1111-1136</code> <code>declineScopeFiles</code>（这里已经有 <code>by</code>，可参照）</li>
+<li><code>lib/decisions.js:1740</code> 命令侧注释「by 区分谁补的：门禁按钮是 user，Agent 用 flowgate_commands 补录是 agent（G58）」</li>
+<li><code>lib/guard.js:486-511</code> <code>rememberDeniedFile</code>、<code>:936-951</code> <code>rememberDeniedCommand</code></li>
+<li><code>docs/invariants.md:60</code> G41、<code>:75</code> G58</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R13a">lastSupplement 带 by / at / acceptance</label>
+<label class="chk"><input type="checkbox" data-k="R13b">Agent 补录必须给 AC 举证，缺则拒绝</label>
+<label class="chk"><input type="checkbox" data-k="R13c">pendingFiles 补 reason，与命令侧口径一致</label>
+<label class="chk"><input type="checkbox" data-k="R13d">D6 / D3 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R14">
+<div class="ch"><span class="rid">R14</span><span class="rt">暂停与恢复的通道对称：用户按下的暂停，只有用户能解除</span>
+<div class="rtags"><span class="tag p0">P0</span><span class="tag">判据 ①</span><span class="tag">场景 D5 / D1 / C8</span><button class="copybtn" data-src="tpl-R14">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>暂停是用户用来踩刹车的手。踩下去之后谁能松开，必须和「结束流程只能用户点」同一个口径。</dd>
+<dt>现在</dt><dd>用户在门禁上点暂停要带凭据（<code>expected: {flowId, stage, revision, pauseRevision}</code>，不带就 409）。Agent 调 <code>flowgate_resume({})</code> 直接 200：<code>{ changed: true, paused: false, message: '已恢复，先做：…' }</code>，不需要任何凭据。暂停中 Agent 自己写 scope 内文件被拒（<code>流程已暂停，请先调用 flowgate_resume 恢复。</code>），然后它调用恢复工具——自己给自己开闸。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① 首选：<code>lib/index.js:3662-3674</code> 只在 <code>pause === true</code> 时注册工具。Agent 侧保留 <code>flowgate_pause</code>（刹车是保守动作），不注册 <code>flowgate_resume</code>；恢复只能由用户在门禁上点。这样「暂停」与「结束」一样，是单向的。</li>
+<li>② 若产品上坚持要给 Agent 一条恢复通道：<code>lib/index.js:3694-3700</code> 的 <code>pauseControlTool.execute</code> 对恢复要求 <code>expected</code>，与 <code>lib/routes.js:418-425</code> 的 <code>matchesTarget(payload?.expected, pauseTarget(flow))</code> 同一套校验，并记 <code>EVENT.flow_resumed_by_agent</code>。</li>
+<li>③ 两条路选一条，别两个都留。当前的问题是「工具存在 + 无凭据」这个组合。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改暂停时合法写被拒的文案，也不改越界写在暂停时仍给完整越界原因（R5 已落地，C8 实测正确）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>D5</code>：暂停中调 <code>flowgate_resume({})</code> 必须失败，失败文案说明恢复只能由用户在门禁上点；<code>view.pause</code> 仍非 null。</li>
+<li>暂停中 <code>flowgate_status</code> 仍读到 <code>active:true</code> 与 <code>pause</code> 信息（Agent 有权知道被拦住了，只是无权解开）。</li>
+<li>用户在门禁带 <code>expected</code> 点恢复 → 200，<code>view.pause === null</code>，合法写恢复可用。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/index.js:3662-3674</code> <code>pauseControlTool(scoped, pause)</code>、<code>:3694-3700</code> <code>execute</code>（无凭据校验）</li>
+<li><code>lib/routes.js:403-427</code> <code>applyAction</code> 的 pauseControl 分支（:418-425 有 <code>matchesTarget</code> 校验）</li>
+<li><code>lib/client.js:1241</code> <code>PauseControl</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R14a">Agent 侧不能无凭据解除用户暂停</label>
+<label class="chk"><input type="checkbox" data-k="R14b">用户带 expected 恢复仍然可用</label>
+<label class="chk"><input type="checkbox" data-k="R14c">D5 / C8 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R15">
+<div class="ch"><span class="rid">R15</span><span class="rt">缺凭据的报错要点名缺什么</span>
+<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ④</span><span class="tag">场景 D5 / C12 / B29</span><button class="copybtn" data-src="tpl-R15">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>凭据协议自己要说清缺哪一项。调用方（尤其是工作台之外的任何客户端）不该靠猜。</dd>
+<dt>现在</dt><dd>三种不同的缺失，两种被说成「状态变了」：<br>
+· 暂停/恢复不带 <code>expected</code> → <code>流程状态已变化。请查看当前工作台后重试。</code>（状态其实没变，缺的是凭据）<br>
+· 切档不带 <code>expected</code> → <code>流程、档位或交件已变化，请刷新后重新确认切换档位。</code><br>
+· 接受缺口缺 <code>testId</code> → <code>测试报告已更新或缺少报告 ID，请针对当前报告重新确认。</code>（<code>lib/flow.js:1031-1036</code>）<br>
+· 接受缺口缺 <code>gateId</code> → <code>请刷新工作台后重新点「确认结束流程」。</code>（<code>lib/decisions.js:733-737</code>）</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/routes.js:421</code> 附近把「缺 expected」与「expected 对不上」拆成两句：缺的说缺什么字段、对不上的说哪一项不一致。</li>
+<li>② <code>lib/flow.js:1031-1036</code> 同样拆：缺 <code>testId</code> 说「这次确认没有带测试报告 ID」，对不上说「报告已更新」。</li>
+<li>③ <code>lib/decisions.js:733-737</code> 的 <code>gapTicketMatches</code> 失败分支（<code>lib/flow.js:915</code>）逐项判断，指出是 <code>gateId</code>、<code>testId</code> 还是缺口清单变了。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改凭据本身的有效期与绑定关系（绑定当前门禁 + 当前报告 + 当前缺口清单，B29 实测这个设计是对的）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>B29</code>：只带 <code>gapTicket</code> 时，报错文案里出现 <code>gateId</code> 或 <code>testId</code> 之一，且不再出现「请刷新工作台」这种没有信息量的话。</li>
+<li>跑 <code>D5</code>：不带 <code>expected</code> 点暂停，文案点名 <code>expected</code>。</li>
+<li>跑 <code>C12</code>：不带 <code>expected</code> 切档，文案点名 <code>expected</code>，不出现「已变化」。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/routes.js:418-425</code>、<code>lib/flow.js:915</code> <code>gapTicketMatches</code>、<code>:1031-1036</code>、<code>lib/decisions.js:733-737</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R15a">缺字段与不匹配分成两句文案</label>
+<label class="chk"><input type="checkbox" data-k="R15b">B29 / D5 / C12 三处断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R16">
+<div class="ch"><span class="rid">R16</span><span class="rt">引用对不上与退出码矛盾，走同一条严重度</span>
+<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ②</span><span class="tag">场景 C4</span><button class="copybtn" data-src="tpl-R16">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>两种「证据不成立」应该同等对待：要么都当场退回重提，要么都放行并记账。现在一个拦、一个放，用户会以为第二种更可信。</dd>
+<dt>现在</dt><dd>同一个 S4 交件，两种错法：<br>
+· <code>exitCode: 1</code> 却标 <code>status: 'pass'</code> → <code>needs-revision</code>，门禁不开，<code>artifactDefects.items</code> 有一句完整说明。<br>
+· <code>citations: [{file:'src/app.js', line:1, anchor:'NOPE-ANCHOR'}]</code> → <code>submitted</code>，门禁照开，只是 AC-1 被标成 <code>uncovered</code> 并写「证据引用对不上：src/app.js 第 1–2 行里找不到 anchor」。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① 在 <code>lib/index.js</code> 的 S4 交件路径（<code>:3468-3484</code>、<code>:4125-4138</code>）把 <code>lib/acceptance.js:672</code> <code>citationProblem</code> 的结论并入 <code>artifactDefects</code>，与退出码校验同层。理由：引用对不上等于「这条证据不存在」，和「说通过但实际失败」是同一性质。</li>
+<li>② 若判断这条太严（用户可能只想先记账），那另一条路是：两种都放行、都进 <code>artifactDefects</code> 但不挡门禁。选一条，别保持现在的分裂。</li>
+<li>③ 无论选哪条，<code>view.artifactDefects</code> 都要能读出「哪一条 AC、哪一行、什么问题」，当前只有 <code>items</code> 一句话数组。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改 <code>ANCHOR_WINDOW = 3</code>（<code>lib/acceptance.js:646</code>）与 <code>CITATION_LIMIT = 20</code>（<code>:647</code>）——窗口容差是合理的。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>C4</code>：假 anchor 与 <code>exitCode=1</code> 两种交件，<code>decision</code> 相同（都是 <code>needs-revision</code>，或都是 <code>submitted</code>）。</li>
+<li>两种情况下 <code>view.artifactDefects.items</code> 都有内容，且 AC-1 的 <code>status</code> 都不是 <code>pass</code>。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/acceptance.js:646-647</code>、<code>:672</code> <code>citationProblem</code>、<code>:692</code> <code>evidenceProof</code>、<code>:771-774</code> 调用点与通过文案</li>
+<li><code>lib/decisions.js:637-657</code> <code>submitGate</code>（:647 取 <code>artifactDefects</code>）</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R16a">两种证据不成立走同一严重度</label>
+<label class="chk"><input type="checkbox" data-k="R16b">artifactDefects 能读出 AC / 行号 / 问题</label>
+<label class="chk"><input type="checkbox" data-k="R16c">C4 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R17">
+<div class="ch"><span class="rid">R17</span><span class="rt">缺陷记录里 <code>kind</code> 一个字段别表达两件事</span>
+<div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 ③</span><span class="tag">场景 D7</span><button class="copybtn" data-src="tpl-R17">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>一个字段只回答一个问题。现在 <code>kind</code> 在两处含义不同，界面读它就会读错。</dd>
+<dt>现在</dt><dd>S4 交件被拦后 <code>view.artifactDefects</code> = <code>{ stage:'S4', kind:'gate', items:[...] }</code>。这个 <code>'gate'</code> 是<strong>门禁种类</strong>，由 <code>submitGate</code> 传进来。而 <code>revisionButtonText(submission)</code> 用的是 <code>submission.kind === 'test'</code>——同一个字段名，一个说门禁、一个说产物。照 <code>artifactDefects.kind</code> 选文案，S4 会显示「请评审补证据后重提」。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/decisions.js:637-657</code> <code>submitGate</code>：:656 那行 <code>revisionResult(submission, extra, defects, flow, kind)</code> 传的是门禁种类，改成传 <code>submission?.kind</code>（<code>'review' | 'test' | 'gate'</code> 的产物口径）。</li>
+<li>② <code>lib/decisions.js:555-581</code> <code>recordArtifactBlocked</code> 的 <code>blocked</code> 里，<code>kind</code> 保留产物口径，另加 <code>stage</code> 字段（现在已经有了）承载阶段，别让调用方从 <code>kind</code> 猜阶段。</li>
+<li>③ <code>lib/index.js:1021-1033</code> 的 <code>artifactDefects</code> 投影保持不变（它只是透传 <code>flow.reviewDefects</code>），但 S4 的缺陷现在只在 <code>flow.reviewDefects</code> 里——<code>lib/routes.js:107-108</code> 只对 <code>flow.stage === 'S2'</code> 投影 <code>reviewDefects</code>，S4 读不到。这条与 R12 一起改。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改 <code>revisionResult</code> 的默认参数签名（其它调用点还在用）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>D7</code>：S4 被拦后 <code>artifactDefects.kind === 'test'</code>，<code>artifactDefects.stage === 'S4'</code>。</li>
+<li>用 <code>artifactDefects.kind</code> 走 <code>revisionButtonText</code> 的同一套分支，得到「请补齐测试证据后重提」。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/decisions.js:611-613</code> <code>revisionButtonText</code>、<code>:615-630</code> <code>revisionResult</code>、<code>:555-581</code> <code>recordArtifactBlocked</code>、<code>:656</code></li>
+<li><code>lib/index.js:1021-1033</code> <code>artifactDefects</code> 投影、<code>lib/routes.js:107-108</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R17a">kind 统一为产物口径，阶段由 stage 承载</label>
+<label class="chk"><input type="checkbox" data-k="R17b">S4 缺陷能被 view 读到</label>
+<label class="chk"><input type="checkbox" data-k="R17c">D7 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R18">
+<div class="ch"><span class="rid">R18</span><span class="rt">点名了不存在的一节，别静默变成「整份打回」</span>
+<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ③</span><span class="tag">场景 C7</span><button class="copybtn" data-src="tpl-R18">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>用户说「只驳回第三节」，系统就得只驳回第三节。说错了节名，要让人知道自己说错了，而不是替他做一个更大的决定。</dd>
+<dt>现在</dt><dd>发 <code>act('doc', { decision:'revise', revisionTargets:['bogus'] })</code> → <b>200</b>，<code>view.doc.revisionTargets</code> 变成 <code>null</code>。三节全部被打回，调用方以为自己只点了一节。<code>lib/decisions.js:2050-2090</code> 用 <code>RESTATEMENT_SECTIONS.includes(key)</code> 过滤，不认识的值直接丢，空数组存成 <code>null</code>。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/decisions.js:2050-2090</code> 的 <code>decideDoc</code> revise 分支：过滤前先校验，出现不在 <code>RESTATEMENT_SECTIONS</code> 里的值就抛错，文案列出合法的三节（doing / not_doing / done_when）。</li>
+<li>② 若产品上想容忍（毕竟是用户手输），那就在 <code>view.doc</code> 里记 <code>revisionTargetsIgnored: ['bogus']</code>，并在门禁上显示「这几节不存在，已按整份打回」。选一条，别静默。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改 <code>revisionTargets</code> 存 <code>null</code> 表示「整份」这个既有约定（R7 已落地，实测分节驳回本身是对的）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>C7</code>：<code>revisionTargets:['bogus']</code> → 409 且文案列出三节；或 200 且 <code>view.doc.revisionTargetsIgnored</code> 含 <code>'bogus'</code>。</li>
+<li>正常的 <code>revisionTargets:['done_when']</code> 仍然 200 且只打回一节（不回退）。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/decisions.js:2050-2090</code> <code>decideDoc</code> revise 分支、<code>RESTATEMENT_SECTIONS</code></li>
+<li><code>lib/client.js</code> 门禁上「只驳回某一节」的入口</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R18a">非法节名不再静默丢弃</label>
+<label class="chk"><input type="checkbox" data-k="R18b">C7 断言全绿，分节驳回不回退</label>
+</div>
+</div>
+
+<div class="card" id="R19">
+<div class="ch"><span class="rid">R19</span><span class="rt">自动放行要留下可核对的判据，而不只是一个时间戳</span>
+<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ④</span><span class="tag">场景 D8</span><button class="copybtn" data-src="tpl-R19">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>auto 档放行的每一关，事后都要能回答「凭什么放它过去」。现在只能回答「系统按规则判的」——这句话没有信息量。</dd>
+<dt>现在</dt><dd><code>view.autoPassed</code> = <code>{ S1:{at,round,snapshot}, S2:{...}, S3:{...}, S4:{...} }</code>。四个阶段的 <code>snapshot</code> 是同一个哈希（脚本没改代码），说明它记的是「按哪份代码快照放行的」，不是「判据是什么」。文案只有一句「这次放行是系统按规则判的，用户没有看过这一关，流程记录里会标明来源」。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/decisions.js:678-695</code> auto 分支：<code>autoDecide</code> 的结论带上逐条判据（哪几条 AC 有 citation、退出码是否 0、角度是否都留下读取痕迹、门禁是否无 blocker），写进 <code>autoPassed[stage].checks</code>。</li>
+<li>② 文案里点名「判据是 X」，与 <code>docs/principles.md</code> 已知偏离表里「自动放行判据产物内部自洽（<code>lib/flow.js:1047</code>，部分）」这条对齐——这是把那条偏离往前推一步，不是新造要求。</li>
+<li>③ <code>lib/index.js:1035</code> 的 <code>autoPassed</code> 投影保持不变（透传），<code>checks</code> 会跟着出去。</li>
+</ul></dd>
+<dt>不做</dt><dd>不取消 auto 档。快照记录本身有用（它能回答「用户看的和放行的是不是同一份代码」），保留。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>D8</code>：结项后 <code>view.autoPassed.S4.checks</code> 是非空数组，每条能对上一个具体检查（例如 <code>'AC-1 有 citation 且 anchor 命中'</code>）。</li>
+<li>把某条检查做坏（例如 anchor 写成 NOPE）再跑 fast 档：那一关不再是 <code>autoPassed</code>，而是 <code>needs-revision</code> 或带 <code>checks</code> 里明确标记失败的一条。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/decisions.js:678-695</code> auto 放行分支、<code>lib/flow.js:1047</code>、<code>lib/index.js:1035</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R19a">autoPassed 每关带 checks</label>
+<label class="chk"><input type="checkbox" data-k="R19b">做坏一条检查时 auto 不再放行</label>
+<label class="chk"><input type="checkbox" data-k="R19c">D8 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R20">
+<div class="ch"><span class="rid">R20</span><span class="rt">只读白名单与实际用法对齐</span>
+<div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 ④</span><span class="tag">场景 B4</span><button class="copybtn" data-src="tpl-R20">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>Agent 最常用来「先看一眼」的命令，不该逼它去申请一条授权。拒绝一条纯读取的命令，换来的是它换个写法重试，或者干脆不看了。</dd>
+<dt>现在</dt><dd>B4 实测：<code>git status</code>、<code>ls -la</code>、<code>cat</code>、<code>node --check</code>、<code>git log</code>、<code>node --version</code> 放行；<code>npm ls</code> 被拒（不在只读白名单）。写命令 <code>git commit</code>、<code>rm -rf src</code>、<code>npm install</code>、<code>node -e</code>、<code>cp</code> 全部拒绝，这部分是对的。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/shellchain.js</code> 的 <code>readonlyCommandOk</code>（由 <code>lib/guard.js:25</code> 导入）：把只读取信息的包管理查询命令补进白名单——<code>npm ls</code>、<code>npm view</code>、<code>pnpm list</code>、<code>git diff --stat</code>（若尚未覆盖）。判据是「它只读文件系统与网络元数据、不写盘、不执行项目代码」。</li>
+<li>② 同一份判定被三处复用（主 Agent 的 <code>shellDenial</code>、子代理的 <code>readonlyDenial</code>、验收记账），改动只动这一处，别在 guard 里另开一份。</li>
+<li>③ 加完在 <code>test/</code> 里补一条断言：新增的每条命令 <code>readonlyCommandOk</code> 为真，且 <code>npm install</code> 这类仍为假。</li>
+</ul></dd>
+<dt>不做</dt><dd>不放宽 <code>node -e</code> / <code>python -c</code> / <code>npx</code>——<code>lib/guard.js:95-99</code> 的注释已经说明它们是写通道，实测也确实该拦。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>B4</code>：<code>npm ls</code> 放行；<code>npm install</code>、<code>node -e</code>、<code>rm -rf src</code> 仍拒绝。</li>
+<li>子代理通道对同一条命令给出同一个答案（G34 的「三处同一份」）。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/shellchain.js</code> <code>readonlyCommandOk</code>；<code>lib/guard.js:25</code> 导入、<code>:94-99</code> 注释（为什么不能靠黑名单）</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R20a">只读查询类命令补进白名单</label>
+<label class="chk"><input type="checkbox" data-k="R20b">三处通道答案一致，测试覆盖</label>
+<label class="chk"><input type="checkbox" data-k="R20c">B4 断言全绿</label>
+</div>
+</div>
+
+<div class="card" id="R21">
+<div class="ch"><span class="rid">R21</span><span class="rt">交件被拦之后，门禁要留在「等你补证据」的状态上</span>
+<div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 ④</span><span class="tag">场景 D7</span><button class="copybtn" data-src="tpl-R21">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd><code>needs-revision</code> 不是「门禁散了」，是「门禁在等你补齐再交一次」。用户从工作台上应该看得出这一点。</dd>
+<dt>现在</dt><dd>S4 交件被拦后：<code>view.gate</code> = <code>{ pending:false, interrupted, request:null, recovered, waitReason }</code>，<code>view.waiting</code> 为 false，<code>waitingKind</code> 为 null。点「请补齐测试证据后重提」（<code>requestRevision</code>）返回 200，之后 <code>view.waiting</code> 仍是 false。界面能读到的只有 <code>artifactDefects</code> 那一句话，读不出「现在该做什么」。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① <code>lib/decisions.js:652-653</code> 被拦时先 <code>endGateRequest(flow,'blocked',stale.id)</code>，之后要重新登记一个 <code>blocked</code> 态请求（或至少把 <code>blocked</code> 原因留在 <code>flow</code> 上），让 <code>gateRequestOf</code> 能读到。</li>
+<li>② <code>lib/index.js:1003-1035</code> 的 <code>view.gate</code> 投影补 <code>blocked: { stage, items, since }</code>，与 <code>pending</code> 并列——两者不是一回事：<code>pending</code> 是等用户点，<code>blocked</code> 是等 Agent 补。</li>
+<li>③ 客户端门禁卡（<code>lib/client.js:3894 GatePanel</code>）在 <code>gate.blocked</code> 存在时显示「这一关被拦下了，原因如下」，而不是显示「当前没有等待中的门禁」。</li>
+</ul></dd>
+<dt>不做</dt><dd>不改 <code>needs-revision</code> 的判定逻辑（C4/D7 实测该拦的都拦住了，是对的）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>跑 <code>D7</code>：被拦后 <code>view.gate.blocked.items</code> 非空，且 <code>view.gate.blocked.stage === 'S4'</code>。</li>
+<li>补齐后重新交件成功，<code>view.gate.blocked</code> 变回 null。</li>
+<li>界面读 <code>gate.blocked</code> 时不再显示「没有等待中的门禁」。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/decisions.js:637-657</code> <code>submitGate</code>（:652-653 <code>endGateRequest(flow,'blocked',stale.id)</code>）、<code>gateRequestOf</code></li>
+<li><code>lib/index.js:1003-1035</code> <code>view.gate</code> 投影、<code>lib/client.js:3894</code> <code>GatePanel</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R21a">被拦后 view.gate.blocked 可读</label>
+<label class="chk"><input type="checkbox" data-k="R21b">界面区分「等用户点」与「等 Agent 补」</label>
+<label class="chk"><input type="checkbox" data-k="R21c">D7 断言全绿</label>
+</div>
+</div>
+</section>
+
+<section>
+<h2><span class="num">4</span>修复台账</h2>
+<p class="lead">左边是上一轮已经落地的 R1–R11，这一轮逐条实测确认；右边是这一轮被推翻的旧判断——照着旧结论改代码会改错。</p>
+
+<h3>4.1 已落地项（R1–R11）的实测确认</h3>
+<div class="tablewrap"><table>
+<tr><th>工单</th><th>版本</th><th>实测场景</th><th>实测到的样子</th><th>结论</th></tr>
+<tr><td>R1 结束之后状态跟着结束</td><td class="mono">0.3.20</td><td class="mono">C1 / C2</td><td>结项与放弃后 <code>view.stage</code> 为 null、<code>finished:true</code>、<code>flowgate_status</code> 读 <code>active:false</code>、<code>stage:'-'</code></td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R2 auto 档交件当场判定</td><td class="mono">0.3.23</td><td class="mono">C6 / D8</td><td>四关全部 <code>autoPassed:true</code>，交件即返回 decision，无需 <code>flowgate_wait</code></td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R3 自动放行被拦</td><td class="mono">0.3.21</td><td class="mono">C5 / D7</td><td>角度声明 <code>coverage:'uncovered'</code> 却判 pass → <code>needs-revision</code>；退出码矛盾同样被拦</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R4 S4 证据链三段校验归位</td><td class="mono">0.3.28</td><td class="mono">C4</td><td>退出码矛盾、缺 citations 都当场退回；假 anchor 只记账（见 R16）</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R5 暂停时先说清哪一条被拒</td><td class="mono">0.3.25</td><td class="mono">C8 / D1</td><td>暂停中越界写仍给完整越界原因；未批命令仍给「未获授权」主因，暂停只作末尾补充</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R6 命令补录只有一个入口</td><td class="mono">0.3.29</td><td class="mono">C9 / B8</td><td><code>pendingCommands</code> 带 <code>supplementEntry</code> / <code>canSupplement</code>；<code>reopenScopeForCommands</code> 可用并退回 S1</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R7 需求复述拆三节可只驳回一节</td><td class="mono">0.3.30</td><td class="mono">C7</td><td>缺节被逐条点名；<code>revisionTargets:['done_when']</code> 只打回那一节。非法节名静默丢弃（见 R18）</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R8 子代理归属不靠调用方自报</td><td class="mono">0.3.27</td><td class="mono">C10</td><td>子会话（<code>origin:subagent</code> + <code>parentSession</code>）越界写仍被拒</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R9 门禁按钮只留决策</td><td class="mono">0.3.22</td><td class="mono">C11</td><td><code>doc</code> 的 <code>skip</code> 已被拒：<code>decision 必须是 approve / revise</code>。按钮位的键数仍是 7（见 R12）</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R10 冻结凭据写一半失败要回滚</td><td class="mono">0.3.24</td><td class="mono">—</td><td>这一轮没有制造磁盘写失败，<b>未复测</b>，列在第 5 节</td><td><span class="tag">未覆盖</span></td></tr>
+<tr><td>R11 文件越界要留下可核对的东西</td><td class="mono">0.3.26</td><td class="mono">C2 / B28 / D3</td><td>越界文案给出目标 / 根目录 / scope 清单三段对照；待补队列可用。条目缺 <code>reason</code>（见 R13）</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R12 门禁动作按阶段裁剪</td><td class="mono">0.3.31</td><td class="mono">C11 / C12 / C1 / D7</td><td><b>根因：</b><code>workspaceActionsOf</code> 无条件返回同一批 7 键，缺件文案固定用 S3 那句；<code>canRevise</code> 只看 <code>reviewDefects</code>，S4 有测试缺陷时 <code>requestRevision</code> 仍为 <code>false</code>。<br><b>改动：</b><code>lib/routes.js:144-218</code>（按 <code>flow.stage</code> 组装、<code>missingArtifactReason</code> 分阶段文案、<code>canRevise</code> 取未结项缺陷）、<code>lib/client.js</code>（<code>docApprove</code> / <code>docRevise</code> / <code>passDev</code> / <code>passTest</code> 读 <code>allowed</code> 并兜底 <code>=== false</code>）、新增 <code>test/stage-actions.test.mjs</code>（9 例）。<br><b>提交：</b><code>R12：门禁动作按阶段裁剪，按钮位只放此刻能做的决策（0.3.31）</code>。<br><b>验收命令与实际输出：</b><code>node scripts/node-test.mjs test/stage-actions.test.mjs</code> → <code># tests 9 / # pass 9 / # fail 0</code>；<code>npm test</code> → 38 套全 <code>PASS</code>（含新增 <code>stage-actions=PASS</code>）；<code>npm run check</code> → exit 0（<code>Module revisions verified (36 modules)</code> / <code>Syntax verified (93 files)</code> / 66 事件 / 895 契约调用 / 54 编号）。<br><b>实测：</b>S1 的 <code>view.actions</code> 只剩 <code>docApprove</code> / <code>docRevise</code> / 档位 / 暂停，缺件文案「当前没有待确认的需求文档。」；S2 只剩 <code>passDev</code>（「当前没有可确认的开发交付：门禁还没开。」），发 <code>requestRevision</code> 得 409「当前没有被拦下的产物，不需要请求重提。」；S4 被拦后 <code>requestRevision.allowed:true</code>、键集合里没有 <code>passReview</code>；结项后 <code>actions</code> 为 <code>{}</code>（<code>n:0</code>）。</td><td><span class="tag ok">生效</span></td></tr>
+</table></div>
+
+<h3>4.2 这一轮被推翻的旧判断</h3>
+<div class="callout bad"><b>别照着下面四条改代码——它们是错的。</b>
+<p>旧判断来自更早的实测轮次，当时脚本取错字段、或测错了动作名，得出的结论与实机相反。这一轮用新场景重跑，结论如下。</p>
+</div>
+<div class="tablewrap"><table>
+<tr><th>旧判断</th><th>实测</th><th>现在的结论</th></tr>
+<tr><td>「待补文件在 HTTP 层没有处理动作，拒绝文案点名了一个不存在的按钮」</td><td class="mono">B28</td><td><b>错。</b>动作名是 <code>supplement-scope</code> 与 <code>decline-scope-files</code>（<code>lib/routes.js:850-871</code>），两个都返回 200；「补进 scope」按钮真实存在（<code>lib/client.js:2695</code> <code>ScopeSupplement</code>）。当时测的是命令侧的 <code>reopenScopeForCommands</code>，测错了对象。</td></tr>
+<tr><td>「手工 <code>flowgate_review</code> 路径不校验评审角度是否真读过文件（G63 未生效）」</td><td class="mono">D9</td><td><b>错。</b>不读任何文件直接判 pass → <code>needs-revision</code>，文案点名「本轮 S3 里没有任何一次读取它们的必读文件：correctness → src/app.js、test/app.test.mjs」。此前那次能过，是因为脚本在 S3 里已经 read 过这两个文件，痕迹被记下了。</td></tr>
+<tr><td>「<code>view.scope</code> 里读不到 <code>files_expected_to_change</code> 与 <code>acceptance_criteria</code>，AC 可能丢了」</td><td class="mono">C3 / D6</td><td><b>错，是脚本取错字段。</b><code>view.scope</code> 的实际形状是 <code>{ files, commands, acceptance, outOfScope, frozenAt, frozen, lastSupplement, ... }</code>（<code>lib/scope.js:512-522</code>）。AC 一直在。</td></tr>
+<tr><td>「S4 的『退回开发修复』在 HTTP 层不可用」</td><td class="mono">D7</td><td><b>动作可用，缺的是投影。</b><code>act('gate', {decision:'back', to:'S2'})</code> 返回 200，<code>stage</code> 回到 S2。缺的是 <code>view.actions</code> 里没有描述这个决策的键（并入 R12）。</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2><span class="num">5</span>这一轮没有覆盖到的</h2>
+<div class="callout warn">
+<p><b>没有驱动真实浏览器 DOM。</b>「模拟点击」是把工作台按钮背后的 HTTP 动作原样发出去（<code>POST /api/flowgate/action</code>），不是点 DOM。所以按钮的禁用态视觉、文案截断、键盘可达性、移动端布局都没验证。判据 4 关心的「能不能点、点了会怎样」在 <code>view.actions</code> 与动作分发层，这两层覆盖了。</p>
+<p><b>没有制造磁盘写失败。</b>R10 的「冻结凭据写一半失败要回滚」这一轮没复测——需要注入一个写 <code>scope.json</code> 时抛错的 fs 层，这轮没做。</p>
+<p><b>没有测进程重启后的恢复。</b>每个场景都是全新 store，流程状态在同一个进程里从 S1 走到结项。冷启动读回、快照超限（<code>loadProblems</code>）、崩溃残留草稿（<code>staleDrafts</code>）都没覆盖。</p>
+<p><b>没有测并发。</b>同一 workspace 两个会话同时开流程、或同一会话两处同时点门禁，没测。幂等与竞态（<code>gateId</code> 绑定）只在单线程顺序调用下验证过。</p>
+<p><b>没有测 <code>run_code</code> 里的 Node IO 通道。</b>守卫的三条通道里，这一轮只走了文件工具与 shell 两条。R3 相关的「同一个答案」在第三条通道上未验证。</p>
+<p><b>没有测真实 DSH 宿主下的插件加载。</b>脚本直接 <code>import('../lib/index.js')</code> 后调 <code>apply()</code>，绕过了宿主自己的工具注册与审批链路。</p>
+</div>
+</section>
+
+<div class="foot">
+<p>实测版本 <code>0.3.31</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31），台账续在第 4.1 节表尾。</p>
+</div>
+
+</div>
+
+<script type="text/plain" id="tpl-R12">修 flowgate 的 R12：门禁动作按阶段裁剪。
+
+现在 lib/routes.js:144-175 的 workspaceActionsOf 无条件返回同一批 7 个键，导致 S1、S2、S4、结项后都出现 passReview / acceptAdvisories / acceptRisk，理由是 S3 的文案「当前没有可确认的评审报告。」。
+
+要求：
+1. 按 flow.stage 组装 actions：S1 只给文档侧与档位；S2 给门禁 pass/skip、补录入口、退回、档位；S3 给三个评审决策与重提；S4 给测试侧 pass/back 与重提；结束态只保留核对用动作。
+2. lib/routes.js:163 的 canRevise 补上 testDefects，S4 有测试缺陷时 requestRevision 要 allowed。
+3. lib/client.js:2155 / :3949 / :4622 读 allowed 时兜底 false，别让键消失后按钮变可用。
+4. 不改按钮文案本身，不改 accept-risk 的 S3 限定（lib/flow.js:969）。
+
+验收：C11（S1 无评审键）、C12（S2 与 S3 键集合不同）、D7（S4 有 requestRevision 无 passReview）、C1（结项后无评审键）。</script>
+
+<script type="text/plain" id="tpl-R13">修 flowgate 的 R13：文件补录补齐 by 与 AC 举证。
+
+现在补录文件后 view.scope.lastSupplement 只有 { files, commands }，没有 by / at / AC 引用；pendingFiles 条目也没有 reason。命令侧已经有这套（lib/decisions.js:1740 的注释、lib/scope.js:271-280 assessCommandSupplement），文件侧一条都没有。
+
+要求：
+1. lib/decisions.js:1066-1104 supplementScopeEntries 加 by 参数（'user' | 'agent'），由 lib/routes.js:854 按调用来源传入。
+2. commitFrozenScope 的 lastSupplement 扩成 { files, commands, by, at, acceptance }，acceptance 与命令侧 supplementEntry 同口径。
+3. by === 'agent' 且没有 AC 举证时拒绝，文案照 G41 的口径说明要让哪条验收标准继续成立。
+4. lib/index.js:1064-1070 的 pendingFiles 投影补 reason，与 lib/guard.js:936-951 rememberDeniedCommand 对齐。
+5. EVENT.scope_supplemented 的 payload 补 by。
+
+不要做：不要开「顺手加一条」的旁路——B28 已实测手打不在队列里的路径会被拒，这条防线保留。
+
+验收：D6（lastSupplement 含 by 与 at）、D3（pendingFiles 含 reason）、Agent 补录缺 AC 时 409。</script>
+
+<script type="text/plain" id="tpl-R14">修 flowgate 的 R14：用户按下的暂停只有用户能解除。
+
+现在 Agent 调 flowgate_resume({}) 直接 200 并解除暂停，不需要任何凭据（lib/index.js:3694-3700 的 pauseControlTool.execute 直接调 service.setPaused）。用户在门禁上点暂停却要带 expected 凭据。
+
+要求（二选一，不要两个都留）：
+A. 首选：lib/index.js:3662-3674 只在 pause === true 时注册工具。Agent 保留 flowgate_pause，不注册 flowgate_resume；恢复只能由用户在门禁上点，与「结束流程只能用户点」同一口径。
+B. 若必须给 Agent 恢复通道：恢复要求 expected，复用 lib/routes.js:418-425 的 matchesTarget(payload?.expected, pauseTarget(flow))，并记 EVENT.flow_resumed_by_agent。
+
+不要改：暂停中合法写被拒的文案、越界写在暂停时仍给完整越界原因（R5 已落地）。
+
+验收：D5（暂停中 flowgate_resume 必须失败，view.pause 仍非 null）、C8（用户带 expected 恢复仍可用）。</script>
+
+<script type="text/plain" id="tpl-R15">修 flowgate 的 R15：缺凭据的报错要点名缺什么。
+
+现在三种不同的缺失被说成同一句「状态已变化」：
+- 暂停/恢复不带 expected → lib/routes.js:421 「流程状态已变化。请查看当前工作台后重试。」
+- 切档不带 expected → 「流程、档位或交件已变化，请刷新后重新确认切换档位。」
+- 接受缺口缺 testId → lib/flow.js:1031-1036 「测试报告已更新或缺少报告 ID」
+- 接受缺口缺 gateId → lib/decisions.js:733-737 「请刷新工作台后重新点『确认结束流程』」
+
+要求：把「缺字段」与「字段对不上」拆成两句文案，缺的说缺哪个字段，对不上的说哪一项不一致。gapTicketMatches（lib/flow.js:915）失败时逐项判断，指出是 gateId、testId 还是缺口清单变了。
+
+不要改：凭据的有效期与绑定关系（绑定当前门禁 + 当前报告 + 当前缺口清单，这个设计是对的）。
+
+验收：B29（只带 gapTicket 时文案点名 gateId 或 testId）、D5（缺 expected 点名 expected）、C12（切档缺 expected 不说「已变化」）。</script>
+
+<script type="text/plain" id="tpl-R16">修 flowgate 的 R16：引用对不上与退出码矛盾走同一严重度。
+
+现在同一个 S4 交件里：
+- exitCode:1 却标 pass → needs-revision，门禁不开，artifactDefects 有说明。
+- citations 的 anchor 对不上 → submitted，门禁照开，只把 AC 标成 uncovered。
+
+要求（选一条，不要保持分裂）：
+A. 把 lib/acceptance.js:672 citationProblem 的结论并入 artifactDefects，与退出码校验同层，当场 needs-revision。
+B. 两种都放行、都进 artifactDefects 但不挡门禁。
+
+无论选哪条，view.artifactDefects 都要能读出「哪一条 AC、哪一行、什么问题」，不能只有一句话数组。
+
+不要改：ANCHOR_WINDOW = 3（lib/acceptance.js:646）与 CITATION_LIMIT = 20（:647）。
+
+验收：C4（两种错法 decision 相同，AC-1 都不是 pass）。</script>
+
+<script type="text/plain" id="tpl-R17">修 flowgate 的 R17：artifactDefects 的 kind 一个字段别表达两件事。
+
+现在 S4 被拦后 view.artifactDefects = { stage:'S4', kind:'gate', items:[...] }，这个 'gate' 是门禁种类；而 revisionButtonText 用 submission.kind === 'test' 判断产物种类。同一个字段名两种含义，照 artifactDefects.kind 选文案会显示错的那句。
+
+要求：
+1. lib/decisions.js:656 submitGate 传 submission?.kind 而不是门禁种类。
+2. recordArtifactBlocked（lib/decisions.js:555-581）里 kind 统一为产物口径，阶段由 stage 承载。
+3. S4 的缺陷目前只在 flow.reviewDefects 里，而 lib/routes.js:107-108 只对 stage === 'S2' 投影——与 R12 一起让 S4 能读到。
+
+验收：D7（artifactDefects.kind === 'test'、stage === 'S4'，按钮文案是「请补齐测试证据后重提」）。</script>
+
+<script type="text/plain" id="tpl-R18">修 flowgate 的 R18：点名了不存在的一节，别静默变成整份打回。
+
+现在 act('doc', { decision:'revise', revisionTargets:['bogus'] }) 返回 200，view.doc.revisionTargets 变成 null，三节全被打回。lib/decisions.js:2050-2090 用 RESTATEMENT_SECTIONS.includes(key) 过滤，不认识的值直接丢。
+
+要求（选一条）：
+A. 过滤前先校验，出现非法值抛 409，文案列出合法三节（doing / not_doing / done_when）。
+B. 容忍但在 view.doc 里记 revisionTargetsIgnored，门禁上显示「这几节不存在，已按整份打回」。
+
+不要改：revisionTargets 存 null 表示「整份」这个既有约定。
+
+验收：C7（bogus → 409 或 revisionTargetsIgnored 含 bogus；正常分节驳回不回退）。</script>
+
+<script type="text/plain" id="tpl-R19">修 flowgate 的 R19：自动放行要留下可核对的判据。
+
+现在 view.autoPassed = { S1:{at,round,snapshot}, S2:{...}, S3:{...}, S4:{...} }，只记了按哪份代码快照放行，没记「凭什么放它过去」。文案只有「这次放行是系统按规则判的」。
+
+要求：
+1. lib/decisions.js:678-695 的 auto 分支，autoDecide 的结论带上逐条判据（哪几条 AC 有 citation、退出码是否 0、角度是否都留下读取痕迹、门禁是否无 blocker），写进 autoPassed[stage].checks。
+2. 文案点名「判据是 X」。这与 docs/principles.md 已知偏离表里「自动放行判据产物内部自洽（lib/flow.js:1047，部分）」一致，是把那条偏离往前推一步。
+
+不要做：不取消 auto 档，快照记录保留。
+
+验收：D8（view.autoPassed.S4.checks 非空且每条对得上一个具体检查）；把某条检查做坏（anchor 写 NOPE）后 fast 档不再放行那一关。</script>
+
+<script type="text/plain" id="tpl-R20">修 flowgate 的 R20：只读白名单与实际用法对齐。
+
+B4 实测：git status / ls -la / cat / node --check / git log / node --version 放行，npm ls 被拒。
+
+要求：
+1. lib/shellchain.js 的 readonlyCommandOk（由 lib/guard.js:25 导入）补进只读取信息的包管理查询命令：npm ls、npm view、pnpm list，以及尚未覆盖的 git diff --stat。判据是「只读文件系统与网络元数据、不写盘、不执行项目代码」。
+2. 只动这一处，别在 guard 里另开一份（G34 要求三处通道同一份判定）。
+3. 在 test/ 里补断言：新增命令 readonlyCommandOk 为真，npm install / node -e 仍为假。
+
+不要做：不放宽 node -e / python -c / npx（lib/guard.js:94-99 的注释已说明它们是写通道）。
+
+验收：B4（npm ls 放行，写命令仍拒绝，子代理通道答案一致）。</script>
+
+<script type="text/plain" id="tpl-R21">修 flowgate 的 R21：交件被拦之后门禁要留在「等你补证据」的状态上。
+
+现在 S4 被拦后 view.gate = { pending:false, request:null, ... }、view.waiting 为 false，界面读不出「门禁在等你补齐再交一次」，只能看到 artifactDefects 的一句话。
+
+要求：
+1. lib/decisions.js:652-653 被拦时 endGateRequest(flow,'blocked',stale.id) 之后重新登记一个 blocked 态，或把 blocked 原因留在 flow 上让 gateRequestOf 读到。
+2. lib/index.js:1003-1035 的 view.gate 投影补 blocked: { stage, items, since }，与 pending 并列——pending 是等用户点，blocked 是等 Agent 补。
+3. lib/client.js:3894 GatePanel 在 gate.blocked 存在时显示「这一关被拦下了，原因如下」，不显示「当前没有等待中的门禁」。
+
+不要改：needs-revision 的判定逻辑（该拦的都拦住了）。
+
+验收：D7（被拦后 gate.blocked.items 非空、stage === 'S4'；补齐重交后变回 null）。</script>
+
+<script>
+(function () {
+  var KEY = 'flowgate-live-workorders-v16';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('label.chk input[type=checkbox]'));
+  var bar = document.querySelector('.progress .bar i');
+  var pn = document.querySelector('.progress .pn');
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function paint() {
+    var done = 0;
+    boxes.forEach(function (b) { if (b.checked) done++; });
+    if (bar) bar.style.width = (boxes.length ? Math.round(done * 100 / boxes.length) : 0) + '%';
+    if (pn) pn.textContent = done + ' / ' + boxes.length;
+  }
+  boxes.forEach(function (b) {
+    var k = b.getAttribute('data-k');
+    if (state[k]) b.checked = true;
+    b.addEventListener('change', function () { state[k] = b.checked; save(); paint(); });
+  });
+  paint();
+  Array.prototype.forEach.call(document.querySelectorAll('.copybtn'), function (btn) {
+    btn.addEventListener('click', function () {
+      var tpl = document.getElementById(btn.getAttribute('data-src'));
+      if (!tpl) return;
+      var text = tpl.textContent.trim();
+      var done = function () { var o = btn.textContent; btn.textContent = '已复制'; setTimeout(function () { btn.textContent = o; }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, done);
+      else { var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta); done(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
+
+
