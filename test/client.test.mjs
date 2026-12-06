@@ -5687,6 +5687,9 @@ function grillView(patch = {}) {
           { label: '顺带发一条用户发言', tradeoff: '会话里留下这次选择' },
         ],
         allowCustom: true,
+        // R24：视图现在总会显式投影来源与可否作答，夹具跟着走真实形状。
+        source: 'card',
+        answerable: true,
         at: '2026-11-21T10:00:00Z',
       },
       answeredCount: 0,

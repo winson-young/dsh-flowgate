@@ -55,7 +55,7 @@
     },
     {
       "name": "flowgate_ask",
-      "descriptionHead": "可在流程的任意阶段提出一个决策问题，等用户在工作台的卡片上作答。",
+      "descriptionHead": "需要工作台卡片时用：跨会话可点选、等待中断后仍可恢复。",
       "parameters": {
         "type": "object",
         "required": [

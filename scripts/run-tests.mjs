@@ -127,6 +127,10 @@ const testSuites = [
   // 严格作用域」，确认探测返回 null 而不是崩，再真起一条流程看 rootUnverified 有没有
   // 如实落到状态与文案里。
   ...conditional('test/r23-soft-inject.test.mjs', ['r23', 'test:r23', completed]),
+  // R24：会话里的原生提问要投影到工作台（否则用户看不到 Agent 在等什么），但投影
+  // 不能变成第二个作答入口。跑一遍投影与收回，再确认工作台的 answer 动作对 native
+  // pending 会拒绝。
+  ...conditional('test/r24-native-ask.test.mjs', ['r24', 'test:r24', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
