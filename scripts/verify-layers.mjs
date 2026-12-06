@@ -46,7 +46,9 @@ const ALLOWED_EDGES = {
   'snapshot.js': ['revisions', 'sqlite-store', 'store'],
   'write.js': ['revisions', 'snapshot', 'sqlite-store', 'store'],
   'tool-forwarding.js': ['revisions'],
-  'guard.js': ['events', 'flow', 'revisions', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding', 'write'],
+  // run_code 的 Node IO 痕迹识别：纯词法，只登记修订号，不认识任何判定。
+  'run-code-io.js': ['revisions'],
+  'guard.js': ['events', 'flow', 'revisions', 'run-code-io', 'scope', 'shellchain', 'stages', 'store', 'tool-forwarding', 'write'],
   // 托管凭据读写器：只碰字节（store）、条款剥壳（scope）与稳定序列化（provenance）。
   // 它不 import guard / flow / decisions——读写器一旦认识判定，就会开始替判定决定，
   // 「读不出来怎么办」也会跟着分叉成两处答案。

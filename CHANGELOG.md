@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.47
+
+- 修：`run_code` 里的 Node IO 重新变成一条会被拦的通道，拒绝理由不再说成格式错误（T5）。`run_code` 是唯一一条守卫看不见目标的通道：`await import('node:fs')` 之后写哪个文件是运行时算出来的，pre-execute 拿不到参数。0.2.16 及以前用正则扫源码拦过，0.2.17（N01 重写工具转发语法，7f45718）把 `RUN_CODE_IO_HINTS` 与 `stripCodeNoise` 整块删了，拦截只剩「转发语法足够严格」这个巧合——解析器一放宽就静默放行，而且没有任何一条测试会变红；同时 `docs/development.md` 还在描述这道已经不存在的防线。
+  - 新增 `lib/run-code-io.js`（第 37 个模块）：`bareCodeOf` 把可执行代码从源码里取出来（字符串、注释、正则字面量换空格），`ioTraceOf` 拿痕迹表扫一遍并回出 `{ label, index, line, column, text }`。痕迹表逐条沿用 0.2.0 那张表、一个字不改——它是实机验证过的（`fs.writeFileSync` 在 S1 阶段真的写出过文件），收紧或放宽都该有新的实测撑腰。
+  - 剥离器重写：模板字面量只抹静态段，`${...}` 插值原样保留。0.2.0 那版把整个模板字面量替换成空串，插值里的 `require('fs').writeFileSync(...)` 跟着一起消失、痕迹表什么也看不到（旧核验报告里记着这个实测）。返回串与输入等长、换行位置不变，命中位置因此能直接换算回行列。
+  - 判定顺序刻意放在转发解析**失败之后**：合法转发根本不经过痕迹表，所以剥离器即使误判，最坏也只是「一段本来就要被拒的代码，理由说得不够准」，不会误伤正常调用；反过来放到最前面，就得保证剥离器零误报，那是做不到的。
+  - 拒绝文案单列一支 `nodeIoRejection`：明说「run_code 里不允许直接使用 Node IO / 子进程——它会绕过 scope 守卫（实测可以直接写出任意文件）」，给出位置、那一行原文、插入符与改法（改用 `read` / `ops_grep` / `ops_stat` / `write` / `edit`），诊断码 `node-io`，并点名命中的是哪一种写法。原来的说法是「开头不是 await 或 return await，前面还有别的语句」，调用方读到的是「改改写法再来」，于是会去改格式，甚至被引导着把 `require` 挪到别处再试。
+  - `lib/guard.js` 的 `forwardingRejection` 在 `explainToolForwarding` 报错后先问 `ioTraceOf`，命中就走 `nodeIoRejection`，否则维持原来的四段式（诊断码是封闭集合）；`lib/runtime.js` 的 `HOST_MODULES` 与 `scripts/verify-layers.mjs` 的 `ALLOWED_EDGES` 同步登记新模块（`run-code-io` 只依赖 `revisions`）。
+  - `test/guard.test.mjs` 新增两套：剥离器用例（插值里的 `require` / `fs.` 抓得到；字符串、注释、正则里的同名文字抓不到）与判定用例（九种写法逐一拒绝并核对诊断码、命中标签、位置与改法；三条历史 bug 回归——插值里的 IO 不许消失；四条放行回归——注释里的 `rmdir`、`// plan:` 首行说明、正常单调用不许被误伤；`ops_bash` 的 `rmdir` 命令文本不算痕迹）。放行回归比拒绝更重要，它们防的是「修一个漏洞、误伤一片正常调用」。
+  - `docs/development.md` 的 `run_code` 段按实现重写：判定时机、剥离规则、插值保留的原因、痕迹表为什么一个字不改，以及 `node-io` 诊断码。
+  - `npm test` 52 套全 PASS（`guard` 32/32），`npm run check` 退出码 0（37 模块 / 176 条本地依赖 / 2758 处引用）。
 ## 0.3.46
 
 - 修：README 扫描上限并入 `lib/limits.js`，text 套件转绿（R25 遗留）。0.3.45 新增的 `readmeHeading` 在 `lib/profile.js` 里裸写了一个 20000，撞上 0.1.44 立的规则「宿主模块不许再写一份上限」，`test/text.test.mjs` 当场红；那一次没跑全量，于是红着发了一个版本。功能没坏（这条规则只是静态检查），但「全量测试绿」在 0.3.45 上不成立，而且两个 20000 分属两把尺子——一个是「用户能输入多少个字素」，一个是「我们愿意读多少字节来找 README 标题」——今天碰巧相等，调了一个另一个不会跟着动。

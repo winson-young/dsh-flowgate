@@ -20,6 +20,7 @@ import {
   unsafeReadonlyArguments,
 } from '../lib/guard.js'
 import { parseToolForwarding } from '../lib/tool-forwarding.js'
+import { bareCodeOf, ioTraceOf } from '../lib/run-code-io.js'
 import { SCOPE_FILE_MAX, normalizeScopeEntry } from '../lib/scope.js'
 
 const temp = (t) => {
@@ -175,6 +176,78 @@ test('G66：诊断只解释失败原因，判定结果与原来一致', () => {
   assert.equal(parseSingleToolCall('return await tools.read({"file_path":"a.js"})')?.name, 'read')
   assert.equal(parseToolForwarding(''), null)
   assert.equal(parseToolForwarding({ code: 'x' }), null)
+})
+
+test('T5：模板字面量只剥静态段，插值里的 IO 痕迹照样抓得到', () => {
+  const bt = String.fromCharCode(96)
+  // 插值是真实会执行的代码，不能跟着静态段一起被抹掉。
+  assert.equal(bareCodeOf(bt + 'a' + '$' + '{b}c' + bt).trim(), 'b')
+  assert.match(bareCodeOf(bt + 'a' + '$' + '{require("fs")}c' + bt), /require/u)
+  assert.match(bareCodeOf(bt + '$' + '{fs.writeFileSync("x","y")}' + bt), /fs\s*\./u)
+  // 字符串、注释、正则字面量里的同名文字不算痕迹。
+  assert.doesNotMatch(bareCodeOf("'require(fs)'"), /require/u)
+  assert.doesNotMatch(bareCodeOf('// require("fs")' + String.fromCharCode(10) + 'x'), /require/u)
+  assert.doesNotMatch(bareCodeOf('/* require("fs") */x'), /require/u)
+  assert.doesNotMatch(bareCodeOf('const r = /require\\(x/'), /require/u)
+  assert.match(bareCodeOf('/* a */x'), /x/u)
+  assert.equal(ioTraceOf('return await tools.read({"file_path":"a.js"})'), null)
+  assert.equal(ioTraceOf(bt + '$' + '{require("fs")}' + bt).label, 'require(...)')
+})
+
+test('T5：run_code 里的 Node IO 写法点名拒绝，不再说成格式错误', () => {
+  const cwd = join(tmpdir(), 'proj')
+  const flow = flowAt(cwd)
+  const cases = [
+    ['import(...)', "const fs = await import('node:fs')"],
+    ['import(...)', "await import('node:fs')"],
+    ['require(...)', "const fs = require('fs')"],
+    ['fs.', "fs.writeFileSync('a', 'b')"],
+    ['child_process', 'child_process.execSync("x")'],
+    ['process.binding / dlopen / mainModule', "process.binding('fs')"],
+    ['Function(...)', "Function('return 1')()"],
+    ['eval(...)', "eval('1')"],
+    ['globalThis', 'globalThis.process'],
+  ]
+  for (const [label, code] of cases) {
+    const denial = runCodeDenial(flow, { code }, cwd)
+    assert.ok(denial, code)
+    assert.match(denial, /不允许直接使用 Node IO/u, code)
+    assert.match(denial, /诊断码 node-io/u, code)
+    assert.ok(denial.includes('命中 ' + label), code)
+    // 位置、那一行原文、改法三件事仍然齐全。
+    assert.match(denial, /位置：第 \d+ 行第 \d+ 列/u, code)
+    assert.match(denial, /改法：/u, code)
+  }
+
+  // 历史 bug 回归：0.2.0 的剥离器把整个模板字面量替换成空串，
+  // 插值里的 IO 因此整段消失、痕迹表什么也看不到。
+  const bt = String.fromCharCode(96)
+  for (const code of [
+    bt + '$' + '{require("fs")}' + bt,
+    bt + 'a' + '$' + '{fs.writeFileSync("x","y")}' + bt,
+    bt + '$' + '{globalThis.x}' + bt,
+  ]) {
+    assert.match(runCodeDenial(flow, { code }, cwd) ?? '', /诊断码 node-io/u, code)
+  }
+
+  // 放行回归：正常调用不能被痕迹表误伤。这几条比上面的拒绝更重要——
+  // 它们防的是「修一个漏洞、误伤一片正常调用」。
+  const nl = String.fromCharCode(10)
+  for (const code of [
+    '// 写入只是注释' + nl + 'return await tools.read({"file_path":"writeFile/rmdir.txt"})',
+    '/* require("fs") 只是注释 */' + nl + 'return await tools.read({"file_path":"a.js"})',
+    '// plan: 读' + nl + 'return await tools.read({"file_path":"a.js"})',
+    'return await tools.read({"file_path":"a.js"})',
+  ]) {
+    assert.equal(runCodeDenial(flow, { code }, cwd), null, code)
+  }
+
+  // shell 命令文本里的 rmdir 不算 Node IO：痕迹表扫的是可执行代码，字符串已被剥掉。
+  assert.equal(ioTraceOf('return await tools.ops_bash({"command":"rmdir .tmp-x"})'), null)
+
+  // 没有 IO 痕迹的格式错误仍报原来的诊断码，不被吞成 node-io。
+  const plain = runCodeDenial(flow, { code: 'const x = 1' + nl + 'return await tools.read({"file_path":"a"})' }, cwd) ?? ''
+  assert.match(plain, /诊断码 not-a-forwarding-statement/u)
 })
 
 test('只读子代理判定：未知能力默认拒绝', () => {
