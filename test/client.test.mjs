@@ -2999,7 +2999,7 @@ await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷�
   currentView = baseView('S3', {
     revision: 42,
     instanceId: 'n07-host',
-    artifactDefects: { stage: 'S3', items: ['评审发现缺少证据'] },
+    artifactDefects: { stage: 'S3', kind: 'review', items: ['评审发现缺少证据'] },
   })
   for (const component of [FlowDetail, stageHint]) {
     const tree = (await render(component, {})).toJSON()
@@ -3010,7 +3010,7 @@ await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷�
 
 await check('R4：S4 证据缺口的重提入口说「测试证据」，S3 仍说「评审」', async () => {
   currentView = baseView('S4', { revision: 43, instanceId: 'r4-host',
-    artifactDefects: { stage: 'S4', items: ['AC-1 缺少 citations'] } })
+    artifactDefects: { stage: 'S4', kind: 'test', items: ['AC-1 缺少 citations'] } })
   for (const component of [FlowDetail, stageHint]) {
     const tree = (await render(component, {})).toJSON()
     assert.ok(buttonByText(tree, '请补齐测试证据后重提'))

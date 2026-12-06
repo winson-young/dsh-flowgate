@@ -108,6 +108,9 @@ const testSuites = [
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'test:r16', completed]),
+  // R17：缺陷记录只用一个口径说产物种类。三条出路由 kind 决定，stage 只回答阶段，
+  // 所以这里真跑 S2/S3/S4 三次被拦，看同一字段有没有再说回门禁种类。
+  ...conditional('test/r17-kind.test.mjs', ['r17', 'test:r17', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))
