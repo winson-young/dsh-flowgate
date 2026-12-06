@@ -37,12 +37,12 @@
 | G07 | 流程身份来自会话，不能从目录反推：同一目录下的两个会话各拿各的身份，谁也不能接管对方的阶段、门禁与清单。以前这条后面还跟着一句「同一目录下可以同时存在多条互不相干的流程」——那句话是身份层面的正确推论，落到「同时能开几条」就成了错的：同一片目录同一时刻只许一条活流程（G69）。身份按会话、条数按目录，两件事分开守 | index.js | test/host.test.mjs |
 | G08 | 追问答案必须自带题号；缺题号、题号对不上、下标越界、选项与自定义并存，四种都拒 | index.js | test/host.test.mjs |
 | G09 | 按目录列流程返回数组，只有两个用途：界面提示（谁在这片目录里、跑到哪一步、和我的目录什么关系）与启动前那道闸（G69）。一旦「挑一条」当当前流程，就是 G07 的误伤——B 会话会对着 A 的流程发门禁请求。名单里每条带 relation（same / ancestor / descendant），因为「子目录里有一条」和「我自己目录里有一条」下一步该做什么完全不同 | index.js | test/host.test.mjs |
-| G10 | 状态同步三条硬规矩：旧快照不覆盖新状态（按宿主修订号判新旧，不按回包到达顺序）、旧视图不连坐本机事实（连接状态与失败提示照常更新）、超时与退避有定值 | client.js、index.js | test/client.test.mjs |
+| G10 | 状态同步三条硬规矩：旧快照不覆盖新状态（按宿主修订号判新旧，不按回包到达顺序）、旧视图不连坐本机事实（连接状态与失败提示照常更新）、超时与退避有定值 | client.js、index.js | test/client-hub.test.mjs |
 | G11 | 事件名清单不手工抄，由 lib/events.js 的表生成文档——手工维护的清单一定会漂移 | events.js | scripts/verify-events.mjs、scripts/gen-events-doc.mjs |
 | G13 | 断言必须写进 check 回调：写在回调外时失败不带用例名，用例计数照旧算通过 | — | scripts/verify-checks.mjs |
-| G15 | 破坏性操作失败要说出原因，且不收起确认态——收起确认态等于告诉用户「办好了」 | client.js | test/client.test.mjs |
-| G16 | 忙碌标记只有一个出口 runBusy，任何一条失败路径都不该把按钮永久锁死 | client.js | scripts/verify-busy.mjs、test/client.test.mjs |
-| G17 | 会话缓存两道闸：离开后 60 秒冷藏、最多 12 个；还有请求在飞时不回收 | client.js | test/client.test.mjs |
+| G15 | 破坏性操作失败要说出原因，且不收起确认态——收起确认态等于告诉用户「办好了」 | client.js | test/client-hub.test.mjs |
+| G16 | 忙碌标记只有一个出口 runBusy，任何一条失败路径都不该把按钮永久锁死 | client.js | scripts/verify-busy.mjs、test/client-hub.test.mjs |
+| G17 | 会话缓存两道闸：离开后 60 秒冷藏、最多 12 个；还有请求在飞时不回收 | client.js | test/client-hub.test.mjs |
 | G18 | 版本与上报字段不能把「没参与」与「读不懂」压成同一个值——压成同值就再也分不出页面没开还是上报了垃圾 | runtime.js | test/runtime.test.mjs |
 | G19 | 数据超限时整份拒绝或如实记账，不能截断后当成完整数据参与判定 | limits.js、store.js、snapshot.js | test/text.test.mjs、test/host.test.mjs |
 | G20 | 缺口判据是「这一轮没通过的 AC 集合」，不是「AC + 状态」拼出来的签名 | acceptance.js、decisions.js | test/acceptance.test.mjs |

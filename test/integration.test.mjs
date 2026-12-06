@@ -1957,6 +1957,16 @@ await check('Hub 按工作区 ID 和名单修订号移除成员', async () => {
   assert.equal(after.data.revision, removed.data.revision)
 })
 
+// 这条性质原先由 runner 里「跑两遍整套集成」的用例守着，代价是 12.6 秒。夹具目录是否
+// 独立、流程库是否落在夹具内部，本进程自己就能核对，不必再起第二个自己。
+await check('夹具使用独立临时目录，流程库落在夹具内部', async () => {
+  assert.ok(CWD.startsWith(tmpdir()), '夹具必须建在系统临时目录下：' + CWD)
+  assert.match(CWD, /flowgate-integration-/)
+  assert.equal(process.env.DSH_FLOWGATE_HOME, join(CWD, 'hub-home'), '流程库必须落在本次夹具里，两个进程才不会共用一份状态')
+  assert.ok(existsSync(CWD), '夹具目录在本进程内必须存在（退出时由 exit 钩子清理）')
+  assert.notEqual(CWD, mkdtempSync(join(tmpdir(), 'flowgate-integration-')), '每次运行的夹具目录必须唯一')
+})
+
 if (PREVIOUS_HUB_HOME === undefined) delete process.env.DSH_FLOWGATE_HOME
 else process.env.DSH_FLOWGATE_HOME = PREVIOUS_HUB_HOME
 console.log('\n全部通过：' + passed + ' 项')

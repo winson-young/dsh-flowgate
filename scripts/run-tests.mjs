@@ -73,10 +73,19 @@ const testSuites = [
   // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑。
   // 直跑报告格式由 Node 决定：22.13.0 输出 TAP，较新版本通常输出 spec。
   ['subagents', 'test:subagents', directNodeTest],
+  // subagents 一套 65 秒，成了整条链路的瓶颈：并行度再高也只能等它跑完。
+  // 三份共享同一个 test/helpers/subagent-host.mjs，按主题拆开之后各自 22-37 秒，
+  // 四条能同时跑，关键路径从「最慢那一套」降成「三份里最慢的那一份」。
+  ...conditional('test/subagents-guard.test.mjs', ['subagents-guard', 'test:subagents-guard', directNodeTest]),
+  ...conditional('test/subagents-test.test.mjs', ['subagents-test', 'test:subagents-test', directNodeTest]),
   ['integration', 'test:integration', completed],
   ...conditional('test/hub-registry.test.mjs', ['hub-registry', 'test:hub-registry', directNodeTest]),
   ...conditional('test/flow-config.test.mjs', ['flow-config', 'test:flow-config', directNodeTest]),
+  // client 一套原本 7000 多行、约 40 秒，同样卡在关键路径上。共享环境抽进
+  // test/helpers/client-host.mjs 之后按主题拆成两份（门禁与弹窗 / 工作台面板），
+  // 两份可以并行跑。
   ['client', 'test:client', completed],
+  ...conditional('test/client-hub.test.mjs', ['client-hub', 'test:client-hub', completed]),
   ['install', 'test:install:fixture', completed],
   ['layout', 'test:layout', /"checks": 25\s*}/m],
   // check 契约扫描器：它守的是「用例名后面真的有断言」。同样按存在与否接入——
