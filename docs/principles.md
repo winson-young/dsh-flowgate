@@ -25,8 +25,8 @@
 
 两条性质在代码里的落点：
 
-- 范围可证 → [lib/guard.js](../lib/guard.js#L321) 的 `scopeDenial` 与命令比对、[lib/scope.js](../lib/scope.js#L446)
-  的 `scopeViewOf` 冻结范围、[lib/flow.js](../lib/flow.js#L1047) 的 `gateBlockers`；
+- 范围可证 → [lib/guard.js](../lib/guard.js#L336) 的 `scopeDenial` 与命令比对、[lib/scope.js](../lib/scope.js#L512)
+  的 `scopeViewOf` 冻结范围、[lib/flow.js](../lib/flow.js#L1181) 的 `gateBlockers`；
 - 证据可核 → [lib/evidence.js](../lib/evidence.js#L150) 的结项证据（文件级改动、增删行、改动意图、
   sha256 校验）、[lib/acceptance.js](../lib/acceptance.js) 的逐条 AC 判定。
 
@@ -57,8 +57,8 @@
 正是 G07 禁掉的那条。
 
 历史上这里走过一段弯路：0.3.11–0.3.12 曾打算让 `.dsh-flowgate/scope.json` 成为流程之外的常驻
-授权，并以一个「结束托管」按钮作为唯一解除入口（[lib/decisions.js](../lib/decisions.js#L806) 写入，
-[lib/scope.js](../lib/scope.js#L446) 读的是快照）。这条路在 0.3.13 被撤掉：它把「流程结束」重新
+授权，并以一个「结束托管」按钮作为唯一解除入口（[lib/decisions.js](../lib/decisions.js#L1042) 写入，
+[lib/scope.js](../lib/scope.js#L512) 读的是快照）。这条路在 0.3.13 被撤掉：它把「流程结束」重新
 变成一个需要用户额外动作才能离开的状态，而用户真正在意的只有一件事——**这次批准的范围，在本次
 流程里有没有被守住**。
 
@@ -85,7 +85,7 @@
   门禁该加在贴着事实的地方，不该加在只有转述的地方。
 - **门禁的判据要从「你打算做什么」换成「你刚才做了什么、效果是什么」。** 前者只能靠人读，
   后者可以自动核对。这条**尚未完全落地**：目前自动放行的判据是
-  [lib/flow.js](../lib/flow.js#L1047) 的 `gateBlockers` 为空，即产物**内部自洽**，不是外部事实。
+  [lib/flow.js](../lib/flow.js#L1181) 的 `gateBlockers` 为空，即产物**内部自洽**，不是外部事实。
 
 第三条推论是从拒绝侧看的，容易被漏掉：
 
@@ -96,8 +96,8 @@
 没人告诉过它有东西被拒过。这不是文案问题，是**校验素材缺失**：用户被要求做一个决定，
 但决定所依据的事实没有摆到他面前。
 
-当前实现两侧都做到了：未批命令进待补队列（[lib/guard.js](../lib/guard.js#L835)），
-越界写也进待补文件队列（[lib/guard.js](../lib/guard.js#L482)），用户下次到门禁时看到清单、
+当前实现两侧都做到了：未批命令进待补队列（[lib/guard.js](../lib/guard.js#L1001)），
+越界写也进待补文件队列（[lib/guard.js](../lib/guard.js#L486)），用户下次到门禁时看到清单、
 逐条勾选、决定补不补。两条路的代价不同，界面上要写清：文件留在 S2 原地追加，
 命令要退回 S1 重新批准（因为命令的权限来自需求文档，追加等于改范围）。
 0.3.26 之前文件那一半是空的——越界写被拒之后不落任何记录，用户得自己知道该补哪个路径，
@@ -117,8 +117,9 @@
   所以他得同时看见「现在有什么」和「被拒的是什么」。分两屏就等于让他自己记。
 
 反过来说，拒绝文案里点名一个界面上不存在的按钮，比不写更糟：它让用户以为自己漏看了什么。
-[lib/guard.js](../lib/guard.js#L379) 曾写「点击「补录范围」」，而界面上的按钮叫「补录 scope」——
-名字对不上，用户在冻结 scope 卡上找不到它。
+0.3.26 之前 [lib/guard.js](../lib/guard.js#L336) 的拒绝文案写「点击「补录范围」」，而界面上的按钮
+叫「补录 scope」——名字对不上，用户在冻结 scope 卡上找不到它。现在文案点名的是清单名字
+「待补文件」和它的按钮「补进 scope」（[lib/guard.js](../lib/guard.js#L398)），两边对得上。
 
 ### 2. 用户是校验者，不是生产者
 
@@ -141,10 +142,10 @@
 如果两屏显示的是同一句话，它没有增加任何可核对的东西，只是把误触成本抬高了一次——那不是理念，
 是手感。
 
-> **状态：这一条是当前最大的未落地项。** `restatement` 仍是一段字符串
-> （[lib/index.js](../lib/index.js#L1828)），没有 `doing` / `not_doing` / `done_when` 结构；
-> 文件与命令清单仍由用户手填并写进 `required`（[lib/index.js](../lib/index.js#L1861)），
-> 没有从复述派生。详见下文「已知偏离」。
+> **状态：一半落地。** 复述已经拆成 `doing` / `not_doing` / `done_when` 三节
+> （[lib/requirements.js](../lib/requirements.js#L50)），其中 `not_doing` 与 `done_when` 必填——
+> 「不做什么」第一次成为可核对的字段。剩下的缺口是：文件与命令清单仍由用户手填并写进
+> `required`（[lib/index.js](../lib/index.js#L2416)），没有从复述派生。详见下文「已知偏离」。
 
 ### 3. 约束有生命周期，寿命等于流程的寿命
 
@@ -174,8 +175,8 @@
 只剩一个出口：把目录本身当成授权主体——正是 [G07](./invariants.md) 禁掉的那一条。
 
 历史上这里走过一段弯路：0.3.11–0.3.12 曾把 `.dsh-flowgate/scope.json` 提升为流程之外的常驻
-授权，并配一个「结束托管」按钮作为唯一解除入口（[lib/decisions.js](../lib/decisions.js#L806) 写入，
-[lib/scope.js](../lib/scope.js#L446) 读的是快照）。0.3.13 撤掉了这条路，理由就是上一段——
+授权，并配一个「结束托管」按钮作为唯一解除入口（[lib/decisions.js](../lib/decisions.js#L1042) 写入，
+[lib/scope.js](../lib/scope.js#L512) 读的是快照）。0.3.13 撤掉了这条路，理由就是上一段——
 它唯一能安全存在的方式，是绕过 G07。
 
 凭据文件保留下来，但角色降级为**留档**：它记录「这个目录上一次批准过什么」，由
@@ -188,8 +189,8 @@
 的从来不是「谁能解除」，而是**别在流程之外留下一份需要解除的东西**。
 
 - 落点：[lib/flow.js](../lib/flow.js#L70) 的 `releaseScope`（流程侧释放）、
-  [lib/decisions.js](../lib/decisions.js#L1251) 的 `cancelFlow`、
-  [lib/flow.js](../lib/flow.js#L183) 的超时结项、[lib/decisions.js](../lib/decisions.js#L806) 的
+  [lib/decisions.js](../lib/decisions.js#L1658) 的 `cancelFlow`、
+  [lib/flow.js](../lib/flow.js#L200) 的超时结项、[lib/decisions.js](../lib/decisions.js#L1042) 的
   `commitFrozenScope`（只写留档）、结项证据归档 [lib/evidence.js](../lib/evidence.js#L150)。
 
 ## 按钮的数量等于决策的数量
@@ -197,10 +198,10 @@
 界面上的按钮不是「系统支持哪些动作」的目录，而是「用户这一次要决定什么」的清单。
 两者混同之后，按钮数会随系统状态的排列组合膨胀，而用户真正要做的决策数并没有变。
 
-S3 出口是现成的例子：同一个位置、同一个后果（都进入 S4），因为账本要区分「干净通过 /
-带着建议通过 / 带着未核实带风险通过」，界面给了三个不同文案的按钮
-（[lib/client.js](../lib/client.js#L2114)）。用户面对三个近义词，要决定的事只有一件：
-继续，还是返工。
+S3 出口曾经是现成的例子：同一个位置、同一个后果（都进入 S4），因为账本要区分「干净通过 /
+带着建议通过 / 带着未核实带风险通过」，界面给了三个不同文案的按钮。用户面对三个近义词，
+要决定的事只有一件：继续，还是返工。0.3.22 起这里只剩两个按钮，记哪一种由系统按报告事实
+判定并写在按钮下方（[lib/client.js](../lib/client.js#L2181)）。
 
 所以补一条形态约束：
 
@@ -232,7 +233,7 @@ S1 的「跳过评审」与「批准」在实现里是两条路：skip 照样冻
 所以 0.3.21 起 S1 不再有 skip，`doc` 动作只接受 `approve` / `revise`。
 
 S3 的 skip 一并删除，但理由不同，要写清：它不是「带风险继续」的同义词。`accept-risk`
-会在账本里写明哪几条未核实、风险是什么（[lib/decisions.js](../lib/decisions.js#L700)），
+会在账本里写明哪几条未核实、风险是什么（[lib/decisions.js](../lib/decisions.js#L831)），
 skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「没有评审证据就进入 S4」，
 但一个把代价摊开、一个只留一个标记——只有前者够让人判断。
 
@@ -246,7 +247,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 ### 判据 1：有没有扩大 Agent 能做的事，而不需要重新批准？
 
 范围只能在用户批准之后扩大。自动通过不扩大权限：`gateMode === 'auto'`
-（[lib/flow.js](../lib/flow.js#L259)）只省掉点击，不省掉判定。
+（[lib/flow.js](../lib/flow.js#L277)）只省掉点击，不省掉判定。
 
 「能力」比「文件清单」宽得多，判这条时必须按宽的理解：新工具、新通道、新的命令解析路径、
 新的放行判据、把某类被拒的操作换个入口放开——**都算扩大**。判据问的是
@@ -290,19 +291,18 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | 偏离 | 位置 | 状态 |
 | ~~授权挂在流程快照上，流程一结束授权跟着消失~~ | 已按 0.3.13 口径重述：授权按会话、随流程结束释放，这是刻意的设计，不是偏离（见「授权挂在哪里」） | 已重述 |
 | ~~解除约束有三个不需要用户的入口~~（Agent 调 `cancel`、门禁超时、正常结项） | 已按 0.3.13 口径重述：不存在「解除约束」这个独立动作——流程结束即释放，且结束入口都在用户手上（见推论 3） | 已重述 |
-| 解除只对用户可见，Agent 读到的是 `active: true` | [lib/index.js](../lib/index.js#L1580)、[lib/index.js](../lib/index.js#L1424) | 未落地（W5） |
-| 解除只对用户可见，Agent 读到的是 `active: true` | [lib/index.js](../lib/index.js#L1557) | 未落地（见推论 3） |
-| 复述没有结构化，无法从「不做什么」派生范围 | [lib/index.js](../lib/index.js#L1828) | 未落地 |
-| 文件 / 命令清单仍由用户手填且为必填 | [lib/index.js](../lib/index.js#L1861) | 未落地 |
-| `open_questions` 非空仍被硬拒绝，未决事项不能作为正常状态提交 | [lib/index.js](../lib/index.js#L2002) | 未落地 |
-| S1 门禁 kind 仍是 `doc`，不是 `align` | [lib/decisions.js](../lib/decisions.js#L299) | 未落地 |
-| scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮 | [lib/decisions.js](../lib/decisions.js#L782) | 未落地（已拍板，见 [自动放行的边界](./auto-approval-boundary.md)） |
-| 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1047) | 部分 |
-| 出口未记录「断言计数」与失败行引用 | [lib/evidence.js](../lib/evidence.js) | 未落地 |
-| 同一后果开了多个按钮（S3 出口三种文案），按钮数随状态排列组合膨胀 | [lib/client.js](../lib/client.js#L2114) | 未落地（已拍板两键模型，见「按钮的数量等于决策的数量」，R9） |
-| `skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user` | [lib/decisions.js](../lib/decisions.js#L1779)、[lib/decisions.js](../lib/decisions.js#L676) | 未落地（0.3.21 删除，见「文档评审不能跳过」） |
-| 越界写被拒之后不落任何记录：命令进待补队列，文件什么都不留，用户侧看不到「有哪些文件被拒过」 | [lib/guard.js](../lib/guard.js#L359) | 未落地（见「拒绝必须留下可核对的东西」，R11） |
-| 越界拒绝文案点名界面上的按钮「补录范围」，真实按钮叫「补录 scope」 | [lib/guard.js](../lib/guard.js#L379) | 未落地（R5 扩项：R5 一并修掉） |
+| ~~解除只对用户可见，Agent 读到的是 `active: true`~~ | 已落地：`active` 改为投影 `isLive(flow)`（[lib/index.js](../lib/index.js#L941)），流程结束后 Agent 读到的就是 `active: false` | 已落地（0.3.20） |
+| ~~复述没有结构化，无法从「不做什么」派生范围~~ | 已落地：`RESTATEMENT_SECTIONS = ['doing', 'not_doing', 'done_when']`，后两节必填（[lib/requirements.js](../lib/requirements.js#L50)、[lib/index.js](../lib/index.js#L2499)） | 已落地（0.3.29） |
+| 文件 / 命令清单仍由用户手填且为必填 | [lib/index.js](../lib/index.js#L2416) | 未落地 |
+| `open_questions` 非空仍被硬拒绝，未决事项不能作为正常状态提交 | [lib/index.js](../lib/index.js#L2518)、[lib/acceptance.js](../lib/acceptance.js#L292) | 未落地 |
+| S1 门禁 kind 仍是 `doc`，不是 `align` | [lib/decisions.js](../lib/decisions.js#L302) | 未落地 |
+| scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮 | [自动放行的边界](./auto-approval-boundary.md) | 未落地（已拍板推迟，方案见链接） |
+| 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1259)（`autoPassChecks` 只陈述已有事实，不新增采集） | 部分 |
+| 出口未记录「断言计数」与失败行引用 | [lib/evidence.js](../lib/evidence.js#L33)、[lib/evidence.js](../lib/evidence.js#L150) | 未落地 |
+| ~~同一后果开了多个按钮（S3 出口三种文案），按钮数随状态排列组合膨胀~~ | 已落地：出口只问「继续 / 返工」，记哪一种由系统按报告事实判定（[lib/client.js](../lib/client.js#L2181)） | 已落地（R9 / 0.3.22，见「按钮的数量等于决策的数量」） |
+| ~~`skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user`~~ | 已落地：S1 与 S3 的 skip 入口删除（[lib/decisions.js](../lib/decisions.js#L42)），只剩 S4 验收门禁的 skip | 已落地（0.3.21，见「文档评审不能跳过」） |
+| ~~越界写被拒之后不落任何记录：命令进待补队列，文件什么都不留，用户侧看不到「有哪些文件被拒过」~~ | 已落地：文件同样入队 `pendingFiles`，带 `path / requested / stage / round / at / context`（[lib/guard.js](../lib/guard.js#L486)） | 已落地（R11 / 0.3.26，见「拒绝必须留下可核对的东西」） |
+| ~~越界拒绝文案点名界面上的按钮「补录范围」，真实按钮叫「补录 scope」~~ | 已落地：文案改为点名「待补文件」清单与「补进 scope」按钮（[lib/guard.js](../lib/guard.js#L398)） | 已落地（R11 / 0.3.26） |
 
 ## 怎么用
 
