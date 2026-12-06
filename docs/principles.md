@@ -303,6 +303,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | ~~`skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user`~~ | 已落地：S1 与 S3 的 skip 入口删除（[lib/decisions.js](../lib/decisions.js#L42)），只剩 S4 验收门禁的 skip | 已落地（0.3.21，见「文档评审不能跳过」） |
 | ~~越界写被拒之后不落任何记录：命令进待补队列，文件什么都不留，用户侧看不到「有哪些文件被拒过」~~ | 已落地：文件同样入队 `pendingFiles`，带 `path / requested / stage / round / at / context`（[lib/guard.js](../lib/guard.js#L486)） | 已落地（R11 / 0.3.26，见「拒绝必须留下可核对的东西」） |
 | ~~越界拒绝文案点名界面上的按钮「补录范围」，真实按钮叫「补录 scope」~~ | 已落地：文案改为点名「待补文件」清单与「补进 scope」按钮（[lib/guard.js](../lib/guard.js#L398)） | 已落地（R11 / 0.3.26） |
+| S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 `scopeCycle.riskLast` 与 `strikes`），复述缺节只回 `needs-revision`、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 `reviewDefects` 只对 S2 投影 | [lib/index.js](../lib/index.js#L2486)、[lib/index.js](../lib/index.js#L2519)、[lib/index.js](../lib/index.js#L2536)、[lib/client.js](../lib/client.js#L3953) | 未落地（判据 4） |
 
 ## 怎么用
 
@@ -324,6 +325,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | [自动放行的边界](./auto-approval-boundary.md) | 哪些动作可以自动放行、判据是什么、依据在哪 | 判据 4 与「外部事实」的论证来源 |
 | [不变量索引](./invariants.md) | 每条不变量由哪个模块守、哪个检查核对 | 理念的可执行碎片，G 编号的唯一出处 |
 | [开发与维护](./development.md) | 内部协议、权限边界、测试与排障 | 实现说明 |
+| [测试缺口](./test-gaps.md) | 哪些行为还没有自动化测试钉住 | 判据 2 的待补清单 |
 
 本文件不设 G 编号：G 编号描述**机制必须怎样**，本文件描述**为什么要有这些机制**。
 新增一条不变量之前，先确认它能追溯到上面两条性质之一。
