@@ -1293,7 +1293,13 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.equal(after.stage, 'S2')
   assert.equal(after.scope.frozen, true)
   assert.ok(Date.parse(after.scope.frozenAt) > Date.parse(before.scope.frozenAt), '成功补录应生成新的冻结时间')
-  assert.deepEqual(after.scope.lastSupplement, { files: [addedFile], commands: [] })
+  // R13：补录是扩大授权范围的通道，除了「补了什么」还要留下「谁批的、什么时候、
+  // 哪条验收标准为它作证」——用户点按钮是授权人，验收标准是凭什么。
+  const lastSupplement = after.scope.lastSupplement
+  assert.deepEqual({ files: lastSupplement.files, commands: lastSupplement.commands }, { files: [addedFile], commands: [] })
+  assert.equal(lastSupplement.by, 'user')
+  assert.ok(!Number.isNaN(Date.parse(lastSupplement.at)), '补录应留下时间戳')
+  assert.deepEqual(lastSupplement.acceptance, [])
   assert.deepEqual(after.scope.files, [originalFile, addedFile])
   assert.deepEqual(after.scope.commands, [])
   assert.deepEqual(after.scope.acceptance, before.scope.acceptance)
@@ -1355,6 +1361,84 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   const review = await state()
   assert.equal(review.stage, 'S3')
   await rejectWithoutMutation({ files: ['src/auth/c3-late.ts'] }, review)
+})
+
+await check('R13 Agent 补录必须点名一条由系统核对的验收标准', async () => {
+  const sessionId = 'sess-r13-agent-attestation'
+  const agentSession = 'sess-r13-agent-child'
+  const addedFile = 'src/auth/r13-agent.ts'
+  const action = async (name, payload, as = sessionId) => {
+    const response = await actionRouteRef().fetch(new Request('http://host/api/flowgate/action', {
+      method: 'POST', body: JSON.stringify({ sessionId: as, action: name, payload }),
+    }))
+    return { status: response.status, data: await response.json() }
+  }
+  const submit = (name, args) => host.tools.get(name).execute(args, execFor(sessionId, name, args))
+  try {
+    await releaseWorkspace(sessionId)
+    await call('flowgate_start', { title: 'R13 补录举证' }, sessionId)
+    const doc = await submit('flowgate_doc', {
+      restatement: '验证 Agent 补录必须点名由系统核对的验收标准',
+      scope: {
+        files_expected_to_change: ['src/auth/session.ts'],
+        commands: [],
+        // AC-2 的验证步骤里写着要新增 scope 外的文件。它声明成 manual，所以不构成 S1 的
+        // 验收方案缺口（那条缺口只算可执行验证：读一个文件核对结果不是改动范围）。
+        // 但这条步骤确实描述了「要动这个文件」——它就是 S2 补录时 Agent 唯一能点名的依据。
+        acceptance_criteria: [
+          { id: 'AC-1', when: '改动会话实现', then: '既有行为不变',
+            verification: { method: 'manual', procedure: '修改 src/auth/session.ts 后重跑验收' } },
+          { id: 'AC-2', when: '补入新的鉴权模块', then: '可被测试引用',
+            verification: { method: 'manual', procedure: '新增 src/auth/r13-agent.ts 后重跑验收' } },
+        ],
+      },
+    })
+    assert.equal(doc.decision, 'submitted')
+    const approved = await action('doc', { decision: 'approve', gateId: doc.gateId })
+    assert.equal(approved.status, 200, JSON.stringify(approved.data))
+
+    const denied = await guard('write', { file_path: addedFile }, sessionId)
+    assert.equal(denied.kind, 'deny')
+    const queued = (await getState(sessionId)).pendingFiles
+    assert.deepEqual(queued.map((entry) => entry.path), [addedFile])
+    // R13：待补条目要说清「为什么被拒」，只说「被拒了」，用户没法判断该补还是该改。
+    assert.match(String(queued[0].reason ?? ''), /files_expected_to_change/)
+
+    host.sessions.set(agentSession, { header: {
+      id: agentSession, cwd: CWD, delegationDepth: 1, origin: 'subagent', parentSession: sessionId,
+    } })
+    // 身份由服务端从会话 header 推出，不读 payload：让申请方自报「我是用户」，
+    // 等于把「谁批准的」交给被批准的一方填写。
+    const noProof = await action('supplement-scope', { files: [addedFile] }, agentSession)
+    assert.equal(noProof.status, 409, JSON.stringify(noProof.data))
+    // 系统自己算出「哪条 AC 作证」，所以它能在拒绝时直接点名：你一条都没点，而能作证的是 AC-2。
+    assert.match(String(noProof.data.error ?? ''), /点名的是 （一条都没有）/)
+    assert.match(String(noProof.data.error ?? ''), /能作证的是 AC-2/)
+    assert.match(String(noProof.data.error ?? ''), /由用户在门禁上点/)
+    const wrongProof = await action('supplement-scope', { files: [addedFile], acceptance: ['AC-1'] }, agentSession)
+    assert.equal(wrongProof.status, 409, JSON.stringify(wrongProof.data))
+    assert.match(String(wrongProof.data.error ?? ''), /能作证的是 AC-2/)
+    // 两次被拒都不能留下任何痕迹：拒绝是拒绝，不是「部分补录」。
+    const untouched = await getState(sessionId)
+    assert.deepEqual(untouched.scope.files, ['src/auth/session.ts'])
+    assert.deepEqual(untouched.pendingFiles.map((entry) => entry.path), [addedFile])
+    assert.equal(untouched.scope.lastSupplement ?? null, null)
+
+    const ok = await action('supplement-scope', { files: [addedFile], acceptance: ['AC-2'] }, agentSession)
+    assert.equal(ok.status, 200, JSON.stringify(ok.data))
+    const after = await getState(sessionId)
+    assert.deepEqual(after.scope.files, ['src/auth/session.ts', addedFile])
+    assert.equal(after.scope.lastSupplement.by, 'agent')
+    assert.ok(!Number.isNaN(Date.parse(after.scope.lastSupplement.at)), '补录要留下时间')
+    // 作证的 AC 由系统按验证步骤算出来，申请方报的 id 只是「我点名的是这条」。
+    assert.deepEqual(after.scope.lastSupplement.acceptance, [{ file: addedFile, acs: ['AC-2'] }])
+    const supplementEvent = readEvents(CWD).events
+      .filter((event) => event.type === 'scope.supplemented' && event.flowId === after.id).at(-1)
+    assert.equal(supplementEvent.detail.by, 'agent')
+    assert.deepEqual(supplementEvent.detail.acceptance, [{ file: addedFile, acs: ['AC-2'] }])
+  } finally {
+    host.sessions.delete(agentSession)
+  }
 })
 
 await check('当前版本的逐 AC 实际执行证据才可正常验收通过', async () => {

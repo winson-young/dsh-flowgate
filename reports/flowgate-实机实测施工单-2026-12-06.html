@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flowgate 实机实测施工单（第二轮 · 0.3.31）</title>
+<title>flowgate 实机实测施工单（第二轮 · 0.3.32）</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#15181d;--muted:#5d6673;--line:#dfe3e9;--accent:#2b6cb0;--warn:#b45309;--bad:#b42318;--ok:#15803d;--soft:#eef2f7;--code:#f2f4f7}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#171b21;--ink:#e6e9ee;--muted:#9aa4b2;--line:#2a313a;--accent:#7cb3e8;--warn:#f0b429;--bad:#f97066;--ok:#6ee7a8;--soft:#1d232b;--code:#1b2027}}
@@ -76,10 +76,10 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
   <h1>flowgate 实机实测施工单 · 第二轮</h1>
   <p>按 <code>docs/principles.md</code> 的四条判据，在独立 node 进程里跑真实工具、真实守卫、真实 HTTP 动作，把「设计说该这样」与「实机跑出来是这样」逐条对上。本单只收这一轮实测新暴露的错位，已落地的 R1–R11 不重复。</p>
   <div class="meta">
-    <span>实测版本<b>0.3.31</b></span>
+    <span>实测版本<b>0.3.32</b></span>
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
-    <span>工单<b>R12–R21 共 10 条（已完成 1 条）</b></span>
+    <span>工单<b>R12–R21 共 10 条（已完成 2 条）</b></span>
   </div>
 </div>
 
@@ -168,7 +168,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <div class="card" id="R13">
 <div class="ch"><span class="rid">R13</span><span class="rt">文件补录补齐 by 与 AC 举证：和命令补录同一套纪律</span>
-<div class="rtags"><span class="tag p0">P0</span><span class="tag">判据 ①</span><span class="tag">场景 D6 / B28</span><button class="copybtn" data-src="tpl-R13">复制提示词</button></div></div>
+<div class="rtags"><span class="tag done">已完成 0.3.32</span><span class="tag p0">P0</span><span class="tag">判据 ①</span><span class="tag">场景 D6 / B28</span><button class="copybtn" data-src="tpl-R13">复制提示词</button></div></div>
 <div class="cb">
 <dl class="kv">
 <dt>目标</dt><dd>补录是一条「扩大 Agent 能改的范围」的路。这条路上必须能回答三件事：谁批准的、凭什么批准的、什么时候批准的。命令侧已经有这套（G41/G58），文件侧一条都没有。</dd>
@@ -194,10 +194,10 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <li><code>lib/guard.js:486-511</code> <code>rememberDeniedFile</code>、<code>:936-951</code> <code>rememberDeniedCommand</code></li>
 <li><code>docs/invariants.md:60</code> G41、<code>:75</code> G58</li>
 </ul></div>
-<label class="chk"><input type="checkbox" data-k="R13a">lastSupplement 带 by / at / acceptance</label>
-<label class="chk"><input type="checkbox" data-k="R13b">Agent 补录必须给 AC 举证，缺则拒绝</label>
-<label class="chk"><input type="checkbox" data-k="R13c">pendingFiles 补 reason，与命令侧口径一致</label>
-<label class="chk"><input type="checkbox" data-k="R13d">D6 / D3 断言全绿</label>
+<label class="chk"><input type="checkbox" data-k="R13a" checked>lastSupplement 带 by / at / acceptance</label>
+<label class="chk"><input type="checkbox" data-k="R13b" checked>Agent 补录必须给 AC 举证，缺则拒绝</label>
+<label class="chk"><input type="checkbox" data-k="R13c" checked>pendingFiles 补 reason，与命令侧口径一致</label>
+<label class="chk"><input type="checkbox" data-k="R13d" checked>D6 / D3 断言全绿</label>
 </div>
 </div>
 
@@ -447,8 +447,9 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>R8 子代理归属不靠调用方自报</td><td class="mono">0.3.27</td><td class="mono">C10</td><td>子会话（<code>origin:subagent</code> + <code>parentSession</code>）越界写仍被拒</td><td><span class="tag ok">生效</span></td></tr>
 <tr><td>R9 门禁按钮只留决策</td><td class="mono">0.3.22</td><td class="mono">C11</td><td><code>doc</code> 的 <code>skip</code> 已被拒：<code>decision 必须是 approve / revise</code>。按钮位的键数仍是 7（见 R12）</td><td><span class="tag ok">生效</span></td></tr>
 <tr><td>R10 冻结凭据写一半失败要回滚</td><td class="mono">0.3.24</td><td class="mono">—</td><td>这一轮没有制造磁盘写失败，<b>未复测</b>，列在第 5 节</td><td><span class="tag">未覆盖</span></td></tr>
-<tr><td>R11 文件越界要留下可核对的东西</td><td class="mono">0.3.26</td><td class="mono">C2 / B28 / D3</td><td>越界文案给出目标 / 根目录 / scope 清单三段对照；待补队列可用。条目缺 <code>reason</code>（见 R13）</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R11 文件越界要留下可核对的东西</td><td class="mono">0.3.26</td><td class="mono">C2 / B28 / D3</td><td>越界文案给出目标 / 根目录 / scope 清单三段对照；待补队列可用。条目缺 <code>reason</code>（已由 R13 补上，0.3.32）</td><td><span class="tag ok">生效</span></td></tr>
 <tr><td>R12 门禁动作按阶段裁剪</td><td class="mono">0.3.31</td><td class="mono">C11 / C12 / C1 / D7</td><td><b>根因：</b><code>workspaceActionsOf</code> 无条件返回同一批 7 键，缺件文案固定用 S3 那句；<code>canRevise</code> 只看 <code>reviewDefects</code>，S4 有测试缺陷时 <code>requestRevision</code> 仍为 <code>false</code>。<br><b>改动：</b><code>lib/routes.js:144-218</code>（按 <code>flow.stage</code> 组装、<code>missingArtifactReason</code> 分阶段文案、<code>canRevise</code> 取未结项缺陷）、<code>lib/client.js</code>（<code>docApprove</code> / <code>docRevise</code> / <code>passDev</code> / <code>passTest</code> 读 <code>allowed</code> 并兜底 <code>=== false</code>）、新增 <code>test/stage-actions.test.mjs</code>（9 例）。<br><b>提交：</b><code>R12：门禁动作按阶段裁剪，按钮位只放此刻能做的决策（0.3.31）</code>。<br><b>验收命令与实际输出：</b><code>node scripts/node-test.mjs test/stage-actions.test.mjs</code> → <code># tests 9 / # pass 9 / # fail 0</code>；<code>npm test</code> → 38 套全 <code>PASS</code>（含新增 <code>stage-actions=PASS</code>）；<code>npm run check</code> → exit 0（<code>Module revisions verified (36 modules)</code> / <code>Syntax verified (93 files)</code> / 66 事件 / 895 契约调用 / 54 编号）。<br><b>实测：</b>S1 的 <code>view.actions</code> 只剩 <code>docApprove</code> / <code>docRevise</code> / 档位 / 暂停，缺件文案「当前没有待确认的需求文档。」；S2 只剩 <code>passDev</code>（「当前没有可确认的开发交付：门禁还没开。」），发 <code>requestRevision</code> 得 409「当前没有被拦下的产物，不需要请求重提。」；S4 被拦后 <code>requestRevision.allowed:true</code>、键集合里没有 <code>passReview</code>；结项后 <code>actions</code> 为 <code>{}</code>（<code>n:0</code>）。</td><td><span class="tag ok">生效</span></td></tr>
+<tr><td>R13 文件补录补齐 by 与 AC 举证</td><td class="mono">0.3.32</td><td class="mono">D6 / D6A / D3</td><td><b>根因：</b><code>supplementScopeEntries</code> 的 <code>lastSupplement</code> 只有 <code>{files, commands}</code>——补录是「扩大 Agent 能改的范围」的路，却答不出谁批准、什么时候、凭什么；动作层 <code>supplement-scope</code> 也只认 <code>sessionId</code>，不带任何身份字段就 200。待补文件条目七个字段没有拒绝原因，用户看不出该补还是该改。<br><b>改动：</b><code>lib/acceptance.js</code>（新增 <code>sameScopeTarget</code> / <code>fileAttestationOf</code>：按 AC 的 <code>verification.procedure</code> 里的变更动词与路径，由系统算出哪个文件被哪条 AC 作证，不采信申请方自报）、<code>lib/decisions.js</code>（<code>supplementScopeEntries(service, flow, sessionId, wanted, by = 'user', declared = [])</code>、<code>requireAgentAttestation</code>、<code>lastSupplement = { files, commands: [], by, at, acceptance }</code>）、<code>lib/routes.js</code>（按 <code>sessionHeaderOf</code> 的 <code>origin</code> / <code>delegationDepth</code> 推出 <code>by</code>，不读 payload；补录申请可由子会话提出，其余动作仍只认流程所属会话）、<code>lib/guard.js</code>（<code>rememberDeniedFile</code> 补 <code>reason</code>）、<code>lib/client.js</code>（<code>supplementSourceText</code> 显示来源与作证 AC、待补条目显示 <code>reason</code>）、<code>test/integration.test.mjs</code>（新增 1 例 + 旧断言改逐字段）。<br><b>提交：</b><code>R13：文件补录补齐 by 与 AC 举证，和命令补录同一套纪律（0.3.32）</code>。<br><b>验收命令与实际输出：</b><code>npm test</code> → 38 套全 <code>PASS</code>（<code>integration</code> 52 项）；<code>npm run check</code> → exit 0。<br><b>实测：</b>D6 补录后 <code>lastSupplement</code> = <code>{ files:['src/other.js'], commands:[], by:'user', at:'2026-12-06T06:29:39.950Z', acceptance:[] }</code>；D3 待补条目含 <code>reason:'目标路径不在冻结 scope 的 files_expected_to_change 里：src/other.js'</code>；D6A 子会话不带 AC → 409「你点名的是 （一条都没有），但它们的验证步骤里都没有这个文件；能作证的是 AC-2」、点错 AC-1 → 409「你点名的是 AC-1…能作证的是 AC-2」、点名 AC-2 → 200 且 <code>by:'agent'</code>、<code>acceptance:[{file:'src/other.js', acs:['AC-2']}]</code>；两次被拒后 <code>scope.files</code> 与 <code>lastSupplement</code> 均未变（拒绝不是部分补录）；主会话手打不在队列的路径仍 409「没有「顺手加一条」的旁路」。</td><td><span class="tag ok">生效</span></td></tr>
 </table></div>
 
 <h3>4.2 这一轮被推翻的旧判断</h3>
@@ -477,8 +478,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </section>
 
 <div class="foot">
-<p>实测版本 <code>0.3.31</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
-<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31），台账续在第 4.1 节表尾。</p>
+<p>实测版本 <code>0.3.32</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32），台账续在第 4.1 节表尾。</p>
 </div>
 
 </div>
