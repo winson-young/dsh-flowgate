@@ -91,7 +91,7 @@
   - `lib/flow.js` 新增 `credentialDiff(expected, target)` 返回 `{ kind: 'missing' | 'mismatch' | null, fields, changed }`，字段清单由 `Object.keys(target)` 算出而不手写；新增 `credentialProblem(expected, target, label)`——缺字段说「这一项没有带：需要在请求里给出 …（从当前工作台视图里原样取那一份，不要自己拼）」，对不上说「哪一项变了，说明这份确认是在状态改变之前拿到的」。新增 `gapTicketProblem(payload, { gateId, testId, gaps })` 逐项判断，`gapTicketMatches` 改为它的空串判定；`gateValidation` 的 testId 分支拆成「没有带测试报告 ID」与「报告已更新：你确认时那份是 X、当前是 Y」。
   - `lib/routes.js` 的暂停 / 恢复分支拆成四支：没有流程 / 已结项 / 重复暂停 / 没有可恢复状态，最后一支才用 `credentialProblem` 校验 `pauseTarget(flow)`；doc 与 gate 确认同样改用 `credentialProblem(payload?.expected, actionTarget(flow))`。`lib/decisions.js` 的 `gapSignatureSource` 先判 `options.gateId == null` 再核对票——不先判漏带就会误报「门禁已经换过一轮」；`changePreset` 的 expected 校验拆成「没有带」与「哪几项变了」。
   - **没有做**：不动凭据有效期与绑定关系（绑定当前门禁 + 当前报告 + 当前缺口清单这一层是对的），这一单只改怎么说话。
-  - 测试：`test/host.test.mjs`、`test/integration.test.mjs` 按新文案逐条改。全量 38 套 PASS。
+  - 测试：`test/integration.test.mjs` 按新文案逐条改（23 行）。全量 38 套 PASS。
   - 实测：B29 只缺 gateId → 409「接受缺口需要工作台签发的确认凭据。这次确认没有带门禁号（gateId）：请把工作台视图里这一场的门禁号原样带上再确认。」，三件套齐全 → 200、`finished: true`、`closureKind: accepted_with_gaps`、AC-1 仍 uncovered；D5 不带凭据暂停 → 409「expected 这次没有带：需要在请求里给出 flowId、stage、revision、pauseRevision（从当前工作台视图里原样取那一份，不要自己拼）。」；C12 不带 expected 切档 → 409 点名 `flowId、stage、round、preset、marker`。三处都不再出现「已变化 / 请刷新工作台」。
 ## 0.3.33
 
@@ -122,7 +122,7 @@
   - `lib/requirements.js` 定下三节 `RESTATEMENT_SECTIONS = ['doing', 'not_doing', 'done_when']`，其中 `not_doing` 与 `done_when` 必填（`RESTATEMENT_REQUIRED_SECTIONS`）。缺了在交件期回 `needs-revision` 并说缺哪节，不落盘也不开门禁。
   - `lib/decisions.js` 的 `decideDoc` 接受 `revisionTargets`，落进 `flow.doc.revisionTargets` 与 `doc.revised` 事件的 targets，唤醒文案点名那一节。界面按节渲染，每节一个「这一段不同意」。
   - **保留 `restatement` 字符串**给报告导出与旧调用方；三节是新的权威形状，字符串是它的渲染结果。
-  - 测试：`test/requirements.test.mjs` 与 `test/host.test.mjs` 的 C7 段。全量 38 套 PASS。
+  - 测试：`test/host.test.mjs` 73 行（C7 段整段改写）、`test/client.test.mjs` 49 行，契约基线同步。全量 38 套 PASS。
   - 实测：缺节被逐条点名；`revisionTargets: ['done_when']` 只打回那一节，stage 仍停在 S1（不回退）。
 ## 0.3.29
 
@@ -144,7 +144,7 @@
 - 子代理归属不靠调用方自报（R8）。归属原来有两份答案：守卫走 `flowForSession`（认祖先链），12 处 `flowgate_*` 工具入口走 `service.require(sessionId)`（只认本会话登记的流程）。于是同一个子会话越界写被 denied，紧接着 `flowgate_status` 却回 `active: false`——同一个身份两个结论，Agent 会以为「我没有流程」而去重新 `flowgate_start`。更根本的一条在归属判据：header 的 `origin` / `parentSession` / `delegationDepth` 缺任何一项就被当成「没有父流程」，而「没有父流程」的语义是完全自由——「少填一项」于是成了拿到全部权限的路径，比越界写省事，账本上还什么都看不出来。
   - 新增 `flowForExec`（登记表优先、父链兜底）、`parentLinkOf`、`requireOwnSession`、`requireFlowFor`、`attributionProblemOf`；12 处工具入口统一换成 `requireFlowFor`；子会话调 `flowgate_status` 返回父流程视图并附 `viaParent`；启动 / 放弃 / 暂停拒绝子代理代办。
   - **判据只认 header 迹象，不按目录判归属**（G07）：同一个仓库里跑两个流程是允许的，按 cwd 归属会把并行的两条流程搅在一起。
-  - 测试：`test/subagents.test.mjs` 全量扩写。全量 38 套 PASS。
+  - 测试：`test/host.test.mjs` 34 行、`test/integration.test.mjs` 40 行，契约基线同步。全量 38 套 PASS。
   - 实测：C10 子会话（`origin: 'subagent'` + `parentSession`）越界写仍被拒，`flowgate_status` 回的是父流程。
 ## 0.3.26
 
@@ -176,7 +176,7 @@
   - `submitGate` 在 auto 档下登记完门禁立刻判定：没有阻塞项当场放行（`decision` 是 `approve` / `pass`、`autoPassed: true`、`next` 是新阶段），有阻塞项当场返回 `halt` 与 `blockers`。交件文案不再在 auto 档说「用户现在就能点按钮」，`doc.interrupted` 也不再在自动交件之后误报「等待已中断」。
   - 放行后**强制取回执**，取不到就抛——挡住上面那种「回一句放行、阶段没动」的假成功。`commitGateDecision` 改走 `commitStrict`，写盘失败带 `storage-failed`，交给既有的暂停路径：状态没写进库就暂停流程并说明原因，不带着「内存过了、盘上没过」的状态继续往下跑。
   - `flowgate_doc` 的 `output.schema` 补 `next`（原先没有，auto 放行会报 `value.next is not allowed`），四份交件 schema 补 `autoPassed` / `blockers`，contract 基线重新生成。
-  - 测试：`test/gatemode.test.mjs` 扩写。全量 38 套 PASS。
+  - 测试：`test/gatemode.test.mjs` 27 行、`test/integration.test.mjs` 17 行，契约基线重新生成。全量 38 套 PASS。
   - 实测：C6 / D8 四关全部 `autoPassed: true`，交件即返回 `decision`，无需 `flowgate_wait`。
 ## 0.3.22
 
