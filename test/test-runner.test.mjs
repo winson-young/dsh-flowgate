@@ -291,13 +291,13 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   // R1 的结束态回归（r1）接入后 37，R12 的门禁动作裁剪（stage-actions）接入后 38，
   // R16 的引用核对（r16）接入后 39；R17 的产物种类（r17）接入后 40；
   // R18 的非法节名（r18）接入后 41；R19 的自动放行判据（r19）接入后 42；
-  // R20 的只读查询白名单（r20）接入后 43。
+  // R20 的只读查询白名单（r20）接入后 43；R21 的门禁 blocked 态（r21）接入后 44。
   // 这几套都是「按文件存在与否接入」的，工作副本里都在，所以基数按它们存在时算。
   assert.ok(suiteFor('hub-registry'), '默认链路应当包含登记专项')
   assert.ok(suiteFor('flow-config'), '默认链路应当包含规则快照专项')
   assert.equal(suiteFor('ask')?.command, manifest.scripts['test:ask'], '默认链路应当包含追问专项')
   assert.equal(suiteFor('ask-native')?.command, manifest.scripts['test:ask-native'], '默认链路应当包含原生提问专项')
-  assert.equal(suites.length, 43 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.equal(suites.length, 44 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('接上输出通道时子进程输出不进汇总通道', async (t) => {

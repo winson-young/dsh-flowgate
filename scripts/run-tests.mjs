@@ -118,6 +118,7 @@ const testSuites = [
   // 是否与事件一致，再把一条判据做坏，确认它不再放行。
   ...conditional('test/r19-auto-checks.test.mjs', ['r19', 'test:r19', completed]),
   ...conditional('test/r20-readonly.test.mjs', ['r20', 'test:r20', completed]),
+  ...conditional('test/r21-gate-blocked.test.mjs', ['r21', 'test:r21', completed]),
   ...conditional('test/publish.test.mjs', ['publish', 'test:publish', tap]),
   ...conditional('test/test-runner.test.mjs', ['runner', 'test:runner', tap]),
 ].map(([name, script, completion]) => ({ name, script, command: scripts[script], completion }))

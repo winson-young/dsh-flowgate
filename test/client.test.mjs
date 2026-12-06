@@ -195,9 +195,10 @@ function baseView(stage, patch = {}) {
     updatedAt: '2026-11-17T09:30:00Z',
     get actions() {
       const expected = { flowId: this.id, stage: this.stage, revision: this.rollbackRevision }
-      const ready = this.waiting || this.gate?.pending || this.gate?.override || this.artifactDefects
+      // R21：被拦下的产物现在走 gate.blocked，夹具跟着服务端投影走。
+      const ready = this.waiting || this.gate?.pending || this.gate?.override || this.gate?.blocked
       const reviewId = this.review?.id
-      const risks = (this.review?.blocking ?? 0) > 0 || this.gate?.override || this.artifactDefects
+      const risks = (this.review?.blocking ?? 0) > 0 || this.gate?.override || this.gate?.blocked
       const descriptor = (allowed, action, payload) => ({ allowed: Boolean(allowed), action, payload: { ...payload, expected } })
       const preset = Object.fromEntries(['fast', 'strict'].map((key) => {
         const mode = this.stage === 'S1' && !this.doc?.pending && !this.doc?.at && !this.doc?.html ? 'in-place' : 'reopen'
@@ -209,7 +210,7 @@ function baseView(stage, patch = {}) {
         acceptAdvisories: descriptor(false, 'gate', { decision: 'accept-advisories', reviewId, advisoryIds: [] }),
         acceptRisk: descriptor(this.stage === 'S3' && ready && risks, 'gate', { decision: 'accept-risk', reviewId }),
         passReview: descriptor(this.stage === 'S3' && ready && !risks, 'gate', { decision: 'pass', reviewId }),
-        requestRevision: descriptor(this.stage === 'S3' && this.artifactDefects, 'requestRevision', { reviewId }),
+        requestRevision: descriptor(this.stage === 'S3' && this.gate?.blocked, 'requestRevision', { reviewId }),
       }
     },
     ...patch,
@@ -2999,7 +3000,7 @@ await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷�
   currentView = baseView('S3', {
     revision: 42,
     instanceId: 'n07-host',
-    artifactDefects: { stage: 'S3', kind: 'review', items: ['评审发现缺少证据'] },
+    gate: { blocked: { stage: 'S3', kind: 'review', items: ['评审发现缺少证据'] } },
   })
   for (const component of [FlowDetail, stageHint]) {
     const tree = (await render(component, {})).toJSON()
@@ -3010,7 +3011,7 @@ await check('N07：数字排序号与评审缺陷同时存在，门禁与快捷�
 
 await check('R4：S4 证据缺口的重提入口说「测试证据」，S3 仍说「评审」', async () => {
   currentView = baseView('S4', { revision: 43, instanceId: 'r4-host',
-    artifactDefects: { stage: 'S4', kind: 'test', items: ['AC-1 缺少 citations'] } })
+    gate: { blocked: { stage: 'S4', kind: 'test', items: ['AC-1 缺少 citations'] } } })
   for (const component of [FlowDetail, stageHint]) {
     const tree = (await render(component, {})).toJSON()
     assert.ok(buttonByText(tree, '请补齐测试证据后重提'))
@@ -7034,7 +7035,7 @@ await check('N14：工作台与快捷栏使用建议 ID，保留独立的重提�
     posted = []
     currentView = baseView('S3', { waiting: true, waitingKind: 'gate',
       review: { id: 'review-n14', blocking: 0, angles: [] },
-      artifactDefects: { stage: 'S3', items: ['补证据'] },
+      gate: { blocked: { stage: 'S3', items: ['补证据'] } },
       actions: {
         acceptAdvisories: { allowed: true, action: 'gate', payload: advisory },
         acceptRisk: { allowed: false },
