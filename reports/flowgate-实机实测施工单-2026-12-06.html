@@ -80,6 +80,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
     <span>工单<b>R12–R25 共 14 条 + T5 1 条（已完成 15 条）</b></span>
+    <span>实测之后<b>0.3.46、0.3.49–0.3.52 又落地 5 项（见 4.3）</b></span>
   </div>
 </div>
 
@@ -660,13 +661,25 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>「<code>view.scope</code> 里读不到 <code>files_expected_to_change</code> 与 <code>acceptance_criteria</code>，AC 可能丢了」</td><td class="mono">C3 / D6</td><td><b>错，是脚本取错字段。</b><code>view.scope</code> 的实际形状是 <code>{ files, commands, acceptance, outOfScope, frozenAt, frozen, lastSupplement, ... }</code>（<code>lib/scope.js:512-522</code>）。AC 一直在。</td></tr>
 <tr><td>「S4 的『退回开发修复』在 HTTP 层不可用」</td><td class="mono">D7</td><td><b>动作可用，缺的是投影。</b><code>act('gate', {decision:'back', to:'S2'})</code> 返回 200，<code>stage</code> 回到 S2。缺的是 <code>view.actions</code> 里没有描述这个决策的键（并入 R12）。</td></tr>
 </table></div>
+
+<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.52）</h3>
+<p>这一轮实测收在 0.3.45，之后又落了五件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
+<div class="tablewrap"><table>
+<tr><th>事项</th><th>版本</th><th>为什么动</th><th>改动与实测</th></tr>
+<tr><td>R25 遗留：<code>readmeHeading</code> 裸写 <code>20000</code> 上限</td><td class="mono">0.3.46</td><td>撞上 0.1.44 立的规矩「宿主模块不许再写一份上限」，<code>test/text.test.mjs</code> 当场红。R25 提交时没跑全量，0.3.45 是红着发出去的——功能没坏，只是静态检查不过。</td><td>读取上限并入 <code>lib/limits.js</code> 的 <code>README_HEAD_BYTES</code>，<code>lib/profile.js</code> 改导入常量，<code>test/text.test.mjs</code> 补三条断言防复发。<code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
+<tr><td>T2 结项证据的落盘位置（含缺口 B：删 <code>storage-conflict</code> 全套）</td><td class="mono">0.3.49</td><td><b>根因：</b>结项原本分两步——<code>commitStrict</code> 把 <code>finished = true</code> 写进库，随后 <code>persistTerminalEvidence</code> 另写一份 <code>.dsh-flowgate/evidence/&lt;id&gt;.json</code>。第二步失败时只做一件事：<code>flow.terminalEvidenceError = { at, message }</code>，<b>没有任何 <code>saveFlow</code></b>——于是「证据没存上」只活在当前进程内存里。而 <code>hydrate</code> 里 <code>if (!flow || flow.finished || this.flows.has(flow.sessionId)) continue</code> 让已结项流程根本不进内存，宿主一重启，用户连那句警告都看不到。清理更糟：它先尝试补写证据、失败就整批不删，磁盘满时恰好一条都清理不掉，而那正是用户最需要清理的时候。给这条路补一条注入失败的用例只能证明「警告在当次进程会出现」，证明不了证据最终能存上——所以改的是结构。<b>缺口 B</b> 同批处理：<code>storage-conflict</code> 的 <code>expected</code> 比对依赖「谁先读谁后写」，证据入库后这层已经多余，留着只会让版本号在内存与库之间分叉。</td><td><b>改动：</b><code>lib/evidence.js</code> 重写（213→149 行）：删掉 <code>writeTerminalEvidence</code> 与全部文件系统代码（草稿 <code>openSync(wx)</code>、<code>fsyncSync</code>、<code>renameSync</code>、发布后读回核验、<code>dataRoot</code> 依赖），只留 <code>compactTerminalAcceptance</code> / <code>diffSummary</code> 两个纯函数，新增 <code>buildTerminalEvidence(flow, ledger)</code>（只接受已结项流程）、<code>verifyTerminalEvidence(evidence, flow)</code> 与 <code>EVIDENCE_LIMIT = 256 * 1024</code>；<code>lib/flow.js</code> 新增 <code>captureTerminalEvidence</code> / <code>terminalEvidenceOf</code>，删 <code>captureTerminalAcceptance</code> / <code>ensureTerminalEvidence</code> / <code>persistTerminalEvidence</code>；<code>lib/decisions.js</code> 把 <code>captureTerminalEvidence</code> 挪到 <code>flow.finished = true</code> <b>之后</b>（原来在 <code>if (flow.stage === 'S4')</code> 块内，那时还没结项，撞上「只有已结项流程可以归档证据」）；<code>lib/write.js</code> 的 <code>STORAGE_CODES</code> 只留 <code>storage-busy</code>；<code>lib/sqlite-store.js</code> 删 <code>revisions</code> WeakMap 与 <code>storageRevision</code>，<code>revision</code> 改为以库为准递增（按内存递增会回退，而清理用的 <code>identity.revision</code> 必须单调）；新增第 17 个工具 <code>flowgate_evidence</code>（清理会连证据一起删，所以必须给一条清理前读回来的通道）；清理 catch 文案从「请重新预览」改为「请检查流程库所在磁盘的剩余空间与写入权限」。<br><b>提交：</b><code>1a7856b</code>，17 files / +487 / −261。<br><b>实测：</b><code>test/snapshot.test.mjs</code> 用生产函数组装证据后逐项篡改，钉住 <code>verifyTerminalEvidence</code> 的六条拒绝分支（版本不符 / 缺流程标识 / 不属于这条流程 / 缺验收账本 / 缺改动摘要 / 指纹不匹配），并确认清理后流程行与证据一起消失、审计不动；<code>test/host.test.mjs</code> 三条 <code>flowgate_evidence</code> 用例（读回核验指纹、按 id 读重启后不在内存里的流程、读不存在的 id 直说可能已被清理）。</td></tr>
+<tr><td>流程库读侧分三条路径</td><td class="mono">0.3.50</td><td><b>根因：</b>每个工具入口第一句都是 <code>hydrate(cwd)</code>，而它把整片历史读进来再筛——循环里 <code>if (!flow || flow.finished || this.flows.has(flow.sessionId)) continue</code>，终态行的 body 读出来纯属白读。详情与 <code>flowgate_evidence</code> 按 id 找一条也要全表读。工作台清单更贵：每 1.5 秒问一次，却把每条流程的完整 body（结项快照带验收账本、改动摘要与事件流水，几百 KB 起步）全读出来，只为取十几个小字段。<code>live</code> 列本来就在 <code>saveFlow</code> 的同一条 UPSERT 里与 body 一起写，索引 <code>flows_cwd(cwd_key, live)</code> 也早就建好，只是一直没用上。</td><td><b>改动：</b><code>readStoredFlows</code> / <code>readSnapshots</code> 新增 <code>{ liveOnly }</code>，<code>hydrate</code> 传 true；新增 <code>readStoredFlow(cwd, id, limit, problems)</code> 与 <code>readSnapshot(cwd, id, problems)</code> 按主键取一条，<code>flowView</code> 与 <code>flowgate_evidence</code> 改走它；新增 <code>readStoredSummaries(cwd, problems)</code> 用 <code>json_extract</code> 就地投影十九个小字段，<code>SUMMARY_READABLE</code> 保证坏 JSON 与缺标识的行不进货架（否则清单上会多出点开什么都没有的幽灵流程、计数虚高）；<code>lib/hub.js</code> 的 <code>hubSnapshots</code> 改名 <code>hubSummaries</code>。<br><b>两个踩到的坑：</b>① brief 不能在 SQL 里截——SQLite 的 <code>substr</code> 按码点、JS 的 <code>slice</code> 按码元，含代理对时截断点差一个字符；② 「当前流程」那一栏的 brief 要完整原文，截断等于改需求，所以 <code>requirementFromRow</code> 单独算。<br><b>提交：</b><code>1c80b28</code>，7 files / +247 / −41。<br><b>实测：</b><code>npm test</code> 53 套全 <code>PASS</code>；<code>npm run check</code> 退出码 0（37 模块 / 175 条本地依赖 / 17 tools 8 routes / 2749 calls）。</td></tr>
+<tr><td>甲组第 ⑦ 条：S1 交件被拦时用户看不到原因</td><td class="mono">0.3.51</td><td><b>根因：</b>四种拦截里只有 scope 软缺口留痕（写进 <code>scopeCycle.riskLast</code> 与 <code>strikes</code>，还带按次数退回），复述缺节只回 <code>needs-revision</code>、追问没问完与验收方案硬缺口直接抛错——三处都不写流程状态。于是 Agent 交件被拦之后，界面能显示的只有「等待 Agent 提交需求文档」，与「Agent 还没干活」一模一样：用户既不知道交没交，也不知道被谁挡住、该等谁。靠 Agent 在对话里转述也不行——转述不进状态，刷新一下就没了。</td><td><b>改动：</b><code>lib/index.js</code> 新增 <code>noteDocBlocked</code>，把 <code>{ reason, title, detail, at, round }</code> 写进 <code>flow.docBlocked</code>，<code>round</code> 按次数累加；四处拦截接上（<code>restatement-incomplete</code>、<code>grill-pending</code> / <code>grill-missing</code> / <code>grill-unresolved</code>、<code>scope-unverifiable</code>）；交件成功时在同一个 <code>commitStrict</code> 里清空。写盘用 <code>applyBestEffort</code> 而非 <code>commitStrict</code>——紧接着就要抛错或返回拦截原因，写盘失败不该把它盖掉，写不进去时 status 会念 <code>persistError</code>。三处出口一起念：状态视图投影、<code>flowgate_status</code> 文案、<code>flowgate_wait</code> 的 S1 无产物分支（原来那句「还没有提交需求文档」会把「交了但被拦」也说成「还没交」）。工作台 <code>DocGate</code> 未挂起分支渲染拦截说明，写明「门禁没有打开：现在等 Agent 补齐后重新提交，你不需要点任何按钮」。<br><b>提交：</b><code>3248793</code>，8 files / +132 / −7。<br><b>实测：</b><code>test/host.test.mjs</code> 两条（复述缺节断言 <code>round === 1</code> 与标题点名缺了哪两节；追问三类连打三次断言 <code>round</code> 累加到 3）、<code>test/gatemode.test.mjs</code> 一条（硬阻塞 <code>scope-unverifiable</code> 同样留痕，且不占缺口退回次数）。<code>docs/principles.md</code> 的「已知偏离」把这条标为已落地。</td></tr>
+<tr><td>T2 收口：<code>applyBestEffort</code> 的注入失败</td><td class="mono">0.3.52</td><td><b>根因：</b>T2 最后剩下的一条。该函数承诺「写不进去也不抛」，而这条承诺一直没有测试。此前几条都走 <code>persist(flow)</code> 这个不传 <code>mutate</code> 的写法——那种情况本来就没东西可改，测不到真正的风险：回调拿到的是 <code>structuredClone</code> 出来的副本，改它不该渗进内存，失败那次 <code>emit</code> 的事件也不该留下。真实调用点（冷恢复补记门禁、门禁被拒的账、子代理结果、S1 交件被拦的记账）都传了回调。</td><td><b>改动：</b><code>test/n08-persist-cache.test.mjs</code> 新增「带改动的尽力写盘失败：克隆里的改动不能渗进内存，也不留下那条事件」：触发器让写盘失败，断言 <code>persistError</code> 已登记、<code>finished</code> / <code>title</code> / <code>stages.S4.status</code> 一个都没变、失败那次 <code>emit</code> 的事件没留下、盘上仍是旧状态，恢复后 <code>persistError</code> 清空。<br><b>提交：</b><code>1f57452</code>，5 files / +56 / −4。<br><b>实测：</b><code>node --test test/n08-persist-cache.test.mjs</code> → 10 项全通过；<code>npm test</code> 52 套全 <code>PASS</code>；<code>npm run check</code> 退出码 0。T2 至此收口。</td></tr>
+</table></div>
+<p><b>这五件里有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
 </section>
 
 <section>
 <h2><span class="num">5</span>这一轮没有覆盖到的</h2>
 <div class="callout warn">
 <p><b>没有驱动真实浏览器 DOM。</b>「模拟点击」是把工作台按钮背后的 HTTP 动作原样发出去（<code>POST /api/flowgate/action</code>），不是点 DOM。所以按钮的禁用态视觉、文案截断、键盘可达性、移动端布局都没验证。判据 4 关心的「能不能点、点了会怎样」在 <code>view.actions</code> 与动作分发层，这两层覆盖了。</p>
-<p><b>没有制造磁盘写失败。</b>R10 的「冻结凭据写一半失败要回滚」这一轮没复测——需要注入一个写 <code>scope.json</code> 时抛错的 fs 层，这轮没做。</p>
+<p><b>没有制造磁盘写失败。</b>R10 的「冻结凭据写一半失败要回滚」这一轮没复测——需要注入一个写 <code>scope.json</code> 时抛错的 fs 层，这轮没做。<b>0.3.49 / 0.3.52 补记（部分）：</b>「写失败了但界面说成功」这一侧已经收口——结项证据改存进流程状态，与 <code>finished</code> / <code>closure</code> 同一次事务落盘，要么一起在要么一起不在；<code>applyBestEffort</code> 也补上了注入失败的用例。R10 本身（<code>scope.json</code> 写一半回滚）仍未复测，仍归本条。</p>
 <p><b>没有测进程重启后的恢复。</b>每个场景都是全新 store，流程状态在同一个进程里从 S1 走到结项。冷启动读回、快照超限（<code>loadProblems</code>）、崩溃残留草稿（<code>staleDrafts</code>）都没覆盖。<b>0.3.48 补记：</b>冷启动读回这一条已经补上（T3）。用例不真起进程，而是丢掉 service 实例、用同一份磁盘重新构造一个宿主再读：同一条流程 id、同一阶段、同一份已冻结 scope（<code>frozen_at</code> 与文件清单逐条比对）都回来了；再换第三个全新宿主读一次，确认读到的不是内存残留。同一轮还补了冷恢复写不进盘时的行为（门禁恢复留痕只记账、不抛错，状态与门禁仍然读得到）。<b>仍没覆盖</b>的是真正的进程级退出（模块缓存、宿主注册链路），这一条仍归在第 5 节第 6 点。</p>
 <p><b>没有测并发。</b>同一 workspace 两个会话同时开流程、或同一会话两处同时点门禁，没测。幂等与竞态（<code>gateId</code> 绑定）只在单线程顺序调用下验证过。</p>
 <p><b>没有测 <code>run_code</code> 里的 Node IO 通道。</b>守卫的三条通道里，这一轮只走了文件工具与 shell 两条。R3 相关的「同一个答案」在第三条通道上未验证。<b>0.3.47 补记：</b>判定层已经补上（T5：九种写法逐条拒绝、三条历史 bug 回归、四条放行回归），真机端到端也已走通——宿主重启到 0.3.47 后，流程激活时在 <code>run_code</code> 里发 <code>await import("node:fs")</code> 被当场拦下、程序未执行，拒绝文案带诊断码 <code>node-io</code>、命中的标签、行列位置与改法，读起来指向「改用登记的工具」而不是「改格式」；模板插值里的同一段代码同样被拦；注释与字符串里的同名文字、以及正常工具调用都不受影响。这一条从「没测」转为「已覆盖（判定层 + 真机）」。</p>
@@ -679,7 +692,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <p class="lead">第 5 节是「这一轮实测没覆盖到什么」，这一节是「这一轮之外还剩什么」。三组问题分别落在两份文档里，这里只做索引与现状快照；细节以文档为准，改到对应模块前先读文档那一节。</p>
 
 <h3>6.1 甲组：产品设计上的已知偏离</h3>
-<p>全部记在 <code>docs/principles.md:287-306</code> 的「已知偏离」表里。那份表只增不减，条目修好后在表里标注落地位置。下表是当前快照：<b>七条里没有一条落地</b>。</p>
+<p>全部记在 <code>docs/principles.md:287-306</code> 的「已知偏离」表里。那份表只增不减，条目修好后在表里标注落地位置。下表是当前快照：<b>七条里已落地一条（第 ⑦ 条，0.3.51）</b>，其余六条未动。</p>
 <div class="tablewrap"><table>
 <tr><th>偏离</th><th>位置</th><th>状态</th></tr>
 <tr><td>文件 / 命令清单仍由用户手填且为必填</td><td class="mono">lib/index.js#L2416</td><td><span class="tag p1">未落地</span></td></tr>
@@ -688,9 +701,9 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮</td><td class="mono">docs/auto-approval-boundary.md</td><td><span class="tag">已拍板推迟</span></td></tr>
 <tr><td>自动放行判据是产物内部自洽，不是外部事实</td><td class="mono">lib/flow.js#L1259</td><td><span class="tag p2">部分</span></td></tr>
 <tr><td>出口未记录「断言计数」与失败行引用</td><td class="mono">lib/evidence.js#L33<br>lib/evidence.js#L150</td><td><span class="tag p1">未落地</span></td></tr>
-<tr><td>S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 <code>scopeCycle.riskLast</code> 与 <code>strikes</code>），复述缺节只回 <code>needs-revision</code>、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 <code>reviewDefects</code> 只对 S2 投影</td><td class="mono">lib/index.js#L2486<br>lib/index.js#L2519<br>lib/index.js#L2536<br>lib/client.js#L3953</td><td><span class="tag p1">未落地（判据 4）</span></td></tr>
+<tr><td>S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 <code>scopeCycle.riskLast</code> 与 <code>strikes</code>），复述缺节只回 <code>needs-revision</code>、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 <code>reviewDefects</code> 只对 S2 投影</td><td class="mono">lib/index.js#L2486<br>lib/index.js#L2519<br>lib/index.js#L2536<br>lib/client.js#L3953</td><td><span class="tag done">已落地（0.3.51，判据 4）</span></td></tr>
 </table></div>
-<p>最后一条是补写这张表时才发现漏记的：它不在这轮 14 条工单里，也不是 R1–R25 任何一条的残留，是照着判据 4 逐条核对「用户看得到什么」时找出来的。它比前六条更贴近用户——前六条是「系统少记了什么」，这条是「用户当场就看不见为什么被拦」。</p>
+<p>最后一条是补写这张表时才发现漏记的：它不在这轮 14 条工单里，也不是 R1–R25 任何一条的残留，是照着判据 4 逐条核对「用户看得到什么」时找出来的。它比前六条更贴近用户——前六条是「系统少记了什么」，这条是「用户当场就看不见为什么被拦」。<b>0.3.51 已落地</b>：拦截本身写成状态 <code>flow.docBlocked = { reason, title, detail, at, round }</code>，四处拦截全部留痕（复述缺节、追问没问完、三份清单没带全、验收方案硬缺口），三处出口一起念（状态视图、<code>flowgate_status</code>、<code>flowgate_wait</code> 的 S1 无产物分支），工作台 <code>DocGate</code> 照着渲染并写明「门禁没有打开，现在等 Agent 补齐后重新提交，你不需要点任何按钮」。<code>round</code> 按次数累加，同一类拦截连打三次会显示第 3 次。</p>
 
 <h3>6.2 乙组：理念文档自身的欠账</h3>
 <p>五条（实为七处），已在 <code>26b59ef</code> 一次改完，<code>docs/principles.md</code> 36 行增 36 行删。这一组不是产品缺口，是文档与实现对不上：表里写的「未落地」有些其实早就落地了，正文的状态块还停在旧口径。</p>
@@ -707,11 +720,11 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <p>正文 38 个 <code>#L</code> 链接用脚本逐个核对过，全部在目标文件的行数范围内。</p>
 
 <h3>6.3 丙组：测试面的缺口</h3>
-<p>单独立档在 <code>docs/test-gaps.md</code>。那份文档的规矩是「补上一条就从这里删一行，并把证据记进验证记录」，所以它记的是<b>还没钉住什么</b>，不是验证过什么。六条里已有两条补上：</p>
+<p>单独立档在 <code>docs/test-gaps.md</code>。那份文档的规矩是「补上一条就从这里删一行，并把证据记进验证记录」，所以它记的是<b>还没钉住什么</b>，不是验证过什么。六条里已有三条补上（T2 / T3 / T5），现在只剩 T1 与 T4 两条：</p>
 <div class="tablewrap"><table>
 <tr><th>编号</th><th>缺口</th><th>状态</th></tr>
 <tr><td class="mono">T1</td><td>没有真实 DOM 下的组件测试（只有 <code>react-test-renderer</code> 加手写 <code>createNodeMock</code>）</td><td><span class="tag p1">未补</span></td></tr>
-<tr><td class="mono">T2</td><td>流程状态写盘与结项证据归档的失败路径（只注入过工作区配置的 EACCES）</td><td><span class="tag p0">未补（风险高）</span></td></tr>
+<tr><td class="mono">T2</td><td>流程状态写盘与结项证据归档的失败路径（只注入过工作区配置的 EACCES）</td><td><span class="tag done">已补（0.3.49 / 0.3.52）</span></td></tr>
 <tr><td class="mono">T3</td><td>宿主进程重启后的状态恢复（现有「重启」用例其实是「放弃后重开一条新流程」）</td><td><span class="tag done">已补（0.3.48）</span></td></tr>
 <tr><td class="mono">T4</td><td>Agent 交件与用户点按钮同时发生（两条路径都写流程状态，<code>commitFlowChange</code> 只有一个修订号）</td><td><span class="tag p1">未补</span></td></tr>
 <tr><td class="mono">T5</td><td><code>run_code</code> 里 Node IO 写法被拒</td><td><span class="tag done">已补（0.3.47）</span></td></tr>
@@ -719,7 +732,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </table></div>
 <p><b>T5 的补齐方式</b>：0.3.47 恢复痕迹判定（新增第 37 个模块 <code>lib/run-code-io.js</code>），<code>test/guard.test.mjs</code> 从 8 条合法/非法形态扩到两套（剥离器 8 条断言、判定 9 种写法 + 3 条历史 bug 回归 + 4 条放行回归，32 项全过），并做完真机验收——宿主重启后流程激活时 <code>await import("node:fs")</code> 被当场拦下、程序未执行，插值里的同一段代码同样被拦。证据已记进 <code>docs/verification.md</code>，<code>docs/test-gaps.md</code> 里对应的 T5 行与整节已删除。</p>
 <p><b>T3 的补齐方式</b>：0.3.48 改了读库失败时的整体行为——<code>hydrate</code> 不再把异常抛给每个工具入口（那会让整片工作区哑掉、连 <code>flowgate_status</code> 都问不到「为什么不能用」），改成记进 <code>loadProblems</code> 并由 status 与界面横幅念出来，且<b>不</b>打「已载入」印记，修好目录后下一次调用自动重试、不必重启。配套补了三条用例：库里读不出来时 status 仍能回答并说清「盘上的流程没有丢」、此时不许把「读不了」说成「没有流程」（<code>flowgate_cancel</code> 与 <code>requireFlowFor</code> 共用同一道前闸）、冷恢复补记门禁时写不进去只记账不抛错。加上 T3 本身的两条冷启动用例，<code>test/host.test.mjs</code> 全绿。证据已记进 <code>docs/verification.md</code>，<code>docs/test-gaps.md</code> 里对应的 T3 行与整节已删除。</p>
-<p><b>还剩三条没有测试钉住</b>，其中 T2 的风险标的是「高」：它关系到「写失败了但界面说成功」，不补等于把「保存成功」这件事继续交给人工核对。</p>
+<p><b>T2 的补齐方式</b>：这一条没有靠补用例收口，因为旧结构下补用例只能证明「警告会在当次进程出现」，证明不了证据最终能存上。0.3.49 改的是结构——结项证据从独立文件搬进流程状态，与 <code>finished</code> / <code>closure</code> 同一次事务落盘，「结项成功、证据失败」这个窗口直接消失；配套删掉 <code>storage-conflict</code> 全套（<code>expected</code> 比对依赖「谁先读谁后写」，证据入库后这层多余），并新增第 17 个工具 <code>flowgate_evidence</code> 供清理前把证据读回来。<code>verifyTerminalEvidence</code> 的六条拒绝分支在 <code>test/snapshot.test.mjs</code> 里逐项钉住。0.3.52 补上最后一条 <code>applyBestEffort</code> 的注入失败用例——此前几条都走不传 <code>mutate</code> 的写法，测不到「克隆里的改动渗进内存」这个真实风险。证据已记进 <code>docs/verification.md</code>。</p>
+<p><b>还剩两条没有测试钉住</b>：T1（没有真实 DOM 下的组件测试）与 T4（Agent 交件与用户点按钮同时发生）。两条都不是「写失败了但界面说成功」这种会骗人的问题，优先级低于已收口的 T2。</p>
 
 <h3>6.4 没有「丁组」</h3>
 <p>当时分类只到丙组。如果「丁组」指的是后来发现的 CHANGELOG 欠账（<code>0.3.20</code>–<code>0.3.45</code> 共 26 个版本一条没写），那一条也已经补完：<code>da712ea</code> 按提交与实测台账逐条还原 26 个版本，<code>0394047</code> 修正其中四处测试文件描述，<code>c3c70e2</code> 把 <code>0.1.x</code> / <code>0.2.x</code> 共 46 条拆到 <code>CHANGELOG-legacy.md</code>，主文件只留 <code>0.3.0</code> 起。</p>
