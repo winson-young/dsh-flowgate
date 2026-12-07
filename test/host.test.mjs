@@ -6741,7 +6741,7 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(viewAfterTimeout.grill.awaiting, false)
       // 超时不再把 Agent 放回去猜：流程停下，恢复后由 Agent 把这道题重问一遍。
       assert.equal(viewAfterTimeout.pause?.pauseReason, 'ask-timeout')
-      assert.match(String(viewAfterTimeout.pause?.resumeHint ?? ''), /重新回答没答完的追问/)
+      assert.match(String(viewAfterTimeout.pause?.resumeHint ?? ''), /等你回来回答的追问/)
       assert.match(String(viewAfterTimeout.pause?.pausedAt ?? ''), /^\d{4}-\d{2}-\d{2}T/)
     })
     // 暂停期间卡片还在，但点下去不算数：requireRunning 先拦，界面这一屏也不给按钮。
@@ -6818,9 +6818,10 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
-// 用例 B2：两问同时挂着时，先结束的调用只能收自己那一份 pending。
-// 没有这条，把收尾改回「无条件 pending = null」，上面的用例仍然全绿，
-// 而用户会看到后发起的那张卡片凭空消失。
+// 用例 B2：同一时刻只允许一道没答的题，新问题不许把没答的那道顶掉。
+// 顶掉等于让那道题自行跳过——用户手上的上下文跟着没了，而且他根本不知道发生过。
+// 只有「原样重问同一题」放行：那是用户点了「恢复」之后 Agent 该做的事，
+// 所以下面第三条专门钉住这个例外，把放行条件删掉它就会红。
 {
   const ws = g40Workspace('ask-race')
   const sid = 'g40-ask-race'
@@ -6834,35 +6835,44 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     })
     await tick()
     const firstId = service.get(sid).grill.pending.id
-    const second = cx.tool('flowgate_ask', {
+    await assert.rejects(cx.tool('flowgate_ask', {
       question: '第二问：续期要不要写审计日志？',
       options: [{ label: '要写', tradeoff: '可追溯' }, { label: '不写', tradeoff: '少一次写入' }],
+    }), /还有一道题没答/)
+    check('G08 未答题不许被顶掉：新问题被拒，第一问的卡片原样还在', () => {
+      assert.equal(service.get(sid).grill.pending.id, firstId, '第一问必须还在')
+      assert.equal(service.get(sid).grill.pending.question, '第一问：过期后要不要续期？')
+      assert.equal(service.get(sid).grill.answered.length, 0)
+    })
+    const again = cx.tool('flowgate_ask', {
+      question: '第一问：过期后要不要续期？',
+      options: [{ label: '续期', tradeoff: '体验连贯' }, { label: '不续期', tradeoff: '更安全' }],
     })
     await tick()
     const secondId = service.get(sid).grill.pending.id
     const firstOutcome = await keepAlive(first)
-    check('G08 并发追问：被取代的旧调用不清掉后发起的新卡片', () => {
+    check('G08 原样重问同一题放行：换新卡片，旧调用收到 superseded', () => {
       assert.notEqual(secondId, firstId)
       assert.deepEqual(firstOutcome.answers, [])
       assert.equal(firstOutcome.waitReason, 'superseded')
-      assert.equal(service.get(sid).grill.pending.id, secondId, '新卡片必须还在')
+      assert.equal(service.get(sid).grill.pending.question, '第一问：过期后要不要续期？')
     })
     const stale = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: firstId, selected: ['续期'] } })
-    check('G08 并发追问：拿旧题号回答被拒，新卡片不受影响', () => {
+    check('G08 旧题号回答被拒，新卡片不受影响', () => {
       assert.equal(stale.status, 409)
       assert.match(stale.body.error, /已经换掉了/)
       assert.equal(service.get(sid).grill.pending.id, secondId)
       assert.equal(service.get(sid).grill.answered.length, 0)
     })
-    const fresh = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['不写'] } })
-    check('G08 并发追问：新题号正常作答并收起卡片', () => {
+    const fresh = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['不续期'] } })
+    check('G08 新题号正常作答并收起卡片', () => {
       assert.equal(fresh.status, 200, JSON.stringify(fresh.body))
       assert.equal(service.get(sid).grill.pending, null)
     })
-    const secondOutcome = await keepAlive(second)
-    check('G08 并发追问：新调用拿到的是自己那一问的答案', () => {
+    const secondOutcome = await keepAlive(again)
+    check('G08 重问的那次调用拿到的是自己那一问的答案', () => {
       assert.deepEqual(secondOutcome.answers, [{
-        id: secondId, question: '第二问：续期要不要写审计日志？', selected: ['不写'], custom: '',
+        id: secondId, question: '第一问：过期后要不要续期？', selected: ['不续期'], custom: '',
       }])
       assert.equal(secondOutcome.waitReason, '')
     })

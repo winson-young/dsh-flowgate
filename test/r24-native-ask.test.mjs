@@ -149,6 +149,21 @@ test('工作台卡片路径的 pending 仍然是可作答的 card', async t => {
   assert.equal(view.body.grill.pending.answerable, true)
 })
 
+test('工作台上还有没答的题：原生提问不覆盖它，只留一条 deferred 事件', async t => {
+  const { flow, pre, events } = await fixture(t)
+  // 模拟工作台卡片留下的 pending：用户正对着这道题，还没答。
+  flow.grill.pending = {
+    id: 'q_workbench', stage: flow.stage, round: 1, question: '先答这道', context: '',
+    options: [], multiSelect: false, allowCustom: true, at: new Date().toISOString(),
+  }
+  await pre(nativeAsk('q9'))
+  assert.equal(flow.grill.pending.id, 'q_workbench', '没答的那道不能被顶掉')
+  const asked = events('grill.asked')
+  assert.equal(asked.length, 1)
+  assert.equal(asked[0].detail.questionId, 'q9')
+  assert.equal(asked[0].detail.deferred, true, '被让路的那次提问要留痕')
+})
+
 test('一次问多个问题时只投影第一个', async t => {
   const { flow, pre } = await fixture(t)
   const exec = {

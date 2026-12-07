@@ -497,7 +497,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `review.submitted` | active | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
 | `test.submitted` | active | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
 | `acceptance.decided` | active | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at` |
-| `grill.asked` | active | 追问卡片发出 | `questionId`、`question`、`stage`、`round`、`multiSelect`、`source?` |
+| `grill.asked` | active | 追问卡片发出 | `questionId`、`question`、`stage`、`round`、`multiSelect`、`source?`、`deferred?` |
 | `grill.answered` | active | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?` |
 | `shell.allowed` | active | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
 | `shell.denied` | active | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
@@ -622,7 +622,9 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 **暂停有三种来由，界面必须分开念。** `pauseReason` 是 `user`（用户在工作台点的）、`storage`（状态写盘失败，进度可能没存上）或 `ask-timeout`（追问等满上限没人回应）。前两种的恢复提示是「先确认存储可用」，第三种是「Agent 会把没答完的那道题重新问一遍」——把三者混成一句「流程已暂停」，用户就不知道该先去修磁盘还是先去点恢复。
 
-追问超时之所以要停下来，是因为超时只说明「这一轮等待结束了」，不说明「用户不打算答」。把 Agent 放回去，它会先写草稿、先扫仓库，行为全建立在对自己那一问的猜测上；再调一次 `flowgate_ask` 还会把旧卡片顶掉，用户手上那道题的上下文就没了。所以 `askTool` 等满上限后调 `setPaused` 把流程停下，卡片留在 `grill.pending` 里；用户点「恢复」时 `pauseControl` 排一条唤醒消息，要求 Agent 用 `flowgate_ask` 把那一问原样重问一遍（问题与选项不要改写）。答案不预填进唤醒消息——替用户选等于替用户答。暂停期间工作台不渲染追问卡片（`pendingAnswer` 里带 `!view.pause`），那道题靠暂停横幅的 `resumeHint`（`重新回答没答完的追问：<问题原文>`）念给用户，恢复后卡片才重新出现。
+追问超时之所以要停下来，是因为超时只说明「这一轮等待结束了」，不说明「用户不打算答」。把 Agent 放回去，它会先写草稿、先扫仓库，行为全建立在对自己那一问的猜测上；再调一次 `flowgate_ask` 还会把旧卡片顶掉，用户手上那道题的上下文就没了。所以 `askTool` 等满上限后调 `setPaused` 把流程停下，卡片留在 `grill.pending` 里；用户点「恢复」时 `pauseControl` 排一条唤醒消息，要求 Agent 用 `flowgate_ask` 把那一问原样重问一遍（问题与选项不要改写）。答案不预填进唤醒消息——替用户选等于替用户答。暂停期间工作台不渲染追问卡片（`pendingAnswer` 里带 `!view.pause`），那道题靠暂停横幅的 `resumeHint`（`等你回来回答的追问：<问题原文>`）念给用户，恢复后卡片才重新出现。
+
+**同一时刻只允许一道没答的题。** `askTool` 在挂新卡片前先看 `flow.grill.pending`，还有一道没答就拒绝——新问题顶掉旧的，等于让没答的那道自行跳过，用户手上的上下文也跟着没了，而且他根本不知道发生过。唯一放行的是「同一阶段同一轮、问题一字不差」，也就是用户点「恢复」之后 Agent 该做的原样重问。会话原生提问（`ask_user_question` 的投影）走的是另一条：它本来就在工作台点不动（`answerable: false`），所以不覆盖 `grill.pending`，只记一条 `grill.asked` 事件（`deferred: true`）留痕，工作台继续显示用户真正该答的那道。
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
 

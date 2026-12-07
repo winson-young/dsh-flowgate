@@ -2,6 +2,14 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.55
+
+- 改：同一时刻只允许一道没答的追问，新问题不许把没答的那道顶掉。0.3.54 让「等满上限」不再把 Agent 放回去猜，但还有一个洞没堵：它随时可以再调一次 `flowgate_ask`，而那一行是直接 `next.grill.pending = pending`——工作台上那张还没人答的卡片当场被换掉，`questionId` 失效，用户手上的上下文没了，而且他根本不知道发生过。换个问法重问等于替用户把没答的那道自行跳过，这不该由 Agent 决定。
+  - `lib/index.js` 的 `askTool` 在组装新 pending 之前先看 `flow.grill.pending`：还有一道没答就拒绝，报「还有一道题没答：「…」。先把那道答了再问下一道——新问题不会把没答的那道挤掉。」放行的只有一种情形——同一阶段同一轮、问题一字不差，也就是用户点了「恢复」之后 Agent 该做的原样重问。
+  - `lib/guard.js` 的 `auditAskStart`（会话原生提问 `ask_user_question` 的投影）同一条规矩，但处理方式不同：原生提问在工作台本来就点不动（`answerable: false`），把用户真正该答的那道盖掉毫无道理，所以它**不覆盖** `grill.pending`，只记一条 `grill.asked` 事件留痕（`deferred: true`），工作台继续显示卡片那道题。`lib/events.js` 的 `grill.asked` 登记表补 `deferred?` 字段。
+  - 文案改准：`ask-timeout` 的暂停提示与恢复提示里，「没答完」全部改成「没答」——0.3.54 之后不存在「答了一半」，只有「没等到人」。`lib/index.js` 的 `pauseForUnansweredAsk`（hint 改为「等你回来回答的追问：」）、`pausedSummary` 与 render 的 timeout 文案、`lib/routes.js` 的 `resumeWakeText`、`lib/client.js` 的暂停横幅、`lib/decisions.js` 放弃流程处的注释同步。
+  - 测试：`test/host.test.mjs` 的「用例 B2」重写——原来断言「后发起的第二问取代第一问、旧调用收到 `superseded`」，那正是要禁掉的行为；现在断言第二问被拒、第一问的卡片与问题原文原样还在、`grill.answered` 为空，再断言「原样重问同一题」放行（换新卡片、旧调用收到 `superseded`）、旧题号作答被拒、重问那次拿到自己那一问的答案。`test/r24-native-ask.test.mjs` 新增「工作台上还有没答的题：原生提问不覆盖它，只留一条 deferred 事件」。
+- 验证：`npm test` 52 套全 PASS；`node scripts/stamp-revisions.mjs --check` 通过（37 modules）；`npm run check` EXIT=0。
 ## 0.3.54
 
 - 改：追问等满上限之后不再把 Agent 放回去猜，而是把流程暂停，等用户点「恢复」后由 Agent 把那道题原样重问一遍。追问本来就有等待上限（`gateWaitMinutes`，默认 10 分钟），到点之后原来的行为是返回 `waitReason: 'timeout'` 让 Agent 继续跑——可超时只说明「这一轮等待结束了」，不说明用户不打算答。Agent 被放出来之后可以先写草稿、先扫仓库，行为全建立在对自己那一问的猜测上；再调一次 `flowgate_ask` 还会把旧卡片顶掉（那一行是直接 `next.grill.pending = pending`，不检查上一问有没有人答），用户手上那道题的上下文就没了。两条都只靠工具描述里那句「不要自行假设答案」约束。

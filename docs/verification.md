@@ -8,7 +8,7 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
-## 追问等待超时后暂停流程（2026-12-07）
+## 追问等待超时后暂停流程，以及「没答的题不许被顶掉」（2026-12-07）
 
 追问本来就有等待上限（`gateWaitMinutes`，默认 10 分钟）。上限到了之后原来的行为是「返回 `waitReason: 'timeout'`，把 Agent 放回去」——卡片留在 `grill.pending` 里，用户回来点选仍然算数。卡片那半是对的，放 Agent 回去那半不对。
 
@@ -18,13 +18,23 @@
 
 ### 改成停下来等人
 
-`askTool` 的等待循环遇到 `timeout` 就调 `pauseForUnansweredAsk`：`setPaused(flow, true, { reason: 'ask-timeout', hint: '重新回答没答完的追问：' + pending.question })`。写盘失败不抛错，只记进 `persistError`——「没等到答案」这个事实比「暂停没存上」更要紧，后者 status 会念出来。已结束或已放弃的流程直接跳过：用户可能正好在超时那一刻放弃了这次流程。
+`askTool` 的等待循环遇到 `timeout` 就调 `pauseForUnansweredAsk`：`setPaused(flow, true, { reason: 'ask-timeout', hint: '等你回来回答的追问：' + pending.question })`。写盘失败不抛错，只记进 `persistError`——「没等到答案」这个事实比「暂停没存上」更要紧，后者 status 会念出来。已结束或已放弃的流程直接跳过：用户可能正好在超时那一刻放弃了这次流程。
 
-恢复仍然只有用户能做（`flowgate_resume` 一律失败）。`pauseControl` 在恢复成功且还有 `grill.pending` 时排一条唤醒消息：说明流程已恢复、还有一道没答完的追问、问题原文与选项列表，并要求 Agent 用 `flowgate_ask` 原样重问（问题与选项不要改写）。答案不预填——替用户选等于替用户答。
+恢复仍然只有用户能做（`flowgate_resume` 一律失败）。`pauseControl` 在恢复成功且还有 `grill.pending` 时排一条唤醒消息：说明流程已恢复、还有一道追问在等你回答、问题原文与选项列表，并要求 Agent 用 `flowgate_ask` 原样重问（问题与选项不要改写）。答案不预填——替用户选等于替用户答。
+
+### 没答的题不许被顶掉
+
+超时那一半解决之后还剩一个洞：Agent 随时可以再调一次 `flowgate_ask`，而那一行是直接 `next.grill.pending = pending`——工作台上那张还没人答的卡片当场被换掉，`questionId` 失效，用户手上的上下文没了，而且他根本不知道发生过。换个问法重问，等于替用户把没答的那道自行跳过；这不该由 Agent 决定，也不该悄悄发生。
+
+所以 `askTool` 在组装新 pending 之前先看 `flow.grill.pending`：还有一道没答就拒绝。放行的只有一种情形——同一阶段同一轮、问题一字不差，也就是用户点了「恢复」之后 Agent 该做的原样重问（`resumeWakeText` 明确要求「问题与选项不要改写」，这条守卫就是那句话的执行面）。
+
+会话原生提问（`ask_user_question` 的投影）同一条规矩，处理方式不同：它在工作台本来就点不动（`answerable: false`），把用户真正该答的那道盖掉毫无道理，所以 `lib/guard.js` 的 `auditAskStart` **不覆盖** `grill.pending`，只记一条 `grill.asked` 事件（`deferred: true`）留痕，工作台继续显示卡片那道题。
 
 ### 用例与实测
 
 `test/host.test.mjs` 的 G40 追问用例（`gateWaitOverrideMs = 60`）重写成五段：超时返回空 `answers` 且 render 说「流程已经暂停」；`pause.pauseReason === 'ask-timeout'`、`resumeHint` 带着那道题、`pausedAt` 是 ISO 时间；暂停期间点卡片被 `requireRunning` 拦下（409、`grill.answered` 为空、`grill.pending` 还在）；点「恢复」后收到一条唤醒消息，里面带着原问题与两个选项；Agent 重问一次之后再答才落盘，这次有等待器接着，所以不再补发「用户回答了你的追问」。原来 G40-10/11 断言「超时后点选照样落盘」，那是旧语义，已随改动重写。
+
+「用例 B2」在 0.3.55 重写：它原来断言「后发起的第二问取代第一问、旧调用收到 `superseded`」——那正是要禁掉的行为，守卫落地之后这条用例必然红。现在断言第二问被拒、第一问的卡片与问题原文原样还在、`grill.answered` 为空；再断言「原样重问同一题」放行（换新卡片、旧调用收到 `superseded`）、旧题号作答被拒、重问那次拿到自己那一问的答案。把放行条件删掉，第三条立刻红。`test/r24-native-ask.test.mjs` 新增「工作台上还有没答的题：原生提问不覆盖它，只留一条 deferred 事件」。
 
 ### 剩下什么
 
