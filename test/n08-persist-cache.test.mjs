@@ -80,7 +80,7 @@ const primeHub = (cwd) => hubFlows(fakeService(), cwd)
  */
 const persist = (flow) => applyBestEffort(flow, null, 'N08：验证写盘失败之后的列表与磁盘一致性')
 
-/** 库里这条记录的版本号：写成功的唯一凭据（内存里的 storageRevision 已经取消）。 */
+/** 库里这条记录的版本号：写成功的唯一凭据。 */
 const storedRevision = (cwd, id) => {
   const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
   try { return db.prepare('SELECT revision FROM main.flows WHERE id=?').get(id)?.revision ?? 0 } finally { db.close() }
@@ -109,6 +109,29 @@ await check('写盘成功：Hub 摘要与磁盘一致', async () => {
   assert.equal(diskFinished(flow), false)
   assert.equal(hubFinished(fakeService(), cwd, flow.id), false)
   assert.ok(storedRevision(cwd, flow.id) > 0, '写成功后库里应有这条记录')
+})
+
+await check('另一个宿主抢先写过：这一写被拦下，库里仍是别人那一版', async () => {
+  const cwd = freshCwd('conflict')
+  const flow = makeFlow(cwd, 'flow-conflict')
+  persist(flow)
+  assert.equal(flow.persistError, null)
+  const mine = storedRevision(cwd, flow.id)
+  // 另一个宿主在同一个库上写了一次：库里的版本号往前走了，内存这份却还停在 mine。
+  const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
+  try {
+    db.prepare('UPDATE flows SET revision = revision + 1 WHERE id=?').run(flow.id)
+  } finally { db.close() }
+  applyBestEffort(flow, (next) => { next.title = '我这边的改动' }, 'N08：验证并发冲突被拦下')
+  // 被拦下时抛的是 storage-conflict，不是 storage-busy：它不该被当成「等一下能过」
+  // 去重试——重试多少次都会撞同一版。也不该被当成写坏数据，因为盘好好的。
+  assert.ok(flow.persistError, '必须当场拒绝，而不是把别人的改动盖掉')
+  assert.equal(flow.persistError.code, 'storage-conflict')
+  assert.match(flow.persistError.message, /另一个宿主更新/)
+  assert.equal(flow.title, 'N08 flow-conflict', '被拦下的改动不能渗进内存')
+  assert.equal(flow.storageRevision, mine, '内存这份的版本号仍停在它读到的那一版')
+  assert.equal(storedRevision(cwd, flow.id), mine + 1, '被拦下的一次不能动库里的版本号')
+  assert.equal(diskSnapshot(flow).title, 'N08 flow-conflict', '库里那份标题不能被我这一版盖掉')
 })
 
 await check('写盘失败但旧快照还在：空内存服务的列表必须反映磁盘，连查两次都一样', async () => {

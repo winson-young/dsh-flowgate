@@ -203,7 +203,7 @@ test('恢复时分别处理暂停时间和恢复提示的缺失或坏值', (t) =
   }
 })
 
-test('两个独立读取副本先后提交：版本号以库为准递增，后写生效且不回退', (t) => {
+test('两个独立读取副本先后提交：后一份被拦下，库里仍是先提交那一份', (t) => {
   const cwd = temp(t)
   const flow = createFlow({ sessionId: 'sess_cas', cwd, title: '初始', preset: 'fast', brief: '' })
   assert.equal(commitFlowChange(flow, () => {}).ok, true)
@@ -214,28 +214,36 @@ test('两个独立读取副本先后提交：版本号以库为准递增，后�
   assert.notEqual(first, second)
   assert.deepEqual(first, second)
 
-  const writeTitle = (copy, title) => commitFlowChange(copy, (next, record) => {
-    next.title = title
-    record({ event: EVENT.flow_started, detail: { title } })
-  })
-  assert.equal(writeTitle(first, '先提交').ok, true)
-  // 没有版本比对：第二个副本照样写得进去。它递增的基准是库里那一行，
-  // 不是自己内存里的旧值——清理身份依赖 revision 单调递增，回退会让
-  // 「用户确认时看到的那一行」和「现在这一行」被判成同一行。
   const stored = () => {
     const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME))
     try { return db.prepare('SELECT revision, body FROM main.flows WHERE id=?').get(flow.id) } finally { db.close() }
   }
+  const writeTitle = (copy, title) => commitFlowChange(copy, (next, record) => {
+    next.title = title
+    record({ event: EVENT.flow_started, detail: { title } })
+  })
+  // 两份副本读的是同一版：先记下这一版，后面用来说明被拦下的到底是哪一版写的。
+  const beforeFirst = stored().revision
+  assert.equal(first.storageRevision, beforeFirst, '读回来的副本要知道自己是第几版')
+  assert.equal(second.storageRevision, beforeFirst)
+  assert.equal(writeTitle(first, '先提交').ok, true)
   const afterFirst = stored().revision
-  assert.equal(writeTitle(second, '后提交').ok, true)
-  assert.ok(stored().revision > afterFirst, '后写必须继续递增：' + JSON.stringify({ afterFirst, now: stored().revision }))
+  assert.equal(afterFirst, beforeFirst + 1, '写成功之后版本号递增一')
+  // 第二份副本是照着写盘之前那一版读出来的，它手上的版本号已经落后于库。
+  // 这一写必须被拦下：放它过去，就是把「先提交」那次改动连同事件一起盖掉，
+  // 而用户界面上海显示着「先提交」——静默覆盖比报错更糟，它伪造了一条记录。
+  const rejected = writeTitle(second, '后提交')
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.code, 'storage-conflict')
+  assert.match(rejected.message, /另一个宿主更新/)
+  assert.equal(second.storageRevision, beforeFirst, '被拦下的那次不能改动副本自己记的版本号')
+  assert.equal(stored().revision, afterFirst, '被拦下的一次不能动库里的版本号')
   const [saved] = readSnapshots(cwd, problems)
   assert.deepEqual(problems, [])
-  assert.equal(saved.title, '后提交')
-  // 快照体是整份覆盖：后写的那份只带自己那一条事件。
-  // 审计表才是只增不减的流水，两条都在——这也是「审计不随快照覆盖而丢」的证据。
-  assert.deepEqual(saved.events.map(({ detail }) => detail.title), ['后提交'])
-  assert.deepEqual(readEvents(cwd).events.map(({ detail }) => detail.title), ['先提交', '后提交'])
+  assert.equal(saved.title, '先提交')
+  // 快照与审计都停在先提交那一版：被拦下的那次什么都没留下。
+  assert.deepEqual(saved.events.map(({ detail }) => detail.title), ['先提交'])
+  assert.deepEqual(readEvents(cwd).events.map(({ detail }) => detail.title), ['先提交'])
 })
 
 test('旧 JSON 快照与 flows.jsonl 不再被读取：写了也不进内存，文件原样留着', (t) => {

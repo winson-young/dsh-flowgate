@@ -399,10 +399,15 @@ test('R5 暂停只是附加状态：合法操作只回一句，恢复后判定�
   assert.equal(scopeDenial(paused, 'read', { file_path: 'src/a.ts' }), null)
 
   // 恢复之后重试同一越界操作：剥掉附加句，与暂停前逐字相同。
+  // 这两条都刻意选「不写盘」的形态：根外路径补不进 scope，带重定向的命令在核对
+  // scope 之前就被拒。入队要真写库，而假流程对象的两个副本各自写库会互相推高
+  // 版本号——那是「另一个宿主抢先写过」的另一种情形，不是这条用例要测的东西
+  // （入队本身由 R11 与 integration 的 C3 覆盖）。
   const strip = (text) => String(text).split('\n另外：流程当前处于暂停状态')[0]
+  const outside = join(tmpdir(), 'other-proj', 'src', 'a.js')
   const pairs = [
-    [scopeDenial(live, 'write', { file_path: 'src/outside.ts' }), scopeDenial(paused, 'write', { file_path: 'src/outside.ts' })],
-    [shellDenial(live, { command: 'npm run build' }), shellDenial(paused, { command: 'npm run build' })],
+    [scopeDenial(live, 'write', { file_path: outside }), scopeDenial(paused, 'write', { file_path: outside })],
+    [shellDenial(live, { command: 'npm run build > out.log' }), shellDenial(paused, { command: 'npm run build > out.log' })],
   ]
   for (const [before, after] of pairs) {
     assert.ok(before && after)

@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.53
+
+- 改：恢复「另一个宿主抢先写过」的拦截，这次比的是库里的版本号。流程库是整机一份（`~/dsh-flowgate/flowgate.sqlite`），同一片目录开两个窗口看到的就是同一条流程：用户 A 点「通过评审」、B 同时点「退回开发」，B 后落盘而 A 的界面仍显示已通过。**报错是拒绝服务，静默覆盖是伪造记录**——前者只是这次没成，后者让两个人各自看着一份互不相同、都自称最终状态的历史。
+  - 这条缺口在 0.3.49 被改坏过一次：那一版为了修「版本号要单调递增」，把 `expected` 比对整段删了，于是「后写覆盖前写」从理论缺口变成了默认行为。删掉的是「依赖内存记账」的那一套，不是这个判断本身。
+  - `lib/sqlite-store.js` 的 `saveFlow` 在 `BEGIN IMMEDIATE` 之后读出库里那一行的 `revision`，与 `original.storageRevision` 对账，不等就抛 `storage-conflict`，不写。版本号本身写进 `body` 里的 `storageRevision`——放 `body` 而不是进程内记账表，因为 `repairFlow` 与 `structuredClone` 都会造新对象，挂在对象上的记账会跟丢。
+  - `lib/write.js` 的 `STORAGE_CODES` 重新放行 `storage-conflict`：`storage-busy` 是「等一下能过」，`storage-conflict` 是「你手上这份已经落后了，得重新载入」。
+  - `lib/index.js` 新增 `reloadFlow(flow)`：按 id 从库里读回最新版，清空旧字段后整体覆盖内存。`pauseAfterStorageFailure` 里冲突**不暂停**——磁盘坏了才要停下来等人修，别人抢先写过只是「你手上这份过期了」；读回成功就告诉 Agent「现在看到的就是别人改完的样子，请对照之后再重做这一步」，读不回来才让用户重开工作区。
+  - 测试：`test/snapshot.test.mjs` 的「两个独立读取副本先后提交：后一份被拦下，库里仍是先提交那一份」；`test/n08-persist-cache.test.mjs` 的「另一个宿主抢先写过：这一写被拦下，库里仍是别人那一版」（用 `UPDATE flows SET revision = revision + 1` 模拟另一宿主，断言 `applyBestEffort` 只把冲突记进 `persistError`，内存里的标题与 `storageRevision` 一个字都没动）。
+  - `test/guard.test.mjs` 的 R5 用例改喂不写盘的两种形态（根外路径、带重定向的命令）：原来那条让两个假流程副本各自写库、互相推高版本号，测的已经不是「暂停只是附加状态」。
+  - 文档：`docs/test-gaps.md` 删除 T4 行与整节（六条里第四条收口）；`docs/verification.md` 新增 T4 节；`docs/development.md` 的「SQLite 事务边界」补版本对账与两种冲突的出路；施工单 4.3 增补本行、6.3 把 T4 标为已补并修正 0.3.49「删掉 storage-conflict 全套」的过头说法。
+- 验证：`npm test` 52 套全 PASS；`node scripts/stamp-revisions.mjs` 报 0/37；`npm run check` EXIT=0（37 模块 / 175 条本地依赖 / 17 tools 8 routes / 2760 calls / 54 编号）。
+
 ## 0.3.52
 
 - 测：`applyBestEffort` 补上注入失败的用例，T2（流程状态写盘与结项证据归档的失败路径）至此收口。它是这条缺口最后剩下的部分：该函数承诺「写不进去也不抛」，而这条承诺一直没有测试。

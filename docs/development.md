@@ -657,6 +657,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 **SQLite 事务边界**。`commitFlowChange()` 提交候选快照、回执和领域事件，成功后才更新内存和唤醒等待器。读侧只有一处来源：库。旧 JSON 快照与 JSONL 审计不再参与任何读取。
 
+**版本号随快照存，写盘时跟库对账**。`saveFlow()` 在 `BEGIN IMMEDIATE` 之后读出库里那一行的 `revision`，与 `original.storageRevision` 比对：不相等说明手上这份已经落后（另一宿主写过、或冷恢复时读到的旧版本），直接抛 `storage-conflict`，不写。版本号本身写进 `body` 里的 `storageRevision`，不放在进程内的记账表——`repairFlow` 与 `structuredClone` 都会造新对象，挂在对象上的记账会跟丢。冲突与 `storage-busy` 是两种出路：busy 是「等一下能过」，宿主把流程暂停等人处理；conflict 是「你手上这份过期了」，宿主读回最新版覆盖内存后让 Agent 重做那一步，不暂停。
+
 ### 调用点由静态扫描守住
 
 `node scripts/verify-references.mjs` 已接进 `pnpm run check`，守的是「每个调用点的名字在本文件里有出处」：名字紧跟左括号，却既没有 `import` 绑定、也没有 `function` / `class` / `const` / 形参 / `catch` / `for-of` 这类声明，也不是语言或平台内置——这就是一个只在运行到那一行时才炸的 `ReferenceError`。
