@@ -2,6 +2,15 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.50
+
+- 改：流程库的读侧分成三条路径，各自只读自己要用的范围。原来每个工具入口的 `hydrate` 都把整片历史读进来再筛，详情与 `flowgate_evidence` 按 id 找一条也要全表读，工作台清单每 1.5 秒问一次更要把每条流程的完整 body（结项快照带着验收账本、改动摘要与事件流水，几百 KB 起步）全读出来只为取十几个小字段。
+  - `lib/sqlite-store.js` 与 `lib/snapshot.js`：`readStoredFlows` / `readSnapshots` 新增 `{ liveOnly }` 选项，SQL 加 `AND live=1`。`hydrate` 传 true——它收下快照后紧接着就 `if (!flow || flow.finished || this.flows.has(flow.sessionId)) continue`，终态行的 body 读出来纯属白读。`live` 列本来就在 `saveFlow` 的同一条 UPSERT 里与 body 一起写，索引 `flows_cwd(cwd_key, live)` 也早就建好，只是一直没用上。
+  - 新增 `readStoredFlow(cwd, id, limit, problems)` 与 `readSnapshot(cwd, id, problems)`：按主键取一条。`flowView(flowId)` 与 `flowgate_evidence` 改走它，不再 `readSnapshots(cwd).find(...)`。超限、坏 JSON、缺标识的登记口径与全量读完全一致。
+  - 新增 `readStoredSummaries(cwd, problems)`：用 `json_extract` 就地投影清单要用的十九个小字段，不读 body。`lib/hub.js` 的 `hubSnapshots` 改名 `hubSummaries` 并改读它；`hubFlowForWorkspace` 改走 `readSnapshot`。读不出来的行（坏 JSON、缺 `id` / `sessionId`）不进货架、只登记 `problems`，与 `readSnapshots` 一个口径——否则清单上会多出点开什么都没有的幽灵流程，计数也跟着虚高。
+  - 两个踩到的坑：① brief 不能在 SQL 里截——SQLite 的 `substr` 按码点、JS 的 `slice` 按码元，含代理对时截断点差一个字符，清单与详情就对不上；截断统一留给调用方。② 「当前流程」那一栏的 brief 要完整原文，截断等于改需求，所以 `requirementFromRow` 单独算，不复用清单里那份截到 200 字的摘要。
+  - 文档：`docs/development.md` 补上「读侧三条路径，各有各的范围」与清单只读摘要投影的说明；`lib/snapshot.js` 里「数据来源只有一处——`<cwd>/.dsh-flowgate` 下的库」这句过时注释改正（库早在整机 `~/dsh-flowgate`，`.dsh-flowgate/` 只剩 config / scope / ward / tmp）。
+  - `npm test` 53 套全 PASS，`npm run check` 退出码 0（37 模块 / 175 条本地依赖 / 17 tools 8 routes / 2749 calls）。
 ## 0.3.49
 
 - 改：结项证据不再写独立文件，改为存进流程状态，与 `finished` / `closure` 同一次事务落盘；新增第 17 个工具 `flowgate_evidence` 供清理前读回（T2）。原来结项分两步走：`commitStrict` 先把 `finished = true` 写进库，随后 `persistTerminalEvidence` 另写一份 `.dsh-flowgate/evidence/<id>.json`。第二步失败时只把 `flow.terminalEvidenceError` 挂进内存，**没有任何 saveFlow**，于是「证据没存上」这件事宿主一重启就消失，而 `hydrate` 又不把已结项流程读回内存，用户再也看不到这句警告；更糟的是清理会先尝试补写证据、失败就整批不删——磁盘满的时候恰好一条都清理不掉。
