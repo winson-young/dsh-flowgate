@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.61
+
+- 改：**断言识别不再只认 TAP**，node --test 默认输出与 pytest / vitest / jest / mocha / cargo / RSpec / deno 的成绩单都读得出（0.3.60 的接续，判据 ②）。0.3.60 立的规矩是「插件自己从命令输出算断言」，但认法只有行首 `# pass N` / `# fail N`——那是 TAP reporter 的形状；node --test 22 以后默认 reporter 是 spec，打的是 `ℹ pass 4` / `ℹ fail 0`。结果这个功能在本项目自己的 `npm test` 上等于空转：实测 `node --test test/quote-match.test.mjs` 十条 `ℹ` 摘要一条都认不出，只有加 `--test-reporter=tap` 才吐 `# pass 4`。真挂了、退出码又被管道吞成 0 时，插件照样读不出失败，只能退回「Agent 说绿了就绿」。0.3.60 的测试样本是手打的 TAP，等于出题人按答案写题，全绿也照不出这件事。
+  - 新建 `lib/output-summary.js`（第 38 个宿主模块，只依赖 `revisions`），`assertionsOf` / `failedLinesOf` 从 `lib/guard.js` 搬过来，`guard` 改为再导出，对外签名不变。
+  - 分账式三族（TAP / node spec / mocha）：缺一行就是 `null`，不补 0——`# pass 3` 没有 `# fail` 时，说不出「0 条失败」。
+  - 一行式摘要六家：整行形状必须完整，缺项按 0。防伪是重点：pytest 必须带 `in 0.12s` 耗时或等号框（否则日志正文里的 `12 passed` 会被当成成绩单）；mocha 必须带前导缩进与耗时括号；vitest 的 `Tests` 前 6 个对齐空格、jest 的 `Tests:` 后 7 个空格按官方输出对齐。
+  - 入口先剥 ANSI 转义：`FORCE_COLOR` 下 vitest 会把对齐空格包进粗体片段，不剥就整行认不出。同一份输出里出现多份摘要时取最后一份——重跑过的日志不会停在第一轮的数字上。
+  - `scripts/verify-layers.mjs` 的分层表与 `lib/runtime.js` 的 `HOST_MODULES` 登记新模块。
+- 测试：`test/output.test.mjs` 从 5 例扩到 8 例，新增六框架官方原文样本、日志正文防伪（`all tests passed` / `12 passed` / `see # pass 12 in the log` 一律 `null`）与**真流水用例**——起子进程真跑 `node --test`，通过时 `{passed:2,failed:0}`、失败时 `{passed:1,failed:1}` 且 `failedLinesOf` 抓到 `✖` 那条。
+- 验证：`npm test` 53 套全 PASS；`npm run check` EXIT=0（38 模块 / 177 条本地依赖 / 2881 calls）。
 ## 0.3.60
 
 - 改：**验收出口记下命令自报的断言计数与失败行**，命令自己说「有失败」而退出码是 0 的验收标准判未覆盖（甲组「出口未记录断言计数与失败行引用」，判据 ②）。此前退出码 0 是唯一判据：`npm test | tail` 这种管道会把上游的退出码吞成 `tail` 的 0，测试挂了也照样签收通过——「缺证据也算通过」正是判据 ② 要拦的。现在插件自己读命令输出，不要求 Agent 在报告里再填一份（那是判据 ③ 的反面：给用户增加要生产的信息却没增加可校验的信息）。
