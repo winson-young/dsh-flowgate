@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.60
+
+- 改：**验收出口记下命令自报的断言计数与失败行**，命令自己说「有失败」而退出码是 0 的验收标准判未覆盖（甲组「出口未记录断言计数与失败行引用」，判据 ②）。此前退出码 0 是唯一判据：`npm test | tail` 这种管道会把上游的退出码吞成 `tail` 的 0，测试挂了也照样签收通过——「缺证据也算通过」正是判据 ② 要拦的。现在插件自己读命令输出，不要求 Agent 在报告里再填一份（那是判据 ③ 的反面：给用户增加要生产的信息却没增加可校验的信息）。
+  - 采集：`lib/guard.js` 的 `auditShellResult` 在每次命令结束后把 stdout 与 stderr 切段写进新表 `audit_output`（4KB 一段，单条命令硬上限 256KB，超了记 `truncated`），`shell.result` 事件带 `output { id, bytes, chunks, truncated }`、`assertions`、`failedLines`。只认 TAP 摘要（行首 `# pass N` / `# fail N`），认不出就留空、不猜；同一条输出里出现多段摘要时取最后一份；失败行最多 3 条、每条 200 字。
+  - 判定：`lib/acceptance.js` 新增 `shellObservationOf`（按归一化命令找回那条命令的观测），`evidenceProof` / `evaluate` / `evidenceGapOf` 三处共用同一份判断——自报失败大于 0 而 `exitCode === 0` 判 `uncovered`，理由点名「多半是管道把上游的退出码吞掉了」。交件期与签收期看到的是同一个结论。
+  - 展示：`lib/client.js` 的验收账本「证据与产物」列多出「断言 N 通过 / M 失败」与失败行（等宽红字），未结项的流程多一个「查看原始输出」按钮（按 4KB 分段懒加载，弹窗里逐段折叠）；结项后只留计数与失败行、原文不再可点——证据包只记字节数与去处。
+  - 归档：`lib/evidence.js` 的结项证据每条 AC 多 `observed`（`assertions` / `failedLines` / `output` 元数据），预算不够时跟 `detailsOmitted` 一起降级；**原始输出不进证据包**：256KB 上限与 sha256 复核会被一起撑破。
+  - 删除：`lib/sqlite-store.js` 的 `deleteFlowRecords` 一个事务里连 `audit_output` 一起删（0.3.59 的三表连坐变四表），`appendStoredOutput` 对同一个（流程, 输出 id）是覆盖而不是追加；`flowgate_cleanup` 的描述与成功文案补上「命令原始输出」。
+  - 新路由 `POST /api/flowgate/hub/flow/output` 按 `{ workspaceId, flowId, id }` 把正文读回来，跨工作区、不存在的 id 与已删流程分别给 404。
+- 测试：新建 `test/output.test.mjs` 5 例（切段不切出半个汉字、size 小于一个字符时不死循环、TAP 认法含多段取最后、存取往返与覆盖、删流程连带删输出）；`test/acceptance.test.mjs` 加 3 例（自报 1 条失败判未覆盖、0 失败照常通过且保留计数、只认同一条命令）；`test/client-hub.test.mjs` 加 5 例（断言行、失败行只首行带标签且最多三行、原始输出弹窗、结项后无入口、没有工作区 id 时不发请求）；`test/integration.test.mjs` 路由 9→10；`test/test-runner.test.mjs` 套数 51→52。
+- 验证：`npm test` 53 套全 PASS；`npm run check` EXIT=0（37 模块 / 175 条本地依赖 / 18 tools 10 routes / 956 calls / 2872 references）。
 ## 0.3.59
 
 - 改：**工作台可以删除已结束的流程**，删除按流程连坐，审计流水与凭据历史一起删（推翻 0.3.49 立的「审计事件保留」）。结束的流程原本只能看、不能删：批量入口 `flowgate_cleanup` 要先预览再拿令牌，是给 Agent 用的通道，用户想清掉一条自己点错的流程得绕一圈；而且它只删流程行与结项证据，`audit` 与 `ward_history` 两张表只增不删——「删了」与「没删干净」在用户眼里是同一件事。用户 2026-12-07 拍板：结束的流程可以删，删就三处一起删。

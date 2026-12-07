@@ -79,8 +79,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
     <span>实测版本<b>0.3.45</b></span>
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
-    <span>工单<b>R12–R25 共 14 条 + T5 1 条（已完成 15 条）</b></span>
-    <span>实测之后<b>0.3.46、0.3.49–0.3.59 又落地 12 项（见 4.3）</b></span>
+    <span>工单<b>R12–R26 共 15 条 + T5 1 条（已完成 16 条）</b></span>
+    <span>实测之后<b>0.3.46、0.3.49–0.3.60 又落地 13 项（见 4.3）</b></span>
   </div>
 </div>
 
@@ -130,7 +130,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <section>
 <h2><span class="num">3</span>工单</h2>
-<p class="lead">10 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
+<p class="lead">16 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
 
 <div class="progress"><span>勾选进度</span><div class="bar"><i></i></div><span class="pn">0 / 0</span></div>
 
@@ -596,6 +596,44 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </div>
 </div>
 
+<div class="card" id="R26">
+<div class="ch"><span class="rid">R26</span><span class="rt">验收出口要记下命令自报的断言计数与失败行，不能只信 Agent 填的退出码</span>
+<div class="rtags"><span class="tag done">已完成 0.3.60</span><span class="tag p1">P1</span><span class="tag">判据 ②</span><span class="tag">场景 S4 出口 / C4 证据 / 静态判定</span><button class="copybtn" data-src="tpl-R26">复制提示词</button></div></div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>命令自己报的断言数与失败行要进验收账本、进结项证据；这个计数由插件从命令输出里自己算，不要求 Agent 在报告里手填。命令自报「有 N 条失败」而 Agent 填的退出码是 0 时，这条 AC 判未覆盖——断言与退出码对不上，说明中间有人把退出码弄丢了。</dd>
+<dt>现在</dt><dd>0.3.60 之前，插件对命令输出一个字都不落：<code>auditShellResult</code> 只写 command / exitCode / signal / timedOut / background / mode，<code>shell.result</code> 事件里没有正文。AC 的 <code>command</code> 与 <code>exitCode</code> 都是 Agent 自己填的结论，判据只能核「它填了没有、自洽不自洽」，核不了「命令真的这么说的吗」。于是最常见的假绿成立：<code>npm test 2&gt;&amp;1 | tail -3</code> 这种写法把上游退出码吞掉，管道最后一条（tail）退出 0，Agent 填 0，账本一片通过，仓库里躺着红的测试。想把输出塞进流程快照也不行：<code>flow.events</code> 上限 500 条，整份超 8MB 会先裁到最近 50 条、裁完还超就整份不保存——实测一次 <code>npm test</code> 输出 168318 字节，50 条就爆。</dd>
+<dt>改哪里</dt><dd><ul>
+<li>① 新表 <code>audit_output</code>（<code>seq</code> / <code>id</code> / <code>cwd_key</code> / <code>flow_id</code> / <code>chunk</code> / <code>text</code> / <code>at</code>）与 <code>appendStoredOutput</code> / <code>readStoredOutput</code>：命令输出按 4KB 切段单事务落库，单条命令硬上限 256KB，超了截断并在事件里写「已截断」。同 (flow_id, id) 重复写是覆盖语义，不是追加。</li>
+<li>② <code>lib/guard.js</code> 新增 <code>shellOutputTextOf</code>（stdout 优先、stderr 补后）/ <code>chunkOutput</code> / <code>assertionsOf</code> / <code>failedLinesOf</code> / <code>observeShellOutput</code>；<code>shell.result</code> 的 detail 增加 <code>output</code>（id / bytes / chunks / truncated）、<code>assertions</code>、<code>failedLines</code>。</li>
+<li>③ <code>lib/acceptance.js</code> 新增 <code>shellObservationOf</code>：按归一化命令加退出码 0 倒序找最近一条 <code>shell.result</code>；<code>evidenceProof</code> 在退出码检查之后判 <code>assertions.failed</code> 大于 0 为未覆盖，理由以「命令自报 N 条断言失败，退出码却是 0——多半是管道把上游的退出码吞掉了」开头。交件期与签收期共用同一份判据。</li>
+<li>④ 账本「证据与产物」列补「断言 N 通过 / M 失败」与失败行（等宽红字）；未结项流程多一个按段懒加载的原始输出弹窗，结项后只留计数与失败行。新增 <code>POST /api/flowgate/hub/flow/output</code> 按工作区加流程加 id 读回正文。</li>
+<li>⑤ 结项证据每条 AC 带 <code>observed</code>（assertions / failedLines / output 元信息），预算不够时跟正文一起降级但不丢；原始输出不进证据包。删除流程时 <code>audit_output</code> 与另外三张表连坐。</li>
+</ul></dd>
+<dt>不做</dt><dd>不要求 Agent 填断言计数（那是判据 ③ 说的「给用户增加要生产的信息却没增加可校验的信息」——计数必须从输出里自己算）；原始输出不进结项证据包（<code>EVIDENCE_LIMIT</code> 256KB，且证据要被 sha256 复核，正文进不去）；认不出断言格式时如实留空、不猜；不把输出塞进 <code>flow.events</code>（500 条与 8MB 两道闸，实测必爆）。</dd>
+</dl>
+<div class="dod"><b>完成定义</b><ul>
+<li>命令跑完，<code>shell.result</code> 里能读到 <code>output.id</code> / <code>bytes</code> / <code>chunks</code> / <code>truncated</code>，正文按 id 从 <code>audit_output</code> 原样取回。</li>
+<li>输出里写着 <code># fail 1</code> 而 Agent 填 0：这条 AC 判未覆盖，理由点名是管道吞了退出码，并附失败行原文。</li>
+<li>断言全过时这条 AC 仍判通过，账本上留着计数——通过也不必只写「已通过」三个字。</li>
+<li>结项证据里每条 AC 有 <code>observed</code>，<code>verifyTerminalEvidence</code> 的六条拒绝分支原样（指纹仍对得上）。</li>
+<li>删除流程时 <code>audit_output</code> 跟着走，其它流程三表行数不变。</li>
+</ul></div>
+<div class="src"><b>源码锚点</b><ul>
+<li><code>lib/sqlite-store.js</code> <code>audit_output</code> 建表、<code>appendStoredOutput</code> / <code>readStoredOutput</code>、<code>deleteFlowRecords</code></li>
+<li><code>lib/guard.js</code> <code>OUTPUT_CHUNK</code> / <code>OUTPUT_LIMIT</code>、<code>observeShellOutput</code>、<code>auditShellResult</code></li>
+<li><code>lib/acceptance.js</code> <code>shellObservationOf</code> / <code>evidenceProof</code> / <code>acceptanceLedger</code>、<code>lib/evidence.js</code> <code>compactTerminalAcceptance</code></li>
+<li><code>lib/client.js</code> <code>CommandOutputDialog</code> / <code>observedRows</code>、<code>lib/routes.js</code> <code>/hub/flow/output</code></li>
+<li><code>test/output.test.mjs</code>（5 例）、<code>test/acceptance.test.mjs</code>（+3 例）、<code>test/client-hub.test.mjs</code>（+5 例）</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R26a" checked>命令输出按 4KB 切段入库，256KB 截断有标记</label>
+<label class="chk"><input type="checkbox" data-k="R26b" checked>断言计数与失败行由插件从输出里算，不要求 Agent 填</label>
+<label class="chk"><input type="checkbox" data-k="R26c" checked>自报失败而退出码 0 判未覆盖，理由点名管道吞退出码</label>
+<label class="chk"><input type="checkbox" data-k="R26d" checked>账本能看计数与失败行，未结项能看原始输出</label>
+<label class="chk"><input type="checkbox" data-k="R26e" checked>结项证据带 observed、原始输出不入包、删除连坐 audit_output</label>
+</div>
+</div>
+
 </section>
 
 <section>
@@ -663,8 +701,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>「删流程只删快照行，审计事件按设计保留」</td><td class="mono">2026-12-07 拍板</td><td><b>错，是旧承诺。</b>删除的含义是「这条流程不再留下任何可读的东西」；<code>audit</code> 与 <code>ward_history</code> 按 <code>flow_id</code> 留着，用户看到的就是「删了但还查得到」。<code>0.3.59</code> 起三张表连坐删除，<code>flowgate_cleanup</code> 的文案同步改口。目录级 <code>scope.json</code> 是当前凭据、不属于任何一条流程，不动。</td></tr>
 </table></div>
 
-<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.59）</h3>
-<p>这一轮实测收在 0.3.45，之后又落了十二件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
+<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.60）</h3>
+<p>这一轮实测收在 0.3.45，之后又落了十三件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
 <div class="tablewrap"><table>
 <tr><th>事项</th><th>版本</th><th>为什么动</th><th>改动与实测</th></tr>
 <tr><td>R25 遗留：<code>readmeHeading</code> 裸写 <code>20000</code> 上限</td><td class="mono">0.3.46</td><td>撞上 0.1.44 立的规矩「宿主模块不许再写一份上限」，<code>test/text.test.mjs</code> 当场红。R25 提交时没跑全量，0.3.45 是红着发出去的——功能没坏，只是静态检查不过。</td><td>读取上限并入 <code>lib/limits.js</code> 的 <code>README_HEAD_BYTES</code>，<code>lib/profile.js</code> 改导入常量，<code>test/text.test.mjs</code> 补三条断言防复发。<code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
@@ -679,8 +717,9 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>命令补录退回 S1 之后是增补轮，不重写需求文档（新增 <code>flowgate_supplement</code>）</td><td class="mono">0.3.57</td><td><b>根因：</b>补录要重新批准（授权边界不能让），但代价被做成了重写需求——<code>rollbackTo</code> 回 S1 把 <code>flow.doc</code> 整块换成空壳，三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，Agent 唯一出路是重调 <code>flowgate_doc</code>。补一条命令等于重写一份需求文档。<b>顺带暴露的第二个问题：</b>一开始的方案只讲流程形态，没讲增量核查——增补轮没有「重新提交文档」这一趟，有效性若等到批准时才在 risks 里报，用户又只剩「接受缺口」或「重写文档」两条路。</td><td><b>改动：</b>① 补录时把这一批写进 <code>flow.scopeCycle.supplement</code>，S1 这一轮只等「Agent 指认 AC + 用户重新批准」，不重写文档、不重跑追问。② 新增第 18 个工具 <code>flowgate_supplement</code>：Agent 只声明「这条命令挂到哪条验收标准」，系统核对 AC 存在、方法不是 <code>manual</code>、不超每条 AC 的 20 条命令上限、命令确实在这批补录单里——<b>不采信申请方自报「证明了什么」</b>，与文件侧 <code>fileAttestationOf</code> 同口径。③ 有效性层提到补录当场：把 <code>scopeReadiness</code> 里内联的三层检查抽成 <code>commandFeasibility</code>，批准体检与补录当场共用同一份判定，只在严重级别上不同；它<b>不并进</b> <code>assessCommandSupplement</code>，因为那个函数同时是「被拒命令入队」的门槛，入队只是记账，一条被拒过的命令不该因为此刻 PATH 缺 npm 就整条丢掉。④ 保住 <code>scopeCycle.requests</code>，否则两条补录硬缺口会静默失效。<br><b>实测：</b><code>test/host.test.mjs</code> 新增 G61 五个 check（当场拒绝 → 退回 S1 文档原样留着 → 没人作证被拦 → 指认 AC → 批准后命令真正可用）；夹具补上 <code>build</code> / <code>lint</code> 脚本与本体，因为补录现在会当场核对命令跑不跑得起来。<code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0（18 个工具）。</td></tr>
 <tr><td>工作台删除终态流程：按流程连坐删掉审计流水与凭据历史</td><td class="mono">0.3.59</td><td><b>根因：</b>结束的流程在工作台只能看、不能删。清理入口 <code>flowgate_cleanup</code> 要先预览再拿令牌，是给 Agent 用的批量通道，用户想清掉一条自己点错的流程得绕一圈；而且它只删流程行与结项证据，<code>audit</code> 与 <code>ward_history</code> 两张表只增不删——「删了」与「没删干净」在用户眼里是同一件事。用户 2026-12-07 拍板：结束的流程可以在工作台删，删就三处一起删。</td><td><b>改动：</b><code>lib/sqlite-store.js</code> 新增 <code>deleteFlowRecords</code>（一个事务里删 <code>flows</code> 行、按 <code>flow_id</code> 删 <code>audit</code> 与 <code>ward_history</code>，两表各补一条 <code>flow_id</code> 索引）；<code>lib/store.js</code> 的 <code>deleteCleanupSnapshots</code> 改调它，保留「重新扫描 + revision 复查」防并发；<code>lib/routes.js</code> 新增 <code>POST /api/flowgate/hub/flow/delete</code>（非终态 409、跨工作区 404、复查不过 409）；<code>lib/client.js</code> 的流程行改成容器 + 主按钮 + 删除按钮（只有终态才出现），确认框写明「审计流水会一起删除」，删掉当页最后一条时回退页码；<code>flowgate_cleanup</code> 的描述与成功文案从「审计事件保留」改成「一并删除」。<br><b>提交：</b>本单这一条（14 files / +337 / −44）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 52 套全 <code>PASS</code>；<code>npm run check</code> → exit 0（37 模块 / 175 条本地依赖 / 18 tools 9 routes / 951 calls）。</td></tr>
 <tr><td>需求文档的主体从「文件 / 命令清单」换成功能清单</td><td class="mono">0.3.58</td><td><b>根因：</b>结构颠倒。<code>capabilities</code> 只是一串纯文本（没有 id、没有「怎么算做完」、挂不上验收标准），而文件和命令清单有三层体检、逐条核对、增补轮——<b>用户核对强度最弱的那一屏，恰好是最该由人拍板的那一屏</b>。用户的原话是「需要人工核对的不是文件和命令清单，而是需求清单」。</td><td><code>in_scope.capabilities</code> → 必填 <code>features: [{ id, what, why, done_when, not_doing, acs }]</code>（上限 12 条 / 单条 400 字，非法条目报错退回而不静默丢弃）；门禁主屏第一眼是功能清单与验收标准，文件与命令收进默认折叠的「技术细节」；命令合成一个代码块、文件走树形（完整路径挂 <code>title</code>）；新增硬阻塞 <code>feature-unknown-ac</code>；退回可按功能条点名。<br><b>实测：</b><code>test/client.test.mjs</code> 192 项、<code>test/client-hub.test.mjs</code> 129 项覆盖功能清单主体与折叠细节；全量 <code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
+<tr><td>出口未记录断言计数与失败行引用（甲组「已知偏离」表剩下那条，判据 ②）</td><td class="mono">0.3.60</td><td><b>根因：</b>签收只看 <code>exitCode === 0</code>，可退出码不是断言结论——<code>npm test | tail</code> 这类管道把上游的退出码吞成 <code>tail</code> 的 0，命令自己打出「# fail 3」也照样签收通过，这正是判据 ② 要拦的「缺证据也算通过」。输出又从来没人存：<code>auditShellResult</code> 只记 command / exitCode / signal / timedOut，一个字正文都不落，事后想复核也没材料；而 <code>flow.events</code> 上限 500 条、整份超 8MB 先裁到 50 条再超就整份不保存，实测一次 <code>npm test</code> 输出 168318 字节，走快照必然炸。</td><td><b>改动：</b>新增 <code>audit_output</code> 表（4KB 一段、单条命令 256KB 上限，超了记 <code>truncated</code>），<code>auditShellResult</code> 把 stdout+stderr 切段写入并给 <code>shell.result</code> 事件挂 <code>output</code> / <code>assertions</code> / <code>failedLines</code>；<code>assertionsOf</code> 只认行首 TAP 摘要（多段取最后一份）、认不出就留空不猜；<code>shellObservationOf</code> 按归一化命令找回观测，<code>evidenceProof</code> / <code>evaluate</code> / <code>evidenceGapOf</code> 三处共用「自报失败 &gt; 0 而退出码是 0 → 判未覆盖」；账本「证据与产物」列多断言行、失败行与按段懒加载的原始输出弹窗；结项证据每条 AC 带 <code>observed</code> 而<b>原始输出不进证据包</b>（256KB 上限与 sha256 复核会被一起撑破，只记字节数与去处）；<code>deleteFlowRecords</code> 把 <code>audit_output</code> 并入连坐删除；<code>appendStoredOutput</code> 同（流程, 输出 id）是覆盖不是追加；新增 <code>POST /api/flowgate/hub/flow/output</code>。<br><b>提交：</b>本单这一条（22 files / +815 / −51）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 53 套全 <code>PASS</code>（含新增 <code>output</code> 套）；<code>npm run check</code> → exit 0（37 模块 / 175 条本地依赖 / 18 tools 10 routes / 956 calls / 2872 references）。</td></tr>
 </table></div>
-<p><b>这十二件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
+<p><b>这十三件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
 </section>
 
 <section>
@@ -700,15 +739,15 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <p class="lead">第 5 节是「这一轮实测没覆盖到什么」，这一节是「这一轮之外还剩什么」。三组问题分别落在两份文档里，这里只做索引与现状快照；细节以文档为准，改到对应模块前先读文档那一节。</p>
 
 <h3>6.1 甲组：产品设计上的已知偏离</h3>
-<p>全部记在 <code>docs/principles.md:287-306</code> 的「已知偏离」表里。那份表只增不减，条目修好后在表里标注落地位置。下表是当前快照：<b>七条里已落地一条（第 ⑦ 条，0.3.51）</b>，其余六条未动。</p>
+<p>全部记在 <code>docs/principles.md:289-308</code> 的「已知偏离」表里。那份表只增不减，条目修好后在表里标注落地位置。下表是当前快照：<b>七条里已落地三条</b>——第 ⑤ 条（0.3.56）、第 ① 条部分落地（0.3.57 / 0.3.58）、第 ⑦ 条（0.3.60）；另有一条（第 ② 条 scope 指纹）已拍板推迟，剩余两条未动。</p>
 <div class="tablewrap"><table>
 <tr><th>偏离</th><th>位置</th><th>状态</th></tr>
-<tr><td>文件 / 命令清单仍由用户手填且为必填</td><td class="mono">lib/index.js#L2416</td><td><span class="tag p1">未落地</span></td></tr>
-<tr><td><code>open_questions</code> 非空仍被硬拒绝，未决事项不能作为正常状态提交</td><td class="mono">lib/index.js#L2518<br>lib/acceptance.js#L292</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td>文件 / 命令清单仍由用户手填且为必填</td><td class="mono">lib/index.js#L2416</td><td><span class="tag p2">部分落地（0.3.57 / 0.3.58：补录走增补轮、门禁主屏换成功能清单，清单本身仍由 Agent 给出）</span></td></tr>
+<tr><td><code>open_questions</code> 非空仍被硬拒绝，未决事项不能作为正常状态提交</td><td class="mono">lib/index.js#L2518<br>lib/acceptance.js#L292</td><td><span class="tag done">已落地（0.3.56，判据 4）</span></td></tr>
 <tr><td>S1 门禁 kind 仍是 <code>doc</code>，不是 <code>align</code></td><td class="mono">lib/decisions.js#L302</td><td><span class="tag p1">未落地</span></td></tr>
 <tr><td>scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮</td><td class="mono">docs/auto-approval-boundary.md</td><td><span class="tag">已拍板推迟</span></td></tr>
 <tr><td>自动放行判据是产物内部自洽，不是外部事实</td><td class="mono">lib/flow.js#L1259</td><td><span class="tag p2">部分</span></td></tr>
-<tr><td>出口未记录「断言计数」与失败行引用</td><td class="mono">lib/evidence.js#L33<br>lib/evidence.js#L150</td><td><span class="tag p1">未落地</span></td></tr>
+<tr><td>出口未记录「断言计数」与失败行引用</td><td class="mono">lib/guard.js#L696<br>lib/acceptance.js#L870<br>lib/evidence.js#L37</td><td><span class="tag done">已落地（0.3.60，判据 2）</span></td></tr>
 <tr><td>S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 <code>scopeCycle.riskLast</code> 与 <code>strikes</code>），复述缺节只回 <code>needs-revision</code>、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 <code>reviewDefects</code> 只对 S2 投影</td><td class="mono">lib/index.js#L2486<br>lib/index.js#L2519<br>lib/index.js#L2536<br>lib/client.js#L3953</td><td><span class="tag done">已落地（0.3.51，判据 4）</span></td></tr>
 </table></div>
 <p>最后一条是补写这张表时才发现漏记的：它不在这轮 14 条工单里，也不是 R1–R25 任何一条的残留，是照着判据 4 逐条核对「用户看得到什么」时找出来的。它比前六条更贴近用户——前六条是「系统少记了什么」，这条是「用户当场就看不见为什么被拦」。<b>0.3.51 已落地</b>：拦截本身写成状态 <code>flow.docBlocked = { reason, title, detail, at, round }</code>，四处拦截全部留痕（复述缺节、追问没问完、三份清单没带全、验收方案硬缺口），三处出口一起念（状态视图、<code>flowgate_status</code>、<code>flowgate_wait</code> 的 S1 无产物分支），工作台 <code>DocGate</code> 照着渲染并写明「门禁没有打开，现在等 Agent 补齐后重新提交，你不需要点任何按钮」。<code>round</code> 按次数累加，同一类拦截连打三次会显示第 3 次。</p>
@@ -752,7 +791,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <div class="foot">
 <p>实测版本 <code>0.3.45</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
-<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺），台账续在第 4.3 节表尾。</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺）、0.3.60 已落地（验收出口记下命令自报的断言计数与失败行，管道吞掉退出码不再算通过；原始输出入库、进账本、随流程删除，但不进结项证据包），台账续在第 4.3 节表尾。</p>
 </div>
 
 </div>
@@ -962,6 +1001,22 @@ B4 实测：git status / ls -la / cat / node --check / git log / node --version 
 不要做：不把痕迹表收紧或放宽（改它要有新的实测撑腰）；不做 AST 级判定；不在解析成功时也扫；不拦字符串与注释里的同名文字。
 
 验收：npm test 52 套全 PASS（guard 32/32）；npm run check exit 0（37 模块 / 176 条本地依赖 / 2758 处引用）。</script>
+
+<script type="text/plain" id="tpl-R26">修 flowgate 的 R26：验收出口要记下命令自报的断言计数与失败行，不能只信 Agent 填的退出码。
+
+实测：0.3.60 之前插件对命令输出一个字都不落，auditShellResult 只写 command / exitCode / signal / timedOut / background / mode。AC 的 command 与 exitCode 都是 Agent 自己填的结论，判据只能核「它填了没有、自洽不自洽」，核不了「命令真的这么说的吗」。于是最常见的假绿成立：npm test 2>&1 | tail -3 把上游退出码吞掉，管道最后一条（tail）退出 0，Agent 填 0，账本一片通过，仓库里躺着红的测试。想把输出塞进流程快照也不行：flow.events 上限 500 条，整份超 8MB 会先裁到最近 50 条、裁完还超就整份不保存——实测一次 npm test 输出 168318 字节，50 条就爆。
+
+要求：
+1. 新表 audit_output（seq / id / cwd_key / flow_id / chunk / text / at）与 appendStoredOutput / readStoredOutput：命令输出按 4KB 切段单事务落库，单条命令硬上限 256KB，超了截断并在事件里写「已截断」。同 flow_id 加 id 的重复写入是覆盖语义，不是追加（否则段号交错拼成乱码）。
+2. lib/guard.js 新增 shellOutputTextOf（stdout 优先、stderr 补后）/ chunkOutput / assertionsOf / failedLinesOf / observeShellOutput；shell.result 的 detail 增加 output（id / bytes / chunks / truncated）、assertions、failedLines。断言计数只认输出里自报的摘要行，认不出就留空，不猜。
+3. lib/acceptance.js 新增 shellObservationOf：按归一化命令加退出码 0 倒序找最近一条 shell.result；evidenceProof 在退出码检查之后判 assertions.failed 大于 0 为未覆盖，理由以「命令自报 N 条断言失败，退出码却是 0——多半是管道把上游的退出码吞掉了」开头，并附失败行原文。交件期与签收期共用同一份判据，不许只在一侧生效。
+4. 账本「证据与产物」列补「断言 N 通过 / M 失败」与失败行（等宽红字）；未结项流程多一个按段懒加载的原始输出弹窗，结项后只留计数与失败行。新增 POST /api/flowgate/hub/flow/output，按工作区 + 流程 + id 读回正文，缺字段 400、流程不存在 404、输出不存在 404。
+5. 结项证据每条 AC 带 observed（assertions / failedLines / output 元信息），预算不够时跟正文一起降级但不丢；原始输出不进证据包。deleteFlowRecords 的事务里加删 audit_output。
+6. 测试：新建 test/output.test.mjs（切段 / 断言 / 失败行 / 往返 / 删除连坐），test/acceptance.test.mjs 补判定三例（失败判未覆盖、全过仍通过且留计数、命令不同不采用），test/client-hub.test.mjs 补展示与弹窗，integration 的路由计数改成 10 条，runner 套数同步。
+
+不要做：不要求 Agent 填断言计数（判据 ③：不能给用户增加要生产的信息却没增加可校验的信息）；原始输出不进结项证据包（EVIDENCE_LIMIT 256KB，且证据要被 sha256 复核）；认不出断言格式时如实留空；不把输出塞进 flow.events。
+
+验收：npm test 53 套全 PASS（output 5/5、acceptance 59/59、client-hub 136/136）；npm run check exit 0（37 模块 / 175 条本地依赖 / 18 tools 10 routes / 956 calls in 50 files / 2872 处引用）。</script>
 
 <script>
 (function () {

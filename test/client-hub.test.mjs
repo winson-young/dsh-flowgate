@@ -7,7 +7,7 @@ import {
   pressEscape, plugin, clientFactory, memoryStore, results,
   check, texts, findTags, flat, buttons,
   buttonByText, stagesFor, baseView, hubRevision, hubId,
-  listCalls, addCalls, removeCalls, deleteCalls, flowCalls, ruleCalls,
+  listCalls, addCalls, removeCalls, deleteCalls, outputCalls, flowCalls, ruleCalls,
   flowsById, rulesById, prepareCalls, prepareSignals, response,
   hubConflict, withoutFlows, flowPage, stageLabels, resolveWorkspaceStage,
   workspaceRules, mounted, render, click, changeValue,
@@ -3252,6 +3252,93 @@ await check('N15：已交件 S1 和活动 S2–S4 的升档明示重开并二次
     assert.equal(state.posted.at(-1).payload.expected.stage, stage)
     await click(buttonByText(renderer.toJSON(), '关闭'))
   }
+})
+
+// ---------------------------------------------------------------------------
+// 验收账本的 observed：断言计数、失败行与命令原始输出
+// ---------------------------------------------------------------------------
+
+// observed 是服务端的投影：有就展示，没有就整块不出现，前端不能凭空造一行。
+function acceptanceWithObserved(observed) {
+  const items = [{
+    id: 'AC-1', when: '会话超过 30 分钟', then: '返回 401',
+    method: '自动化', procedure: '跑会话用例', status: 'fail', summary: '断言未通过',
+    citations: [], command: 'node test/session.test.mjs', exitCode: 1, artifact: '', version: 'v1', reason: '',
+    observed,
+  }]
+  return { version: 'v1', items, counts: { total: 1, pending: 0, pass: 0, fail: 1, uncovered: 0 } }
+}
+
+await check('验收账本展示断言通过数与失败数', async () => {
+  state.view = baseView('S4', { acceptance: acceptanceWithObserved({ assertions: { passed: 12, failed: 1 } }) })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  assert.ok(texts(tree).includes('断言：通过 12 · 失败 1'), flat(tree))
+})
+
+await check('验收账本逐行展示失败行，只有第一行带标签且最多三行', async () => {
+  state.view = baseView('S4', { acceptance: acceptanceWithObserved({
+    failedLines: ['期望 401，实际 200', 'at session.test.mjs:12', 'at run.test.mjs:30', '不该出现的第四行'],
+  }) })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  const lines = texts(tree)
+  assert.ok(lines.includes('失败行：期望 401，实际 200'), flat(tree))
+  assert.ok(lines.includes('at session.test.mjs:12'), flat(tree))
+  assert.ok(lines.includes('at run.test.mjs:30'), flat(tree))
+  // 每行都带标签会让人以为这是四行独立提示；超出的行不渲染，否则表会被一整段堆栈撑开。
+  assert.equal(lines.filter((line) => line.startsWith('失败行：')).length, 1)
+  assert.equal(lines.some((line) => line.includes('不该出现的第四行')), false)
+})
+
+await check('查看原始输出按工作区、流程与 id 取正文并渲染在弹窗里', async () => {
+  // 取输出的调用记录是模块级的，用例之间不能互相看见对方发的请求。
+  outputCalls.length = 0
+  state.view = baseView('S4', { acceptance: acceptanceWithObserved({
+    assertions: { passed: 12, failed: 1 },
+    output: { id: 'out-1', bytes: 2048, chunks: 1, truncated: false },
+  }) })
+  const renderer = await render(FlowDetail, { workspaceId: 'w-alpha' })
+  try {
+    await click(buttonByText(renderer.toJSON(), '查看原始输出'))
+    await settle()
+    assert.equal(outputCalls.length, 1)
+    assert.deepEqual(outputCalls[0], { workspaceId: 'w-alpha', flowId: 'flow-1', id: 'out-1' })
+    const dialog = findTags(renderer.toJSON(), 'div').find((node) => node.props.className === 'fg-modal')
+    assert.ok(dialog, '点按钮要打开弹窗')
+    assert.ok(flat(dialog).includes('命令原始输出'), flat(dialog))
+    assert.ok(flat(dialog).includes('2048 字节 · 1 段'), flat(dialog))
+    assert.ok(flat(dialog).includes('命令原始输出：out-1'), flat(dialog))
+    await click(buttonByText(dialog, '关闭'))
+    await settle()
+    assert.equal(findTags(renderer.toJSON(), 'div').some((node) => node.props.className === 'fg-modal'), false)
+  } finally { await act(async () => { renderer.unmount() }) }
+})
+
+await check('结项后的流程不提供查看原始输出入口，断言与失败行照旧展示', async () => {
+  outputCalls.length = 0
+  state.view = baseView('S4', {
+    finished: true,
+    acceptance: acceptanceWithObserved({
+      assertions: { passed: 12, failed: 1 },
+      failedLines: ['期望 401，实际 200'],
+      output: { id: 'out-2', bytes: 10, chunks: 1, truncated: true },
+    }),
+  })
+  const tree = (await render(FlowDetail, { workspaceId: 'w-alpha' })).toJSON()
+  assert.equal(buttons(tree).some((node) => flat(node).includes('查看原始输出')), false, '结项后不再取输出')
+  assert.ok(texts(tree).includes('断言：通过 12 · 失败 1'), flat(tree))
+  assert.ok(texts(tree).includes('失败行：期望 401，实际 200'), flat(tree))
+  assert.equal(outputCalls.length, 0)
+})
+
+await check('没有工作区 id 时不提供查看原始输出入口，也不拿空值发请求', async () => {
+  outputCalls.length = 0
+  state.view = baseView('S4', { acceptance: acceptanceWithObserved({
+    assertions: { passed: 12, failed: 1 },
+    output: { id: 'out-3', bytes: 8, chunks: 1, truncated: false },
+  }) })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  assert.equal(buttons(tree).some((node) => flat(node).includes('查看原始输出')), false)
+  assert.equal(outputCalls.length, 0)
 })
 
 // ---------------------------------------------------------------------------

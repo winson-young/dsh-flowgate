@@ -233,6 +233,7 @@ export const state = {
   ruleHandler: null,
   prepareHandler: null,
   actionHandler: null, // 写操作（/action）的返回可以定制
+  outputHandler: null, // 命令原始输出的返回可以定制：真实正文由宿主侧存，替身只回一段能认出来的文本
 }
 // 面板读的是「用户添加过的工作区」名单：默认空，用例里按需塞。
 const hubRevision = (version) => String(version).repeat(64)
@@ -242,6 +243,7 @@ const listCalls = []
 const addCalls = []
 const removeCalls = []
 const deleteCalls = []
+const outputCalls = []
 const flowCalls = []
 const ruleCalls = []
 const flowsById = new Map()
@@ -381,6 +383,13 @@ globalThis.fetch = async (url, init) => {
       member.flowCount = Math.max(0, (member.flowCount ?? next.length) - 1)
     }
     return response({ deleted: 1 })
+  }
+  if (target.includes('/hub/flow/output')) {
+    const body = JSON.parse(init.body)
+    assert.equal(init.method, 'POST')
+    outputCalls.push(body)
+    if (state.outputHandler) return state.outputHandler(body)
+    return response({ id: body.id, chunks: 1, text: '命令原始输出：' + body.id, at: '2026-12-07T00:00:00.000Z' })
   }
   if (target.includes('/action')) {
     const body = JSON.parse(init.body)
@@ -609,7 +618,7 @@ export {
   plugin, clientFactory, memoryStore, results, check,
   texts, findTags, flat, buttons, buttonByText,
   stagesFor, baseView, hubRevision, hubId, listCalls,
-  addCalls, removeCalls, deleteCalls, flowCalls, ruleCalls, flowsById,
+  addCalls, removeCalls, deleteCalls, outputCalls, flowCalls, ruleCalls, flowsById,
   rulesById, prepareCalls, prepareSignals, response, hubConflict,
   withoutFlows, flowPage, stageLabels, resolveWorkspaceStage, workspaceRules,
   mounted, render, click, changeValue, pressKey,

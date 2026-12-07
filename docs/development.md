@@ -506,7 +506,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `grill.answered` | active | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?`、`deferred?`、`by?` |
 | `shell.allowed` | active | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
 | `shell.denied` | active | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
-| `shell.result` | active | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?` |
+| `shell.result` | active | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?`、`output?`、`assertions?`、`failedLines?` |
 | `sandbox.escalated` | active | 工具申请提权（申请本身，不管批没批） | `tool`、`command?`、`truncated?`、`from`、`to`、`justification` |
 | `sandbox.approved` | active | 提权申请实际生效 | `tool`、`from`、`to`、`effective` |
 | `sandbox.denied` | active | 提权申请没有生效 | `tool`、`from`、`to`、`effective`、`reason?` |

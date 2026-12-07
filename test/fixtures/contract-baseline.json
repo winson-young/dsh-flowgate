@@ -2369,6 +2369,12 @@
       ]
     },
     {
+      "path": "/api/flowgate/hub/flow/output",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
       "path": "/api/flowgate/hub/flows",
       "methods": [
         "POST"

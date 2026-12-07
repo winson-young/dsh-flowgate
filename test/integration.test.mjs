@@ -221,7 +221,7 @@ const check = async (name, fn) => {
   console.log('ok   ' + name)
 }
 
-await check('apply 注册 18 个工具与 9 条路由', () => {
+await check('apply 注册 18 个工具与 10 条路由', () => {
   assert.deepEqual([...host.tools.keys()].sort(), [
     'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate', 'flowgate_pause', 'flowgate_resume', 'flowgate_review',
     'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_supplement', 'flowgate_test', 'flowgate_test_run',
@@ -237,8 +237,9 @@ await check('apply 注册 18 个工具与 9 条路由', () => {
   assert.ok(host.routes.has('/api/flowgate/hub/rules'))
   assert.ok(host.routes.has('/api/flowgate/hub/prepare'))
   assert.ok(host.routes.has('/api/flowgate/hub/flow/delete'))
-  // state 是 GET，其余都是 POST —— 工作台读名单、添加、移除、按工作区 ID 拉快照、删一条流程。
-  assert.deepEqual([...host.routes.values()].map((r) => r.methods.join(',')).sort(), ['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST'])
+  assert.ok(host.routes.has('/api/flowgate/hub/flow/output'))
+  // state 是 GET，其余都是 POST —— 工作台读名单、添加、移除、按工作区 ID 拉快照、删一条流程、读一条命令的原始输出。
+  assert.deepEqual([...host.routes.values()].map((r) => r.methods.join(',')).sort(), ['GET', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST', 'POST'])
 })
 
 await check('未启动时 status 给出引导', async () => {

@@ -300,7 +300,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | S1 门禁 kind 仍是 `doc`，不是 `align` | [lib/decisions.js](../lib/decisions.js#L302) | 未落地 |
 | scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮 | [自动放行的边界](./auto-approval-boundary.md) | 未落地（已拍板推迟，方案见链接） |
 | 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1259)（`autoPassChecks` 只陈述已有事实，不新增采集） | 部分 |
-| 出口未记录「断言计数」与失败行引用 | [lib/evidence.js](../lib/evidence.js#L33)、[lib/evidence.js](../lib/evidence.js#L150) | 未落地 |
+| ~~出口未记录「断言计数」与失败行引用~~ | 已落地：命令输出由插件自己采集进 `audit_output` 表（单条 256KB 上限、按 4KB 分段），`shell.result` 事件带 `output` / `assertions` / `failedLines`；签收时命令自报失败而退出码是 0 的 AC 判未覆盖，账本与结项证据带 `observed`（[lib/guard.js](../lib/guard.js#L696)、[lib/acceptance.js](../lib/acceptance.js)、[lib/evidence.js](../lib/evidence.js#L37)） | 已落地（0.3.60，判据 2） |
 | ~~同一后果开了多个按钮（S3 出口三种文案），按钮数随状态排列组合膨胀~~ | 已落地：出口只问「继续 / 返工」，记哪一种由系统按报告事实判定（[lib/client.js](../lib/client.js#L2181)） | 已落地（R9 / 0.3.22，见「按钮的数量等于决策的数量」） |
 | ~~`skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user`~~ | 已落地：S1 与 S3 的 skip 入口删除（[lib/decisions.js](../lib/decisions.js#L42)），只剩 S4 验收门禁的 skip | 已落地（0.3.21，见「文档评审不能跳过」） |
 | ~~越界写被拒之后不落任何记录：命令进待补队列，文件什么都不留，用户侧看不到「有哪些文件被拒过」~~ | 已落地：文件同样入队 `pendingFiles`，带 `path / requested / stage / round / at / context`（[lib/guard.js](../lib/guard.js#L486)） | 已落地（R11 / 0.3.26，见「拒绝必须留下可核对的东西」） |

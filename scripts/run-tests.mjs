@@ -38,6 +38,8 @@ const testSuites = [
   ...conditional('test/rollback.test.mjs', ['rollback', 'test:rollback', tap]),
   // 事件名登记表：写侧守卫、读取侧三态与静态自检（G30）。
   ...conditional('test/events.test.mjs', ['events', 'test:events', tap]),
+  // 命令原始输出：切段、自报断言与失败行的认法，以及「删流程连带删输出」。
+  ...conditional('test/output.test.mjs', ['output', 'test:output', tap]),
   // 快照代数与迁移链：旧快照怎么升、未来版本的为什么不能读——读侧兼容只有这一张表。
   ...conditional('test/snapshot.test.mjs', ['snapshot', 'test:snapshot', tap]),
   // scope 守卫的纯函数面：三条通道（主 Agent shell、run_code 的 Node IO、只读子代理）

@@ -1042,3 +1042,55 @@ test('顺序不参与判定，全部通过时清空记录', () => {
   assert.equal(testStall(null, first), null)
 })
 
+// 命令自报的断言计数是插件从原始输出里读出来的，Agent 填不了这一段（判据②）。
+// 退出码 0 只说明「进程正常退出」：管道（| tail）会把上游的失败换成自己的 0，
+// 所以「命令自己打印了 N 条失败」与「Agent 标了 pass」冲突时，只能按未覆盖记。
+const npmUnit = { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行 npm test', commands: ['npm test'] } }
+const shellEvent = (detail) => ({ at: '2026-12-07T08:00:00.000Z', flowId: 'f_demo', sessionId: 'sess_demo', stage: 'S4', type: 'shell.result', detail })
+const shellFlow = (events) => {
+  const flow = flowOf([npmUnit])
+  // 清单里只批了 npm test：观测能不能被采用，与这条命令有没有被授权是两件事，
+  // 两个条件都得满足，否则一条无关命令的失败也能改判这条 AC。
+  flow.scope.data.in_scope.commands = ['npm test']
+  flow.events = events
+  return flow
+}
+const npmEvidence = (overrides = {}) => evidence('AC-1', { command: 'npm test', summary: '实际运行 npm test：12 项通过', ...overrides })
+
+test('命令自报 1 条断言失败、退出码却是 0：AC 判未覆盖，观测计数随账本给出', () => {
+  const flow = shellFlow([shellEvent({
+    command: 'npm test',
+    exitCode: 0,
+    assertions: { passed: 12, failed: 1 },
+    failedLines: ['not ok 3 - x'],
+  })])
+  flow.test = report([npmEvidence()])
+  const item = acceptanceLedger(flow, snapshot, runtime).items[0]
+  assert.equal(item.status, 'uncovered')
+  assert.match(item.reason, /自报 1 条断言失败/)
+  // 观测是插件读出来的，不是 Agent 填的：账本要把它原样给界面看，用户才知道该改哪一边。
+  assert.equal(item.observed.assertions.failed, 1)
+  assert.equal(item.observed.assertions.passed, 12)
+  assert.deepEqual(item.observed.failedLines, ['not ok 3 - x'])
+})
+
+test('自报 0 条失败时照常通过，观测到的通过计数一并给出', () => {
+  const flow = shellFlow([shellEvent({ command: 'npm test', exitCode: 0, assertions: { passed: 12, failed: 0 } })])
+  flow.test = report([npmEvidence()])
+  const item = acceptanceLedger(flow, snapshot, runtime).items[0]
+  assert.equal(item.status, 'pass')
+  assert.equal(item.observed.assertions.passed, 12)
+  assert.equal(item.observed.assertions.failed, 0)
+  // 没有失败行时 observed 里不出现 failedLines：空数组会被界面读成「有失败行、但内容是空的」。
+  assert.equal(item.observed.failedLines, undefined)
+})
+
+test('只认同一条命令：流水里是 npm run test、AC 填 npm test 时不采用那份观测', () => {
+  const flow = shellFlow([shellEvent({ command: 'npm run test', exitCode: 0, assertions: { passed: 12, failed: 1 } })])
+  flow.test = report([npmEvidence()])
+  const item = acceptanceLedger(flow, snapshot, runtime).items[0]
+  // 「看起来都是跑测试」不能把两次执行绑成一份证据：绑错了会把另一次运行的失败算到这条 AC 上。
+  assert.equal(item.status, 'pass')
+  assert.equal(item.observed, undefined)
+})
+
