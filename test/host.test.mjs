@@ -882,6 +882,15 @@ check('命令授权开关已退场，S1 也开不了', () => {
     assert.match(String(halfDecision?.message ?? halfDecision), /缺 question 或 answer/)
     assert.match(String(nothingClarified?.message ?? nothingClarified), /没有澄清任何东西/)
   })
+  // 三种形态都是 grill-unresolved：拦截原因必须落进流程状态，否则用户在工作台只看到
+  // 「等待 Agent 提交需求文档」，和「Agent 还没干活」分不开。
+  const grillView = (await host.request('/api/flowgate/state?sessionId=' + sessionId)).body
+  check('追问没问到共识的原因落进流程状态，并按次数累计', () => {
+    assert.equal(grillView.doc?.docBlocked?.reason, 'grill-unresolved')
+    assert.equal(grillView.doc.docBlocked.round, 3, '三次被拦都要计数：' + JSON.stringify(grillView.doc.docBlocked))
+    assert.match(grillView.doc.docBlocked.title, /没问到共识/)
+    assert.ok(grillView.doc.docBlocked.detail.length >= 1, JSON.stringify(grillView.doc.docBlocked))
+  })
 }
 // AC-2：三份清单任意一份缺失都在提交前被拦，报错点名缺了哪份——schema 层拦不住直接调 execute 的宿主。
 {
@@ -2882,6 +2891,14 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(partialState.doc?.restatementParts ?? null, null)
     assert.equal(partialState.doc?.pending ?? false, false)
     assert.equal(partialState.gate?.request ?? null, null)
+  })
+  // 拦截只回给调用方时，界面只能说「等待 Agent 提交需求文档」——和「Agent 还没干活」一模一样。
+  check('R7 被退回的原因落进流程状态：用户看得到，Agent 也自查得到', () => {
+    assert.equal(partialState.doc?.docBlocked?.reason, 'restatement-incomplete')
+    assert.equal(partialState.doc?.docBlocked?.round, 1)
+    assert.match(partialState.doc.docBlocked.title, /明确不做什么/)
+    assert.match(partialState.doc.docBlocked.title, /怎么算做完/)
+    assert.ok(partialState.doc.docBlocked.detail.length >= 2, JSON.stringify(partialState.doc.docBlocked))
   })
   const parts = {
     doing: '把会话过期判定改成服务端时间',

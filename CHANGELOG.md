@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.51
+
+- 改：S1 交件被拦的原因不再只回给调用方，而是写进流程状态，工作台照着念。原来四种拦截里只有 scope 软缺口留痕（`scopeCycle.riskLast` 与 `strikes`，还带按次数退回），复述缺节只回 `needs-revision`、追问没问完与验收方案硬缺口直接抛错——三处都不写状态，用户在工作台看到的永远是「等待 Agent 提交需求文档」，与「Agent 还没干活」分不开。
+  - `lib/index.js` 新增 `noteDocBlocked(flow, reason, title, detail)`，把 `{ reason, title, detail, at, round }` 写进 `flow.docBlocked`；`round` 按次数累加，界面能说「已经第三次」。用 `applyBestEffort` 而非 `commitStrict`：这里紧接着就要抛错或返回拦截原因，写盘失败不该把它盖掉；写不进去时 status 会念 `persistError`。
+  - 四处拦截接上它：`restatement-incomplete`（复述缺节）、`grill-pending` / `grill-missing` / `grill-unresolved`（追问没问完）、`scope-unverifiable`（验收方案硬缺口）。交件成功时在同一个 `commitStrict` 里 `next.docBlocked = null`，不留下一次残留。
+  - 出口三处一起念：状态视图新增 `docBlocked` 投影、`flowgate_status` 文案加 `docBlockedLines`、`flowgate_wait` 的 S1 无产物分支优先念它——原来那句「还没有提交需求文档（flowgate_doc）」会把「交了但被拦」也说成「还没交」。
+  - 工作台：`DocGate` 未挂起分支渲染拦截说明，标题带次数与原因，逐条列 detail，并写明「门禁没有打开：现在等 Agent 补齐后重新提交，你不需要点任何按钮」。
+  - 测试：`test/host.test.mjs` 两条（复述缺节、追问三类连打三次断言 `round` 累加到 3）、`test/gatemode.test.mjs` 一条（硬阻塞 `scope-unverifiable` 同样留痕且不占缺口退回次数）。
+  - 文档：`docs/principles.md` 的「已知偏离」把这条标为已落地；`docs/verification.md` 新增本节记录。
+- 验证：`npm test` 53 套全 PASS；`npm run check` EXIT=0。
+
 ## 0.3.50
 
 - 改：流程库的读侧分成三条路径，各自只读自己要用的范围。原来每个工具入口的 `hydrate` 都把整片历史读进来再筛，详情与 `flowgate_evidence` 按 id 找一条也要全表读，工作台清单每 1.5 秒问一次更要把每条流程的完整 body（结项快照带着验收账本、改动摘要与事件流水，几百 KB 起步）全读出来只为取十几个小字段。

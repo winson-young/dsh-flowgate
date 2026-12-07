@@ -303,7 +303,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | ~~`skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user`~~ | 已落地：S1 与 S3 的 skip 入口删除（[lib/decisions.js](../lib/decisions.js#L42)），只剩 S4 验收门禁的 skip | 已落地（0.3.21，见「文档评审不能跳过」） |
 | ~~越界写被拒之后不落任何记录：命令进待补队列，文件什么都不留，用户侧看不到「有哪些文件被拒过」~~ | 已落地：文件同样入队 `pendingFiles`，带 `path / requested / stage / round / at / context`（[lib/guard.js](../lib/guard.js#L486)） | 已落地（R11 / 0.3.26，见「拒绝必须留下可核对的东西」） |
 | ~~越界拒绝文案点名界面上的按钮「补录范围」，真实按钮叫「补录 scope」~~ | 已落地：文案改为点名「待补文件」清单与「补进 scope」按钮（[lib/guard.js](../lib/guard.js#L398)） | 已落地（R11 / 0.3.26） |
-| S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 `scopeCycle.riskLast` 与 `strikes`），复述缺节只回 `needs-revision`、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 `reviewDefects` 只对 S2 投影 | [lib/index.js](../lib/index.js#L2486)、[lib/index.js](../lib/index.js#L2519)、[lib/index.js](../lib/index.js#L2536)、[lib/client.js](../lib/client.js#L3953) | 未落地（判据 4） |
+| ~~S1 交件被拦时用户在工作台看不到原因：四种拦截里只有 scope 软缺口留痕（写进 `scopeCycle.riskLast` 与 `strikes`），复述缺节只回 `needs-revision`、追问没问完与验收方案硬缺口直接抛错，三处都不写流程状态，而 `reviewDefects` 只对 S2 投影~~ | 已落地：拦截本身写成状态 `flow.docBlocked = { reason, title, detail, at, round }`，四种拦截都记（[lib/index.js](../lib/index.js#L2429)），工作台照着念（[lib/client.js](../lib/client.js#L2105)），status 与 `flowgate_wait` 也念（[lib/index.js](../lib/index.js#L2096)），交件成功时清空（[lib/index.js](../lib/index.js#L2807)） | 已落地（0.3.51，判据 4） |
 
 ## 怎么用
 
