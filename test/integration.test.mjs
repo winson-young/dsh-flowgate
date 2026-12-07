@@ -479,7 +479,7 @@ await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () 
     scope: {
       files_expected_to_change: ['src/auth/session.ts'],
       commands: [],
-      capabilities: ['会话过期检测'],
+      features: [{ id: 'F-1', what: '会话过期检测', done_when: '过期后返回 401' }],
       out_of_scope_explicitly: ['OAuth 第三方登录'],
       acceptance_criteria: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401',
         verification: { method: 'manual', procedure: '用未活动超过 30 分钟的会话发送请求，核对响应状态码' } }],
@@ -1223,7 +1223,7 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
   const legacySubmitted = await submit(legacySessionId, {
     ...DEFAULT_GRILL,
     html: legacyHtml,
-    scope: { ...scope, capabilities: [], shared_contracts: [], out_of_scope_explicitly: [] },
+    scope: { ...scope, features: [], shared_contracts: [], out_of_scope_explicitly: [] },
   })
   assert.equal(legacySubmitted.decision, 'submitted')
   assert.ok(legacySubmitted.gateId)
@@ -1236,7 +1236,7 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     in_scope: {
       files_expected_to_change: scope.files_expected_to_change,
       commands,
-      capabilities: [],
+      features: [],
       shared_contracts: [],
     },
     out_of_scope_explicitly: [],
@@ -1491,7 +1491,7 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   const doc = within(call('flowgate_doc', {
     html: '<html><body>验证实际样例读取</body></html>',
     scope: { files_expected_to_change: ['proof.txt', 'test/integration.test.mjs'],
-      commands: ['node test/integration.test.mjs'], capabilities: [], out_of_scope_explicitly: [],
+      commands: ['node test/integration.test.mjs'], features: [], out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '读取本轮样例文件', then: '得到本轮写入的精确文本',
         verification: { method: 'integration', procedure: '在集成测试中读取 proof.txt 并断言精确文本', commands: ['node test/integration.test.mjs'] } }] },
   }, S), '证据文档')
@@ -1623,7 +1623,7 @@ await check('N16：S2 未交件可退回，缺失或过期确认不能清空当�
       html: '<p>' + title + '</p>',
       scope: {
         files_expected_to_change: ['src/auth/session.ts'], commands: [],
-        capabilities: [], out_of_scope_explicitly: [],
+        features: [], out_of_scope_explicitly: [],
         acceptance_criteria: [{ id: 'AC-1', when: '验证结果', then: '呈现正确状态',
           verification: { method: 'manual', procedure: '人工核对状态' } }],
       },
@@ -1728,7 +1728,7 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   await releaseWorkspace(S)
   await call('flowgate_start', { title: '布局回执契约', preset: 'fast' }, S)
   const doc = within(call('flowgate_doc', { html: '<html><body>对齐采集契约</body></html>',
-    scope: { files_expected_to_change: [fixture], commands: [], capabilities: [], out_of_scope_explicitly: [],
+    scope: { files_expected_to_change: [fixture], commands: [], features: [], out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '显示样例行', then: '与参照左右对齐',
         verification: { method: 'visual', procedure: '从已核对页面采集实际左右边界' } }] },
   }, S), '布局回执文档')
@@ -1799,7 +1799,7 @@ await check('视觉回执按引用保护：采集超过上限也不让已通过�
   const doc = within(call('flowgate_doc', {
     html: '<html><body>回执保留策略</body></html>',
     scope: {
-      files_expected_to_change: [fixture], commands: [], capabilities: [], out_of_scope_explicitly: [],
+      files_expected_to_change: [fixture], commands: [], features: [], out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '显示样例行', then: '与参照左右对齐',
         verification: { method: 'visual', procedure: '从已核对页面采集实际左右边界' } }],
     },
@@ -1872,7 +1872,7 @@ await check('flowgate_review_run 为每个角度 spawn 只读子代理并带上�
     scope: {
       files_expected_to_change: ['src/auth/session.ts'],
       commands: [],
-      capabilities: ['会话过期检测'],
+      features: [{ id: 'F-1', what: '会话过期检测', done_when: '过期后返回 401' }],
       out_of_scope_explicitly: [],
       acceptance_criteria: [{ id: 'AC-1', when: '会话过期', then: '返回 401',
         verification: { method: 'manual', procedure: '用已过期的会话发送请求，核对响应状态码' } }],

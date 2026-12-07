@@ -385,6 +385,7 @@
             "required": [
               "acceptance_criteria",
               "commands",
+              "features",
               "files_expected_to_change"
             ],
             "additionalProperties": false,
@@ -438,12 +439,6 @@
                   }
                 }
               },
-              "capabilities": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
               "command_sources": {
                 "type": "array",
                 "items": {
@@ -467,6 +462,41 @@
                 "type": "array",
                 "items": {
                   "type": "string"
+                }
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "done_when",
+                    "id",
+                    "what"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "acs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "done_when": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "not_doing": {
+                      "type": "string"
+                    },
+                    "what": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  }
                 }
               },
               "files_expected_to_change": {

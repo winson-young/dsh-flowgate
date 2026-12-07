@@ -159,7 +159,7 @@ function baseView(stage, patch = {}) {
       frozenAt: '2026-11-17T10:00:00Z',
       withoutDocApproval: false,
       files: ['src/auth/session.ts'],
-      capabilities: ['会话过期检测'],
+      features: [{ id: 'F-1', what: '会话过期检测', done_when: '过期后返回 401' }],
       sharedContracts: ['src/auth/session.ts 的 checkExpiry(session, now) 签名保持不变'],
       outOfScope: ['OAuth 第三方登录'],
       acceptance: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401' }],

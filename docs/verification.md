@@ -8,6 +8,29 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 需求文档的主体换成功能清单（2026-12-07）
+
+问题不是「文件清单要不要体检」——要，而且早就有。问题是**结构颠倒**：用户真正要核的是「这几件事是不是我要的」，而 `capabilities` 只是一串纯文本（没有 id、没有「怎么算做完」、挂不上验收标准），文件和命令清单反倒有三层体检、逐条核对、增补轮。核对强度最弱的那一屏，恰好是最该由人拍板的那一屏。
+
+改法：`in_scope` 的 `capabilities` 换成必填的 `features: [{ id, what, why, done_when, not_doing, acs }]`；门禁主屏第一眼是功能清单与验收标准，文件与命令收进默认折叠的技术细节；HTML 留痕文档降为附录。
+
+### 三个决定
+
+- **功能条目非法报错退回，不静默丢弃**：文件清单越界剔掉时用户看得见被剔的那一行，功能被丢是无声的。`normalizeFeatures` 逐条查 id / what 非空、id 不重号（用户提意见要点名这个 id，重号等于指错人），`validatedPendingScope` 把错误攒成一句话退回。
+- **`feature-unknown-ac` 是硬阻塞，一条功能不挂 AC 不是**：挂了不存在的 AC 是错——S4 只按验收标准产出证据，挂错等于这条功能从此没人验；一条功能一个 AC 都不挂是缺口，有的功能就是靠人看，界面提示「没有挂验收标准」即可。
+- **文件树靠 `title` 承载完整路径**：树上只渲染 `node.name`（`src` / `auth` / `session.ts` 三层），完整路径挂在 `title` 上，缩进只表达层级。用例断言读 `props.title` 而不是文本——这是把「视觉层级」与「可核对路径」分开，否则要么树退化成一列全路径，要么路径在界面上根本不存在。
+
+### 用例与实测
+
+- `test/client.test.mjs`（192 项）：快捷文档、S1 文档卡、P0-4 白名单、S2 冻结 scope 四处都改成「展开技术细节后断言」；文件树断言 `treeitem` 的 `title` 深比较 `['src','src/auth','src/auth/session.ts','src/auth/store.ts']`。
+- `test/client-hub.test.mjs`（129 项）：历史详情仍只读渲染，主体改断言「这次要做成的事 / 会话过期检测」，技术细节展开后再核对文件树。
+- `test/acceptance.test.mjs`（56 项）：`feature-unknown-ac` 进 blockers。
+- `test/integration.test.mjs`（53 项）、`test/scope-append.test.mjs`、`test/gatemode.test.mjs`、`test/guard.test.mjs` 与 `test/helpers/client-host.mjs` / `test/helpers/subagent-host.mjs` 同步到 `features` 形状；`test/fixtures/contract-baseline.json` 重生成。
+- 全量 `npm test` 52 套全 PASS；`npm run check` EXIT=0（37 模块 / 175 条本地依赖 / 2809 calls / 18 tools 8 routes）。
+
+### 剩下什么
+
+`capabilities` 到 `features` 是破坏性变更，旧快照里的 `capabilities` 读不出来——按用户「不考虑旧数据」的口径直接改，没有写迁移。`ScopeBlock` 在 `features` 为空时念一句「这份 scope 没有功能清单：用户没有可核的东西，只能批准一堆文件和命令」，这句提醒就是退化路径的证据，不静默通过。机器读候选命令（甲组① 第一件的另一半）与 S2 文件对账（第二件）仍未做。
 ## 命令补录退回 S1 之后是增补轮，不是重写需求（2026-12-07）
 
 问题不是「补录该不该重新批准」——授权边界必须由用户重新点头，这一点不能让。问题是**重新批准的代价被做成了重写需求**：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构一起没了；重新批准时 `scopeReadiness` 又报 `supplemented-command-without-ac`（补进来的命令没有任何 unit / integration 验收标准引用它），Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。**补一条命令等于重写一份需求文档。**

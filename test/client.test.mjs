@@ -531,16 +531,24 @@ await check('阶段提示：左右列自适应、按钮换排且颜色区分（�
 await check('快捷文档：弹窗先展示复述和清单，留痕按需加载，关闭不触发门禁', async () => {
   state.view = baseView('S1', { scope: null, doc: {
     html: '<h1>验收标准</h1>', pending: true, restatement: '核对会话失效行为',
-    pendingScope: { files_expected_to_change: ['src/shortcut.js'], commands: ['npm run shortcut'] },
+    pendingScope: {
+      features: [{ id: 'F-1', what: '令牌失效后旧会话立刻被拒', done_when: '过期后请求返回 401' }],
+      files_expected_to_change: ['src/shortcut.js'], commands: ['npm run shortcut'],
+    },
   } }); state.posted = []
   const renderer = await render(stageHint, {})
   assert.equal(quickDialog(renderer), null, '报告完成后不自动弹窗')
   await click(buttonByText(renderer.toJSON(), '需求文档'))
   const dialog = quickDialog(renderer)
   assert.equal(dialog.props['aria-modal'], 'true')
-  assert.match(flat(dialog), /需求复述.*核对会话失效行为.*src\/shortcut\.js.*npm run shortcut/)
-  assert.equal(findTags(dialog, 'iframe').length, 0)
-  await click(buttonByText(dialog, '查看留痕文档'))
+  // 弹窗先给功能清单：文件与命令收在技术细节里，要展开才看得见。
+  assert.match(flat(dialog), /需求复述.*核对会话失效行为.*令牌失效后旧会话立刻被拒/)
+  await click(buttonByText(dialog, '技术细节'))
+  // 文件树按目录分层，行上只显示这一段的名字；完整路径在每行的 title 上。
+  assert.match(flat(quickDialog(renderer)), /shortcut\.js.*npm run shortcut/)
+  assert.deepEqual(findTags(quickDialog(renderer), 'div').filter((node) => node.props?.role === 'treeitem').map((node) => node.props.title), ['src', 'src/shortcut.js'])
+  assert.equal(findTags(quickDialog(renderer), 'iframe').length, 0)
+  await click(buttonByText(quickDialog(renderer), '查看完整留痕文档（附录）'))
   const [iframe] = findTags(quickDialog(renderer), 'iframe')
   assert.equal(iframe.props.srcDoc, state.view.doc.html)
   assert.equal(iframe.props.sandbox, '')
@@ -1300,6 +1308,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       html: '<html><body>需求文档</body></html>',
       restatement: '核对 <script>字面文本</script>\n保留换行',
       pendingScope: {
+        features: [{ id: 'F-1', what: '需求已复述', done_when: '确认入口可用' }],
         files_expected_to_change: ['src/alignment.js'],
         commands: ['npm run alignment'],
         acceptance_criteria: [{ id: 'AC-4', when: '需求已复述', then: '确认入口可用' }],
@@ -1321,15 +1330,18 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     assert.ok(card)
     assert.ok(findTags(card, 'p').some((node) => flat(node) === state.view.doc.restatement))
     assert.equal(findTags(card, 'script').length, 0)
-    assert.match(flat(card), /src\/alignment\.js.*npm run alignment.*AC-4.*确认入口可用/)
-    assert.equal(findTags(tree, 'iframe').length, 0)
-    const trigger = buttonByText(card, '查看留痕文档')
+    // 主体是功能清单与验收标准；文件与命令收在技术细节里，展开才看得见。
+    assert.match(flat(card), /F-1.*需求已复述.*AC-4.*确认入口可用/)
+    await click(buttonByText(card, '技术细节'))
+    assert.match(flat(renderer.toJSON()), /alignment\.js.*npm run alignment/)
+    assert.equal(findTags(renderer.toJSON(), 'iframe').length, 0)
+    const trigger = buttonByText(renderer.toJSON(), '查看完整留痕文档（附录）')
     assert.equal(trigger.props['aria-expanded'], false)
     await click(trigger)
     const [iframe] = findTags(renderer.toJSON(), 'iframe')
     assert.equal(iframe.props.srcDoc, state.view.doc.html)
     assert.equal(iframe.props.sandbox, '')
-    const close = buttonByText(renderer.toJSON(), '收起留痕文档')
+    const close = buttonByText(renderer.toJSON(), '收起完整留痕文档')
     assert.equal(close.props['aria-expanded'], true)
     assert.equal(close.props['aria-controls'], trigger.props['aria-controls'])
     await click(close)
@@ -1400,7 +1412,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
         files_expected_to_change: ['src/auth/session.ts', 'src/auth/store.ts'],
         // 带方括号后缀的条目要和它执行的目录一起展示：只显示命令原文，用户会以为它在流程根跑。
         commands: ['npm test', 'npm run *', 'npm run build [packages/web]'],
-        capabilities: ['会话过期检测'],
+        features: [{ id: 'F-1', what: '会话过期检测', done_when: '过期后返回 401' }],
         shared_contracts: ['checkExpiry(session, now) 的签名与返回值保持不变'],
         out_of_scope_explicitly: ['OAuth 第三方登录'],
         acceptance_criteria: [{ id: 'AC-1', when: '会话超过 30 分钟未活动', then: '返回 401' }],
@@ -1410,13 +1422,20 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     waiting: false,
     waitingKind: null,
   })
-  const tree = (await render(FlowDetail, {})).toJSON()
+  const renderer = await render(FlowDetail, {})
+  const tree = renderer.toJSON()
   const text = flat(tree)
+  // 文件、命令、影响面都收在技术细节里：默认收起，用户先核功能。
+  await click(buttonByText(tree, '技术细节'))
+  const expanded = flat(renderer.toJSON())
   await check('S1 批准前展示待冻结 scope 的白名单', () => {
     assert.ok(text.includes('待冻结 scope'))
-    assert.ok(text.includes('src/auth/session.ts'))
-    assert.ok(text.includes('src/auth/store.ts'))
-    assert.ok(text.includes('会话过期检测'))
+    assert.ok(text.includes('会话过期检测'), '功能清单在主体，不需要展开')
+    // 文件树按目录分层显示，完整路径挂在每行的 title 上：缩进只表达层级，
+    // 光看缩进分不出 src/auth 与 packages/auth。
+    assert.deepEqual(
+      findTags(renderer.toJSON(), 'div').filter((node) => node.props?.role === 'treeitem').map((node) => node.props.title),
+      ['src', 'src/auth', 'src/auth/session.ts', 'src/auth/store.ts'])
   })
   await check('S1 展示被剔除的越界条目', () => {
     assert.ok(text.includes('已剔除的越界条目'))
@@ -1425,25 +1444,25 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
   // 影响面同样要盲签前可见：评审据它判定发现是否属于本次范围。
   await check('S1 批准前展示本次会动的共用契约', () => {
-    assert.ok(text.includes('本次会动的共用契约与已知约束'))
-    assert.ok(text.includes('checkExpiry(session, now) 的签名与返回值保持不变'))
+    assert.ok(expanded.includes('本次会动的共用契约与已知约束'))
+    assert.ok(expanded.includes('checkExpiry(session, now) 的签名与返回值保持不变'))
   })
   // 命令清单也是用户批准的东西，批准前必须能逐条看到。
   await check('S1 批准前展示将直接放行的命令清单', () => {
-    assert.ok(text.includes('允许直接执行的命令'))
-    assert.ok(text.includes('npm test'))
-    assert.ok(text.includes('npm run *'))
-    assert.ok(text.includes('没有别的开关'))
-    assert.ok(text.includes('退回 S1'))
+    assert.ok(expanded.includes('允许直接执行的命令'))
+    assert.ok(expanded.includes('npm test'))
+    assert.ok(expanded.includes('npm run *'))
+    assert.ok(expanded.includes('没有别的开关'))
+    assert.ok(expanded.includes('退回 S1'))
   })
   // AC-9：带目录后缀的条目要把「在哪个目录跑」一起显示。只显示命令原文，
   // 用户会以为它和别的条目一样在流程根执行——那正是这次要修的歧义。
   await check('AC-9 命令清单里带目录的条目补一句执行目录', () => {
-    assert.ok(text.includes('npm run build [packages/web]'))
-    assert.ok(text.includes('仅限 packages/web 目录内执行'))
+    assert.ok(expanded.includes('npm run build [packages/web]'))
+    assert.ok(expanded.includes('仅限 packages/web 目录内执行'))
     // 不带后缀的条目只说流程根，不能被误读成「任意目录都行」。
-    assert.ok(text.includes('方括号后缀是执行目录'))
-    assert.ok(text.includes('没有后缀的条目只认流程根目录'))
+    assert.ok(expanded.includes('方括号后缀是执行目录'))
+    assert.ok(expanded.includes('没有后缀的条目只认流程根目录'))
   })
 }
 
@@ -1458,7 +1477,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       pendingScope: {
         files_expected_to_change: ['test/host.test.mjs'],
         commands: ['node test/host.test.mjs'],
-        capabilities: ['补集成测试'],
+        features: [{ id: 'F-1', what: '补集成测试', done_when: '夹具一起跑通' }],
         out_of_scope_explicitly: [],
         acceptance_criteria: [{
           id: 'AC-1', when: '跨模块联动', then: '夹具一起跑通',
@@ -1596,7 +1615,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   const pendingScope = {
     files_expected_to_change: ['test/host.test.mjs'],
     commands: ['node test/host.test.mjs'],
-    capabilities: ['补集成测试'],
+    features: [{ id: 'F-1', what: '补集成测试', done_when: '夹具一起跑通' }],
     out_of_scope_explicitly: [],
     acceptance_criteria: [{
       id: 'AC-1', when: '跨模块联动', then: '夹具一起跑通',
@@ -1665,7 +1684,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       withoutDocApproval: false,
       files: ['test/host.test.mjs'],
       commands: ['node test/host.test.mjs'],
-      capabilities: ['补集成测试'],
+      features: [{ id: 'F-1', what: '补集成测试', done_when: '夹具一起跑通' }],
       acceptance: [{ id: 'AC-1', when: '跨模块联动', then: '夹具一起跑通' }],
       scopeRisks: {
         accepted: true,
@@ -1718,6 +1737,9 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   const renderer = await render(FlowDetail, {})
   const tree = renderer.toJSON()
   const text = flat(tree)
+  // 影响面与命令同样收在技术细节里，展开后再断言。
+  await click(buttonByText(tree, '技术细节'))
+  const expanded = flat(renderer.toJSON())
 
   await check('S2 显示自动采集的变更摘要', () => {
     assert.ok(text.includes('+42'))
@@ -1732,14 +1754,14 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
 
   // 影响面要和文件白名单一起摆出来：评审据它判断发现是否属于本次范围，用户批准 scope 时也批准了这部分。
   await check('S2 显示本次会动的共用契约与已知约束', () => {
-    assert.ok(text.includes('本次会动的共用契约与已知约束'))
-    assert.ok(text.includes('checkExpiry(session, now) 签名保持不变'))
-    assert.ok(!text.includes('未声明影响面'))
+    assert.ok(expanded.includes('本次会动的共用契约与已知约束'))
+    assert.ok(expanded.includes('checkExpiry(session, now) 签名保持不变'))
+    assert.ok(!expanded.includes('未声明影响面'))
   })
 
   // 没列命令时不能静默留白：用户要能预判「待会儿还得勾授权」。
   await check('scope 没有命令清单时说明仍要授权', () => {
-    assert.ok(text.includes('未列出可执行命令'))
+    assert.ok(expanded.includes('未列出可执行命令'))
   })
 
   await check('S2 显示开发规则检查清单', () => {
@@ -1789,7 +1811,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       withoutDocApproval: false,
       files: ['src/auth/session.ts'],
       commands: ['npm test', 'npm run *'],
-      capabilities: ['会话过期检测'],
+      features: [{ id: 'F-1', what: '会话过期检测', done_when: '过期后返回 401' }],
     },
   })
   const tree = (await render(FlowDetail, {})).toJSON()

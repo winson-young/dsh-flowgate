@@ -300,7 +300,7 @@ export function makeHost(options = {}) {
         assumptions: [],
         open_questions: [],
         scope: {
-          files_expected_to_change: ['src/auth/session.ts'], commands, capabilities: ['fixture'],
+          files_expected_to_change: ['src/auth/session.ts'], commands, features: [{ id: 'F-1', what: 'fixture', done_when: '夹具跑通' }],
           out_of_scope_explicitly: [], acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '运行', then: '可验证', verification: { method: 'manual', procedure: '运行夹具并查看执行结果' } }],
         },
       })

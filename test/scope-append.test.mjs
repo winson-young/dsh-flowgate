@@ -32,7 +32,7 @@ const frozenScope = () => ({
   in_scope: {
     files_expected_to_change: ['src/old.js'],
     commands: ['node --check *', 'npm test', 'npm run lint'],
-    capabilities: ['修改核心实现'],
+    features: [{ id: 'F-1', what: '修改核心实现', done_when: '核心实现改完' }],
     shared_contracts: ['保留既有契约'],
   },
   out_of_scope_explicitly: ['不调整发布流程'],

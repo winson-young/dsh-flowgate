@@ -186,7 +186,7 @@ const cleanScope = (over = {}) => ({
   files_expected_to_change: ['src/app.js', 'test/app.test.mjs'],
   commands: ['node --test test/app.test.mjs'],
   command_sources: [{ command: 'node --test test/app.test.mjs', from: 'package.json scripts.test' }],
-  capabilities: [],
+  features: [{ id: 'F-1', what: '把要求落地', done_when: '验收标准通过' }],
   out_of_scope_explicitly: [],
   acceptance_criteria: [
     {

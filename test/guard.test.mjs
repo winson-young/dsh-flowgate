@@ -336,7 +336,7 @@ const cmdFlow = (cwd, stage, commands, files = ['src/a.ts']) => ({
   finished: false,
   stage,
   events: [],
-  scope: { frozen: true, data: { in_scope: { files_expected_to_change: files, commands, capabilities: [] } } },
+  scope: { frozen: true, data: { in_scope: { files_expected_to_change: files, commands, features: [] } } },
   scopeCycle: { epoch: 1, draft: null, dropped: [], risks: [], riskLast: [], strikes: null, requests: [], pendingCommands: [], declinedCommands: [] },
 })
 

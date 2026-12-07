@@ -2,7 +2,19 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
-## 0.3.57
+## 0.3.58
+
+- 改：需求文档的主体从「文件 / 命令清单」换成**功能清单**（甲组① 第一件）。原来的结构是颠倒的：用户真正要核的是「这几件事是不是我要的」，而 `capabilities` 只是一串纯文本（没有 id、没有「怎么算做完」、挂不上验收标准），文件和命令清单反倒有三层体检、逐条核对、增补轮。**核对强度最弱的那一屏，恰好是最该由人拍板的那一屏。**
+  - scope 新增必填 `features: [{ id, what, why, done_when, not_doing, acs }]`，替换掉自由文本 `capabilities`。`what` 与 `done_when` 要求用产品经理看得懂的话写「做完之后用户能做什么」，不写技术实现（「加一个 lock 字段」不是功能，「令牌过期后能自动续期」才是）。上限 `SCOPE_FEATURE_MAX = 12` 条、单条 `SCOPE_FEATURE_TEXT_LIMIT = 400` 字——条数比命令清单（20）紧，一屏读不完的清单用户会直接滑过去。
+  - 功能条目非法**报错退回**而不是静默丢弃：文件清单越界剔掉时用户还看得见被剔的那一行，功能被丢是无声的——「写进去了但看不见」这一屏就没法核了。`normalizeFeatures` 逐条查 id / what 非空、id 不重号（用户提意见要点名这个 id，重号等于指错人）。
+  - 新增硬阻塞 `feature-unknown-ac`：功能挂的 AC id 必须真实存在。挂错了等于这条功能从此没人验——S4 只按验收标准产出证据。反过来一条功能一个 AC 都不挂不算错（有的功能就是靠人看），只在界面提示「没有挂验收标准」。
+  - 功能清单随 scope 一起冻结进 `in_scope.features`：评审据此判「这条发现算不算本次范围内」，结项后也能回答「当初答应做成哪几件事」。
+  - 退回可以**按功能条点名**：`revisionTargetsOf(value, featureIds)` 的白名单从三节扩成「三节 + 当前 draft 的功能 id」，认不出的照样报错、不静默变成整份打回。
+- 界面主体反转（`lib/client.js`）：门禁主屏第一眼是「这次要做成的事」（`FeatureList`，逐条 id + 要做什么 + 为什么 + 怎么算做完 + 挂的验收标准），下面才是验收标准、明确不做、验收方案缺口；文件与命令收进默认折叠的「技术细节：N 个文件、M 条命令、K 条共用契约」。HTML 留痕文档降为附录（文案改「查看完整留痕文档（附录）」）。
+- 样式按用户要求重做：命令清单**合并在一个代码块**里（`.fg-code`，不再一条一个 item），带目录后缀的条目在代码块下方单独说明「「X」仅限 Y 目录内执行」；文件清单走**文件树**（`.fg-tree`，按 `/` 建层级、目录用次要色、完整路径挂在 `title` 上）。技术细节里写明「这一屏是你真正要核的：这几件事是不是你要的。文件与命令是它们的实现细节，收在下面的「技术细节」里」。
+- 门禁上可以直接按功能条提意见：`DocGate` 在「按节提意见」之外新增「按功能条提意见」一行，按钮文案带功能 id 与前 12 个字；被点名的那条在下一版里会带一句「你上次对这一条提了修改意见」。
+- 没有功能清单的旧 scope 不会崩：`ScopeBlock` 念一句「这份 scope 没有功能清单：用户没有可核的东西，只能批准一堆文件和命令」——这句提醒本身就是退化路径的证据，不静默通过。
+- 测试：`test/client.test.mjs`（192 项）与 `test/client-hub.test.mjs`（129 项）覆盖功能清单主体、技术细节折叠、文件树完整路径、命令目录说明；`test/acceptance.test.mjs` 覆盖 `feature-unknown-ac`；`test/integration.test.mjs`、`test/scope-append.test.mjs`、`test/gatemode.test.mjs`、`test/guard.test.mjs` 与 `test/helpers/client-host.mjs` / `test/helpers/subagent-host.mjs` 同步到 `features` 形状；`test/fixtures/contract-baseline.json` 重生成。## 0.3.57
 
 - 改：命令补录退回 S1 之后是**增补轮**，不再重写整份需求文档（甲组① 的第三件）。原来补一条命令的代价是重走一遍 S1：`rollbackTo` 把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，于是 Agent 唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令等于重写需求。
   - 新增第 18 个工具 `flowgate_supplement({ assignments: [{ command, acs }] })`：Agent 只声明「这条命令挂到哪条验收标准」，系统核对 AC id 真实存在、方法不是 `manual`、每条 AC 的 `verification.commands` 不超过 20 条、命令确实在这批补录单里，然后把命令写进对应 AC 的 `verification.commands`。**不采信 Agent 自报「这条命令证明了什么」的结论**，只接受「挂到哪条」这个动作——与文件侧 `fileAttestationOf` 同一套口径（让申请方给自己判卷等于没判）。
