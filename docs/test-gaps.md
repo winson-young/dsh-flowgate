@@ -17,7 +17,6 @@
 | 编号 | 缺口 | 现在的替代品 | 风险 |
 | --- | --- | --- | --- |
 | T1 | 没有真实 DOM 下的组件测试 | `react-test-renderer` 加手写 `createNodeMock` | 中 |
-| T2 | 流程状态写盘、结项证据归档写盘的失败路径 | 只有工作区配置的 EACCES 注入 | 高 |
 
 ## T1 没有真实 DOM 下的组件测试
 
@@ -31,42 +30,39 @@
 打开时的滚动锁定——桩里全都不存在，写错了桩也不会红。
 
 **为什么暂时不补。** 引 playwright 会把测试从 55 秒拉到几分钟，还要维护浏览器下载；
-把整套组件测试迁到 jsdom 是一次大改，收益不如先把 T2 与 T4 补上。
+把整套组件测试迁到 jsdom 是一次大改，收益不如先把写盘失败与跨进程并发这两块补上。
 
 **真要补。** 只补 `<dialog>` 那一个组件，用 jsdom（纯 JS、不下载浏览器），
 断言 `open` 属性、`close` 事件、以及关闭后焦点回到触发按钮。不要把整套组件测试搬过去。
 
-## T2 流程状态写盘与结项证据归档的失败路径
+## T3 跨进程并发写同一个流程库
 
-**现在有什么。** 写盘失败只覆盖了工作区配置的保存：`test/host.test.mjs` 注入
-`fs.writeFileSync` 抛 EACCES（覆盖到原子写的 `.draft` 路径，否则「写失败」根本没发生、用例会假绿）
-与 `fs.unlinkSync` 抛 EACCES，用例「Hub 保存或清除失败显式返回500且缓存保留原规则」；
-另注入 `fs.renameSync` 抛 EACCES，用例「四阶段原子重命名失败显式报错，盘与缓存继续保持旧配置」。
+**已补上，留此节作指针。** 0.3.64 用两个真子进程钉住了这条，证据在[验证记录](verification.md)的 T3 一节。
+清单表里不再占一行——本文开头写着「补上一条就从这里删一行」，T3 已经补上；留这一节是为了让改到写盘与清理的人知道，
+这里曾经只有同进程的伪造，现在由 `test/concurrency.test.mjs` 看守。
 
-**已经补上的。** `commitStrict` 写盘失败由 `test/host.test.mjs` 的 W2b-0c-2 钉住：
-往 `flows` 表挂 `BEFORE INSERT` 触发器抛 ABORT，断言 409 + `storage-failed`、
-内存里流程当场停下且文案直说撑不过重启；`storage-busy` 由
-`test/n08-persist-cache.test.mjs` 的「锁一直被占」钉住（耗时在 1000–2000ms 之间、
-`diskFinished` 仍为 false）。结项证据在 0.3.49 起随流程状态入库，
-「结项成功、证据写失败」这个窗口不再存在。`storage-conflict` 在 0.3.49 被误删过
-一次（连同 expected 比对），0.3.53 按「比库里的版本号」重新立了起来——
-由 `test/snapshot.test.mjs` 与 `test/n08-persist-cache.test.mjs` 各钉一条。
+**原来只有什么。** 跨进程这件事一直靠同进程伪造「别人写过」：`test/n08-persist-cache.test.mjs` 的
+「另一个宿主抢先写过」直接执行 `UPDATE flows SET revision = revision + 1`，再让本进程写一次；
+`test/snapshot.test.mjs` 的「两个独立读取副本先后提交」用两份读到同一 `revision` 的副本先后提交。
+两条都只在同一个进程里排队，没有任何一刻真的有两个进程同时碰同一个库。
 
-`verifyTerminalEvidence` 的六条拒绝分支也已经在 0.3.49 钉住：
-`test/snapshot.test.mjs` 的「结项证据跟着流程行走」把库里那份逐项篡改，
-断言版本不符、缺流程标识、不属于这条流程、验收账本缺失、改动摘要缺失、
-指纹不匹配各自给出对应理由——读路径上每一句「不行」都被真的走到过。
-同一条用例还钉住了「证据随流程行一起删、审计不动」，以及
-`flowgate_evidence` 读回时的核验（`test/host.test.mjs`）。
+**为什么这不够。** SQLite 的写锁与 busy handler 是跨进程的：另一个进程持有 `BEGIN IMMEDIATE` 时，
+本进程的写要么等、要么在超时后拿到 `SQLITE_BUSY`。同进程伪造测的是「版本号对不上就报冲突」这条对账算式，
+测不到等锁——而等锁的时长、重试几次、什么时候认输（1000–3000ms 那条线），恰恰是用户会感觉到的部分。
+伪造还让两个「宿主」共享同一份进程内缓存，真实场景里它们各自有一份。
 
-**最后补上的一条。** [lib/write.js](../lib/write.js#L99) 的 `applyBestEffort` 在 0.3.52 补上了注入失败：
-`test/n08-persist-cache.test.mjs` 的「带改动的尽力写盘失败：克隆里的改动不能渗进内存，也不留下那条事件」
-用触发器让写盘失败，断言 `persistError` 登记了、`finished` / `title` / `stages.S4.status` 全都没变、
-失败那次 `emit` 的事件没留下、盘上仍是旧状态，恢复后 `persistError` 清空。
-原来几条只测了不传 `mutate` 的写法——那种情况本来就没东西可改，测不到真正的风险：
-回调拿到的是克隆，改它不该渗进内存。
+**0.3.64 补上了什么。** `test/concurrency.test.mjs` 五个用例，配一个真子进程 `test/helpers/another-host.mjs`
+（`import` 生产代码的 `saveFlow` / `deleteCleanupSnapshots` / `readSnapshot`，不是另写一份假实现）。
+两个子进程用一对栅栏文件（`ready` / `go`）对齐时序：各自写好 `ready` 再等 `go` 出现，父进程看到两个 `ready`
+才写 `go`，所以两边是同一瞬间开写，不靠 sleep 赌时序。五条覆盖：① 两个进程拿同一版本同时写——恰好一个成功、
+另一个 `storage-conflict`（文案「流程已被另一个宿主更新」）、库里版本只 +1、存的是赢家的内容；
+② 另一个进程持锁 1150ms——写盘重试救回来、不报忙、耗时 ≥1000ms；③ 持锁 4000ms——认输 `storage-busy`、
+耗时 1000–3000ms、库里仍是旧版本；④ 一边写一边删——要么删成（行与审计都没了），要么删除认出
+「流程快照在确认清理后发生变化。」而写盘赢；⑤ 两个进程同时各建一条新流程——都落库、版本都是 1、互不覆盖。
 
-T2 至此收口。历史复盘见[验证记录](verification.md)的写盘失败一节。
+**还没覆盖什么。** 跨机共享库不在支持范围：流程库是整机一份（`~/dsh-flowgate/flowgate.sqlite`），
+网络文件系统上的锁语义没有承诺。两个进程同时新建**同一个** flow id 也不存在这个场景——id 是新建时生成的，
+两个进程不可能约好同一个 id；用例 ⑤ 覆盖的是「同时各建一条」，不是「同时抢建同一条」。
 
 ## 不在本文范围
 

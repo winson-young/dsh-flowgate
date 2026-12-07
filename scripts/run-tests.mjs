@@ -44,6 +44,9 @@ const testSuites = [
   // 产物种类：阶段→kind/标签的唯一枚举，迁移侧与业务侧必须同源。
   ...conditional('test/artifact.test.mjs', ['artifact', 'test:artifact', tap]),
   ...conditional('test/snapshot.test.mjs', ['snapshot', 'test:snapshot', tap]),
+  // 跨进程并发：两个真子进程用栅栏文件对齐到同一瞬间，验的是 SQLite 写锁与版本对账
+  // 在真竞态下的行为——同进程伪造 revision 只能验算式，验不了等锁。
+  ...conditional('test/concurrency.test.mjs', ['concurrency', 'test:concurrency', /^全部通过：[1-9]\d* 项\s*$/m]),
   // scope 守卫的纯函数面：三条通道（主 Agent shell、run_code 的 Node IO、只读子代理）
   // 必须给出同一个答案，这里逐条钉住判定与拒绝文案。
   ...conditional('test/guard.test.mjs', ['guard', 'test:guard', tap]),

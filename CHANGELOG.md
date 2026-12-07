@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.64
+
+- 改：**并发保护第一次在真并发下被验证**（判据 ② / ④）。保护本身早就写在代码里：`lib/sqlite-store.js:183-219` 的 `saveFlow` 在 `BEGIN IMMEDIATE` 事务里把内存的 `storageRevision` 与库里的 `revision` 对账，不等就抛 `storage-conflict`；删除走 `DELETE … AND revision=?` 的 CAS；抢锁失败走 `storage-busy` 重试。但**验证是假的**：`test/n08-persist-cache.test.mjs:123` 与 `test/snapshot.test.mjs:430` 都在同一个进程里执行 `UPDATE flows SET revision = revision + 1` 假装「另一个宿主写过」。这只证明对账算式算得对，证不了两个进程真抢锁时的行为——而 SQLite 的写锁与 busy handler 恰恰是跨进程的。插件按工作区目录存库，同一个人开两个窗口是正常用法，这条通道是真实存在的。
+  - 新增 `test/helpers/another-host.mjs`：真子进程写入器，`import` 生产代码的 `saveFlow` / `deleteCleanupSnapshots` / `readSnapshot`，支持写、持锁、删、新建四种动作，结果只往 stdout 打一行 `RESULT`。
+  - 新增 `test/concurrency.test.mjs`：用 `ready` / `go` 栅栏文件把两个子进程对齐到同一瞬间（`Atomics.wait` 轮询，不靠 `sleep` 赌时序），六条用例——双写同一版本、持锁很快放开、持锁超预算、删除窗口内被改过、删除窗口内没人动、双新建不同流程。
+  - 删除那两条把 CAS 窗口用栅栏撑开：先 `list` 拿到身份、写 `listed`、等放行、再删。第一版合并成一条「一边写一边删」，实测即使把「连坐删审计」那行删掉也照样全绿——走的是「删成了」那条分支，连坐断言根本没被执行。
+  - 三组变异验证用例真有牙齿：关掉版本对账 → 用例 1 红；删除不连坐审计 → 用例 5 红；去掉删除前的身份复查 → 用例 4 红。三组都还原，`git diff` 为空。
+  - 接进 `scripts/run-tests.mjs` 与 `test/test-runner.test.mjs`（54 → 55 套），`package.json` 加 `test:concurrency`。
+- 文档：`docs/test-gaps.md` 删掉早已收口的 T2 那一行与整节（正文第 69 行写着「T2 至此收口」，表没同步），补一节 T3 指针；`docs/verification.md` 新增 T3 一节记录这次实测。
+- 没有改 `busy_timeout=1000` 与 `BUSY_BUDGET=1200`：实测证明站得住（持锁 1150ms 时重试救回来、4000ms 时认输且不把宿主按超过 3 秒）。
+- 验证：`node scripts/node-test.mjs test/concurrency.test.mjs` → 全部通过：6 项，连跑三遍 exit 0；`npm test` 55 套全 PASS；`npm run check` EXIT=0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / check contracts verified (962 calls in 52 files)）。
+
 ## 0.3.63
 
 - 改：**S1 门禁产物全站只叫「对齐确认」**（0.3.62 的接续，判据 ① / ④）。0.3.62 只改了界面标题与产物种类，代码里还有二十多处叫「需求文档」、十几处叫「文档评审」：Agent 调工具时看到「用 flowgate_doc 提交需求文档」，用户在工作台时间线看到「需求文档被批准」，开发文档写「不重写需求文档」——同一件东西三套说法。Agent 按旧名理解，就会把「对齐确认」当成另一样东西重写一遍；用户看到两套名字，也判断不了界面上这两个词说的是不是同一件事。

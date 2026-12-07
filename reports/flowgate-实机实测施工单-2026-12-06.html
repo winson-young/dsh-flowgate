@@ -79,8 +79,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
     <span>实测版本<b>0.3.45</b></span>
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
-    <span>工单<b>R12–R29 共 18 条 + T5 1 条（已完成 19 条）</b></span>
-    <span>实测之后<b>0.3.46、0.3.49–0.3.63 又落地 16 项（见 4.3）</b></span>
+    <span>工单<b>R12–R30 共 19 条 + T5 1 条（已完成 20 条）</b></span>
+    <span>实测之后<b>0.3.46、0.3.49–0.3.64 又落地 17 项（见 4.3）</b></span>
   </div>
 </div>
 
@@ -130,7 +130,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <section>
 <h2><span class="num">3</span>工单</h2>
-<p class="lead">18 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
+<p class="lead">19 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
 
 <div class="progress"><span>勾选进度</span><div class="bar"><i></i></div><span class="pn">0 / 0</span></div>
 
@@ -767,6 +767,50 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </div>
 </div>
 
+<div class="card" id="R30">
+<div class="ch">
+  <span class="rid">R30</span>
+  <span class="rt">并发保护从来没有在真并发下被验过：两个进程抢同一个流程库</span>
+  <div class="rtags"><span class="tag done">已完成 0.3.64</span><span class="tag p1">P1</span><span class="tag">判据 ②</span><span class="tag">判据 ④</span><span class="tag">场景 多窗口同开一个工作区</span><button class="copybtn" data-src="tpl-R30">复制提示词</button></div>
+</div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>两个宿主进程同时写同一个工作区的同一个流程时，保护在真并发下确实成立：该拒的拒（并说清是哪个版本落后），该等回来的等回来（不误报忙），该删不掉的删不掉（并说清是「确认之后被改过」）。</dd>
+<dt>现在</dt><dd>保护本身写在代码里：<code>lib/sqlite-store.js:183-219</code> 的 <code>saveFlow</code> 在 <code>BEGIN IMMEDIATE</code> 事务里把内存里的 <code>storageRevision</code> 与库里的 <code>revision</code> 对账，不等就抛 <code>storage-conflict</code>；删除走 <code>DELETE … AND revision=?</code> 的 CAS；抢锁失败走 <code>storage-busy</code> 重试。但<b>验证是假的</b>：<code>test/n08-persist-cache.test.mjs:123</code> 与 <code>test/snapshot.test.mjs:430</code> 都是在同一个进程里执行 <code>UPDATE flows SET revision = revision + 1</code> 假装「另一个宿主写过」。这只证明对账算式算得对，证不了两个进程真抢锁时的行为——而 SQLite 的写锁与 busy handler 恰恰是跨进程的。插件按工作区目录存库，同一个人开两个窗口是正常用法，这条通道是真实存在的。</dd>
+<dt>改哪里</dt><dd>
+① 新增 <code>test/helpers/another-host.mjs</code>：真子进程写入器，<code>import</code> 生产代码的 <code>saveFlow</code> / <code>deleteCleanupSnapshots</code> / <code>readSnapshot</code>，支持四种动作（写、持锁、删、新建），结果只往 stdout 打一行 <code>RESULT</code>。<br>
+② 新增 <code>test/concurrency.test.mjs</code>：用 <code>ready</code> / <code>go</code> 栅栏文件把两个子进程对齐到同一瞬间（<code>Atomics.wait</code> 轮询，不靠 <code>sleep</code> 赌时序），六条用例——双写同一版本、持锁很快放开、持锁超预算、删除窗口内被改过、删除窗口内没人动、双新建不同流程。<br>
+③ 删除那两条把 CAS 窗口用栅栏撑开：先 <code>list</code> 拿到身份、写 <code>listed</code>、等放行、再删——不拆开的话重新扫描会把刚写进去的版本当成现状，拒绝分支永远走不到（第一版合并成一条用例，实测即使删掉「连坐删审计」那行也照样全绿，等于没测）。<br>
+④ 三组变异验证用例真有牙齿：关掉版本对账 → 用例 1 红；删除不连坐审计 → 用例 5 红；去掉删除前的身份复查 → 用例 4 红。三处都还原，<code>git diff</code> 为空。<br>
+⑤ 接进 <code>scripts/run-tests.mjs</code> 与 <code>test/test-runner.test.mjs</code>（54 → 55 套），<code>package.json</code> 加 <code>test:concurrency</code>。
+</dd>
+<dt>不做</dt><dd>不改 <code>busy_timeout=1000</code> 与 <code>BUSY_BUDGET=1200</code>——实测证明站得住（持锁 1150ms 时重试救回来、4000ms 时认输且不把宿主按超过 3 秒），没有理由动它们。不引第三方并发测试库。不覆盖跨机共享库（不在支持范围）；不测「两个进程同时新建同一个 flow id」——那个场景不存在，id 是新建时生成的。</dd>
+</dl>
+<div class="dod"><b>完成定义</b>
+<ul>
+<li>两个进程拿同一版本同时写：恰好一个成功、另一个 <code>storage-conflict</code> 且文案说「流程已被另一个宿主更新」，库里版本只 +1、存的是赢家的内容。</li>
+<li>另一个进程持锁 1150ms：写盘等到就过、不报忙、耗时 ≥1000ms；持锁 4000ms：认输 <code>storage-busy</code>、耗时落在 1000–3000ms、库里仍是旧版本。</li>
+<li>删除的两条：窗口内被改过 → 拒绝且文案含「确认清理后发生变化」、行与审计一个不动；窗口内没人动 → 连坐删净（行、审计、原始输出、凭据历史一起没）。</li>
+<li>三组变异各让一条用例变红（对账 / 连坐 / 身份复查），证明用例不是摆设。</li>
+<li><code>node test/concurrency.test.mjs</code> 连跑三遍全绿；<code>npm test</code> 55 套全 PASS；<code>npm run check</code> exit 0。</li>
+</ul>
+</div>
+<div class="src"><b>源码锚点</b>
+<ul>
+<li><code>lib/sqlite-store.js:183-219</code>（<code>saveFlow</code> 的版本对账与 <code>BEGIN IMMEDIATE</code>）、<code>:452-455</code>（<code>deleteCleanupStoredRow</code> 的 <code>AND revision=?</code>）</li>
+<li><code>lib/store.js</code> 的 <code>deleteCleanupSnapshots</code>（重新扫描 + 身份复查）、<code>storage-conflict</code> / <code>storage-busy</code> 两条文案的出处</li>
+<li><code>test/helpers/another-host.mjs</code>（新增）、<code>test/concurrency.test.mjs</code>（新增）</li>
+<li>旧的两条假并发：<code>test/n08-persist-cache.test.mjs:123</code>、<code>test/snapshot.test.mjs:430</code></li>
+<li><code>docs/test-gaps.md</code>（删 T2、补 T3 指针）、<code>docs/verification.md</code>（新增 T3 一节）</li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R30a" checked>两个真子进程 + 栅栏文件对齐时序，不用 sleep 赌</label>
+<label class="chk"><input type="checkbox" data-k="R30b" checked>六条用例覆盖双写、等锁、认输、删与被改过、删净、双新建</label>
+<label class="chk"><input type="checkbox" data-k="R30c" checked>三组变异各让一条用例变红，改完还原</label>
+<label class="chk"><input type="checkbox" data-k="R30d" checked>接入 run-tests 与 test-runner（55 套），连跑三遍全绿</label>
+<label class="chk"><input type="checkbox" data-k="R30e" checked>npm test 全 PASS 与 npm run check exit 0</label>
+</div>
+</div>
+
 </section>
 
 <section>
@@ -834,8 +878,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>「删流程只删快照行，审计事件按设计保留」</td><td class="mono">2026-12-07 拍板</td><td><b>错，是旧承诺。</b>删除的含义是「这条流程不再留下任何可读的东西」；<code>audit</code> 与 <code>ward_history</code> 按 <code>flow_id</code> 留着，用户看到的就是「删了但还查得到」。<code>0.3.59</code> 起三张表连坐删除，<code>flowgate_cleanup</code> 的文案同步改口。目录级 <code>scope.json</code> 是当前凭据、不属于任何一条流程，不动。</td></tr>
 </table></div>
 
-<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.63）</h3>
-<p>这一轮实测收在 0.3.45，之后又落了十六件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
+<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.64）</h3>
+<p>这一轮实测收在 0.3.45，之后又落了十七件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
 <div class="tablewrap"><table>
 <tr><th>事项</th><th>版本</th><th>为什么动</th><th>改动与实测</th></tr>
 <tr><td>R25 遗留：<code>readmeHeading</code> 裸写 <code>20000</code> 上限</td><td class="mono">0.3.46</td><td>撞上 0.1.44 立的规矩「宿主模块不许再写一份上限」，<code>test/text.test.mjs</code> 当场红。R25 提交时没跑全量，0.3.45 是红着发出去的——功能没坏，只是静态检查不过。</td><td>读取上限并入 <code>lib/limits.js</code> 的 <code>README_HEAD_BYTES</code>，<code>lib/profile.js</code> 改导入常量，<code>test/text.test.mjs</code> 补三条断言防复发。<code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
@@ -854,8 +898,9 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>断言识别只认 TAP，读不出自家 npm test 的输出（判据 ②）</td><td class="mono">0.3.61</td><td><b>根因：</b>0.3.60 立的规矩是「插件自己从命令输出算断言」，但认法只有行首 <code># pass N</code> / <code># fail N</code>——那是 TAP reporter 的形状；node --test 22 以后默认 reporter 是 spec，打的是 <code>ℹ pass 4</code> / <code>ℹ fail 0</code>。实测 <code>node --test test/quote-match.test.mjs</code> 拿到十行 <code>ℹ</code> 摘要，插件一条都认不出，只有加 <code>--test-reporter=tap</code> 才吐 <code># pass 4</code>。<b>本项目自己的 <code>npm test</code> 走的就是默认 spec，于是这个功能在自家仓库上等于空转</b>：真挂了、退出码又被管道吞成 0 时照样读不出失败，退回「Agent 说绿了就绿」。更糟的是 0.3.60 的测试样本是手打的 TAP——出题人按答案写题，测试全绿也照不出这件事。</td><td><b>改动：</b>新建 <code>lib/output-summary.js</code>（第 38 个宿主模块，只依赖 <code>revisions</code>），<code>assertionsOf</code> / <code>failedLinesOf</code> 从 <code>guard.js</code> 搬过去、<code>guard</code> 改为再导出（对外签名不变）。分账式三族（TAP / node spec / mocha）缺一行就是 <code>null</code>、不补 0；一行式摘要六家（pytest / vitest / jest / cargo / RSpec / deno）整行形状必须完整、缺项按 0，防伪靠 pytest 的 <code>in 0.12s</code> 耗时或等号框、mocha 的缩进与耗时括号、vitest 的 6 个对齐空格与 jest 的 <code>Tests:</code> 后 7 个空格；入口先剥 ANSI（<code>FORCE_COLOR</code> 下 vitest 把对齐空格包进粗体）；多份摘要取最后一份。<code>scripts/verify-layers.mjs</code> 与 <code>lib/runtime.js</code> 登记新模块。<br><b>测试：</b><code>test/output.test.mjs</code> 5 例 → 8 例，新增六框架官方原文样本、正文防伪与<b>真流水用例</b>（起子进程真跑 <code>node --test</code>：通过 <code>{passed:2,failed:0}</code>、失败 <code>{passed:1,failed:1}</code> 且抓到 <code>✖</code> 那条）。<br><b>提交：</b>本单这一条（8 files / +441 / −56）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 53 套全 <code>PASS</code>；<code>npm run check</code> → exit 0（38 模块 / 177 条本地依赖 / 2881 calls）。</td></tr>
 <tr><td>S1 门禁产物叫「需求文档」，产物种类两份枚举各写各的</td><td class="mono">0.3.62</td><td><b>根因：</b>S1 的产物叫「需求文档」，而这一屏的主体早已是功能清单；产物种类两份枚举各写各的——<code>lib/decisions.js</code> 的 <code>gateSubmissionOf</code> 与 <code>lib/snapshot.js</code> 的 <code>ARTIFACT_KIND_BY_STAGE</code>，没有测试钉住同源，R17 修的「退回按钮按 kind 说错话」正是按它分派。</td><td><b>改动文件：</b><code>lib/artifact.js</code>（新增）、<code>lib/decisions.js</code>、<code>lib/index.js</code>、<code>lib/snapshot.js</code>、<code>lib/client.js</code>、<code>test/artifact.test.mjs</code>、<code>test/host.test.mjs</code>、<code>test/client.test.mjs</code>、<code>docs/principles.md</code>、<code>CHANGELOG.md</code>、施工单。<br><b>提交：</b>本单这一条（18 files / +387 / −77）。<br><b>验收命令与实际输出：</b>npm test → 54 套全 PASS（含新增 artifact 套）；npm run check → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls / 2886 references）</td></tr>
 <tr><td>同一件东西两套名字：S1 门禁产物还叫「需求文档」</td><td class="mono">0.3.63</td><td><b>根因：</b>0.3.62 只改了界面标题与产物种类，代码里还留着两种旧称谓——<code>lib/index.js</code> 23 处、<code>lib/decisions.js</code> 16 处、<code>lib/routes.js</code> 7 处、<code>lib/guard.js</code> 5 处，事件描述 3 处。Agent 调工具看到的返回是「用 flowgate_doc 提交需求文档」，用户在工作台时间线看到「需求文档被批准」，开发文档写「不重写需求文档」——<b>同一个东西三套说法</b>。Agent 按旧名理解，就会把「对齐确认」当成另一样东西重写一遍；用户看到两个词，也判断不了它们是不是同一件事。</td><td><b>改动文件：</b><code>lib/index.js</code>、<code>lib/decisions.js</code>、<code>lib/routes.js</code>、<code>lib/guard.js</code>、<code>lib/acceptance.js</code>、<code>lib/stages.js</code>、<code>lib/progress.js</code>、<code>lib/scope.js</code>、<code>lib/subagents.js</code>、<code>lib/client.js</code>、<code>lib/events.js</code>、<code>scripts/verify-busy.mjs</code>、<code>docs/principles.md</code>、<code>docs/development.md</code>、<code>docs/auto-approval-boundary.md</code>、七个测试文件、<code>CHANGELOG.md</code>、施工单。<br><b>提交：</b>本单这一条（25 files / +221 / −147）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 54 套全 <code>PASS</code>（0 FAIL）；<code>npm run check</code> → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls in 51 files / 2886 references / 事件表 67 个）；<code>grep -rn "需求文档|文档评审" lib test</code> → 零命中。</td></tr>
+<tr><td>并发保护从来没在真并发下被验过：两条「假并发」用例只是在同进程里把库做旧</td><td class="mono">0.3.64</td><td><b>根因：</b><code>test/n08-persist-cache.test.mjs:123</code> 与 <code>test/snapshot.test.mjs:430</code> 都是在同一个进程里执行 <code>UPDATE flows SET revision = revision + 1</code> 假装另一个宿主写过。这只证明对账算式算得对，证不了两个进程真抢锁——而 SQLite 的写锁与 busy handler 恰恰是跨进程的。<br><b>改动：</b>新增 <code>test/helpers/another-host.mjs</code>（真子进程，import 生产代码的 <code>saveFlow</code> / <code>deleteCleanupSnapshots</code> / <code>readSnapshot</code>）与 <code>test/concurrency.test.mjs</code>（<code>ready</code> / <code>go</code> 栅栏文件对齐时序，<code>Atomics.wait</code> 轮询不靠 <code>sleep</code>）；删除的两条把 CAS 窗口用 <code>listFirst</code> / <code>listed</code> / <code>goAfterList</code> 撑开，拆成「窗口内被改过 → 拒绝」与「窗口内没人动 → 连坐删净」两条确定性用例（合并成一条时即使删掉「连坐删审计」那行也照样全绿，等于没测）；接进 <code>scripts/run-tests.mjs</code> 与 <code>test/test-runner.test.mjs</code>（54 → 55 套）；<code>docs/test-gaps.md</code> 删 T2 补 T3 指针、<code>docs/verification.md</code> 新增一节。<br><b>提交：</b>本单这一条（9 files / +541 / −44）。<br><b>验收命令与实际输出：</b><code>node scripts/node-test.mjs test/concurrency.test.mjs</code> → <code>全部通过：6 项</code>，连跑三遍 exit 0（单套约 5.7 秒）；三组变异（关掉版本对账 / 删除不连坐审计 / 去掉删除前身份复查）各让用例 1 / 5 / 4 变红，还原后 <code>git diff</code> 为空；<code>npm test</code> → 55 套全 <code>PASS</code>（含新增 <code>concurrency=PASS</code>）；<code>npm run check</code> → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / check contracts verified 962 calls in 52 files）。</td></tr>
 </table></div>
-<p><b>这十六件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
+<p><b>这十七件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
 </section>
 
 <section>
@@ -927,7 +972,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <div class="foot">
 <p>实测版本 <code>0.3.45</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
-<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺）、0.3.60 已落地（验收出口记下命令自报的断言计数与失败行，管道吞掉退出码不再算通过；原始输出入库、进账本、随流程删除，但不进结项证据包），0.3.61 已落地（断言识别从只认 TAP 扩到 node --test 默认输出与六家框架摘要，新增真流水用例——起子进程真跑 node --test，不再靠手抄样本）、0.3.62 已落地（S1 门禁产物改名「对齐确认」，产物种类收敛到 lib/artifact.js 一份）、0.3.63 已落地（S1 门禁产物全站统一叫「对齐确认」，指那份 HTML 正文本体时说「留痕文档」；内部标识与历史档案不动，事件描述改口会让历史时间线的旧事件也显示新名），台账续在第 4.3 节表尾。</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺）、0.3.60 已落地（验收出口记下命令自报的断言计数与失败行，管道吞掉退出码不再算通过；原始输出入库、进账本、随流程删除，但不进结项证据包），0.3.61 已落地（断言识别从只认 TAP 扩到 node --test 默认输出与六家框架摘要，新增真流水用例——起子进程真跑 node --test，不再靠手抄样本）、0.3.62 已落地（S1 门禁产物改名「对齐确认」，产物种类收敛到 lib/artifact.js 一份）、0.3.63 已落地（S1 门禁产物全站统一叫「对齐确认」，指那份 HTML 正文本体时说「留痕文档」；内部标识与历史档案不动，事件描述改口会让历史时间线的旧事件也显示新名）、0.3.64 已落地（并发保护第一次在真并发下被验证：两个真子进程用栅栏文件对齐到同一瞬间抢同一个流程库，六条用例覆盖双写、等锁、认输、删与被改过、删净、双新建，三组变异证明用例真有牙齿；顺带把 docs/test-gaps.md 里早已收口的 T2 行删掉、补上 T3 指针），台账续在第 4.3 节表尾。</p>
 </div>
 
 </div>
@@ -1199,6 +1244,23 @@ B4 实测：git status / ls -la / cat / node --check / git log / node --version 
 不要做：不动内部标识 flowgate_doc / doc.submitted / doc.revised / scope_frozen_without_doc_approval / 等待器 kind 'doc' / 路由 action 'doc' / reportTitle.doc / docHtml / hasDoc / pendingDoc；不改历史档案（CHANGELOG 旧条目、verification.md、ecosystem-research.md、refactor-plan.md）；不动「半份文档」「文档与 scope 一起落盘」这类指正文或物理对象的句子。
 
 验收：grep -rn "需求文档|文档评审" lib test → 零命中；npm test → 54 套全 PASS（0 FAIL）；npm run check → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls in 51 files / 2886 references）。</script>
+
+<script type="text/plain" id="tpl-R30">修 flowgate 的 R30：并发保护从来没有在真并发下被验过。
+
+背景：保护本身写在代码里——lib/sqlite-store.js:183-219 的 saveFlow 在 BEGIN IMMEDIATE 事务里把内存 storageRevision 与库里 revision 对账，不等抛 storage-conflict；删除走 DELETE … AND revision=? 的 CAS；抢锁失败走 storage-busy 重试。但验证是假的：test/n08-persist-cache.test.mjs:123 与 test/snapshot.test.mjs:430 都在同一个进程里执行 UPDATE flows SET revision = revision + 1 假装另一个宿主写过。这只证明对账算式算得对，证不了两个进程真抢锁时的行为——而 SQLite 的写锁与 busy handler 恰恰是跨进程的。插件按工作区目录存库，同一个人开两个窗口是正常用法。
+
+要做：
+1. 新增 test/helpers/another-host.mjs：真子进程写入器，import 生产代码的 saveFlow / deleteCleanupSnapshots / readSnapshot，支持写、持锁、删、新建四种动作，结果只往 stdout 打一行 RESULT <JSON>，退出码永远 0。
+2. 新增 test/concurrency.test.mjs：用 ready / go 栅栏文件把两个子进程对齐到同一瞬间（Atomics.wait 轮询，不靠 sleep 赌时序）。
+3. 六条用例：①两个进程拿同一版本同时写 → 恰好一个成功、另一个 storage-conflict 且文案说「流程已被另一个宿主更新」、库里版本只 +1、存的是赢家内容；②另一个进程持锁 1150ms → 写盘等到就过、不报忙、耗时 ≥1000ms；③持锁 4000ms → 认输 storage-busy、耗时 1000–3000ms、库里仍是旧版本；④删除窗口内被改过 → 拒绝、文案含「确认清理后发生变化」、行与审计一个不动；⑤删除窗口内没人动 → 连坐删净；⑥两个进程同时各建一条新流程 → 都落库、版本都是 1。
+4. 删除那两条必须把 CAS 窗口用栅栏撑开：先 list 拿到身份、写 listed 文件、等放行、再删。合并成一条「一边写一边删」会没有牙齿——第一版实测即使把「连坐删审计」那行删掉也照样全绿。
+5. 三组变异验证用例真有牙齿：关掉版本对账 → 用例 1 红；删除不连坐审计 → 用例 5 红；去掉删除前的身份复查 → 用例 4 红。三组都还原，git diff 为空。
+6. 接进 scripts/run-tests.mjs 与 test/test-runner.test.mjs（54 → 55 套），package.json 加 test:concurrency。
+7. docs/test-gaps.md 删掉 T2 那一行与整节（正文早已写 T2 收口，表没同步），补一节 T3 指针；docs/verification.md 加一节记录。
+
+不要做：不改 busy_timeout=1000 与 BUSY_BUDGET=1200（实测站得住）；不引第三方并发测试库；不覆盖跨机共享库（不在支持范围）；不测「两个进程同时新建同一个 flow id」——那个场景不存在，id 是新建时生成的。
+
+验收：node scripts/node-test.mjs test/concurrency.test.mjs → 全部通过：6 项，连跑三遍全绿；npm test → 55 套全 PASS；npm run check → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes）。</script>
 
 <script>
 (function () {
