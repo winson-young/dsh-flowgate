@@ -97,6 +97,9 @@
           },
           "question": {
             "type": "string"
+          },
+          "topic": {
+            "type": "string"
           }
         }
       },
@@ -120,6 +123,9 @@
               ],
               "additionalProperties": false,
               "properties": {
+                "by": {
+                  "type": "string"
+                },
                 "custom": {
                   "type": "string"
                 },

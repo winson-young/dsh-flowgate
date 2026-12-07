@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.56
+
+- 改：S1 的未决问题不再一票否决，改成三段式——先问、问不定就退回再问、还定不下来才暂停等用户。原来 `open_questions` 非空是硬拒绝（`lib/acceptance.js` 的 `open-questions-remain`），只有「问完」一个合法出口：Agent 想交件就只能把没问清的东西塞进 `assumptions` 或改写成 `decisions`，**惩罚诚实、奖励装懂**。用户给出的规矩是「先不定要先定之后这个流程才算完成，不定就最后问题再问一次，还不定就暂停，等用户自己恢复」。
+  - 追问卡片多两个出口。「先不定」记一条 `deferred: true` 的答题记录（不带选项、不带自定义），`flowgate_ask` 返回 `waitReason: 'deferred'` 而不是空答案；同时把这道题原样存进 `flow.grill.reask`——卡片收起了，但这一项还悬着。有标推荐项且非多选时还会多一个「就按推荐定」：用户把决定权交出来了，答案照用，但 `grill.answered` 里记 `by: 'recommended'`，与用户自己点的 `by: 'user'` 分开，状态摘要与结项证据都看得到是系统帮选的。
+  - 交件时 `open_questions` 非空不再抛错，返回 `needs-revision`：流程停在 S1、门禁不开，直说「这一项不定，流程就停在这」。Agent 回去再问一次；同一项第二次说「先不定」，`lib/routes.js` 的答题分支当场 `setPaused(flow, true, { reason: 'open-question' })`，恢复按钮交给用户，恢复后 `resumeWakeText` 让 Agent 把那道题再问一遍。允许无限循环，不设次数上限。
+  - 新增第四种暂停原因 `open-question`（原有 `user` / `storage` / `ask-timeout`）：`pausedSummary`、`resumeHintOf`、`lib/client.js` 的待办行与暂停横幅各自单独念一句。四种混成「流程已暂停」，用户不知道该修磁盘、该点恢复还是该回答问题。
+  - 前置补全：宿主给出 S1 必答面 `S1_INTAKE` 六项（目标与成功标准 / 不做什么 / 怎么算做完 / 命令与文件从哪来 / 边界与失败后果 / 外部依赖与权限），`flowgate_ask` 的 `topic` 枚举就是这六项，Agent 按项组织成卡片一题一题问。`intakeCoverage` 只认带 `topic` 的答题记录，「问了很多问题」不等于「问到了该问的」。
+  - 覆盖统计的用法定在**落盘提醒**上，不是硬闸：交件时把 `asked` / `missing` 写进 `flow.doc.intake`，工作台在用户批准前把缺口念出来（「这六项是需求的地基：没问过的部分，文档里写的是 Agent 自己的推断」），用户可以选择退回补问，也可以带着缺口批准——缺口随文档留在记录里。不设硬闸的理由：会话原生提问同样问到了用户但没有 `topic` 可标，硬拦会误判；把「带标记的追问问过几条」当成「问没问」的证据，撑不起一道阻止交件的闸。`intakeView` 读的是 `flow.doc.intake` 而不是实时统计——用户批的是那一版文档，其后的追问不能反过来把旧账抹平。
+  - `flowgate_doc` / `flowgate_ask` 的工具描述同步改准（原来写着「一项都没问过就交件会被拦下」，硬拦已改成落盘提醒），`docs/principles.md` 的「已知偏离」里 `open_questions` 那条标为已落地。
+  - 测试：`test/acceptance.test.mjs` 那条断言 `blockers` 里有 `open-questions-remain`，现在它进 `deferred`，用例随语义重写；`test/host.test.mjs` 新增七个 check 覆盖「先不定 → 卡片收起 → 交件被退回 → 就按推荐定 → 用户自选 → 必答面覆盖落盘 → 二次不定暂停在 S1」整条链；`answers` 的深比较全部补 `by` 字段。
+  - 顺带修一处接口过严：`lib/routes.js` 的答题分支在接受 `selected` 之前就要求它必须是字符串数组，而「先不定」与「就按推荐定」本来就不带选项。客户端总会带一个空数组所以真机没露出来，但接口不该替调用方规定「必须显式给个空数组」——现在缺省视为空，给了就必须是字符串数组。
+- 验证：`npm test` 52 套全 PASS；`node scripts/stamp-revisions.mjs` 报 0/37；`npm run check` EXIT=0。
 ## 0.3.55
 
 - 改：同一时刻只允许一道没答的追问，新问题不许把没答的那道顶掉。0.3.54 让「等满上限」不再把 Agent 放回去猜，但还有一个洞没堵：它随时可以再调一次 `flowgate_ask`，而那一行是直接 `next.grill.pending = pending`——工作台上那张还没人答的卡片当场被换掉，`questionId` 失效，用户手上的上下文没了，而且他根本不知道发生过。换个问法重问等于替用户把没答的那道自行跳过，这不该由 Agent 决定。

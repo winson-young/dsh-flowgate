@@ -455,7 +455,7 @@ const assertWorkbenchAnswer = async (stage, { multi_select = false, selected = [
   assert.equal(res.status, 200, JSON.stringify(res.data))
   assert.equal(res.data.stage, stage)
   assert.deepEqual(await pending, {
-    answers: [{ id: card.id, question, selected, custom: '' }], waitReason: '',
+    answers: [{ id: card.id, question, selected, custom: '', by: 'user' }], waitReason: '',
   })
 }
 
@@ -1139,7 +1139,14 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     acceptance_criteria: [criterion],
   }
   const restatement = '核对 <script>c2Sentinel</script> & 保留原文'
-  const minimum = { restatement, scope }
+  // 三份追问清单现在无条件必填：最小参数也只省掉 html 与草稿，不省交代。
+  const minimum = {
+    restatement,
+    scope,
+    decisions: [{ question: '过期后是返回 401 还是静默续期？', answer: '返回 401' }],
+    assumptions: ['沿用现有门禁语义，不新引入状态。'],
+    open_questions: [],
+  }
   await call('flowgate_start', { title: 'C2 最小提交', brief: '独立的用户需求原文' }, sessionId)
   const originalScopeFile = readFileSync(scopeFile, 'utf8')
   const assertNoDocGate = async () => {
@@ -1154,7 +1161,10 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
     assert.equal(view.scope.frozen, false)
     assert.equal(readFileSync(scopeFile, 'utf8'), originalScopeFile)
   }
-  await assert.rejects(() => submit(sessionId, { ...minimum, open_questions: ['是否仍有未决事项？'] }), /是否仍有未决事项|未决问题|open_questions/)
+  // 未决问题不再当场抛错：退回要求再问一次，门禁不开、scope 不落盘。
+  const deferred = await submit(sessionId, { ...minimum, open_questions: ['是否仍有未决事项？'] })
+  assert.equal(deferred.decision, 'needs-revision')
+  assert.match(deferred.message, /是否仍有未决事项|未决问题|先不定/)
   await assertNoDocGate()
   await assert.rejects(() => submit(sessionId, {
     ...minimum,
@@ -1256,6 +1266,7 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   await releaseWorkspace(sessionId)
   await call('flowgate_start', { title: 'C3 冻结范围增量补录' }, sessionId)
   const doc = await submit('flowgate_doc', {
+    ...DEFAULT_GRILL,
     restatement: '验证增量补录保留本轮开发门禁',
     scope: {
       files_expected_to_change: [originalFile], commands: [],
@@ -1407,6 +1418,7 @@ await check('R13 Agent 补录必须点名一条由系统核对的验收标准', 
     await releaseWorkspace(sessionId)
     await call('flowgate_start', { title: 'R13 补录举证' }, sessionId)
     const doc = await submit('flowgate_doc', {
+      ...DEFAULT_GRILL,
       restatement: '验证 Agent 补录必须点名由系统核对的验收标准',
       scope: {
         files_expected_to_change: ['src/auth/session.ts'],

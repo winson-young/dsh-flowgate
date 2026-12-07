@@ -294,7 +294,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | ~~解除只对用户可见，Agent 读到的是 `active: true`~~ | 已落地：`active` 改为投影 `isLive(flow)`（[lib/index.js](../lib/index.js#L941)），流程结束后 Agent 读到的就是 `active: false` | 已落地（0.3.20） |
 | ~~复述没有结构化，无法从「不做什么」派生范围~~ | 已落地：`RESTATEMENT_SECTIONS = ['doing', 'not_doing', 'done_when']`，后两节必填（[lib/requirements.js](../lib/requirements.js#L50)、[lib/index.js](../lib/index.js#L2499)） | 已落地（0.3.29） |
 | 文件 / 命令清单仍由用户手填且为必填 | [lib/index.js](../lib/index.js#L2416) | 未落地 |
-| `open_questions` 非空仍被硬拒绝，未决事项不能作为正常状态提交 | [lib/index.js](../lib/index.js#L2518)、[lib/acceptance.js](../lib/acceptance.js#L292) | 未落地 |
+| ~~`open_questions` 非空仍被硬拒绝，未决事项不能作为正常状态提交~~ | 已落地：非空不再抛错而是退回 `needs-revision`（流程停 S1、门禁不开），用户第二次说「先不定」则以 `pauseReason: 'open-question'` 暂停等用户恢复；必答面六项覆盖写进 `flow.doc.intake`，工作台在批准前念出缺口（[lib/acceptance.js](../lib/acceptance.js)、[lib/index.js](../lib/index.js)、[lib/routes.js](../lib/routes.js)） | 已落地（0.3.56，判据 4） |
 | S1 门禁 kind 仍是 `doc`，不是 `align` | [lib/decisions.js](../lib/decisions.js#L302) | 未落地 |
 | scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮 | [自动放行的边界](./auto-approval-boundary.md) | 未落地（已拍板推迟，方案见链接） |
 | 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1259)（`autoPassChecks` 只陈述已有事实，不新增采集） | 部分 |

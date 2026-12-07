@@ -71,7 +71,8 @@ test('选项推荐位和多选开关通过正式工具注册', async t => {
   assert.equal(pending.multiSelect, false)
   assert.equal(pending.options[2].is_recommended, true)
   assert.equal((await answer(['A'])).status, 200)
-  assert.deepEqual(await result, { answers: [{ id: pending.id, question, selected: ['A'], custom: '' }], waitReason: '' })
+  // by 记的是「这条答案是用户自己定的」还是「按推荐定的」：结项时用户有权分清哪几条是系统替他选的。
+  assert.deepEqual(await result, { answers: [{ id: pending.id, question, selected: ['A'], custom: '', by: 'user' }], waitReason: '' })
 })
 
 for (const stage of ['S2', 'S3', 'S4']) {
@@ -80,7 +81,7 @@ for (const stage of ['S2', 'S3', 'S4']) {
     const { pending, answer, result } = await open()
     assert.equal(pending.stage, stage)
     assert.equal((await answer([], '自定义方案')).status, 200)
-    assert.deepEqual((await result).answers, [{ id: pending.id, question, selected: [], custom: '自定义方案' }])
+    assert.deepEqual((await result).answers, [{ id: pending.id, question, selected: [], custom: '自定义方案', by: 'user' }])
   })
 }
 

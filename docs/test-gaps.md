@@ -48,8 +48,9 @@
 内存里流程当场停下且文案直说撑不过重启；`storage-busy` 由
 `test/n08-persist-cache.test.mjs` 的「锁一直被占」钉住（耗时在 1000–2000ms 之间、
 `diskFinished` 仍为 false）。结项证据在 0.3.49 起随流程状态入库，
-「结项成功、证据写失败」这个窗口不再存在，所以 `storage-conflict` 连同它的
-expected 比对一并删除——`STORAGE_CODES` 现在只剩 `storage-busy`。
+「结项成功、证据写失败」这个窗口不再存在。`storage-conflict` 在 0.3.49 被误删过
+一次（连同 expected 比对），0.3.53 按「比库里的版本号」重新立了起来——
+由 `test/snapshot.test.mjs` 与 `test/n08-persist-cache.test.mjs` 各钉一条。
 
 `verifyTerminalEvidence` 的六条拒绝分支也已经在 0.3.49 钉住：
 `test/snapshot.test.mjs` 的「结项证据跟着流程行走」把库里那份逐项篡改，

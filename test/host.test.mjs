@@ -516,7 +516,7 @@ check('AC-5 点选推荐选项即完成回答', () => assert.equal(answered.stat
 const askResult = await askPending
 check('AC-5 追问返回题号、问题与选项标签数组', () => {
   assert.deepEqual(askResult.answers, [{
-    id: questionId, question: '过期判定以什么为准？', selected: ['最后活动时间 30 分钟'], custom: '',
+    id: questionId, question: '过期判定以什么为准？', selected: ['最后活动时间 30 分钟'], custom: '', by: 'user',
   }])
   assert.equal(askResult.waitReason, '')
 })
@@ -539,7 +539,7 @@ const customResult = await askPending2
 check('自定义回答返回空选项数组与文本', () => {
   assert.deepEqual(customResult.answers, [{
     id: questionId2, question: '401 响应体要不要带重新认证链接？',
-    selected: [], custom: '带 reauthenticate_url 且附 expires_at',
+    selected: [], custom: '带 reauthenticate_url 且附 expires_at', by: 'user',
   }])
   assert.equal(customResult.waitReason, '')
 })
@@ -604,7 +604,7 @@ check('自定义回答返回空选项数组与文本', () => {
   const outcome = await askG08
   check('G08 等待器按题号唤醒：工具拿到的是这一问的答案', () => {
     assert.deepEqual(outcome.answers, [{
-      id: currentQuestionId, question: '过期之后还允许续期吗？', selected: ['不允许'], custom: '',
+      id: currentQuestionId, question: '过期之后还允许续期吗？', selected: ['不允许'], custom: '', by: 'user',
     }])
     assert.equal(outcome.waitReason, '')
   })
@@ -876,8 +876,11 @@ check('命令授权开关已退场，S1 也开不了', () => {
   const stillOpen = await askDoc({ open_questions: ['两处数据冲突时以哪份为准'] })
   const halfDecision = await askDoc({ decisions: [{ question: '只问了问题没有结论' }] })
   const nothingClarified = await askDoc({ decisions: [], assumptions: [] })
-  check('未问清的三种形态都在提交前被拒', () => {
-    assert.match(String(stillOpen?.message ?? stillOpen), /还有 1 个未决问题没有问清/)
+  check('未问清的三种形态都在提交前被拦：先不定的退回重问，硬缺口当场拒绝', () => {
+    // 「先不定」不是错误，是「还没定」：退回让 Agent 再问一次，门禁不开，但不抛错。
+    // 抛错的话 Agent 只有一个合法出口——把没问清的改写成决策，正好奖励装懂。
+    assert.equal(stillOpen?.decision, 'needs-revision', JSON.stringify(stillOpen))
+    assert.match(String(stillOpen?.message ?? stillOpen), /还有 1 项用户先不定/)
     assert.match(String(stillOpen?.message ?? stillOpen), /两处数据冲突时以哪份为准/)
     assert.match(String(halfDecision?.message ?? halfDecision), /缺 question 或 answer/)
     assert.match(String(nothingClarified?.message ?? nothingClarified), /没有澄清任何东西/)
@@ -949,7 +952,8 @@ check('命令授权开关已退场，S1 也开不了', () => {
       assert.match(wake, /追问到共识再动手/)
       assert.match(wake, /一次只问一个关键决策/)
       assert.match(ask, /追问要问到共识/)
-      assert.match(ask, /open_questions 非空时提交会被拒绝/)
+      assert.match(ask, /六项每一项都要问到用户/)
+      assert.match(cx.tools.get('flowgate_doc').description, /open_questions 非空时这次交件会被退回/)
       assert.match(started.message, /一次只解决一个分歧/)
       assert.match(started.message, /答完接着问下一个/)
       // 清单里的命令能不能跑，S1 就该验一次：这条要求写在 doc 工具描述里，Agent 才读得到。
@@ -975,6 +979,115 @@ check('命令授权开关已退场，S1 也开不了', () => {
   } finally {
     rmSync(root, { recursive: true, force: true })
     // 把插件的当前 service 切回主 host：后面所有用例都还挂在它上面。
+    host.activate()
+  }
+}
+// 甲组 ②：用户说「先不定」不是错误，是「还没定」——退回再问一次，同一项两次不定就停下来等人。
+{
+  const root = mkdtempSync(join(tmpdir(), 'flowgate-defer-'))
+  const ws = join(root, 'ws')
+  mkdirSync(ws, { recursive: true })
+  const sid = 'sess-defer'
+  const cx = makeHost(ws, sid)
+  const action = (name, payload) => cx.request('/api/flowgate/action', { sessionId: sid, action: name, payload })
+  const state = async () => (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+  const scope = {
+    commands: [], files_expected_to_change: ['src/auth/session.ts'],
+    capabilities: ['先不定'], out_of_scope_explicitly: [],
+    acceptance_criteria: [{ id: 'AC-1', when: '用户先不定', then: '交件被退回', verification: { method: 'manual', procedure: '提交含未定项的需求文档并检查返回' } }],
+  }
+  // 交件要直调：走 cx.tool 会挂到门禁上等签收，而这一段的重点是「交上去了但被退回」。
+  const submitDoc = (args) => cx.tools.get('flowgate_doc').execute(args, {
+    name: 'flowgate_doc', arguments: args, agent: { session: { header: { id: sid, cwd: ws } } }, signal: undefined,
+  })
+  const QUESTION = '旧令牌要不要保留 5 分钟？'
+  const askQuestion = (question, topic) => cx.tool('flowgate_ask', {
+    question, topic,
+    options: [
+      { label: '保留 5 分钟', tradeoff: '滚动发布期间不中断', is_recommended: true },
+      { label: '立刻失效', tradeoff: '最安全，但不兼容滚动发布' },
+    ],
+  })
+  try {
+    await cx.tool('flowgate_start', { title: '先不定', preset: 'fast' })
+    const firstAsk = askQuestion(QUESTION, 'boundary')
+    await tick()
+    const beforeCard = await state()
+    const firstCard = beforeCard.grill.pending
+    assert.ok(firstCard, '卡片没有挂出来：' + JSON.stringify(beforeCard.grill))
+    const deferred = await action('answer', { questionId: firstCard.id, deferred: true })
+    assert.equal(deferred.status, 200, JSON.stringify(deferred.body))
+    const firstOutcome = await firstAsk
+    check('用户说「先不定」：卡片收起，工具拿到的是 deferred 而不是空答案', () => {
+      assert.equal(deferred.status, 200, JSON.stringify(deferred.body))
+      assert.deepEqual(firstOutcome.answers, [])
+      assert.equal(firstOutcome.waitReason, 'deferred')
+    })
+    const afterDefer = await state()
+    check('「先不定」记进流程状态：这一项还悬着，卡片不会再挂出来', () => {
+      assert.equal(afterDefer.grill.pending, null)
+      assert.equal(afterDefer.grill.reask?.question, QUESTION)
+    })
+    const blocked = await submitDoc({
+      html: '<html><body><h1>需求</h1></body></html>',
+      restatement: '旧令牌的保留时长交给用户定',
+      scope,
+      decisions: [{ question: '改哪个模块？', answer: '会话中间件' }],
+      assumptions: [],
+      open_questions: [QUESTION],
+    })
+    check('还有一项「先不定」没定下来：交件被退回要求再问一次，门禁不开', () => {
+      assert.equal(blocked.decision, 'needs-revision', JSON.stringify(blocked))
+      assert.match(blocked.message, /先不定/)
+      assert.match(blocked.message, /旧令牌要不要保留 5 分钟/)
+    })
+    const secondAsk = askQuestion(QUESTION, 'boundary')
+    await tick()
+    const secondCard = (await state()).grill.pending
+    const chosen = await action('answer', { questionId: secondCard.id, recommended: true })
+    const secondOutcome = await secondAsk
+    check('用户点「就按推荐定」：答案照用，但要标记成系统帮选的那一条', () => {
+      assert.equal(chosen.status, 200, JSON.stringify(chosen.body))
+      assert.equal(secondOutcome.answers[0].by, 'recommended')
+      assert.deepEqual(secondOutcome.answers[0].selected, ['保留 5 分钟'])
+    })
+    const doneAsk = askQuestion('回滚时要不要同时撤掉已发的令牌？', 'external')
+    await tick()
+    const doneCard = (await state()).grill.pending
+    await action('answer', { questionId: doneCard.id, selected: ['立刻失效'] })
+    const doneOutcome = await doneAsk
+    check('用户自己点的选项标记为 user，与「按推荐定」分得开', () => {
+      assert.equal(doneOutcome.answers[0].by, 'user')
+    })
+    const submitted = await submitDoc({
+      html: '<html><body><h1>需求</h1></body></html>',
+      restatement: '旧令牌的保留时长由用户定了，回滚时一并撤掉已发的令牌',
+      scope,
+      decisions: [{ question: '旧令牌要不要保留 5 分钟？', answer: '保留 5 分钟' }],
+      assumptions: [],
+      open_questions: [],
+    })
+    const accepted = await state()
+    check('必答面覆盖随文档一起落盘：批准前看得见哪几项根本没问过', () => {
+      assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
+      assert.deepEqual(accepted.doc.intake.asked.sort(), ['boundary', 'external'])
+      assert.ok(accepted.doc.intake.missing.length >= 3, JSON.stringify(accepted.doc.intake))
+      assert.ok(accepted.doc.intake.labels.length === accepted.doc.intake.missing.length)
+    })
+    // 同一项第二次说「先不定」：不再退回，直接停下来等人——项目要么定，要么永远卡在这。
+    const againAsk = askQuestion(QUESTION, 'boundary')
+    await tick()
+    const againCard = (await state()).grill.pending
+    await action('answer', { questionId: againCard.id, deferred: true })
+    const againOutcome = await againAsk
+    const paused = await state()
+    check('同一项两次「先不定」：流程暂停在 S1，等用户自己点恢复', () => {
+      assert.equal(againOutcome.waitReason, 'deferred')
+      assert.equal(paused.pause?.pauseReason, 'open-question', JSON.stringify(paused.pause))
+      assert.equal(paused.grill.reask?.question, QUESTION)
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
     host.activate()
   }
 }
@@ -6872,7 +6985,7 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     const secondOutcome = await keepAlive(again)
     check('G08 重问的那次调用拿到的是自己那一问的答案', () => {
       assert.deepEqual(secondOutcome.answers, [{
-        id: secondId, question: '第一问：过期后要不要续期？', selected: ['不续期'], custom: '',
+        id: secondId, question: '第一问：过期后要不要续期？', selected: ['不续期'], custom: '', by: 'user',
       }])
       assert.equal(secondOutcome.waitReason, '')
     })

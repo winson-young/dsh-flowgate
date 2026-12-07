@@ -8,6 +8,37 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## S1 的「先不定」：三段式，而不是一票否决（2026-12-07）
+
+问题不是「未决问题该不该拦」，而是**原来只有一条合法出路**。`open_questions` 非空就硬拒绝交件（`lib/acceptance.js` 的 `open-questions-remain`），Agent 想往下走只能把没问清的东西塞进 `assumptions`、或者改写成一条 `decisions`。规则看起来在守质量，实际在教 Agent 撒谎：诚实写下「这个还没定」的反而被拦，装作已经问清的顺利通过。
+
+### 三段，每一段对应一种处境
+
+**还能问的时候先问。** 宿主给出 `S1_INTAKE` 六项必答面，`flowgate_ask` 的 `topic` 枚举就是这六项，Agent 按项组织成卡片一题一题问。这时用户答了就往下走，「先不定」才进入下一段。
+
+**说了「先不定」就退回再问一次。** 卡片上「先不定」记一条 `deferred: true` 的答题记录（`selected` 为空、`custom` 为空），`flowgate_ask` 返回 `waitReason: 'deferred'`；这道题原样存进 `flow.grill.reask`——卡片收起了，但这一项还悬着，问的是哪一项、选项是什么都在。交件时 `open_questions` 非空不再抛错，返回 `needs-revision`：流程停 S1、门禁不开，直说「这一项不定，流程就停在这」。
+
+**还定不下来就停下来等人。** 同一项第二次说「先不定」，`lib/routes.js` 的答题分支当场 `setPaused(flow, true, { reason: 'open-question' })`；恢复仍然只有用户能点，恢复后 `resumeWakeText` 让 Agent 把那道题再问一遍。不设次数上限——这件事只有用户能定，问他几次都合理，用户拍板的就是「允许循环」。
+
+### 「看着办」是回答，但要留下是谁决定的
+
+有标推荐项且不是多选的题多一个「就按推荐定」。用户点它，答案照用（取 `is_recommended` 那项），但 `grill.answered` 里记 `by: 'recommended'`，与用户自己点或打字的 `by: 'user'` 分开。结项证据里的验收账本会带上这个标记，评审和一键导出都看得到哪些决定是人做的、哪些是系统按推荐代选的——「这是系统帮选的」不留在账上，事后就分不清。
+
+### 必答面的覆盖是提醒，不是闸
+
+`intakeCoverage` 只认带 `topic` 的答题记录。「问了很多问题」不等于「问到了该问的」，所以按项统计而不是按条计数。交件时把 `asked` / `missing` 写进 `flow.doc.intake` 随文档落盘，工作台在用户批准前念出缺口（「没问过的部分，文档里写的是 Agent 自己的推断」），用户可以选择退回补问，也可以带着缺口批准——缺口随文档留在记录里，事后查得到。
+
+没有把它做成第二道硬闸，是刻意的：会话原生提问同样问到了用户，但没有 `topic` 可标，硬拦会把真的问过的判成没问。把「带标记的追问问过几条」当成「问没问」的证据，撑不起一道阻止交件的闸——误判的代价是逼 Agent 在 `topic` 上凑数，比缺口本身更坏。`intakeView` 读的是落盘的 `flow.doc.intake` 而不是实时统计：用户批的是那一版文档，其后的追问不能反过来把旧账抹平。
+
+### 用例与实测
+
+`test/host.test.mjs` 新增一整块用例，把三段式串起来跑：① 用户点「先不定」，卡片收起，`flowgate_ask` 拿到的是 `waitReason: 'deferred'` 而不是空答案；② 这一项进 `grill.reask`、`grill.pending` 为空；③ 此时交件被退回 `needs-revision`，门禁不开，message 里带着问题原文；④ Agent 重问后用户点「就按推荐定」，`answers[0].by === 'recommended'` 且 `selected` 正是推荐项；⑤ 用户自己点的记 `by: 'user'`；⑥ 交件成功后 `doc.intake.asked` 与 `missing` 都落了盘、`labels` 与 `missing` 等长；⑦ 同一项再点一次「先不定」，流程暂停在 S1（`pauseReason === 'open-question'`）且 `reask` 还在。
+
+`test/acceptance.test.mjs` 那条断言 `blockers` 含 `open-questions-remain` 的用例随语义重写：现在断言 `blockers` 为空、`deferred` 里有它、文案匹配「这一项不定，流程就停在这」。`test/integration.test.mjs` 里原来 `assert.rejects` 未决问题的两处改为断言 `needs-revision`，直调 `flowgate_doc` 的夹具补上三份清单。
+
+### 剩下什么
+
+「先不定」只在 S1 有出口，其他阶段没有对应概念——那是有意的：S2–S4 的决定是「这份产物行不行」，没有「先不定」这种中间态。另外 `reask` 只保留**最后一项**：用户连着几项都说「先不定」，`grill.reask` 会被后一项覆盖，前面的项靠 `open_questions` 留在文档里，靠 `grill.answered` 的 `deferred` 记录留在账上——恢复后 Agent 该问哪一项，取决于它自己读 `open_questions`，而不是这段记忆。
 ## 追问等待超时后暂停流程，以及「没答的题不许被顶掉」（2026-12-07）
 
 追问本来就有等待上限（`gateWaitMinutes`，默认 10 分钟）。上限到了之后原来的行为是「返回 `waitReason: 'timeout'`，把 Agent 放回去」——卡片留在 `grill.pending` 里，用户回来点选仍然算数。卡片那半是对的，放 Agent 回去那半不对。

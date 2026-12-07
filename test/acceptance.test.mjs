@@ -511,20 +511,24 @@ test('视觉验收没写测量方式时给出缺口，写了就不再提示', ()
   assert.deepEqual(scopeReadiness(measured, [], []).risks, [])
 })
 
-test('追问体检：未决问题没问完、决策缺半边、什么都没澄清都直接拒绝提交', () => {
+test('追问体检：先不定的项退回要求再问，决策缺半边与什么都没澄清当场拒绝', () => {
   const agreed = grillReadiness(
     [{ question: '追问纪律落在哪一层？', answer: '工具参数加提交校验，不只写在提示词里' }],
     ['不新增依赖'],
     [],
   )
   assert.deepEqual(agreed.blockers, [])
+  assert.deepEqual(agreed.deferred, [])
   assert.equal(agreed.decisions[0].question, '追问纪律落在哪一层？')
   assert.deepEqual(agreed.assumptions, ['不新增依赖'])
 
+  // 用户说「先不定」的项不是硬阻塞：退回让 Agent 再问一次，而不是当场抛错。
+  // 硬阻塞的话 Agent 只有一个合法出口——把没问清的改写成决策，等于奖励装懂。
   const pending = grillReadiness([{ question: '问什么', answer: '定什么' }], [], ['失败后要不要自动重试'])
-  assert.deepEqual(pending.blockers.map((item) => item.code), ['open-questions-remain'])
-  assert.match(pending.blockers[0].message, /失败后要不要自动重试/)
-  assert.match(pending.blockers[0].message, /需求文档不是记录待定的地方/)
+  assert.deepEqual(pending.blockers, [])
+  assert.deepEqual(pending.deferred.map((item) => item.code), ['open-questions-remain'])
+  assert.match(pending.deferred[0].message, /失败后要不要自动重试/)
+  assert.match(pending.deferred[0].message, /这一项不定，流程就停在这/)
 
   const half = grillReadiness([{ question: '只问了问题' }, { answer: '只写了结论' }], [], [])
   assert.deepEqual(half.blockers.map((item) => item.code), ['incomplete-decision'])
@@ -534,7 +538,7 @@ test('追问体检：未决问题没问完、决策缺半边、什么都没澄�
   // 只写假设、一条决策都没有也算澄清过：确实无需追问时允许这么提交。
   assert.deepEqual(grillReadiness([], ['沿用现有门禁语义'], []).blockers, [])
   // 未决清单必须真正为空，空白条目也不视为已解决。
-  assert.deepEqual(grillReadiness([{ question: '问', answer: '答' }], [], ['  ']).blockers.map((item) => item.code), ['open-questions-remain'])
+  assert.deepEqual(grillReadiness([{ question: '问', answer: '答' }], [], ['  ']).deferred.map((item) => item.code), ['open-questions-remain'])
   assert.deepEqual(grillReadiness([], [], [], { requireClarification: false }).blockers, [])
 })
 
