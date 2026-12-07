@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyBestEffort } from '../lib/write.js'
+import { EVENT } from '../lib/events.js'
 import { hubFlows } from '../lib/hub.js'
 import { Worker } from 'node:worker_threads'
 import { storeRoot } from '../lib/store.js'
@@ -201,6 +202,40 @@ await check('写盘恢复后：列表立刻跟上真实磁盘，不留旧缓存'
   assert.equal(flow.persistError, null, '恢复后不该残留 persistError：' + JSON.stringify(flow.persistError))
   assert.equal(diskFinished(flow), true)
   assert.equal(hubFinished(fakeService(), cwd, flow.id), true, '成功写盘之后列表必须立刻反映新状态')
+})
+
+// 上面几条用的都是 persist(flow) 这个不传 mutate 的写法——它失败时本来就没东西可改，
+// 测不到「尽力写盘」真正的风险：mutate 拿到的是克隆，改它不该影响内存里的那份。
+// 真实调用点（冷恢复补记门禁、门禁被拒的账、子代理结果）都传了回调，所以这一层要单独钉。
+await check('带改动的尽力写盘失败：克隆里的改动不能渗进内存，也不留下那条事件', async () => {
+  const cwd = freshCwd('mutate')
+  const flow = makeFlow(cwd, 'flow-mutate')
+  persist(flow)
+  const before = {
+    finished: flow.finished, title: flow.title,
+    s4: flow.stages.S4.status, events: flow.events.length,
+  }
+
+  const restore = breakWrites(cwd)
+  try {
+    applyBestEffort(flow, (next, emit) => {
+      next.finished = true
+      next.title = '不该留下的标题'
+      next.stages.S4.status = 'passed'
+      emit({ event: EVENT.flow_finished, detail: { by: 'n08' } })
+    }, 'N08：验证尽力写盘失败时内存不被半截改动污染')
+
+    assert.ok(flow.persistError, '写盘失败必须登记：' + JSON.stringify(flow.persistError))
+    assert.equal(flow.finished, before.finished, '写盘失败时 finished 不能留在内存里')
+    assert.equal(flow.title, before.title, 'mutate 改过的标题不能渗进内存')
+    assert.equal(flow.stages.S4.status, before.s4, 'mutate 改过的阶段状态不能渗进内存')
+    assert.equal(flow.events.length, before.events, '失败那次 emit 的事件不该留下')
+    assert.equal(diskFinished(flow), false, '盘上也必须还是旧状态')
+  } finally {
+    restore()
+  }
+  persist(flow)
+  assert.equal(flow.persistError, null, '恢复后不该残留 persistError：' + JSON.stringify(flow.persistError))
 })
 
 // ---------------------------------------------------------------------------

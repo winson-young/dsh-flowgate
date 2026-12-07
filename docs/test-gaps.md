@@ -59,8 +59,14 @@ expected 比对一并删除——`STORAGE_CODES` 现在只剩 `storage-busy`。
 同一条用例还钉住了「证据随流程行一起删、审计不动」，以及
 `flowgate_evidence` 读回时的核验（`test/host.test.mjs`）。
 
-**缺什么。** [lib/write.js](../lib/write.js#L99) 的 `applyBestEffort` 仍然没有被注入过失败：
-它该做的恰恰是「写不进去也不抛」，而这条承诺没有测试。历史复盘见[验证记录](verification.md)的写盘失败一节。
+**最后补上的一条。** [lib/write.js](../lib/write.js#L99) 的 `applyBestEffort` 在 0.3.52 补上了注入失败：
+`test/n08-persist-cache.test.mjs` 的「带改动的尽力写盘失败：克隆里的改动不能渗进内存，也不留下那条事件」
+用触发器让写盘失败，断言 `persistError` 登记了、`finished` / `title` / `stages.S4.status` 全都没变、
+失败那次 `emit` 的事件没留下、盘上仍是旧状态，恢复后 `persistError` 清空。
+原来几条只测了不传 `mutate` 的写法——那种情况本来就没东西可改，测不到真正的风险：
+回调拿到的是克隆，改它不该渗进内存。
+
+T2 至此收口。历史复盘见[验证记录](verification.md)的写盘失败一节。
 
 ## T4 Agent 交件与用户点按钮同时发生
 

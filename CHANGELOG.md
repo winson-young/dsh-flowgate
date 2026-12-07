@@ -2,6 +2,14 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.52
+
+- 测：`applyBestEffort` 补上注入失败的用例，T2（流程状态写盘与结项证据归档的失败路径）至此收口。它是这条缺口最后剩下的部分：该函数承诺「写不进去也不抛」，而这条承诺一直没有测试。
+  - 新增 `test/n08-persist-cache.test.mjs` 的「带改动的尽力写盘失败：克隆里的改动不能渗进内存，也不留下那条事件」：用触发器让写盘失败，断言 `persistError` 已登记、`finished` / `title` / `stages.S4.status` 一个都没变、失败那次 `emit` 的事件没留下、盘上仍是旧状态，恢复后 `persistError` 清空。
+  - 为什么原来没测到：此前几条都走 `persist(flow)` 这个不传 `mutate` 的写法——那种情况本来就没东西可改。真实调用点（冷恢复补记门禁、门禁被拒的账、子代理结果、S1 交件被拦的记账）都传了回调，而回调拿到的是 `structuredClone` 出来的副本，改它不该渗进内存。
+  - 文档：`docs/test-gaps.md` 的 T2 节把「缺什么」改为「最后补上的一条」并标明收口；`docs/verification.md` 的 T2 节同步。
+- 验证：`npm test` 52 套全 PASS；`npm run check` EXIT=0。
+
 ## 0.3.51
 
 - 改：S1 交件被拦的原因不再只回给调用方，而是写进流程状态，工作台照着念。原来四种拦截里只有 scope 软缺口留痕（`scopeCycle.riskLast` 与 `strikes`，还带按次数退回），复述缺节只回 `needs-revision`、追问没问完与验收方案硬缺口直接抛错——三处都不写状态，用户在工作台看到的永远是「等待 Agent 提交需求文档」，与「Agent 还没干活」分不开。
