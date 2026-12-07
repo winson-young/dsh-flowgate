@@ -2448,7 +2448,7 @@ rmSync(cwd, { recursive: true, force: true })
   check('交件立即返回 submitted，不再挂起等用户点按钮', () => {
     assert.equal(submitted.decision, 'submitted')
     assert.equal(submitted.frozen, false)
-    assert.equal(submitted.submitted.kind, 'doc')
+    assert.equal(submitted.submitted.kind, 'align')
     assert.ok(submitted.submitted.id, '交件回执必须带产物 id')
     assert.ok(submitted.gateId, '交件必须带上这次开的门禁 id')
     assert.match(submitted.message, /已经提交并保存/)
@@ -2586,7 +2586,7 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(interrupted.frozen, false)
     assert.match(interrupted.message, /已经提交并保存/)
     assert.match(interrupted.message, /不要再调用 flowgate_doc/)
-    assert.equal(interrupted.submitted.kind, 'doc')
+    assert.equal(interrupted.submitted.kind, 'align')
   })
   const after = await cx.request('/api/flowgate/state?sessionId=sess-resume')
   check('中断后仍停在 S1 待批准，并标记确认入口曾中断', () => {
@@ -2641,6 +2641,8 @@ rmSync(cwd, { recursive: true, force: true })
   check('G40-6/7 冷恢复保留原门禁，状态和界面均能识别宿主重启', () => {
     const request = restored.body.doc.request
     assert.equal(restored.body.doc.recovered.gateId, request.id)
+    // waiting.kind 是等待器通道名（doc / gate / answer），不是产物 kind：0.3.62 只把 S1 的
+    // 产物 kind 改成 'align'，等待器这一侧不受影响。
     assert.deepEqual(coldStatus.waiting, { gateId: request.id, kind: 'doc', since: request.at })
     assert.match(coldStatus.summary, /宿主重启过/)
     const recovered = readEvents(cwd).events.filter((event) => event.type === 'flow.gate.recovered')
@@ -2888,7 +2890,7 @@ rmSync(cwd, { recursive: true, force: true })
   check('AC-7 文档批准回执包含门禁编号、交件和 scopeRisks', () => {
     // scopeRisks 是刻意扩展的契约：Agent 要能看到「用户带着哪些缺口批准了 scope」。
     assert.deepEqual(Object.keys(docSkipped).sort(), ['decision', 'frozen', 'gateId', 'message', 'next', 'preset', 'scopeRisks', 'stage', 'submitted'])
-    assert.equal(docSkipped.submitted.kind, 'doc')
+    assert.equal(docSkipped.submitted.kind, 'align')
     assert.equal(docSkipped.next, 'S2')
     // 没有缺口时是空数组，调用方不需要额外分支。
     assert.deepEqual(docSkipped.scopeRisks, [])
@@ -4053,6 +4055,7 @@ for (const [kind, reason, expected] of [
     const started = await first.tool('flowgate_start', { title: '冷恢复写失败', preset: 'fast' })
     const raw = storedSnapshot(ws, started.flowId)
     // 手工造「门禁正悬着、宿主却退出了」的那一刻：正常路径要交件再等按钮，绕远才能停进这个窗口。
+    // 这里的 kind 同样是等待器通道名（仍是 doc），与产物 kind 'align' 是两回事。
     raw.stages.S1.gateRequested = { id: 'gate-cold', at: new Date().toISOString(), kind: 'doc', endedAt: null, endKind: null }
     replaceStoredBody(ws, started.flowId, raw)
     // 只让写连接建目录失败：读连接走的是 statSync，于是读得动、写不进——正是要区分的那个组合。

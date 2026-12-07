@@ -322,7 +322,7 @@ await check('阶段提示：dock 给出本阶段的流转按钮，四个阶段�
   const labels = (tree) => buttons(nodeByClass(tree, 'fg-hint-actions') || tree).map((node) => flat(node))
   const cases = [
     // R9：S1 只留批准与修改——「跳过评审，直接开发」与批准后果完全相同，删掉。
-    ['S1', { doc: { html: '<p>需求</p>', pending: true } }, ['需求文档', '批准并冻结 scope', '修改需求', '放弃这次流程']],
+    ['S1', { doc: { html: '<p>需求</p>', pending: true } }, ['对齐确认', '批准并冻结 scope', '修改需求', '放弃这次流程']],
     // S2 不再给「跳过门禁，直接评审」：服务端对 S2 不做门禁校验，两个按钮只有阶段标记不同。
     ['S2', {}, ['完成开发', '查看 scope 问题', '放弃这次流程']],
     ['S3', {}, ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '放弃这次流程']],
@@ -538,7 +538,7 @@ await check('快捷文档：弹窗先展示复述和清单，留痕按需加载�
   } }); state.posted = []
   const renderer = await render(stageHint, {})
   assert.equal(quickDialog(renderer), null, '报告完成后不自动弹窗')
-  await click(buttonByText(renderer.toJSON(), '需求文档'))
+  await click(buttonByText(renderer.toJSON(), '对齐确认'))
   const dialog = quickDialog(renderer)
   assert.equal(dialog.props['aria-modal'], 'true')
   // 弹窗先给功能清单：文件与命令收在技术细节里，要展开才看得见。
@@ -556,7 +556,7 @@ await check('快捷文档：弹窗先展示复述和清单，留痕按需加载�
   assert.equal(quickDialog(renderer), null)
   assert.equal(state.posted.length, 0)
   state.view = baseView('S1')
-  assert.equal(buttons((await render(stageHint, {})).toJSON()).some((node) => flat(node) === '需求文档'), false)
+  assert.equal(buttons((await render(stageHint, {})).toJSON()).some((node) => flat(node) === '对齐确认'), false)
 })
 
 await check('快捷评审：阻塞与建议分别列出，报告存在时才显示入口', async () => {
@@ -612,7 +612,7 @@ await check('报告弹窗：进入顶层并在 Esc 和关闭按钮后归还触�
     await settle()
     const open = async () => {
       await act(async () => {
-        buttonByText(renderer.toJSON(), '需求文档').props.onClick({ currentTarget: trigger })
+        buttonByText(renderer.toJSON(), '对齐确认').props.onClick({ currentTarget: trigger })
       })
       assert.ok(quickDialog(renderer))
     }
@@ -1296,7 +1296,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
 }
 
 // ---------------------------------------------------------------------------
-// 4. S1：需求文档门禁
+// 4. S1：对齐确认门禁
 // ---------------------------------------------------------------------------
 
 {
@@ -1358,7 +1358,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   await check('门禁面板只给批准 / 修改两个按钮', () => {
     assert.ok(buttonByText(tree, '批准并冻结 scope'))
     assert.ok(buttonByText(tree, '修改需求'))
-    // R9：文档评审没有跳过通道——skip 与 approve 后果完全相同，只少了「这个范围被人看过」。
+    // R9：对齐确认没有跳过通道——skip 与 approve 后果完全相同，只少了「这个范围被人看过」。
     assert.equal(hasButton(tree, '跳过评审，直接开发'), false)
   })
 
@@ -3214,7 +3214,7 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
     assert.equal(state.posted.length, 0, '一按就退回等于把已批准的 scope 一键清空')
     const text = flat(renderer.toJSON())
     assert.ok(text.includes('确认退回需求分析'), '要点第二次才真的退回：' + text)
-    assert.ok(text.includes('清空已批准的 scope 和需求文档'), '确认文案必须念出后果：' + text)
+    assert.ok(text.includes('清空已批准的 scope 和对齐确认'), '确认文案必须念出后果：' + text)
   })
   await click(buttonByText(renderer.toJSON(), '确认退回需求分析'))
   await check('D4 确认后发出 gate/back 且 to=S1', () => {

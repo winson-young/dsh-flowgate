@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.62
+
+- 改：**S1 的门禁产物叫对了名字，产物种类只剩一张表说了算**（判据 ① / ②）。这一屏的主体自 0.3.58 起已经是功能清单，门禁产物却还叫 `doc`、标签还写「需求文档」；更麻烦的是产物种类有两份独立枚举（`lib/decisions.js` 的 `gateSubmissionOf` 与 `lib/snapshot.js` 的 `ARTIFACT_KIND_BY_STAGE`），没有测试钉住「必须同源」——R17 修的「退回按钮按 kind 说错话」正是按这张表分派的，漂一处界面就会把 S1 的产物当成测试报告。两份枚举各写各的，迟早分叉。
+  - 新增 `lib/artifact.js`：阶段→产物种类 / 标签的唯一来源（`ARTIFACT_KIND_BY_STAGE` / `ARTIFACT_LABEL_BY_STAGE` / `artifactKindOfStage` / `artifactLabelOfStage`），S1 从 `doc` 改为 `align`、标签「对齐确认」。
+  - `lib/decisions.js` 的 `gateSubmissionOf` 改从该表取 `kind` 与 `label` 并导出；S1 的 `detail` 从「包含 N 条验收标准」改为复述摘要（复述首句 +「（N 件功能 / M 条验收标准）」）。
+  - `lib/index.js` 的 `flowgate_doc` 交件改为展开 `gateSubmissionOf(flow)`，删掉第三份硬编码的 kind / label / detail。
+  - `lib/snapshot.js` 删掉本地 `ARTIFACT_KIND_BY_STAGE`，改为 import `lib/artifact.js`；迁移侧与业务侧从此同一张表。
+  - `lib/client.js`：S1 卡片主标题、iframe 标题、快捷入口、历史只读提示、`revisionActionText` 全部改说「对齐确认」；内部通道名 `doc` 保持不变。
+- 测试：新增 `test/artifact.test.mjs`，钉住「两处枚举必须同源」与 S1 迁移结果。
+- 验证：`npm test` 54 套全 PASS（新增 `artifact` 套）；`npm run check` EXIT=0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls / 2886 references）。
 ## 0.3.61
 
 - 改：**断言识别不再只认 TAP**，node --test 默认输出与 pytest / vitest / jest / mocha / cargo / RSpec / deno 的成绩单都读得出（0.3.60 的接续，判据 ②）。0.3.60 立的规矩是「插件自己从命令输出算断言」，但认法只有行首 `# pass N` / `# fail N`——那是 TAP reporter 的形状；node --test 22 以后默认 reporter 是 spec，打的是 `ℹ pass 4` / `ℹ fail 0`。结果这个功能在本项目自己的 `npm test` 上等于空转：实测 `node --test test/quote-match.test.mjs` 十条 `ℹ` 摘要一条都认不出，只有加 `--test-reporter=tap` 才吐 `# pass 4`。真挂了、退出码又被管道吞成 0 时，插件照样读不出失败，只能退回「Agent 说绿了就绿」。0.3.60 的测试样本是手打的 TAP，等于出题人按答案写题，全绿也照不出这件事。

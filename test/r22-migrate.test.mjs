@@ -86,7 +86,7 @@ test('没有三本账的快照不会凭空长出字段', () => {
 
 test('kind 改名按阶段走，已是产物口径的值不动', () => {
   const cases = [
-    ['S1', 'doc'], ['S2', 'dev-summary'], ['S3', 'review'], ['S4', 'test'],
+    ['S1', 'align'], ['S2', 'dev-summary'], ['S3', 'review'], ['S4', 'test'],
   ]
   for (const [stage, kind] of cases) {
     const raw = { id: 'f', sessionId: 's', cwd: '/tmp', schemaVersion: 1, stage, reviewDefects: { stage, kind: 'gate', items: [] } }

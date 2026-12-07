@@ -79,8 +79,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
     <span>实测版本<b>0.3.45</b></span>
     <span>实测场景<b>39 个（B 18 / C 12 / D 9）</b></span>
     <span>跑法<b>独立 node 进程，无桩</b></span>
-    <span>工单<b>R12–R27 共 16 条 + T5 1 条（已完成 17 条）</b></span>
-    <span>实测之后<b>0.3.46、0.3.49–0.3.61 又落地 14 项（见 4.3）</b></span>
+    <span>工单<b>R12–R28 共 17 条 + T5 1 条（已完成 18 条）</b></span>
+    <span>实测之后<b>0.3.46、0.3.49–0.3.62 又落地 15 项（见 4.3）</b></span>
   </div>
 </div>
 
@@ -130,7 +130,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <section>
 <h2><span class="num">3</span>工单</h2>
-<p class="lead">16 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
+<p class="lead">17 条，按「先修会骗人的、再修读不懂的、最后修记账的」排序。每条都写了可复现的完成定义：改完之后跑那个场景，断言那几行输出。</p>
 
 <div class="progress"><span>勾选进度</span><div class="bar"><i></i></div><span class="pn">0 / 0</span></div>
 
@@ -679,6 +679,50 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 </div>
 </div>
 
+<div class="card" id="R28">
+<div class="ch">
+<span class="rid">R28</span>
+<span class="rt">S1 的门禁产物叫对了名字，而且只有一张表说了算</span>
+<div class="rtags"><span class="tag done">已完成 0.3.62</span><span class="tag p1">P1</span><span class="tag">判据 ① ②</span><span class="tag">场景 S1 出口·C4 证据</span><button class="copybtn" data-src="tpl-R28">复制提示词</button></div>
+</div>
+<div class="cb">
+<dl class="kv">
+<dt>目标</dt><dd>S1 的门禁产物叫对了名字，而且只有一张表说了算。</dd>
+<dt>现在</dt><dd>门禁产物 kind 还是 <code>doc</code>、标签写「需求文档」，可这一屏的主体自 0.3.58 起已经是功能清单；产物种类有两份独立枚举（<code>lib/decisions.js</code> 与 <code>lib/snapshot.js</code>），没有测试钉住同源——R17 修的「退回按钮按 kind 说错话」正是按它分派。两份枚举各写各的，迟早分叉：漂一处，界面就会把 S1 的产物当成测试报告，说「请补齐测试证据」。</dd>
+<dt>改哪里</dt><dd>
+<ul>
+<li>新增 <code>lib/artifact.js</code>：<code>ARTIFACT_KIND_BY_STAGE</code> / <code>ARTIFACT_LABEL_BY_STAGE</code> / <code>artifactKindOfStage</code> / <code>artifactLabelOfStage</code>，S1 → <code>align</code> /「对齐确认」。</li>
+<li><code>lib/decisions.js</code>：<code>gateSubmissionOf</code> 从该表取 <code>kind</code> 与 <code>label</code> 并导出，S1 的 <code>detail</code> 改成复述摘要。</li>
+<li><code>lib/index.js</code>：<code>flowgate_doc</code> 交件展开 <code>gateSubmissionOf(flow)</code>，删掉第三份硬编码。</li>
+<li><code>lib/snapshot.js</code>：删掉本地枚举，改为 import <code>lib/artifact.js</code>。</li>
+<li><code>lib/client.js</code>：S1 卡片标题、iframe 标题、快捷入口、历史只读提示、<code>revisionActionText</code> 全部改说「对齐确认」。</li>
+</ul>
+</dd>
+<dt>不做</dt><dd>不动内部通道名 <code>doc</code>（等待器 target、路由 action、<code>gateReceipts</code> 键）：那是内部标识，改了要动几十处，零收益；不做旧快照兼容（用户 2026-12-07 拍板，<code>kind:'doc'</code> 的旧快照不需要能读）；不改 6.1 甲组表。</dd>
+</dl>
+<div class="dod"><b>完成定义</b>
+<ul>
+<li>四阶段的 kind 与标签只在 <code>lib/artifact.js</code> 出现一份。</li>
+<li>S1 的 <code>detail</code> 是复述首句 +「（N 件功能 / M 条验收标准）」。</li>
+<li>界面 S1 主标题、快捷入口、只读提示都说「对齐确认」。</li>
+<li><code>test/artifact.test.mjs</code> 钉住同源与迁移。</li>
+<li><code>npm test</code> 与 <code>npm run check</code> 全绿。</li>
+</ul>
+</div>
+<div class="src"><b>源码锚点</b>
+<ul>
+<li><code>lib/artifact.js</code>（新增：<code>ARTIFACT_KIND_BY_STAGE</code> / <code>ARTIFACT_LABEL_BY_STAGE</code> / <code>artifactKindOfStage</code> / <code>artifactLabelOfStage</code>）</li>
+<li><code>lib/decisions.js#L328</code>（<code>gateSubmissionOf</code>）、<code>lib/snapshot.js:121</code>（原 <code>ARTIFACT_KIND_BY_STAGE</code>）</li>
+<li><code>lib/client.js:2449</code> 与 <code>:5240</code>、<code>docs/principles.md:300</code></li>
+</ul></div>
+<label class="chk"><input type="checkbox" data-k="R28a" checked>四阶段的 kind 与标签只在 lib/artifact.js 出现一份</label>
+<label class="chk"><input type="checkbox" data-k="R28b" checked>S1 的 kind 是 align、标签是「对齐确认」，detail 是复述摘要</label>
+<label class="chk"><input type="checkbox" data-k="R28c" checked>界面 S1 主标题、快捷入口、只读提示都说「对齐确认」，内部通道名 doc 不变</label>
+<label class="chk"><input type="checkbox" data-k="R28d" checked>test/artifact.test.mjs 钉住两处枚举同源与 S1 迁移</label>
+<label class="chk"><input type="checkbox" data-k="R28e" checked>npm test 与 npm run check 全绿</label>
+</div>
+</div>
+
 </section>
 
 <section>
@@ -746,8 +790,8 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>「删流程只删快照行，审计事件按设计保留」</td><td class="mono">2026-12-07 拍板</td><td><b>错，是旧承诺。</b>删除的含义是「这条流程不再留下任何可读的东西」；<code>audit</code> 与 <code>ward_history</code> 按 <code>flow_id</code> 留着，用户看到的就是「删了但还查得到」。<code>0.3.59</code> 起三张表连坐删除，<code>flowgate_cleanup</code> 的文案同步改口。目录级 <code>scope.json</code> 是当前凭据、不属于任何一条流程，不动。</td></tr>
 </table></div>
 
-<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.61）</h3>
-<p>这一轮实测收在 0.3.45，之后又落了十四件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
+<h3>4.3 实测之后继续落地的（0.3.46、0.3.49–0.3.62）</h3>
+<p>这一轮实测收在 0.3.45，之后又落了十五件事。它们不在这轮工单里，但都是实测把某个「看起来没问题」的地方照出来之后才动的，记在这里，免得下次有人照着旧结论改代码。<code>0.3.47</code>（T5）与 <code>0.3.48</code>（T3）已记在 4.1 表里，不重复。</p>
 <div class="tablewrap"><table>
 <tr><th>事项</th><th>版本</th><th>为什么动</th><th>改动与实测</th></tr>
 <tr><td>R25 遗留：<code>readmeHeading</code> 裸写 <code>20000</code> 上限</td><td class="mono">0.3.46</td><td>撞上 0.1.44 立的规矩「宿主模块不许再写一份上限」，<code>test/text.test.mjs</code> 当场红。R25 提交时没跑全量，0.3.45 是红着发出去的——功能没坏，只是静态检查不过。</td><td>读取上限并入 <code>lib/limits.js</code> 的 <code>README_HEAD_BYTES</code>，<code>lib/profile.js</code> 改导入常量，<code>test/text.test.mjs</code> 补三条断言防复发。<code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
@@ -764,8 +808,9 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 <tr><td>需求文档的主体从「文件 / 命令清单」换成功能清单</td><td class="mono">0.3.58</td><td><b>根因：</b>结构颠倒。<code>capabilities</code> 只是一串纯文本（没有 id、没有「怎么算做完」、挂不上验收标准），而文件和命令清单有三层体检、逐条核对、增补轮——<b>用户核对强度最弱的那一屏，恰好是最该由人拍板的那一屏</b>。用户的原话是「需要人工核对的不是文件和命令清单，而是需求清单」。</td><td><code>in_scope.capabilities</code> → 必填 <code>features: [{ id, what, why, done_when, not_doing, acs }]</code>（上限 12 条 / 单条 400 字，非法条目报错退回而不静默丢弃）；门禁主屏第一眼是功能清单与验收标准，文件与命令收进默认折叠的「技术细节」；命令合成一个代码块、文件走树形（完整路径挂 <code>title</code>）；新增硬阻塞 <code>feature-unknown-ac</code>；退回可按功能条点名。<br><b>实测：</b><code>test/client.test.mjs</code> 192 项、<code>test/client-hub.test.mjs</code> 129 项覆盖功能清单主体与折叠细节；全量 <code>npm test</code> 52 套全 <code>PASS</code>、<code>npm run check</code> 退出码 0。</td></tr>
 <tr><td>出口未记录断言计数与失败行引用（甲组「已知偏离」表剩下那条，判据 ②）</td><td class="mono">0.3.60</td><td><b>根因：</b>签收只看 <code>exitCode === 0</code>，可退出码不是断言结论——<code>npm test | tail</code> 这类管道把上游的退出码吞成 <code>tail</code> 的 0，命令自己打出「# fail 3」也照样签收通过，这正是判据 ② 要拦的「缺证据也算通过」。输出又从来没人存：<code>auditShellResult</code> 只记 command / exitCode / signal / timedOut，一个字正文都不落，事后想复核也没材料；而 <code>flow.events</code> 上限 500 条、整份超 8MB 先裁到 50 条再超就整份不保存，实测一次 <code>npm test</code> 输出 168318 字节，走快照必然炸。</td><td><b>改动：</b>新增 <code>audit_output</code> 表（4KB 一段、单条命令 256KB 上限，超了记 <code>truncated</code>），<code>auditShellResult</code> 把 stdout+stderr 切段写入并给 <code>shell.result</code> 事件挂 <code>output</code> / <code>assertions</code> / <code>failedLines</code>；<code>assertionsOf</code> 只认行首 TAP 摘要（多段取最后一份）、认不出就留空不猜；<code>shellObservationOf</code> 按归一化命令找回观测，<code>evidenceProof</code> / <code>evaluate</code> / <code>evidenceGapOf</code> 三处共用「自报失败 &gt; 0 而退出码是 0 → 判未覆盖」；账本「证据与产物」列多断言行、失败行与按段懒加载的原始输出弹窗；结项证据每条 AC 带 <code>observed</code> 而<b>原始输出不进证据包</b>（256KB 上限与 sha256 复核会被一起撑破，只记字节数与去处）；<code>deleteFlowRecords</code> 把 <code>audit_output</code> 并入连坐删除；<code>appendStoredOutput</code> 同（流程, 输出 id）是覆盖不是追加；新增 <code>POST /api/flowgate/hub/flow/output</code>。<br><b>提交：</b>本单这一条（22 files / +815 / −51）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 53 套全 <code>PASS</code>（含新增 <code>output</code> 套）；<code>npm run check</code> → exit 0（37 模块 / 175 条本地依赖 / 18 tools 10 routes / 956 calls / 2872 references）。</td></tr>
 <tr><td>断言识别只认 TAP，读不出自家 npm test 的输出（判据 ②）</td><td class="mono">0.3.61</td><td><b>根因：</b>0.3.60 立的规矩是「插件自己从命令输出算断言」，但认法只有行首 <code># pass N</code> / <code># fail N</code>——那是 TAP reporter 的形状；node --test 22 以后默认 reporter 是 spec，打的是 <code>ℹ pass 4</code> / <code>ℹ fail 0</code>。实测 <code>node --test test/quote-match.test.mjs</code> 拿到十行 <code>ℹ</code> 摘要，插件一条都认不出，只有加 <code>--test-reporter=tap</code> 才吐 <code># pass 4</code>。<b>本项目自己的 <code>npm test</code> 走的就是默认 spec，于是这个功能在自家仓库上等于空转</b>：真挂了、退出码又被管道吞成 0 时照样读不出失败，退回「Agent 说绿了就绿」。更糟的是 0.3.60 的测试样本是手打的 TAP——出题人按答案写题，测试全绿也照不出这件事。</td><td><b>改动：</b>新建 <code>lib/output-summary.js</code>（第 38 个宿主模块，只依赖 <code>revisions</code>），<code>assertionsOf</code> / <code>failedLinesOf</code> 从 <code>guard.js</code> 搬过去、<code>guard</code> 改为再导出（对外签名不变）。分账式三族（TAP / node spec / mocha）缺一行就是 <code>null</code>、不补 0；一行式摘要六家（pytest / vitest / jest / cargo / RSpec / deno）整行形状必须完整、缺项按 0，防伪靠 pytest 的 <code>in 0.12s</code> 耗时或等号框、mocha 的缩进与耗时括号、vitest 的 6 个对齐空格与 jest 的 <code>Tests:</code> 后 7 个空格；入口先剥 ANSI（<code>FORCE_COLOR</code> 下 vitest 把对齐空格包进粗体）；多份摘要取最后一份。<code>scripts/verify-layers.mjs</code> 与 <code>lib/runtime.js</code> 登记新模块。<br><b>测试：</b><code>test/output.test.mjs</code> 5 例 → 8 例，新增六框架官方原文样本、正文防伪与<b>真流水用例</b>（起子进程真跑 <code>node --test</code>：通过 <code>{passed:2,failed:0}</code>、失败 <code>{passed:1,failed:1}</code> 且抓到 <code>✖</code> 那条）。<br><b>提交：</b>本单这一条（8 files / +441 / −56）。<br><b>验收命令与实际输出：</b><code>npm test</code> → 53 套全 <code>PASS</code>；<code>npm run check</code> → exit 0（38 模块 / 177 条本地依赖 / 2881 calls）。</td></tr>
+<tr><td>S1 门禁产物叫「需求文档」，产物种类两份枚举各写各的</td><td class="mono">0.3.62</td><td><b>根因：</b>S1 的产物叫「需求文档」，而这一屏的主体早已是功能清单；产物种类两份枚举各写各的——<code>lib/decisions.js</code> 的 <code>gateSubmissionOf</code> 与 <code>lib/snapshot.js</code> 的 <code>ARTIFACT_KIND_BY_STAGE</code>，没有测试钉住同源，R17 修的「退回按钮按 kind 说错话」正是按它分派。</td><td><b>改动文件：</b><code>lib/artifact.js</code>（新增）、<code>lib/decisions.js</code>、<code>lib/index.js</code>、<code>lib/snapshot.js</code>、<code>lib/client.js</code>、<code>test/artifact.test.mjs</code>、<code>test/host.test.mjs</code>、<code>test/client.test.mjs</code>、<code>docs/principles.md</code>、<code>CHANGELOG.md</code>、施工单。<br><b>提交：</b>本单这一条（18 files / +387 / −77）。<br><b>验收命令与实际输出：</b>npm test → 54 套全 PASS（含新增 artifact 套）；npm run check → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls / 2886 references）</td></tr>
 </table></div>
-<p><b>这十四件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
+<p><b>这十五件里仍有两件改的是「结构」而不是「补用例」</b>，值得单记一句：0.3.49 把结项证据从独立文件搬进流程状态，让「结项成功、证据失败」这个窗口不存在；0.3.50 把读侧拆成三条路径，让「清单」和「完整状态」不再是同一种读取。这两处如果只补测试，都会得到一条「证明旧结构会出问题」的用例，而问题依旧。</p>
 </section>
 
 <section>
@@ -837,7 +882,7 @@ label.chk input{margin:3px 0 0;accent-color:var(--accent)}
 
 <div class="foot">
 <p>实测版本 <code>0.3.45</code> · 场景脚本 <code>.live-e2e/live-e2e4.mjs</code>（B）、<code>live-e2e5.mjs</code>（C）、<code>live-e2e6.mjs</code>（D） · 结果 <code>.live-e2e/out4-*.json</code> / <code>out5-*.json</code> / <code>out6-*.json</code> · 判据 <code>docs/principles.md:242-284</code> · 不变量 <code>docs/invariants.md</code>（G41 / G55 / G58 / G63 / G67）</p>
-<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺）、0.3.60 已落地（验收出口记下命令自报的断言计数与失败行，管道吞掉退出码不再算通过；原始输出入库、进账本、随流程删除，但不进结项证据包），0.3.61 已落地（断言识别从只认 TAP 扩到 node --test 默认输出与六家框架摘要，新增真流水用例——起子进程真跑 node --test，不再靠手抄样本），台账续在第 4.3 节表尾。</p>
+<p>这张单只收这一轮实测新暴露的错位。上一轮 R1–R11 已全部落地（0.3.20–0.3.30），第 4.1 节是它们的实测确认，不重复施工；本轮 R12 已落地（0.3.31）、R13 已落地（0.3.32）、R14 已落地（0.3.33）、R15 已落地（0.3.34）、R16 已落地（0.3.35）、R17 已落地（0.3.36）、R18 已落地（0.3.37）、R19 已落地（0.3.38）、R20 已落地（0.3.39）、R21 已落地（0.3.40）、R22 已落地（0.3.41）、R23 已落地（0.3.42）、R24 已落地（0.3.43）、R25 已落地（0.3.45）并做完真机验收（发布 0.3.45 + 重启后实测：项目背景行进了启动回执、新追问句进了真实会话的需求分析规则），T5 已落地（0.3.47，<code>run_code</code> 的 Node IO 痕迹判定恢复并补回归）并做完真机验收（重启后流程激活时实测：Node IO 被拦、插值里的 IO 也被拦、注释与字符串字样和正常调用不受影响），台账续在第 4.1 节表尾。0.3.44 不在本单工单范围内：那一版只动测试结构（把最慢的 subagents 与 client 两套按主题拆开、共享夹具抽进 test/helpers/），插件行为与判据未变，全量 51 套仍全绿，四路并发总耗时 88 s → 55.6 s。0.3.59 已落地（工作台删除终态流程，按流程连坐删掉审计流水与凭据历史，推翻 0.3.49 文案里「审计事件保留」的承诺）、0.3.60 已落地（验收出口记下命令自报的断言计数与失败行，管道吞掉退出码不再算通过；原始输出入库、进账本、随流程删除，但不进结项证据包），0.3.61 已落地（断言识别从只认 TAP 扩到 node --test 默认输出与六家框架摘要，新增真流水用例——起子进程真跑 node --test，不再靠手抄样本）、0.3.62 已落地（S1 门禁产物改名「对齐确认」，产物种类收敛到 lib/artifact.js 一份），台账续在第 4.3 节表尾。</p>
 </div>
 
 </div>
@@ -1078,6 +1123,21 @@ B4 实测：git status / ls -la / cat / node --check / git log / node --version 
 不要做：不认正文里的数字；只有 skipped 时不猜 0/0；不解析每个用例详情；不改 shell.result 已有字段与结项证据格式；仍然不要求 Agent 填计数（判据 ③）。
 
 验收：node test/output.test.mjs → 8 pass / 0 fail；npm test → 53 套全 PASS；npm run check → exit 0（38 模块 / 177 条本地依赖 / 2881 calls）。</script>
+
+<script type="text/plain" id="tpl-R28">修 flowgate 的 R28：S1 的门禁产物叫对了名字，而且只有一张表说了算。
+
+实测：门禁产物 kind 还是 doc、标签写「需求文档」，可这一屏的主体自 0.3.58 起已经是功能清单；产物种类有两份独立枚举（lib/decisions.js 的 gateSubmissionOf 与 lib/snapshot.js 的 ARTIFACT_KIND_BY_STAGE），没有测试钉住同源。R17 修的「退回按钮按 kind 说错话」正是按这张表分派的——漂一处，界面就会把 S1 的产物当成测试报告，说「请补齐测试证据」。
+
+要求：
+1. 新增 lib/artifact.js：ARTIFACT_KIND_BY_STAGE / ARTIFACT_LABEL_BY_STAGE / artifactKindOfStage / artifactLabelOfStage，S1 → align /「对齐确认」，四阶段的 kind 与标签只在这里出现一份；不认识的阶段返回 null，由调用方决定怎么报错。
+2. lib/decisions.js 的 gateSubmissionOf 从该表取 kind 与 label 并导出，删掉本地枚举；S1 的 detail 从「包含 N 条验收标准」改成复述摘要（复述首句 +「（N 件功能 / M 条验收标准）」）。
+3. lib/index.js 的 flowgate_doc 交件改为展开 gateSubmissionOf(flow)，删掉第三份硬编码的 kind / label / detail。
+4. lib/snapshot.js 删掉本地 ARTIFACT_KIND_BY_STAGE，改为 import lib/artifact.js：迁移侧与业务侧从此同一张表。
+5. lib/client.js 的 S1 卡片主标题、iframe 标题、快捷入口、历史只读提示、revisionActionText 全部改说「对齐确认」；内部通道名 doc 保持不变。
+
+不要做：不动内部通道名 doc（等待器 target、路由 action、gateReceipts 键）——那是内部标识，改了要动几十处，零收益；不做旧快照兼容（用户 2026-12-07 拍板，kind:'doc' 的旧快照不需要能读）；不改 6.1 甲组表。
+
+验收：npm test → 54 套全 PASS（含新增 artifact 套）；npm run check → exit 0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls / 2886 references）。</script>
 
 <script>
 (function () {

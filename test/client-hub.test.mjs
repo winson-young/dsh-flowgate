@@ -2079,7 +2079,7 @@ await check('历史详情按 flowId 取，只读渲染，不出现当前流程�
     assert.equal(query.has('cwd'), false)
     assert.ok(text.includes('这条流程已不在当前会话上'), '历史详情要说明只能看')
     assert.ok(!text.includes('出口门禁'), '历史详情不给当前流程的门禁面板')
-    assert.ok(text.includes('历史记录：需求文档只可查看'), '历史里的文档不给批准与换预设')
+    assert.ok(text.includes('历史记录：对齐确认只可查看'), '历史里的文档不给批准与换预设')
     // 文件路径收在「技术细节」里：这一屏的主体是功能清单与验收标准，路径要靠展开才看见。
     assert.match(text, /需求复述.*历史流程的原始需求.*冻结 scope.*这次要做成的事.*会话过期检测/)
     assert.equal(findTags(renderer.toJSON(), 'iframe').length, 0)

@@ -43,7 +43,9 @@ const ALLOWED_EDGES = {
   'evidence.js': ['revisions', 'store'],
   'sqlite-store.js': ['revisions'],
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
-  'snapshot.js': ['revisions', 'sqlite-store', 'store'],
+  // 产物种类唯一来源：纯表，不认识流程，也不会反向依赖业务侧。
+  'artifact.js': ['revisions'],
+  'snapshot.js': ['artifact', 'revisions', 'sqlite-store', 'store'],
   'write.js': ['revisions', 'snapshot', 'sqlite-store', 'store'],
   'tool-forwarding.js': ['revisions'],
   // run_code 的 Node IO 痕迹识别：纯词法，只登记修订号，不认识任何判定。
