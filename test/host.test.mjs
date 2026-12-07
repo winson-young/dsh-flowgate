@@ -854,7 +854,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
     html: '<html><body><p>体积</p></body></html>',
     scope: { ...minimalScope, capabilities: Array.from({ length: 4000 }, () => '能力条目'.repeat(4)) },
   }).catch((error) => error)
-  check('需求文档与 scope 的体积上限在提交前拦住', () => {
+  check('对齐确认与 scope 的体积上限在提交前拦住', () => {
     assert.match(String(emptyHtml?.message ?? emptyHtml), /不能为空/)
     assert.match(String(bigHtml?.message ?? bigHtml), /400000/)
     assert.match(String(bigScope?.message ?? bigScope), /40000/)
@@ -869,7 +869,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
   }
   const askDoc = (overrides) =>
     runTool('flowgate_doc', {
-      html: '<html><body><h1>需求文档</h1></body></html>',
+      html: '<html><body><h1>对齐确认</h1></body></html>',
       scope: grillScope,
       ...overrides,
     }).catch((error) => error)
@@ -886,7 +886,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
     assert.match(String(nothingClarified?.message ?? nothingClarified), /没有澄清任何东西/)
   })
   // 三种形态都是 grill-unresolved：拦截原因必须落进流程状态，否则用户在工作台只看到
-  // 「等待 Agent 提交需求文档」，和「Agent 还没干活」分不开。
+  // 「等待 Agent 提交对齐确认」，和「Agent 还没干活」分不开。
   const grillView = (await host.request('/api/flowgate/state?sessionId=' + sessionId)).body
   check('追问没问到共识的原因落进流程状态，并按次数累计', () => {
     assert.equal(grillView.doc?.docBlocked?.reason, 'grill-unresolved')
@@ -904,7 +904,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
   }
   // 夹具默认会补一份清单，这里显式给 undefined 覆盖掉，模拟调用方根本没传这个字段。
   const dropDoc = (key) => runTool('flowgate_doc', {
-    html: '<html><body><h1>需求文档</h1></body></html>',
+    html: '<html><body><h1>对齐确认</h1></body></html>',
     scope: missingScope,
     decisions: [{ question: '问什么', answer: '定什么' }],
     assumptions: [],
@@ -994,7 +994,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
   const scope = {
     commands: [], files_expected_to_change: ['src/auth/session.ts'],
     capabilities: ['先不定'], out_of_scope_explicitly: [],
-    acceptance_criteria: [{ id: 'AC-1', when: '用户先不定', then: '交件被退回', verification: { method: 'manual', procedure: '提交含未定项的需求文档并检查返回' } }],
+    acceptance_criteria: [{ id: 'AC-1', when: '用户先不定', then: '交件被退回', verification: { method: 'manual', procedure: '提交含未定项的对齐确认并检查返回' } }],
   }
   // 交件要直调：走 cx.tool 会挂到门禁上等签收，而这一段的重点是「交上去了但被退回」。
   const submitDoc = (args) => cx.tools.get('flowgate_doc').execute(args, {
@@ -1091,7 +1091,7 @@ check('命令授权开关已退场，S1 也开不了', () => {
     host.activate()
   }
 }
-// 需求文档 → 批准并冻结 scope（AC-2 的对照：这里走正常批准路径）。
+// 对齐确认 → 批准并冻结 scope（AC-2 的对照：这里走正常批准路径）。
 const scopeInput = {
   // P0-4：scope 由 Agent 自报。绝对路径与项目根之外的条目必须在提交时就被剔除，
   // 否则 normalizeTarget 会把绝对路径原样返回，等于给任意文件开通行证。
@@ -1106,7 +1106,7 @@ const scopeInput = {
   shared_contracts: ['lib/auth/token.ts 的刷新入口参数保持 (sessionId, now) 不变'],
 }
 const docPending = runTool('flowgate_doc', {
-  html: '<!doctype html><html><body><h1>需求文档</h1></body></html>',
+  html: '<!doctype html><html><body><h1>对齐确认</h1></body></html>',
   scope: scopeInput,
   recommendedPreset: 'fast',
   reason: '只动一个文件、一条验收标准',
@@ -1151,7 +1151,7 @@ check('scope.json 已落盘', () => {
   assert.ok(existsSync(file), 'scope.json 未生成')
   const frozen = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(frozen.in_scope.files_expected_to_change, ['src/auth/session.ts'])
-  // PRD 4.1.2：走「批准」路径时这个标记是 false，只有跳过需求文档评审才为 true。
+  // PRD 4.1.2：走「批准」路径时这个标记是 false，只有跳过对齐确认才为 true。
   assert.equal(frozen.scope_frozen_without_doc_approval, false)
 })
 // G23：指纹只盖用户批准过的条款。冻结时刻与「何时接受缺口」属于元数据，不能混进
@@ -1693,7 +1693,7 @@ check('AC-8 SQLite 审计记录完整阶段事件', () => {
 const afterFinish = await guard('write', { file_path: join(cwd, 'anywhere.ts'), content: 'x' })
 check('流程结束后守卫不再拦截', () => assert.equal(afterFinish.kind, 'allow'))
 
-// R9（0.3.22）：文档评审不能跳过。skip 以前与 approve 后果完全相同（scope 照样冻结、照样进 S2），
+// R9（0.3.22）：对齐确认不能跳过。skip 以前与 approve 后果完全相同（scope 照样冻结、照样进 S2），
 // 唯一差别是快照上少一句「这个范围被人看过」——那不算给用户选项，算替他删证据。
 // 现在 doc 动作只收 approve / revise，这里钉住新契约：skip 被拒且门禁原地不动，然后照正常路径批准。
 const started2 = await runTool('flowgate_start', { title: '第二个任务', preset: 'fast' })
@@ -1704,7 +1704,7 @@ const docPending2 = runTool('flowgate_doc', {
 })
 await tick()
 const skipDenied = await postAction('doc', { decision: 'skip' })
-check('R9 文档评审拒绝 skip，门禁与 scope 都没被动过', () => {
+check('R9 对齐确认拒绝 skip，门禁与 scope 都没被动过', () => {
   assert.equal(skipDenied.status, 409)
   assert.match(skipDenied.body.error, /approve \/ revise/)
 })
@@ -2135,7 +2135,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   const cx = makeHost(cwd, 'sess-cancel')
   await cx.tool('flowgate_start', { title: '取消演示', preset: 'fast' })
 
-  // 需求文档门禁挂起时放弃：工具要立刻返回 cancelled，而不是等到超时。
+  // 对齐确认门禁挂起时放弃：工具要立刻返回 cancelled，而不是等到超时。
   const pendingDoc = cx.tool('flowgate_doc', {
     html: '<html><body><p>取消</p></body></html>',
     scope: {
@@ -2232,7 +2232,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     action: 'doc',
     payload: { decision: 'approve' },
   })
-  check('放弃后批准需求文档被拒', () => {
+  check('放弃后批准对齐确认被拒', () => {
     assert.equal(approveAfterCancel.status, 409)
     assert.match(approveAfterCancel.body.error, /放弃/)
   })
@@ -2554,7 +2554,7 @@ rmSync(cwd, { recursive: true, force: true })
 }
 
 // ---------------------------------------------------------------------------
-// 文档等待的韧性：提交文档的那次工具调用可能被中断（执行超时、宿主重启、
+// 文档等待的韧性：提交对齐确认的那次工具调用可能被中断（执行超时、宿主重启、
 // 新门禁取代旧门禁）。文档已经落盘，批准入口不能跟着调用一起消失。
 // ---------------------------------------------------------------------------
 
@@ -2958,7 +2958,7 @@ rmSync(cwd, { recursive: true, force: true })
   check('修改需求的补发文案要求改完文档重新提交，且不宣称 scope 已冻结', () => {
     const last = cx.delivered[cx.delivered.length - 1]
     const text = last.message.content.map((block) => block.text).join('\n')
-    assert.match(text, /用户要求修改需求文档/)
+    assert.match(text, /用户要求修改对齐确认/)
     assert.match(text, /scope 尚未冻结/)
     assert.match(text, /重新提交 flowgate_doc/)
     assert.doesNotMatch(text, /scope 已冻结/)
@@ -3007,7 +3007,7 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(partialState.doc?.pending ?? false, false)
     assert.equal(partialState.gate?.request ?? null, null)
   })
-  // 拦截只回给调用方时，界面只能说「等待 Agent 提交需求文档」——和「Agent 还没干活」一模一样。
+  // 拦截只回给调用方时，界面只能说「等待 Agent 提交对齐确认」——和「Agent 还没干活」一模一样。
   check('R7 被退回的原因落进流程状态：用户看得到，Agent 也自查得到', () => {
     assert.equal(partialState.doc?.docBlocked?.reason, 'restatement-incomplete')
     assert.equal(partialState.doc?.docBlocked?.round, 1)
@@ -8210,9 +8210,9 @@ for (const { label, action, signal, stage, resultField, queueField } of [
 }
 
 // ---------------------------------------------------------------------------
-// G61：补录退回 S1 之后是增补轮，不重走文档
+// G61：补录退回 S1 之后是增补轮，不重走对齐确认
 //
-// 补一条命令的代价原来是重写整份需求文档：退回 S1 把 doc 与三份追问清单一起清空，
+// 补一条命令的代价原来是重写整份对齐确认：退回 S1 把 doc 与三份追问清单一起清空，
 // 重新批准时体检又报「这条命令没人作证」。G61 把那一趟拆成「指认 + 批准」两步：
 // 文档原样留着，命令挂到哪条验收标准由系统核对，指认完再批准。
 // ---------------------------------------------------------------------------

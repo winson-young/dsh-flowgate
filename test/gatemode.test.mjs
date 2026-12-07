@@ -274,7 +274,7 @@ await check('硬阻塞项当场拒绝提交，不占缺口退回次数', async (
   assert.equal(state.doc.pending, false, '被拒绝的草稿不进待批准状态')
   assert.equal(state.doc.scopeRiskStrikes?.count ?? 0, 0, '硬阻塞不占缺口退回次数')
   // 被拒绝的原因要落进流程状态：只抛给调用方的话，用户在工作台看到的还是
-  // 「等待 Agent 提交需求文档」，分不清是没交还是交件不合格。
+  // 「等待 Agent 提交对齐确认」，分不清是没交还是交件不合格。
   assert.equal(state.doc.docBlocked?.reason, 'scope-unverifiable')
   assert.match(state.doc.docBlocked.title, /无法核验/)
   assert.ok(state.doc.docBlocked.detail.length >= 1, JSON.stringify(state.doc.docBlocked))

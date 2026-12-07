@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 // 二、写操作的结果（G15）：act 的返回值是「失败文案 / null」，调用方不看就等于
 //     失败静默。修法是让 runAction 统一把失败交给 report，调用方只负责把 report
 //     接到界面上的某处。破坏性操作（放弃流程、退回 S1）额外只允许走两个入口，
-//     因为退回 S1 会清空已批准的 scope 与需求文档，不能随手接一个按钮。
+//     因为退回 S1 会清空已批准的 scope 与对齐确认，不能随手接一个按钮。
 //
 // 这两条靠自觉都守不住：新加一个按钮、复制一段旧代码，就又是一处手写三件套或
 // 一处丢弃返回值。而它坏掉时不会报错，只是某个按钮某天卡住、某次失败没有提示。
@@ -222,7 +222,7 @@ const GUARDED_CALLS = [
   {
     pattern: /gate\s*\(\s*['"]back['"]\s*,\s*['"]S1['"]/g,
     owner: 'requestBackToScope',
-    message: "gate('back', 'S1', ...) 只能出现在 requestBackToScope 内部：退回 S1 会清空已批准的 scope 与需求文档，必须走带二次确认的入口。",
+    message: "gate('back', 'S1', ...) 只能出现在 requestBackToScope 内部：退回 S1 会清空已批准的 scope 与对齐确认，必须走带二次确认的入口。",
   },
 ]
 
@@ -332,7 +332,7 @@ function scan(source, label = '<source>') {
       counts.confirmedLines.push(lineOf(source, call.head))
       const host = onConfirms.find((range) => call.head > range.start && call.end < range.end)
       if (!host) {
-        problems.push(label + ':' + lineOf(source, call.head) + ' ' + name + '(...) 只能出现在 ConfirmButton 的 onConfirm 里：单击即发等于一键清空已批准的 scope 与需求文档，中间必须隔一次「确认」。')
+        problems.push(label + ':' + lineOf(source, call.head) + ' ' + name + '(...) 只能出现在 ConfirmButton 的 onConfirm 里：单击即发等于一键清空已批准的 scope 与对齐确认，中间必须隔一次「确认」。')
         continue
       }
       if (!ownerIsConfirmButton(skel, host.head)) {

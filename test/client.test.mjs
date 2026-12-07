@@ -1305,7 +1305,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     brief: '起始原文',
     scope: null,
     doc: {
-      html: '<html><body>需求文档</body></html>',
+      html: '<html><body>对齐确认</body></html>',
       restatement: '核对 <script>字面文本</script>\n保留换行',
       pendingScope: {
         features: [{ id: 'F-1', what: '需求已复述', done_when: '确认入口可用' }],
@@ -1370,12 +1370,12 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
 }
 
-// 提交文档的那次工具调用可能被中断：文档还在就必须还能确认。
+// 提交对齐确认的那次工具调用可能被中断：文档还在就必须还能确认。
 {
   state.posted = []
   state.view = baseView('S1', {
     doc: {
-      html: '<html><body>需求文档</body></html>',
+      html: '<html><body>对齐确认</body></html>',
       recommendedPreset: 'fast',
       reason: '只改两个文件',
       at: '2026-11-17T09:20:00Z',
@@ -1403,7 +1403,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
 {
   state.view = baseView('S1', {
     doc: {
-      html: '<html><body>需求文档</body></html>',
+      html: '<html><body>对齐确认</body></html>',
       recommendedPreset: 'fast',
       reason: '只改两个文件',
       at: '2026-11-17T09:20:00Z',
@@ -1472,7 +1472,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   state.posted = []
   state.view = baseView('S1', {
     doc: {
-      html: '<html><body>需求文档</body></html>',
+      html: '<html><body>对齐确认</body></html>',
       pending: true,
       pendingScope: {
         files_expected_to_change: ['test/host.test.mjs'],
@@ -1623,7 +1623,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     }],
   }
   const staleDoc = {
-    html: '<html><body>需求文档</body></html>',
+    html: '<html><body>对齐确认</body></html>',
     pending: true,
     pendingScope,
     droppedScopeEntries: [],
@@ -1709,7 +1709,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
 {
   state.view = baseView('S1', {
     doc: {
-      html: '<html><body>需求文档</body></html>',
+      html: '<html><body>对齐确认</body></html>',
       pending: false,
       decision: { kind: 'approve', at: '2026-11-17T09:25:00Z' },
     },

@@ -127,7 +127,7 @@ function buttonByText(tree, needle) {
 function stagesFor(stage) {
   const ids = ['S1', 'S2', 'S3', 'S4']
   const labels = ['需求分析', '开发', '评审', '测试']
-  const outputs = ['需求文档 + scope.json', '代码变更', '评审报告', '测试报告']
+  const outputs = ['对齐确认 + scope.json', '代码变更', '评审报告', '测试报告']
   const index = ids.indexOf(stage)
   return ids.map((id, i) => ({
     id,
@@ -206,7 +206,7 @@ function baseView(stage, patch = {}) {
       const preset = Object.fromEntries(['fast', 'strict'].map((key) => {
         const mode = this.stage === 'S1' && !this.doc?.pending && !this.doc?.at && !this.doc?.html ? 'in-place' : 'reopen'
         return [key, { ...descriptor(!this.finished && key !== this.preset, 'preset', { preset: key }), mode,
-          effects: mode === 'reopen' ? ['重新提交需求文档'] : [] }]
+          effects: mode === 'reopen' ? ['重新提交对齐确认'] : [] }]
       }))
       return {
         preset, upgrade: this.preset === 'fast' ? preset.strict : null,

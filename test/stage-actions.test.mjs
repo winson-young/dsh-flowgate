@@ -36,7 +36,7 @@ function makeFlow(stage, patch = {}) {
 
 const keysOf = (flow, attached = true) => Object.keys(workspaceActionsOf(flow, {}, attached)).sort()
 
-test('R12：S1 只放需求文档的两个决策，不放评审与测试的门禁', () => {
+test('R12：S1 只放对齐确认的两个决策，不放评审与测试的门禁', () => {
   const actions = workspaceActionsOf(makeFlow('S1'), {})
   assert.deepEqual(Object.keys(actions).sort(), ['docApprove', 'docRevise', 'pauseControl', 'preset', 'upgrade'])
   // 旧实现这里能读到 passReview / acceptRisk / acceptAdvisories / requestRevision。
@@ -84,7 +84,7 @@ test('R12：未附着的流程不给暂停控制，附着的才给', () => {
 test('R12：产物没交时，每个阶段说的是自己缺的那一件', () => {
   const s1 = workspaceActionsOf(makeFlow('S1'), {})
   assert.equal(s1.docApprove.allowed, false)
-  assert.match(s1.docApprove.reason, /当前没有待确认的需求文档/)
+  assert.match(s1.docApprove.reason, /当前没有待确认的对齐确认/)
   const s2 = workspaceActionsOf(makeFlow('S2'), {})
   assert.equal(s2.passDev.allowed, false)
   assert.match(s2.passDev.reason, /门禁还没开/)
@@ -96,7 +96,7 @@ test('R12：产物没交时，每个阶段说的是自己缺的那一件', () =>
   assert.match(s4.passTest.reason, /当前没有可确认的测试报告/)
 })
 
-test('R12：需求文档已交且未决策时，批准与修改都可以点', () => {
+test('R12：对齐确认已交且未决策时，批准与修改都可以点', () => {
   const actions = workspaceActionsOf(makeFlow('S1', { doc: { html: '<p>需求</p>', decision: null } }), {})
   assert.equal(actions.docApprove.allowed, true)
   assert.equal(actions.docApprove.reason, '')

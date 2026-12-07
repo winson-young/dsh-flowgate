@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.63
+
+- 改：**S1 门禁产物全站只叫「对齐确认」**（0.3.62 的接续，判据 ① / ④）。0.3.62 只改了界面标题与产物种类，代码里还有二十多处叫「需求文档」、十几处叫「文档评审」：Agent 调工具时看到「用 flowgate_doc 提交需求文档」，用户在工作台时间线看到「需求文档被批准」，开发文档写「不重写需求文档」——同一件东西三套说法。Agent 按旧名理解，就会把「对齐确认」当成另一样东西重写一遍；用户看到两套名字，也判断不了界面上这两个词说的是不是同一件事。
+  - 统一规则两条：指「S1 门禁产物及其提交 / 批准 / 修改动作」→ 说「对齐确认」；指「那份 HTML 正文本身」（非空校验、400000 字符上限）→ 说「留痕文档」。
+  - `lib/index.js`（工具描述、错误文案、等待通道说明）、`lib/routes.js`（唤醒与跟进文案）、`lib/decisions.js`（门禁文案与注释）、`lib/guard.js`（拒绝文案）、`lib/acceptance.js`、`lib/stages.js`（阶段标签）、`lib/progress.js`、`lib/scope.js`、`lib/subagents.js`、`lib/client.js`（界面文案与注释）、`scripts/verify-busy.mjs` 一并改口；`lib/events.js` 三条事件描述跟着改，`docs/development.md` 的事件表由 `npm run docs:events` 重生成。
+  - 内部标识一律不动：工具名 `flowgate_doc`、事件名 `doc.submitted` / `doc.revised` / `scope_frozen_without_doc_approval`、等待器 `kind: 'doc'`、路由 `action: 'doc'`、`reportTitle.doc`、`docHtml` / `hasDoc` / `pendingDoc` 等字段名——改它们会动契约与旧快照。
+  - 已知副作用（施工单也记了一笔）：事件描述是表驱动，历史时间线里的旧事件会跟着显示新名字。
+- 文档：`docs/principles.md` 的「文档评审不能跳过」整节改名「对齐确认不能跳过」并注明 R9 时代的叫法；`docs/auto-approval-boundary.md`、`docs/development.md` 手写段同步；施工单新增卡片 R29。历史档案（CHANGELOG 旧条目、`docs/verification.md`、`docs/ecosystem-research.md`、`docs/refactor-plan.md`）不动——那是在记录当时的说法。
+- 测试：`test/` 目录的用例名、夹具正文、断言正则与注释同改，新增 `test/copywording.test.mjs` 钉住「lib/ 与 test/ 不再出现旧称」，并保留允许出现的白名单（历史档案与内部标识说明）。
+- 验证：`npm test` 54 套全 PASS（0 FAIL）；`npm run check` EXIT=0（39 模块 / 180 条本地依赖 / 18 tools 10 routes / 956 calls in 51 files / 2886 references）；`grep -rn "需求文档\|文档评审" lib test` 零命中。
+
 ## 0.3.62
 
 - 改：**S1 的门禁产物叫对了名字，产物种类只剩一张表说了算**（判据 ① / ②）。这一屏的主体自 0.3.58 起已经是功能清单，门禁产物却还叫 `doc`、标签还写「需求文档」；更麻烦的是产物种类有两份独立枚举（`lib/decisions.js` 的 `gateSubmissionOf` 与 `lib/snapshot.js` 的 `ARTIFACT_KIND_BY_STAGE`），没有测试钉住「必须同源」——R17 修的「退回按钮按 kind 说错话」正是按这张表分派的，漂一处界面就会把 S1 的产物当成测试报告。两份枚举各写各的，迟早分叉。

@@ -466,7 +466,7 @@ await check('S1 追问卡片挂起，用户点选项后工具返回答案', asyn
   assert.equal((await getState()).grill.pending, null)
 })
 
-await check('需求文档门禁：批准后 scope 冻结并进入 S2', async () => {
+await check('对齐确认门禁：批准后 scope 冻结并进入 S2', async () => {
   const pending = within(call('flowgate_doc', {
     html: '<!doctype html><html><body><h1>需求</h1></body></html>',
     recommendedPreset: 'fast',

@@ -2341,7 +2341,7 @@ await check('G10：迟到的旧快照不会盖掉刚操作完的新状态', asyn
   state.posted = []
   state.view = baseView('S1', {
     title: '旧标题',
-    doc: { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
+    doc: { html: '<html><body>对齐确认</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
     waiting: true,
     waitingKind: 'doc',
   })
@@ -2384,7 +2384,7 @@ await check('G10：迟到的旧快照不会盖掉刚操作完的新状态', asyn
 await check('G10：操作失败的提示不会被紧接着的拉取成功冲掉', async () => {
   state.posted = []
   state.view = baseView('S1', {
-    doc: { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
+    doc: { html: '<html><body>对齐确认</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true },
     waiting: true,
     waitingKind: 'doc',
   })
@@ -2408,7 +2408,7 @@ await check('G10：操作回包迟到时，旧结果不会盖掉刷新得到的�
   state.posted = []
   // 写操作仍在飞时触发刷新，验证宿主修订顺序优先于请求完成顺序。
   const sessionId = 'g10-race-' + (++state.seq)
-  const doc = { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
+  const doc = { html: '<html><body>对齐确认</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
   const shared = { doc, waiting: true, waitingKind: 'doc', revision: 10, instanceId: 'host-a' }
   state.view = baseView('S1', shared)
   const originalFetch = globalThis.fetch
@@ -2502,7 +2502,7 @@ await check('G10：操作成功但回包的视图更旧时，上一次的失败�
   // 动作成功返回的视图可能比手上的更旧（并发时「先处理」的回包后到）。
   // 视图要拒，但「这次操作成功了」是本机事实，必须落地；否则失败提示永远挂着。
   const sessionId = 'g10-old-view-fact-' + (++state.seq)
-  const doc = { html: '<html><body>需求文档</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
+  const doc = { html: '<html><body>对齐确认</body></html>', recommendedPreset: 'fast', reason: '只改两个文件', at: '2026-11-17T09:20:00Z', pending: true }
   const shared = { doc, waiting: true, waitingKind: 'doc', title: '当前状态', revision: 100, instanceId: 'host-a' }
   state.view = baseView('S1', shared)
   const originalFetch = globalThis.fetch
@@ -3244,7 +3244,7 @@ await check('N15：已交件 S1 和活动 S2–S4 的升档明示重开并二次
     if (stage !== 'S1') await click(buttonByText(renderer.toJSON(), '执行档位'))
     await click(buttonByText(renderer.toJSON(), '升档并重开需求分析'))
     assert.equal(state.posted.length, 0)
-    assert.match(flat(renderer.toJSON()), /重新提交需求文档/)
+    assert.match(flat(renderer.toJSON()), /重新提交对齐确认/)
     await click(buttonByText(renderer.toJSON(), '确认改档并重开需求分析'))
     assert.equal(state.posted.at(-1).action, 'preset')
     assert.equal(state.posted.at(-1).payload.preset, 'strict')

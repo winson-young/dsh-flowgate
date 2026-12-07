@@ -612,7 +612,7 @@ Tricorder 的 6% 来自二手引用（中等）。
 |---|---|---|---|
 | `version` | 元数据 | 否 | 格式版本，改动不改变用户意图 |
 | `frozen_at` | 元数据 | 否 | 冻结时刻，已在 `frozenTermsOf` 里剥掉 |
-| `scope_frozen_without_doc_approval` | 元数据 | 否 | 记录「跳过了文档评审」这一事实，不是条款 |
+| `scope_frozen_without_doc_approval` | 元数据 | 否 | 记录「跳过了 S1 对齐确认」这一事实，不是条款 |
 | `in_scope.files_expected_to_change` | **条款** | 是 | 越界判定的唯一依据 |
 | `in_scope.commands` | **条款** | 是 | 命令级授权的唯一依据 |
 | `in_scope.capabilities` | **条款** | 是 | 能力声明（网络、写数据目录等） |
