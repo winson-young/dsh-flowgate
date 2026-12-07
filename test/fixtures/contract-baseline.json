@@ -568,6 +568,90 @@
       }
     },
     {
+      "name": "flowgate_evidence",
+      "descriptionHead": "读回并核验一条已结项流程的结项证据：验收账本、改动摘要、结项方式与指纹。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "flowId": {
+            "type": "string"
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "acceptance",
+          "bytes",
+          "cancelled",
+          "diff",
+          "evidence",
+          "finished",
+          "flowId",
+          "message",
+          "reason",
+          "sha256",
+          "stage",
+          "status",
+          "terminal",
+          "title",
+          "verified"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "bytes": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "diff": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "evidence": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "flowId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "terminal": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
       "name": "flowgate_gate",
       "descriptionHead": "提交 S2 开发摘要：交件立即返回（decision=submitted），门禁随之打开。",
       "parameters": {

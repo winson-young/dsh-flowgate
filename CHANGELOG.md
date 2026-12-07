@@ -2,6 +2,19 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.49
+
+- 改：结项证据不再写独立文件，改为存进流程状态，与 `finished` / `closure` 同一次事务落盘；新增第 17 个工具 `flowgate_evidence` 供清理前读回（T2）。原来结项分两步走：`commitStrict` 先把 `finished = true` 写进库，随后 `persistTerminalEvidence` 另写一份 `.dsh-flowgate/evidence/<id>.json`。第二步失败时只把 `flow.terminalEvidenceError` 挂进内存，**没有任何 saveFlow**，于是「证据没存上」这件事宿主一重启就消失，而 `hydrate` 又不把已结项流程读回内存，用户再也看不到这句警告；更糟的是清理会先尝试补写证据、失败就整批不删——磁盘满的时候恰好一条都清理不掉。
+  - `lib/evidence.js` 重写（213 → 149 行）：删掉全部文件系统代码（`safeDirectory` / `safeFile` / `hasEvidence` / 草稿 `openSync(…,'wx')` / `fsyncSync` / `renameSync` / 读回核验 sha256）与 `dataRoot` 依赖，只留纯函数 `compactTerminalAcceptance` / `diffSummary` / `terminalIdentity` / `checksum`；新增 `EVIDENCE_LIMIT = 256 * 1024`、`buildTerminalEvidence(flow, ledger)` 与 `verifyTerminalEvidence(evidence, flow)`。
+  - `lib/flow.js`：`captureTerminalAcceptance` / `ensureTerminalEvidence` / `persistTerminalEvidence` 三个函数合并成 `captureTerminalEvidence(flow, ledger)`，证据正文直接挂在 `flow.terminalEvidence` 上，跟着同一次 `commitStrict` 进库；读侧统一走 `terminalEvidenceOf(flow)`。
+  - `lib/decisions.js`：结项与放弃两条路径都在 `finished` / `cancelled` 置位**之后**调 `captureTerminalEvidence`。这里踩过一个坑——最初把它写在 `if (flow.stage === 'S4')` 块内，那时 `finished` 还是 false，撞上 `buildTerminalEvidence` 的前置断言「只有已结项流程可以归档证据」，gatemode / subagents / host 三套一起红。
+  - `lib/index.js`：清理不再补写证据（证据随流程行一起删），catch 文案从「请重新预览当前剩余记录」改成「一条都没有删除……请检查流程库所在磁盘的剩余空间与写入权限」——原来那句话在写失败时是错的，重试还是失败。
+  - 新增 `flowgate_evidence`（`lib/index.js` 的 `evidenceTool`）：按 `flowId` 或当前会话读回结项证据并重算指纹。它必须回库读而不是读内存——已结项流程重启后根本不进 `this.flows`。返回里的 `sha256` / `bytes` 取自 `flow.terminalEvidence` 原文，不能取 `verifyTerminalEvidence` 的 `data`（那里把这两个字段剥掉了，宿主 schema 会当场报 `"value.sha256" is required`）。
+  - `lib/write.js` 与 `lib/sqlite-store.js`：`STORAGE_CODES` 只剩 `storage-busy`；`storage-conflict` 连同 `revisions` WeakMap、`storageRevision` 属性、saveFlow 里的 expected 比对一并删除，版本号改为以库为准递增（按内存递增会让版本号回退，而清理用的 `identity.revision` 必须单调递增）。
+  - 测试：`test/snapshot.test.mjs` 新增「结项证据跟着流程行走」——用生产函数组装证据、逐项篡改钉住 `verifyTerminalEvidence` 六条拒绝分支，并断言清理后证据随流程行一起消失、审计不动；`test/host.test.mjs` 新增三条 `flowgate_evidence` 用例（读回核验 / 按 id 读重启后的流程 / 读不存在时直说可能已被清理），原「结项时生成独立证据文件」改写为从库里读证据断言；`test/n08-persist-cache.test.mjs` 删掉版本冲突那条。
+  - 文档：`docs/development.md` 的清理与证据说明按新结构重写，`docs/test-gaps.md` 的 T2 节把「已补上」与「仍缺」重新划界——只剩 `applyBestEffort` 一个真缺口。
+  - `npm test` 53 套全 PASS，`npm run check` 退出码 0。
+
 ## 0.3.48
 
 - 修：进程重启后的状态恢复补上测试钉住（T3），顺带修掉「流程库读不了时整个工作区哑掉」这个真缺口。`hydrate(cwd)` 是每个工具入口的第一句，它把 `readSnapshots` 的异常照原样往上传：库里读不出来时连 `flowgate_status` 都会在自己那句 `SERVICE.hydrate(cwd)` 上炸掉，用户问不到「为什么不能用」；抛点还在 `this.loaded.add(cwd)` 之前，于是这个目录永远不进「已载入」，每次调用都重来、都炸，只能重启宿主。同一个文件里对「读盘/写盘失败」本来有五套不同取舍，其中 `recoverGateRequest` 直接抛错、紧跟其后的冷恢复修补却用 `applyBestEffort` 并注明「这里抛错会让整个工作区起不来」——同一件事两种人格，且没有用例钉住任何一侧。

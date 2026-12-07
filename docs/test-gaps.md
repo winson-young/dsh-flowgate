@@ -44,19 +44,23 @@
 与 `fs.unlinkSync` 抛 EACCES，用例「Hub 保存或清除失败显式返回500且缓存保留原规则」；
 另注入 `fs.renameSync` 抛 EACCES，用例「四阶段原子重命名失败显式报错，盘与缓存继续保持旧配置」。
 
-**缺什么。** 流程状态写盘（[lib/write.js](../lib/write.js#L44) 的 `commitFlowChange`、
-[lib/write.js](../lib/write.js#L77) 的 `commitStrict`、[lib/write.js](../lib/write.js#L99) 的 `applyBestEffort`）
-与结项证据归档（[lib/evidence.js](../lib/evidence.js#L150) 的 `writeTerminalEvidence`）
-从来没有被注入过失败。ENOSPC（磁盘满）与 EACCES 在这两处的后果不同：
-`commitStrict` 失败要保证「状态没变」，`writeTerminalEvidence` 失败要保证「报告不显示为已归档」。
+**已经补上的。** `commitStrict` 写盘失败由 `test/host.test.mjs` 的 W2b-0c-2 钉住：
+往 `flows` 表挂 `BEFORE INSERT` 触发器抛 ABORT，断言 409 + `storage-failed`、
+内存里流程当场停下且文案直说撑不过重启；`storage-busy` 由
+`test/n08-persist-cache.test.mjs` 的「锁一直被占」钉住（耗时在 1000–2000ms 之间、
+`diskFinished` 仍为 false）。结项证据在 0.3.49 起随流程状态入库，
+「结项成功、证据写失败」这个窗口不再存在，所以 `storage-conflict` 连同它的
+expected 比对一并删除——`STORAGE_CODES` 现在只剩 `storage-busy`。
 
-**为什么重要。** [lib/write.js](../lib/write.js#L41) 的 `STORAGE_CODES` 里留着
-`storage-busy` 与 `storage-conflict` 两个码，[:55](../lib/write.js#L55) 的注释写明
-「码要留着：调用方靠它分辨「等一下能过」与「必须重新载入」」——但没有任何测试钉住这两个码真的被区分处理。
+`verifyTerminalEvidence` 的六条拒绝分支也已经在 0.3.49 钉住：
+`test/snapshot.test.mjs` 的「结项证据跟着流程行走」把库里那份逐项篡改，
+断言版本不符、缺流程标识、不属于这条流程、验收账本缺失、改动摘要缺失、
+指纹不匹配各自给出对应理由——读路径上每一句「不行」都被真的走到过。
+同一条用例还钉住了「证据随流程行一起删、审计不动」，以及
+`flowgate_evidence` 读回时的核验（`test/host.test.mjs`）。
 
-**真要补。** 在 host.test.mjs 既有的桩上再加一段：对流程状态文件注入 ENOSPC，
-断言 `commitStrict` 抛错后内存状态与磁盘状态都还是旧的；再对证据归档注入失败，
-断言报告里不出现「已归档」。历史复盘见[验证记录](verification.md)的写盘失败一节。
+**缺什么。** [lib/write.js](../lib/write.js#L99) 的 `applyBestEffort` 仍然没有被注入过失败：
+它该做的恰恰是「写不进去也不抛」，而这条承诺没有测试。历史复盘见[验证记录](verification.md)的写盘失败一节。
 
 ## T4 Agent 交件与用户点按钮同时发生
 

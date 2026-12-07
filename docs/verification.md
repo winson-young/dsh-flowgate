@@ -8,6 +8,26 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## T2 结项证据的落盘位置与写失败路径（2026-12-07）
+
+[测试缺口](test-gaps.md) 原先记着 T2：流程状态写盘与结项证据归档从来没被注入过失败。查下来三条里两条已经过时——`commitStrict` 写盘失败由 W2b-0c-2 的触发器桩钉住，`storage-busy` 由 n08 的「锁一直被占」钉住——真正没被走到的是**结项证据**这条路，而且它的问题不是缺用例，是结构错了。
+
+### 为什么不能只补用例
+
+结项原本分两步：`commitStrict` 把 `finished = true` 写进库，随后 `persistTerminalEvidence` 另写一份 `.dsh-flowgate/evidence/<id>.json`。第二步失败时只做一件事——`flow.terminalEvidenceError = { at, message }`，**没有任何 saveFlow**。于是「证据没存上」这件事只活在当前进程的内存里：宿主一重启就没了，而 `hydrate` 里 `if (!flow || flow.finished || this.flows.has(flow.sessionId)) continue` 让已结项流程根本不进内存，用户再也看不到那句警告。更糟的是清理：它先尝试补写证据、失败就整批不删，磁盘满的时候恰好一条都清理不掉，而那时用户最需要清理。
+
+给它补一条注入失败的用例，只能证明「这句警告在当次进程里会出现」，证明不了证据最终能存上。所以改的是结构：证据正文直接进 `flow.terminalEvidence`，与 `finished` / `closure` 同一次 `commitStrict` 落盘——要么一起在，要么一起不在，「结项成功、证据失败」这个窗口不存在了。
+
+### 用例与实测
+
+`test/snapshot.test.mjs` 的「结项证据跟着流程行走：库里能核验，清理时随流程行一起删，审计还在」用生产函数 `captureTerminalEvidence(archived)` 组装证据（不手写形状），落盘后断言 `terminalEvidenceOf` 通过、`acceptance.source === 'closure'`；再逐项篡改库里那份，钉住 `verifyTerminalEvidence` 的六条拒绝分支，理由分别是「证据不存在或格式无效」「证据格式版本不匹配」「证据缺少流程标识」「证据不属于这条流程」「证据缺少验收账本」「证据缺少改动摘要」「证据指纹不匹配，内容已被改动」。清理之后 `readSnapshots(cwd)` 为空、`readEvents(cwd)` 不变、`SELECT count(*) FROM flows WHERE id=?` 为 0——证据没有第二张表可留，确实跟着流程行一起走了。
+
+`test/host.test.mjs` 新增三条 `flowgate_evidence` 用例：读回结项证据并核验指纹（`sha256` 与库里相等、文案念出验收条数）；按 `flowId` 读一条重启后不在内存里的流程仍然读得到；读不存在的 id 时回 `status: 'missing'` 并直说「可能已被清理」，不假装成功。
+
+### 剩下什么
+
+`lib/write.js` 的 `applyBestEffort` 仍然没有被注入过失败——它该做的恰恰是「写不进去也不抛」，而这条承诺还没有测试。记在 [测试缺口](test-gaps.md) 的 T2 节。
+
 ## T3 宿主进程重启后的状态恢复（2026-12-07）
 
 [测试缺口](test-gaps.md) 原先记着 T3：宿主进程重启后的状态恢复从来没有被钉住，名字带 restart 的那段用例其实是「放弃后重新启动一条干净的新流程」。0.3.48 补上这一条，本节是证据。

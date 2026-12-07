@@ -420,7 +420,7 @@ check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
 check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, [
-    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_gate',
+    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate',
     'flowgate_pause', 'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
     'flowgate_status', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
@@ -1509,15 +1509,48 @@ check('AC-8 流程结束且显式跳过 S4 的计数为 1', () => {
   assert.match(finalStatus.summary, /约束当前：已解除（流程已结项）/)
   assert.equal(finalState.body.skippedCount, 1)
 })
-check('结项时生成独立证据文件并记录账本和 diff 摘要', () => {
-  const file = join(cwd, '.dsh-flowgate', 'evidence', finalState.body.id + '.json')
-  const evidence = JSON.parse(readFileSync(file, 'utf8'))
+check('结项时把证据写进流程状态并记录账本和 diff 摘要', () => {
+  // 证据在流程状态里，所以从库里读：内存视图只给结项结论，不给整份证据正文。
+  const stored = storedSnapshot(cwd, finalState.body.id)
+  const evidence = stored?.terminalEvidence
+  assert.ok(evidence, '结项必须留下证据')
   assert.equal(evidence.flowId, finalState.body.id)
   assert.equal(evidence.acceptance.source, 'closure')
   assert.deepEqual(evidence.acceptance.counts, finalState.body.acceptance.counts)
   assert.ok(Array.isArray(evidence.diff?.files))
   // G64：能确认工作目录的流程不写这一位，别把正常流程也标成没核验过。
   assert.equal(Object.hasOwn(evidence, 'rootUnverified'), false)
+  // 证据与结项同一次事务：磁盘上那份也必须带着它，而不是只在内存里有。
+  assert.deepEqual(storedSnapshot(cwd, finalState.body.id).terminalEvidence, evidence)
+  // 旧的文件形态不再产生：结项不再往工作区写独立证据文件。
+  assert.equal(existsSync(join(cwd, '.dsh-flowgate', 'evidence')), false)
+})
+// 证据随流程一起删（用户拍板），所以「清理前读出来」是唯一的留档途径——
+// 这个工具就是那条途径，必须能读、能核验，也必须在读不到时说清为什么。
+const evidenceRead = await host.tool('flowgate_evidence', {})
+check('flowgate_evidence 读回结项证据并核验指纹', () => {
+  assert.equal(evidenceRead.status, 'ok', evidenceRead.message)
+  assert.equal(evidenceRead.verified, true)
+  assert.equal(evidenceRead.flowId, finalState.body.id)
+  assert.equal(evidenceRead.finished, true)
+  assert.equal(evidenceRead.cancelled, false)
+  assert.equal(evidenceRead.evidence.sha256, evidenceRead.sha256)
+  assert.equal(evidenceRead.evidence.flowId, finalState.body.id)
+  assert.match(evidenceRead.message, /指纹已核验/)
+  assert.match(evidenceRead.message, /验收：共 \d+ 条/)
+})
+const evidenceById = await host.tool('flowgate_evidence', { flowId: finalState.body.id })
+check('flowgate_evidence 按 id 读：结项流程重启后不在内存里，仍然读得到', () => {
+  assert.equal(evidenceById.status, 'ok', evidenceById.message)
+  assert.equal(evidenceById.flowId, finalState.body.id)
+  assert.equal(evidenceById.sha256, evidenceRead.sha256)
+})
+const evidenceMissing = await host.tool('flowgate_evidence', { flowId: 'f_not_here' })
+check('flowgate_evidence 读不存在的流程：说清可能已被清理，不假装成功', () => {
+  assert.equal(evidenceMissing.status, 'missing')
+  assert.equal(evidenceMissing.verified, false)
+  assert.match(evidenceMissing.message, /没有流程 f_not_here/)
+  assert.match(evidenceMissing.message, /清理/)
 })
 check('AC6 流程结束后视图不再有授权字段', () => {
   assert.equal('shellGrant' in finalState.body, false)

@@ -79,6 +79,11 @@ const primeHub = (cwd) => hubFlows(fakeService(), cwd)
  */
 const persist = (flow) => applyBestEffort(flow, null, 'N08：验证写盘失败之后的列表与磁盘一致性')
 
+/** 库里这条记录的版本号：写成功的唯一凭据（内存里的 storageRevision 已经取消）。 */
+const storedRevision = (cwd, id) => {
+  const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
+  try { return db.prepare('SELECT revision FROM main.flows WHERE id=?').get(id)?.revision ?? 0 } finally { db.close() }
+}
 const diskSnapshot = (flow) => readSnapshots(flow.cwd).find(({ id }) => id === flow.id)
 const diskFinished = (flow) => diskSnapshot(flow).finished
 const diskExists = (flow) => Boolean(diskSnapshot(flow))
@@ -102,7 +107,7 @@ await check('写盘成功：Hub 摘要与磁盘一致', async () => {
   assert.equal(flow.persistError, null, '正常写盘不该留下 persistError：' + JSON.stringify(flow.persistError))
   assert.equal(diskFinished(flow), false)
   assert.equal(hubFinished(fakeService(), cwd, flow.id), false)
-  assert.ok(diskSnapshot(flow).storageRevision > 0, '写成功后应有数据库记录版本')
+  assert.ok(storedRevision(cwd, flow.id) > 0, '写成功后库里应有这条记录')
 })
 
 await check('写盘失败但旧快照还在：空内存服务的列表必须反映磁盘，连查两次都一样', async () => {
@@ -284,21 +289,6 @@ await check('锁一直被占：抛 storage-busy，耗时不超过界面轮询一
   } finally {
     await done
   }
-})
-
-await check('版本冲突：抛 storage-conflict，且只试一次', async () => {
-  const cwd = freshCwd('conflict')
-  const flow = makeFlow(cwd, 'flow-conflict')
-  persist(flow)
-  // 模拟另一个宿主抢先写过：数据库里的 revision 比内存里记的高一位。
-  const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
-  db.prepare('UPDATE flows SET revision = revision + 1 WHERE id = ?').run(flow.id)
-  db.close()
-  const startedAt = Date.now()
-  persist(flow)
-  const elapsed = Date.now() - startedAt
-  assert.equal(flow.persistError?.code, 'storage-conflict', '版本冲突要单独一个码：' + JSON.stringify(flow.persistError))
-  assert.ok(elapsed < 500, '版本冲突重试没有意义，不该拖时间：' + elapsed)
 })
 
 // ---------------------------------------------------------------------------

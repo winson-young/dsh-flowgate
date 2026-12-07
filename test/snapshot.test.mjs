@@ -5,10 +5,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FLOW_SNAPSHOT_VERSION, migrateSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
-import { createFlow, ensureTerminalEvidence, repairFlow } from '../lib/flow.js'
+import { captureTerminalEvidence, createFlow, repairFlow, terminalEvidenceOf } from '../lib/flow.js'
+import { verifyTerminalEvidence } from '../lib/evidence.js'
 import { EVENT } from '../lib/events.js'
 import { DATABASE_NAME, saveFlow } from '../lib/sqlite-store.js'
-import { cwdKeyOf, dataRoot, readEvents, recordEvent, storeRoot } from '../lib/store.js'
+import { cwdKeyOf, dataRoot, deleteCleanupSnapshots, listCleanupSnapshots, readEvents, recordEvent, storeRoot } from '../lib/store.js'
 import { commitFlowChange } from '../lib/write.js'
 import { collectContract } from '../scripts/collect-contract.mjs'
 
@@ -202,32 +203,39 @@ test('恢复时分别处理暂停时间和恢复提示的缺失或坏值', (t) =
   }
 })
 
-test('两个独立读取副本只有最新代可以提交快照和审计', (t) => {
+test('两个独立读取副本先后提交：版本号以库为准递增，后写生效且不回退', (t) => {
   const cwd = temp(t)
   const flow = createFlow({ sessionId: 'sess_cas', cwd, title: '初始', preset: 'fast', brief: '' })
   assert.equal(commitFlowChange(flow, () => {}).ok, true)
   const problems = []
   const [first] = readSnapshots(cwd, problems)
-  const [stale] = readSnapshots(cwd, problems)
+  const [second] = readSnapshots(cwd, problems)
   assert.deepEqual(problems, [])
-  assert.notEqual(first, stale)
-  assert.deepEqual(first, stale)
+  assert.notEqual(first, second)
+  assert.deepEqual(first, second)
 
   const writeTitle = (copy, title) => commitFlowChange(copy, (next, record) => {
     next.title = title
     record({ event: EVENT.flow_started, detail: { title } })
   })
-  assert.equal(writeTitle(first, '已提交').ok, true)
-  const rejected = writeTitle(stale, '旧副本覆盖')
-  assert.equal(rejected.ok, false)
-  assert.match(rejected.message, /重新载入/)
-  assert.equal(stale.title, '初始')
-  assert.deepEqual(stale.events, [])
+  assert.equal(writeTitle(first, '先提交').ok, true)
+  // 没有版本比对：第二个副本照样写得进去。它递增的基准是库里那一行，
+  // 不是自己内存里的旧值——清理身份依赖 revision 单调递增，回退会让
+  // 「用户确认时看到的那一行」和「现在这一行」被判成同一行。
+  const stored = () => {
+    const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME))
+    try { return db.prepare('SELECT revision, body FROM main.flows WHERE id=?').get(flow.id) } finally { db.close() }
+  }
+  const afterFirst = stored().revision
+  assert.equal(writeTitle(second, '后提交').ok, true)
+  assert.ok(stored().revision > afterFirst, '后写必须继续递增：' + JSON.stringify({ afterFirst, now: stored().revision }))
   const [saved] = readSnapshots(cwd, problems)
   assert.deepEqual(problems, [])
-  assert.equal(saved.title, '已提交')
-  assert.deepEqual(saved.events.map(({ detail }) => detail.title), ['已提交'])
-  assert.deepEqual(readEvents(cwd).events.map(({ detail }) => detail.title), ['已提交'])
+  assert.equal(saved.title, '后提交')
+  // 快照体是整份覆盖：后写的那份只带自己那一条事件。
+  // 审计表才是只增不减的流水，两条都在——这也是「审计不随快照覆盖而丢」的证据。
+  assert.deepEqual(saved.events.map(({ detail }) => detail.title), ['后提交'])
+  assert.deepEqual(readEvents(cwd).events.map(({ detail }) => detail.title), ['先提交', '后提交'])
 })
 
 test('旧 JSON 快照与 flows.jsonl 不再被读取：写了也不进内存，文件原样留着', (t) => {
@@ -337,11 +345,6 @@ test('清理工具先预览，再按确认令牌删除 11 条终态快照并完�
   const active = seedCleanupFlow(cwd, '进行中的流程')
   const auditBefore = readEvents(cwd)
   assert.equal(auditBefore.events.length, 12)
-  const evidenceDir = join(dataRoot(cwd), 'evidence')
-  const evidence = join(evidenceDir, terminal[0].id + '.json')
-  assert.equal(ensureTerminalEvidence(terminal[0]), evidence)
-  const evidenceBytes = readFileSync(evidence, 'utf8')
-  assert.equal(JSON.parse(evidenceBytes).flowId, terminal[0].id)
   const cleanup = cleanupTool(cwd)
 
   const preview = await cleanup()
@@ -366,12 +369,8 @@ test('清理工具先预览，再按确认令牌删除 11 条终态快照并完�
   assert.equal(deleted.deleted, 11)
   assert.deepEqual(readSnapshots(cwd).map(({ id }) => id), [active.id])
   assert.deepEqual(readEvents(cwd), auditBefore)
-  assert.equal(readFileSync(evidence, 'utf8'), evidenceBytes)
-  for (const { id } of terminal) {
-    const archived = JSON.parse(readFileSync(join(evidenceDir, id + '.json'), 'utf8'))
-    assert.equal(archived.flowId, id)
-  }
-  assert.equal(existsSync(join(evidenceDir, active.id + '.json')), false)
+  // 证据随流程行一起删（用户拍板）：清理之后不再有独立的证据文件留下。
+  assert.equal(existsSync(join(dataRoot(cwd), 'evidence')), false)
   cleanupExample('flowgate_cleanup deleted', deleted)
   const remaining = await cleanup()
   assert.equal(remaining.status, 'preview')
@@ -381,29 +380,34 @@ test('清理工具先预览，再按确认令牌删除 11 条终态快照并完�
   cleanupExample('flowgate_cleanup remaining', remaining)
 })
 
-test('证据目录不能写入时，确认清理保留快照与审计', async (t) => {
+test('删到一半发现候选变了：一行都不删，审计也不动', async (t) => {
   const cwd = temp(t)
-  const terminal = seedCleanupFlow(cwd, '等待保存证据', { finished: true })
+  const first = seedCleanupFlow(cwd, '待清理一', { finished: true })
+  const second = seedCleanupFlow(cwd, '待清理二', { finished: true })
+  const third = seedCleanupFlow(cwd, '待清理三', { finished: true })
   const auditBefore = readEvents(cwd)
-  const evidencePath = join(dataRoot(cwd), 'evidence')
-  // 流程库搬出项目目录之后，工作区数据根不会再被写库顺带建出来——这条用例要自己建。
-  mkdirSync(dataRoot(cwd), { recursive: true })
-  writeFileSync(evidencePath, '占用证据目录的文件')
   const cleanup = cleanupTool(cwd)
   const preview = await cleanup()
-  assert.equal(preview.count, 1, preview.message)
-  const failed = await cleanup({ confirmation: preview.confirmation })
-  assert.equal(failed.status, 'error', failed.message)
-  assert.equal(failed.deleted, 0)
-  assert.deepEqual(readSnapshots(cwd).map(({ id }) => id), [terminal.id])
+  assert.equal(preview.count, 3, preview.message)
+
+  // 确认之后、真正删之前，另一条连接改了其中一行——revision 是清理身份的组成部分，
+  // 变了就说明「这一行不再是用户确认时看到的那一行」。
+  // 先按「确认时」的样子取一份候选身份，后面用它冒充确认那一刻的快照。
+  const confirmed = listCleanupSnapshots(cwd)
+  assert.equal(confirmed.entries.length, 3)
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME))
+  db.prepare('UPDATE flows SET revision = revision + 1 WHERE id = ?').run(third.id)
+  db.close()
+
+  // 第一道：预览令牌带候选摘要，候选一变令牌立刻失效，连删除流程都进不去。
+  const stale = await cleanup({ confirmation: preview.confirmation })
+  assert.equal(stale.status, 'stale', stale.message)
+  assert.equal(stale.deleted ?? 0, 0, '令牌失效时一条都不该删：' + JSON.stringify(stale))
+
+  // 第二道：绕过令牌直接调删除层，删除本身也必须整批原子回滚。
+  assert.throws(() => deleteCleanupSnapshots(cwd, confirmed.entries), /流程快照在确认清理后发生变化/)
+  assert.deepEqual(readSnapshots(cwd).map(({ id }) => id).sort(), [first.id, second.id, third.id].sort())
   assert.deepEqual(readEvents(cwd), auditBefore)
-  assert.equal(readFileSync(evidencePath, 'utf8'), '占用证据目录的文件')
-  rmSync(evidencePath)
-  const refreshed = await cleanup()
-  const completed = await cleanup({ confirmation: refreshed.confirmation })
-  assert.equal(completed.status, 'deleted', completed.message)
-  assert.deepEqual(readSnapshots(cwd), [])
-  assert.equal(existsSync(join(evidencePath, terminal.id + '.json')), true)
 })
 
 test('清理令牌绑定会话和工作区，候选更新使预览令牌失效', async (t) => {
@@ -479,3 +483,52 @@ test('清理只认本目录库里的终态行：读不出来与认不得的行�
   assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })
+test('结项证据跟着流程行走：库里能核验，清理时随流程行一起删，审计还在', async (t) => {
+  const cwd = temp(t)
+  const flow = seedCleanupFlow(cwd, '带证据的终态', {
+    finished: true,
+    closure: { kind: 'passed', at: '2026-11-01T08:00:00.000Z' },
+  })
+  // 证据由生产函数组装：手写一份「形状对得上」的对象，测的只是自己的想象力。
+  const archived = { ...flow }
+  captureTerminalEvidence(archived)
+  saveFlow(flow, archived, [])
+  const stored = readSnapshots(cwd).find(({ id }) => id === flow.id)
+  assert.ok(stored?.terminalEvidence, '结项证据必须随流程状态一起落盘')
+  const verified = terminalEvidenceOf(stored)
+  assert.equal(verified.ok, true, '库里的证据必须能通过指纹核验')
+  assert.equal(verified.data.flowId, flow.id)
+  assert.equal(verified.data.acceptance.source, 'closure')
+
+  // 六条拒绝分支：读路径上每一句「不行」都要能真的被走到，否则等于没有核验。
+  const evidence = stored.terminalEvidence
+  const reject = (mutate, reason) => {
+    const broken = { ...evidence }
+    mutate(broken)
+    assert.deepEqual(verifyTerminalEvidence(broken, stored), { ok: false, reason })
+  }
+  assert.equal(verifyTerminalEvidence(null).reason, '证据不存在或格式无效。')
+  reject((broken) => { broken.version = 99 }, '证据格式版本不匹配。')
+  reject((broken) => { delete broken.flowId }, '证据缺少流程标识。')
+  reject((broken) => { broken.flowId = 'f_someone_else' }, '证据不属于这条流程。')
+  reject((broken) => { broken.acceptance = { items: null } }, '证据缺少验收账本。')
+  reject((broken) => { delete broken.diff }, '证据缺少改动摘要。')
+  reject((broken) => { broken.title = '被改过的标题' }, '证据指纹不匹配，内容已被改动。')
+
+  const auditBefore = readEvents(cwd)
+  const cleanup = cleanupTool(cwd)
+  const preview = await cleanup()
+  assert.equal(preview.status, 'preview', preview.message)
+  assert.deepEqual(preview.titles, ['带证据的终态'])
+  assert.equal((await cleanup({ confirmation: preview.confirmation })).status, 'deleted')
+  // 用户拍板：证据随流程行一起删，不单独留档；审计是另一张表，只增不减。
+  assert.deepEqual(readSnapshots(cwd), [])
+  assert.deepEqual(readEvents(cwd), auditBefore)
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
+  try {
+    assert.equal(db.prepare('SELECT count(*) AS n FROM flows WHERE id = ?').get(flow.id).n, 0, '证据没有第二张表可留')
+  } finally {
+    db.close()
+  }
+})
+

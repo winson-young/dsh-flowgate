@@ -69,7 +69,7 @@ S2 的 shell 默认只允许只读命令（`pwd`、`ls`、`cat`、`git status/di
 
 在当前工作区的主会话调用 `flowgate_cleanup {}` 预览可清理的已结束流程。预览列出条数、快照字节数、最早和最晚结项时间，以及前十条标题。用户确认清单后，再按输出使用本次 `confirmation` 令牌调用。令牌绑定本会话、本工作区和本次快照集合。候选变化或宿主重启后需重新预览。
 
-证据文件保存在 `.dsh-flowgate/evidence/`，包含验收账本和已提交的 diff 摘要。清理前会补齐旧流程的证据，审计事件及证据文件继续保留。
+结项证据（验收账本与已提交的 diff 摘要）保存在流程状态里，与 `finished` / `closure` 同一次事务写进流程库：要么一起在，要么一起不在。清理已结束流程时证据随流程行一起删除，审计事件继续保留。
 
 ### 命令清单是唯一的执行权限
 
@@ -616,7 +616,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_cancel` | 放弃流程、解冻 scope、记录事件并通知当前等待门禁 |
 | `flowgate_pause` | 暂停当前流程，可用 `resumeHint` 记录恢复后的下一步 |
 | `flowgate_resume` | 不会恢复流程：暂停只能由用户在工作台门禁上解除，调用它一律失败并说明原因（R14） |
-| `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照并保留证据与审计 |
+| `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照；结项证据随流程一起删除，审计事件保留 |
+| `flowgate_evidence` | 读回并核验一条已结项流程的结项证据（验收账本、改动摘要、结项方式与指纹）；省略 `flowId` 时读当前会话这条流程 |
 | `flowgate_commands` | 对被拒的变更性命令表态：`supplement` 补进清单（解冻 scope、退回 S1 等批准），`decline` 明确不补（之后仍然被拒） |
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
