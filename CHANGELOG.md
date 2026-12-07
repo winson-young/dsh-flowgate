@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.48
+
+- 修：进程重启后的状态恢复补上测试钉住（T3），顺带修掉「流程库读不了时整个工作区哑掉」这个真缺口。`hydrate(cwd)` 是每个工具入口的第一句，它把 `readSnapshots` 的异常照原样往上传：库里读不出来时连 `flowgate_status` 都会在自己那句 `SERVICE.hydrate(cwd)` 上炸掉，用户问不到「为什么不能用」；抛点还在 `this.loaded.add(cwd)` 之前，于是这个目录永远不进「已载入」，每次调用都重来、都炸，只能重启宿主。同一个文件里对「读盘/写盘失败」本来有五套不同取舍，其中 `recoverGateRequest` 直接抛错、紧跟其后的冷恢复修补却用 `applyBestEffort` 并注明「这里抛错会让整个工作区起不来」——同一件事两种人格，且没有用例钉住任何一侧。
+  - 统一的规则写进注释：判断类用途要抛（答不出「有没有这条流程」就不能猜，见 `start`）、装饰类用途只记账（重启后少一句提示不影响继续，见 `recoverGateRequest` 与冷恢复修补）、`hydrate` 本身不做判断。
+  - `lib/index.js`：`hydrate` 的 catch 改走已有但不被它使用的降级路径——`recordLoadProblems(cwd, [storageReadProblem(cwd, error)])` + `return false`，不打「已载入」印记，修好目录后下一次调用自动重试、不必重启；成功分支末尾显式 `return true`（只靠自然返回 `undefined` 会被调用方的 `if (!this.hydrate(...))` 一律当成失败，冷启动守卫会把该拦的会话全放行）；新增 `storageReadProblem(cwd, error)` 统一文案，写明路径、盘上的流程没丢、修好之后不必重启；`recoverGateRequest` 改用 `applyBestEffort`；新增 `requireStorageReadable(service, cwd)`，接到 `requireFlowFor` 与 `flowgate_cancel`——`flowgate_cancel` 原来走 `service.get(sessionId)` 绕开了那道前闸，库读不了时会答「当前会话没有流程」，把「读不了」说成「没有流程」，用户转头就去开工；status 的 `loadProblems` 里 `reason` 描述补上 `read-error`。
+  - `test/host.test.mjs` 新增五条用例：T3 两条（丢 `service` 实例、用同一份磁盘重新构造宿主再读——同一条流程 id、同一阶段、`scopeFrozen:true`、`scope.frozenAt` 等于 `scope.json` 的 `frozen_at`、文件清单逐条一致；再换第三个全新宿主确认读到的不是内存残留）、C1 两条（库读不了时 `flowgate_status` 仍回答并说清盘上没丢、此时不许把「读不了」说成「没有流程」）、C2 一条（冷恢复补记门禁时写不进去只记账、不抛，状态与门禁仍读得到）。
+  - **没有做**：不加读失败重试冷却——实测证伪，冷却会让「权限恢复后立刻能读到」的既有用例失败，而冷却与「每次调用都重试」二者不可兼得，取后者；不改 `start()` 的行为（读盘失败照原样抛给上层），启动新流程仍要求库可读；不给 `hydrate` 加启动扫目录，仍是「谁先碰这个工作区谁就把它补上」；不把 `flowgate.sqlite` 换成内存兜底——环境坏了就如实说坏，不假装还能用。
+  - 证据记进 `docs/verification.md` 的「T3 宿主进程重启后的状态恢复」，`docs/test-gaps.md` 里 T3 那一行与整节已删除，施工单第 5 节与 6.3 同步（T3 转 done、台账补一条）。
+  - `npm test` 52 套全 PASS，`npm run check` 退出码 0（37 模块 / 176 条本地依赖）。
+
 ## 0.3.47
 
 - 修：`run_code` 里的 Node IO 重新变成一条会被拦的通道，拒绝理由不再说成格式错误（T5）。`run_code` 是唯一一条守卫看不见目标的通道：`await import('node:fs')` 之后写哪个文件是运行时算出来的，pre-execute 拿不到参数。0.2.16 及以前用正则扫源码拦过，0.2.17（N01 重写工具转发语法，7f45718）把 `RUN_CODE_IO_HINTS` 与 `stripCodeNoise` 整块删了，拦截只剩「转发语法足够严格」这个巧合——解析器一放宽就静默放行，而且没有任何一条测试会变红；同时 `docs/development.md` 还在描述这道已经不存在的防线。

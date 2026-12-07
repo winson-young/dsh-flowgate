@@ -3823,6 +3823,25 @@ for (const [kind, reason, expected] of [
           assert.equal(readService.activity.size, 0)
           assert.equal(readService.loaded.has(ws), false, '读失败不标记已恢复，权限修复后必须能重试')
         })
+        // 缺口 C1：库读不了时，最小可用面是「能问出为什么」，而不是整个插件哑掉。
+        // 没有这一条，flowgate_status 会和别的入口一起抛，用户连「为什么不能用」都问不到。
+        await checkAsync('C1 ' + kind + '失败时 flowgate_status 仍能回答，并说清读不了、盘上没丢、修复后不必重启', async () => {
+          const status = await restarted.tool('flowgate_status', {})
+          assert.equal(status.active, false)
+          assert.equal(status.loadProblems.length, 1)
+          assert.equal(status.loadProblems[0].file, 'flowgate.sqlite')
+          assert.equal(status.loadProblems[0].reason, 'read-error')
+          // 路径必须在文案里：用户要照着它去查权限、磁盘空间，或者 DSH_FLOWGATE_HOME 指错了地方。
+          assert.ok(status.loadProblems[0].message.includes(ws), '文案要带工作区路径')
+          assert.match(status.loadProblems[0].message, /盘上的流程没有丢/)
+          assert.match(status.loadProblems[0].message, /不必重启/)
+          assert.match(status.summary, /无法读取流程存储/)
+        })
+        await checkAsync('C1 ' + kind + '失败时不许把「读不了」说成「没有流程」', async () => {
+          // 这两句话指向两条完全不同的出路：前者去修库或改 DSH_FLOWGATE_HOME，后者去 flowgate_start。
+          // 混成一句，用户会照着错误提示再撞一次墙。
+          await assert.rejects(restarted.tool('flowgate_cancel', {}), /流程库现在读不了，所以确认不了/)
+        })
         for (let retry = 0; retry < 2; retry++) {
           const page = await restarted.request('/api/flowgate/hub/flows', { workspaceId })
           assert.equal(page.status, 500)
@@ -3855,7 +3874,81 @@ for (const [kind, reason, expected] of [
     rmSync(root, { recursive: true, force: true })
   }
 }
+// 缺口 C2：冷恢复给悬着的门禁补一条「宿主重启过」的记号。这一步写不进去只该记账
+// （applyBestEffort），不能把整片工作区带塌——流程与门禁都还在内存里，用户还读得到
+// 「门禁在等」，下一条事件也还会照常落盘。
+{
+  const root = mkdtempSync(join(tmpdir(), 'flowgate-cold-gate-'))
+  const ws = join(root, 'workspace')
+  mkdirSync(ws)
+  const previousHome = process.env.DSH_FLOWGATE_HOME
+  process.env.DSH_FLOWGATE_HOME = join(root, 'home')
+  const originalMkdir = fs.mkdirSync
+  const sid = 'cold-gate-write-failure'
+  try {
+    const first = makeHost(ws, sid)
+    const started = await first.tool('flowgate_start', { title: '冷恢复写失败', preset: 'fast' })
+    const raw = storedSnapshot(ws, started.flowId)
+    // 手工造「门禁正悬着、宿主却退出了」的那一刻：正常路径要交件再等按钮，绕远才能停进这个窗口。
+    raw.stages.S1.gateRequested = { id: 'gate-cold', at: new Date().toISOString(), kind: 'doc', endedAt: null, endKind: null }
+    replaceStoredBody(ws, started.flowId, raw)
+    // 只让写连接建目录失败：读连接走的是 statSync，于是读得动、写不进——正是要区分的那个组合。
+    fs.mkdirSync = function (target, ...args) {
+      if (String(target) === storeRoot()) throw Object.assign(new Error('流程库目录不可写 EACCES'), { code: 'EACCES' })
+      return originalMkdir.call(this, target, ...args)
+    }
+    syncBuiltinESMExports()
+    const cold = makeHost(ws, sid)
+    const status = await cold.tool('flowgate_status', {})
+    check('C2 冷恢复补记门禁时写不进去：只记账、不抛，流程与门禁都还读得到', () => {
+      assert.equal(status.active, true)
+      assert.equal(status.stage, 'S1')
+      assert.equal(status.waiting.gateId, 'gate-cold')
+      assert.match(status.summary, /状态写盘失败/, '写失败要念出来，不能静默吞掉')
+      assert.match(status.summary, /无法创建流程库目录/)
+    })
+  } finally {
+    fs.mkdirSync = originalMkdir
+    syncBuiltinESMExports()
+    if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
+    else process.env.DSH_FLOWGATE_HOME = previousHome
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+// 缺口 T3：宿主进程重启后的状态恢复。既有「重启」用例验的是「放弃后重开一条新流程」，
+// 没有一条把同一份磁盘快照交还给一个全新的宿主实例。这里用同一个工作目录、同一个
+// sessionId 起第二个宿主（内存状态全新，什么都不继承），断言读回来的就是盘上那一份：
+// 同一条流程、同一个阶段、同一份已冻结的 scope。
+{
+  const fx = await provenanceFixture('cold-restart')
+  const { ws, sid } = fx
+  const before = await fx.state()
+  const beforeScope = JSON.parse(readFileSync(join(ws, '.dsh-flowgate', 'scope.json'), 'utf8'))
+  const restarted = makeHost(ws, sid)
+  const status = await restarted.tool('flowgate_status', {})
+  const restored = await restarted.request('/api/flowgate/state?sessionId=' + sid)
+  check('T3 冷启动读回磁盘上那一份：同一条流程、同一阶段、同一份已冻结 scope', () => {
+    assert.equal(before.active, true, '重启前该有一条进行中的流程')
+    assert.equal(before.scope.frozen, true, '重启前 scope 已经冻结')
+    assert.equal(status.active, true, '新宿主必须认得盘上那条流程，不能说「没有流程」')
+    assert.equal(restored.status, 200)
+    // 这条最关键：新宿主若开了新流程，id 就会变；读回旧快照则一字符不差。
+    assert.equal(restored.body.id, before.id, '读回来的必须是同一条流程，不是新开的一条')
+    assert.equal(status.stage, before.stage, '阶段要接着重启前那一格')
+    assert.equal(status.scopeFrozen, true, '冻结状态不能因为换进程就丢了')
+    // 冻结凭据以磁盘上的 scope.json 为准：界面读到的时刻必须与文件里的一致。
+    assert.equal(restored.body.scope.frozenAt, beforeScope.frozen_at)
+    assert.deepEqual(restored.body.scope.files, before.scope.files, 'scope 文件清单逐条一致')
+  })
+  // 再起第三个宿主：证明「读得回」不是前一个实例残留的巧合。
+  const third = await makeHost(ws, sid).request('/api/flowgate/state?sessionId=' + sid)
+  check('T3 第三个全新宿主读到的仍是同一条流程（不是内存残留）', () => {
+    assert.equal(third.body.id, before.id)
+    assert.equal(third.body.stage, before.stage)
+  })
+}
 // 四阶段统一配置：旧格式迁移、内置对照、来源优先、局部重置与原子失败。
+
 {
   const root = mkdtempSync(join(tmpdir(), 'flowgate-stages-'))
   const ws = join(root, 'workspace'), other = join(root, 'other')
