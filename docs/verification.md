@@ -8,6 +8,28 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 追问等待超时后暂停流程（2026-12-07）
+
+追问本来就有等待上限（`gateWaitMinutes`，默认 10 分钟）。上限到了之后原来的行为是「返回 `waitReason: 'timeout'`，把 Agent 放回去」——卡片留在 `grill.pending` 里，用户回来点选仍然算数。卡片那半是对的，放 Agent 回去那半不对。
+
+### 超时只说明这一轮等待结束了
+
+它不说明用户不打算答。Agent 拿到超时之后可以先写草稿、先扫仓库、先整理 scope，这些动作都建立在它对自己那一问的猜测上；它还可以再调一次 `flowgate_ask`，而那一行是直接 `next.grill.pending = pending`，不检查上一问有没有人答——旧卡片的 `questionId` 当场失效，用户手上那道题的上下文就没了。这两条都只靠工具描述里那句「不要自行假设答案」约束。
+
+### 改成停下来等人
+
+`askTool` 的等待循环遇到 `timeout` 就调 `pauseForUnansweredAsk`：`setPaused(flow, true, { reason: 'ask-timeout', hint: '重新回答没答完的追问：' + pending.question })`。写盘失败不抛错，只记进 `persistError`——「没等到答案」这个事实比「暂停没存上」更要紧，后者 status 会念出来。已结束或已放弃的流程直接跳过：用户可能正好在超时那一刻放弃了这次流程。
+
+恢复仍然只有用户能做（`flowgate_resume` 一律失败）。`pauseControl` 在恢复成功且还有 `grill.pending` 时排一条唤醒消息：说明流程已恢复、还有一道没答完的追问、问题原文与选项列表，并要求 Agent 用 `flowgate_ask` 原样重问（问题与选项不要改写）。答案不预填——替用户选等于替用户答。
+
+### 用例与实测
+
+`test/host.test.mjs` 的 G40 追问用例（`gateWaitOverrideMs = 60`）重写成五段：超时返回空 `answers` 且 render 说「流程已经暂停」；`pause.pauseReason === 'ask-timeout'`、`resumeHint` 带着那道题、`pausedAt` 是 ISO 时间；暂停期间点卡片被 `requireRunning` 拦下（409、`grill.answered` 为空、`grill.pending` 还在）；点「恢复」后收到一条唤醒消息，里面带着原问题与两个选项；Agent 重问一次之后再答才落盘，这次有等待器接着，所以不再补发「用户回答了你的追问」。原来 G40-10/11 断言「超时后点选照样落盘」，那是旧语义，已随改动重写。
+
+### 剩下什么
+
+暂停与恢复都只在宿主进程活着时有效：等待器不落盘（`lib/gate-hub.js` 的注释写明「宿主重启后所有等待都消失，这是设计而非缺陷」）。所以「恢复后 Agent 会重新问一遍」这句话依赖那条唤醒消息真的送出去——`deliverToAgent` 取不到 Agent 时只记 `nudge.reason`，界面在 `nudge.ok === false` 时降级提示，用户仍可手动再调一次。
+
 ## T4 另一个宿主抢先写过（2026-12-07）
 
 [测试缺口](test-gaps.md) 原先记着 T4：Agent 交件与用户点按钮同时发生时，谁后写谁赢，没有版本比对。查下来这条缺口在 0.3.49 被改坏过一次——那一版为了让版本号单调递增，把比对整段删了，于是「后写覆盖前写」从理论缺口变成了默认行为。

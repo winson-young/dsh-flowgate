@@ -6724,56 +6724,96 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     await tick()
     const questionId = flow.grill.pending?.id
     const askOutcome = await keepAlive(pendingAsk)
-    check('G40-8 追问等满上限返回空 answers，并说清卡片仍然有效', () => {
+    check('G40-8 追问等满上限返回空 answers，并把流程暂停下来', () => {
       assert.deepEqual(askOutcome.answers, [])
       assert.equal(askOutcome.waitReason, 'timeout')
       assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /等待超时/)
-      assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /追问卡片仍留在工作台/)
+      assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /流程已经暂停/)
+      assert.match(cx.tools.get('flowgate_ask').output.render({}, askOutcome)[0].text, /点「恢复」后会重新问一遍/)
       assert.match(String(questionId), /^q_[0-9a-f]{8}$/)
     })
     const viewAfterTimeout = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
-    check('G40-9 超时不清 grill.pending：卡片还在，只是没有等待器接着', () => {
+    check('G40-9 超时不清 grill.pending，同时把流程暂停下来等人', () => {
       assert.equal(viewAfterTimeout.active, true)
       assert.equal(viewAfterTimeout.finished, false)
       assert.equal(flow.grill.pending.id, questionId)
       assert.equal(viewAfterTimeout.grill.pending.id, questionId)
       assert.equal(viewAfterTimeout.grill.awaiting, false)
+      // 超时不再把 Agent 放回去猜：流程停下，恢复后由 Agent 把这道题重问一遍。
+      assert.equal(viewAfterTimeout.pause?.pauseReason, 'ask-timeout')
+      assert.match(String(viewAfterTimeout.pause?.resumeHint ?? ''), /重新回答没答完的追问/)
+      assert.match(String(viewAfterTimeout.pause?.pausedAt ?? ''), /^\d{4}-\d{2}-\d{2}T/)
     })
+    // 暂停期间卡片还在，但点下去不算数：requireRunning 先拦，界面这一屏也不给按钮。
     const late = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['每条流程各自配'] } })
-    check('G40-10 超时之后点选照样落盘：答案进 grill.answered，卡片收起', () => {
-      assert.equal(late.status, 200, JSON.stringify(late.body))
+    check('G40-10 暂停期间点卡片被拦下：答案没进账，题还挂着', () => {
+      assert.equal(late.status, 409)
+      assert.match(String(late.body.error), /流程已暂停/)
+      assert.equal(flow.grill.answered.length, 0)
+      assert.equal(flow.grill.pending.id, questionId)
+    })
+    // 用户在工作台点「恢复」：流程恢复，同时给 Agent 排一条「把这道题原样重问一遍」。
+    const resumeControl = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.actions.pauseControl
+    const resumed = await cx.request('/api/flowgate/action', { sessionId: sid, action: resumeControl.action, payload: resumeControl.payload })
+    check('G40-11 恢复后叫醒 Agent：题目与选项原样重问，答案不会丢', () => {
+      assert.equal(resumed.status, 200, JSON.stringify(resumed.body))
+      assert.equal(resumed.body.pause, null)
+      assert.equal(flow.grill.pending.id, questionId)
+      const wake = cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户点了「恢复」'))
+      assert.equal(wake.length, 1)
+      const text = String(wake[0].message.content[0].text)
+      assert.match(text, /用 flowgate_ask 把这一问原样重新问一遍/)
+      assert.match(text, /门禁等待上限放在哪里配/)
+      assert.match(text, /每条流程各自配/)
+    })
+    // Agent 按那条消息重问一次（同题同选项）。这次不再超时，用户点选直接落盘。
+    service.gateWaitOverrideMs = null
+    const reask = cx.tool('flowgate_ask', {
+      question: '门禁等待上限放在哪里配？',
+      options: [
+        { label: '工作区配置', tradeoff: '一处生效，所有流程共用', is_recommended: true },
+        { label: '每条流程各自配', tradeoff: '灵活，但多一层覆盖规则' },
+      ],
+    })
+    await tick()
+    const secondId = flow.grill.pending?.id
+    const second = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['每条流程各自配'] } })
+    const reaskOutcome = await reask
+    check('G40-12 重问之后再答：等待中的追问直接拿到答案，卡片收起，不再补唤醒', () => {
+      assert.notEqual(secondId, questionId)
+      assert.equal(second.status, 200, JSON.stringify(second.body))
       assert.equal(flow.grill.answered.length, 1)
-      assert.equal(flow.grill.answered[0].questionId, questionId)
+      assert.equal(flow.grill.answered[0].questionId, secondId)
       assert.deepEqual(flow.grill.answered[0].selected, ['每条流程各自配'])
       assert.equal(flow.grill.pending, null)
-      assert.equal(late.body.grill.pending, null)
-      assert.equal(late.body.grill.answeredCount, 1)
-    })
-    check('G40-11 补一条唤醒消息，事件标成 late，答案不会丢', () => {
-      const wake = cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问'))
-      assert.equal(wake.length, 1)
-      assert.match(String(wake[0].message.content[0].text), /每条流程各自配/)
+      assert.equal(second.body.grill.pending, null)
+      assert.equal(second.body.grill.answeredCount, 1)
+      // 这次有等待器接着，答案直接交回给 Agent 那次调用；补发的「用户回答了你的追问」只在没人接时才需要。
+      assert.equal(reaskOutcome.waitReason, '')
+      assert.equal(reaskOutcome.answers.length, 1)
+      assert.deepEqual(reaskOutcome.answers[0].selected, ['每条流程各自配'])
+      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 0)
       const events = g40Events(ws).filter((event) => event.type === 'grill.answered')
       assert.equal(events.length, 1)
-      assert.equal(events[0].detail.late, true)
-      assert.equal(events[0].detail.questionId, questionId)
+      assert.equal(events[0].detail.questionId, secondId)
+      assert.equal(events[0].detail.late, undefined)
     })
     const beforeRetry = storedSnapshot(ws, flow.id)
     const auditBeforeRetry = g40Events(ws)
-    const retry = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['每条流程各自配'] } })
+    const retry = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['每条流程各自配'] } })
     check('G40-12 精确重试返回 200，保留原答案且不重复写审计或唤醒', () => {
       assert.equal(retry.status, 200, JSON.stringify(retry.body))
       assert.equal(retry.body.grill.answeredCount, 1)
       assert.deepEqual(storedSnapshot(ws, flow.id), beforeRetry)
       assert.deepEqual(g40Events(ws), auditBeforeRetry)
-      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 1)
+      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 0)
     })
-    const again = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId, selected: ['工作区配置'] } })
+    const again = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'answer', payload: { questionId: secondId, selected: ['工作区配置'] } })
     check('G40-12 同一题号改选被拒，不重复写记录也不重复唤醒', () => {
       assert.equal(again.status, 409)
       assert.match(again.body.error, /已经处理过/)
       assert.equal(flow.grill.answered.length, 1)
-      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 1)
+      assert.equal(cx.delivered.filter((item) => String(item.message?.content?.[0]?.text ?? '').includes('用户回答了你的追问')).length, 0)
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }

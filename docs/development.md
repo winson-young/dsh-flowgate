@@ -460,8 +460,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | --- | --- | --- | --- |
 | `flow.start_blocked` | active | 同一片目录上已经有一条进行中的流程，这次启动被拒 | `cwd`、`blockedBy`、`relation` |
 | `flow.started` | active | 一条流程被创建，进入 S1 | `preset`、`title` |
-| `flow.paused` | active | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint` |
-| `flow.resumed` | active | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint` |
+| `flow.paused` | active | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
+| `flow.resumed` | active | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
 | `flow.finished` | active | 最后一个阶段通过，流程结束 | `skipped`、`closure`、`counts?`、`pointCounts?` |
 | `flow.cancelled` | active | 用户取消流程 | `stage`、`reason` |
 | `flow.rollback` | active | 阶段被退回（正常退回，带完整退回单） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence`、`redirected` |
@@ -619,6 +619,10 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flowgate_cleanup` | 预览当前工作区已结束流程，确认后删除快照；结项证据随流程一起删除，审计事件保留 |
 | `flowgate_evidence` | 读回并核验一条已结项流程的结项证据（验收账本、改动摘要、结项方式与指纹）；省略 `flowId` 时读当前会话这条流程 |
 | `flowgate_commands` | 对被拒的变更性命令表态：`supplement` 补进清单（解冻 scope、退回 S1 等批准），`decline` 明确不补（之后仍然被拒） |
+
+**暂停有三种来由，界面必须分开念。** `pauseReason` 是 `user`（用户在工作台点的）、`storage`（状态写盘失败，进度可能没存上）或 `ask-timeout`（追问等满上限没人回应）。前两种的恢复提示是「先确认存储可用」，第三种是「Agent 会把没答完的那道题重新问一遍」——把三者混成一句「流程已暂停」，用户就不知道该先去修磁盘还是先去点恢复。
+
+追问超时之所以要停下来，是因为超时只说明「这一轮等待结束了」，不说明「用户不打算答」。把 Agent 放回去，它会先写草稿、先扫仓库，行为全建立在对自己那一问的猜测上；再调一次 `flowgate_ask` 还会把旧卡片顶掉，用户手上那道题的上下文就没了。所以 `askTool` 等满上限后调 `setPaused` 把流程停下，卡片留在 `grill.pending` 里；用户点「恢复」时 `pauseControl` 排一条唤醒消息，要求 Agent 用 `flowgate_ask` 把那一问原样重问一遍（问题与选项不要改写）。答案不预填进唤醒消息——替用户选等于替用户答。暂停期间工作台不渲染追问卡片（`pendingAnswer` 里带 `!view.pause`），那道题靠暂停横幅的 `resumeHint`（`重新回答没答完的追问：<问题原文>`）念给用户，恢复后卡片才重新出现。
 
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
 

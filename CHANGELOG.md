@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.54
+
+- 改：追问等满上限之后不再把 Agent 放回去猜，而是把流程暂停，等用户点「恢复」后由 Agent 把那道题原样重问一遍。追问本来就有等待上限（`gateWaitMinutes`，默认 10 分钟），到点之后原来的行为是返回 `waitReason: 'timeout'` 让 Agent 继续跑——可超时只说明「这一轮等待结束了」，不说明用户不打算答。Agent 被放出来之后可以先写草稿、先扫仓库，行为全建立在对自己那一问的猜测上；再调一次 `flowgate_ask` 还会把旧卡片顶掉（那一行是直接 `next.grill.pending = pending`，不检查上一问有没有人答），用户手上那道题的上下文就没了。两条都只靠工具描述里那句「不要自行假设答案」约束。
+  - `lib/index.js` 的 `askTool` 在等待循环结束后遇到 `timeout` 调 `pauseForUnansweredAsk`：`setPaused(flow, true, { reason: 'ask-timeout', hint: '重新回答没答完的追问：' + pending.question })`。写盘失败不抛错，只记 `persistError`——「没等到答案」这个事实比「暂停没存上」更要紧，后者 status 会念出来。已结束或已放弃的流程直接跳过：用户可能正好在超时那一刻放弃了这次流程。
+  - `lib/routes.js` 的 `pauseControl` 在「用户点了恢复」且还有 `grill.pending` 时排一条唤醒消息（`wakeAfterResume`）：说明流程已恢复、还有一道没答完的追问、问题原文与选项列表，并要求 Agent 用 `flowgate_ask` 原样重问（问题与选项不要改写）。答案不预填——替用户选等于替用户答。
+  - 新增第三种暂停原因 `ask-timeout`（原有 `user` 与 `storage`）：`pausedSummary` 与 `resumeHintOf` 各自给出对应说法，`lib/client.js` 的待办行与暂停横幅也分开念——`storage` 是「先确认磁盘」，`ask-timeout` 是「点恢复后重新问这道题」。三种混成一句「流程已暂停」，用户不知道该先去修磁盘还是先去点恢复。
+  - 暂停期间工作台不渲染追问卡片（`pendingAnswer` 里带 `!view.pause`），那道题靠暂停横幅的 `resumeHint` 念出来（`重新回答没答完的追问：<问题原文>`），恢复后卡片才重新出现。`lib/routes.js` 里 `askWakeText` 那段注释同步改准：等满上限走的是暂停 + `wakeAfterResume`，不是「卡片还在、点选照样算数」；后者只剩「等待被中断」一种情形。
+  - `lib/events.js` 的 `flow.paused` / `flow.resumed` 补登记 `reason` 字段：`setPaused` 一直在写它，登记表里没有，事件表与代码对不上（`npm run docs:events` 重新生成）。
+  - 测试：`test/host.test.mjs` 的 G40 追问用例重写成五段——超时返回空 `answers` 且 render 说「流程已经暂停」；`pause.pauseReason === 'ask-timeout'`、`resumeHint` 带着那道题、`pausedAt` 是 ISO 时间；暂停期间点卡片被 `requireRunning` 拦下（409、`grill.answered` 为空、`grill.pending` 还在）；点「恢复」后收到一条唤醒消息，里面带着原问题与两个选项；Agent 重问一次之后再答才落盘，这次有等待器接着，所以不再补发「用户回答了你的追问」。原来 G40-10/11 断言「超时后点选照样落盘」，那是旧语义。
+  - 文档：`docs/development.md` 补「暂停有三种来由，界面必须分开念」与「追问超时为什么要停下来」两段；`docs/verification.md` 新增本节记录。
+- 验证：`npm test` 52 套全 PASS；`node scripts/stamp-revisions.mjs` 报 0/37；`npm run check` EXIT=0。
+
 ## 0.3.53
 
 - 改：恢复「另一个宿主抢先写过」的拦截，这次比的是库里的版本号。流程库是整机一份（`~/dsh-flowgate/flowgate.sqlite`），同一片目录开两个窗口看到的就是同一条流程：用户 A 点「通过评审」、B 同时点「退回开发」，B 后落盘而 A 的界面仍显示已通过。**报错是拒绝服务，静默覆盖是伪造记录**——前者只是这次没成，后者让两个人各自看着一份互不相同、都自称最终状态的历史。

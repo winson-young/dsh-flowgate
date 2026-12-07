@@ -2294,8 +2294,8 @@ await check('阶段提示：等待器中断而门禁仍开着时如实说明', a
   assert.equal(text.includes('等待 Agent 下一步'), false, '不能表现成还在干活')
 })
 
-// 追问卡片：Agent 已经不在了，卡片仍然有效，点选要落盘并叫醒它。
-await check('追问卡片：等待器超时后仍可点选，并说明会叫醒 Agent', async () => {
+// 追问卡片：等待被中断（不是等满上限——那条路会暂停流程），卡片仍然有效，点选要落盘并叫醒它。
+await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 Agent', async () => {
   const base = grillView()
   state.view = grillView({ grill: { ...base.grill, awaiting: false } })
   const text = flat((await render(FlowDetail, {})).toJSON())
