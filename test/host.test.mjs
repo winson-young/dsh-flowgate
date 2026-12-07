@@ -8532,4 +8532,54 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
+{
+  const root = mkdtempSync(join(tmpdir(), 'flowgate-hub-delete-'))
+  const ws = join(root, 'workspace')
+  mkdirSync(ws)
+  const cx = makeHost(ws, 'hub-delete')
+  const post = (route, body) => cx.request('/api/flowgate/hub/' + route, body)
+  try {
+    const workspaceId = (await registerHubWorkspace(cx, ws)).body.member.id
+    await cx.tool('flowgate_start', { title: '要删掉的流程', preset: 'fast' })
+    await cx.tool('flowgate_cancel', { reason: '腾出位置开第二条' })
+    await cx.tool('flowgate_start', { title: '留在列表里的流程', preset: 'fast' })
+    const listed = (await post('flows', { workspaceId })).body
+    const doomed = listed.flows.find((flow) => flow.finished === true || flow.cancelled === true)
+    const kept = listed.flows.find((flow) => flow.finished !== true && flow.cancelled !== true)
+    assert.ok(doomed && kept, JSON.stringify(listed.flows))
+    assert.equal(doomed.title, '要删掉的流程')
+
+    await checkAsync('E1 进行中的流程不能删：拒绝并原地保留', async () => {
+      const refused = await post('flow/delete', { workspaceId, flowId: kept.id })
+      assert.equal(refused.status, 409)
+      assert.equal(refused.body.code, 'hub-flow-running')
+      assert.equal(refused.body.error, '这条流程还没结束，不能删除。')
+      assert.equal((await post('flows', { workspaceId })).body.total, 2)
+    })
+
+    await checkAsync('E2 删除必须指名这个工作区里的流程', async () => {
+      assert.equal((await post('flow/delete', { workspaceId })).status, 400)
+      assert.equal((await post('flow/delete', { workspaceId, flowId: '' })).status, 400)
+      const missing = await post('flow/delete', { workspaceId, flowId: 'f_not_exist' })
+      assert.equal(missing.status, 404)
+      assert.equal(missing.body.code, 'hub-flow-missing')
+    })
+
+    await checkAsync('E3 删掉终态流程后它的审计流水一并消失，别的流程原样', async () => {
+      assert.ok(readEvents(ws).events.some((event) => event.flowId === doomed.id), '删之前这条流程有审计流水')
+      const removed = await post('flow/delete', { workspaceId, flowId: doomed.id })
+      assert.equal(removed.status, 200)
+      assert.deepEqual(removed.body, { deleted: 1 })
+      const after = (await post('flows', { workspaceId })).body
+      assert.deepEqual(after.flows.map((flow) => flow.id), [kept.id])
+      assert.equal(after.total, 1)
+      assert.equal(readEvents(ws).events.filter((event) => event.flowId === doomed.id).length, 0, '审计流水一并删除')
+      assert.ok(readEvents(ws).events.some((event) => event.flowId === kept.id), '别的流程的账不动')
+      // 第二次点：快照已经不在磁盘上，报「找不到」而不是「已删除」。
+      const again = await post('flow/delete', { workspaceId, flowId: doomed.id })
+      assert.equal(again.status, 404)
+    })
+  } finally { rmSync(root, { recursive: true, force: true }) }
+}
+
 console.log('\n全部通过：' + passed.length + ' 项')

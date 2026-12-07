@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.59
+
+- 改：**工作台可以删除已结束的流程**，删除按流程连坐，审计流水与凭据历史一起删（推翻 0.3.49 立的「审计事件保留」）。结束的流程原本只能看、不能删：批量入口 `flowgate_cleanup` 要先预览再拿令牌，是给 Agent 用的通道，用户想清掉一条自己点错的流程得绕一圈；而且它只删流程行与结项证据，`audit` 与 `ward_history` 两张表只增不删——「删了」与「没删干净」在用户眼里是同一件事。用户 2026-12-07 拍板：结束的流程可以删，删就三处一起删。
+  - `lib/sqlite-store.js` 新增 `deleteFlowRecords(db, cwdKey, id, revision)`：一个事务里删 `flows` 行、按 `flow_id` 删 `audit` 与 `ward_history`；`audit` 与 `ward_history` 各补一条 `flow_id` 索引（此前只有 `cwd_key` 索引，按流程删是全表扫）。`ward_history.flow_id` 可为 NULL，不会被误伤。
+  - `lib/store.js` 的 `deleteCleanupSnapshots` 改调它，「重新扫描 + `revision`/`digest` 复查」原样保留：确认之后有人动过就一条都不删。目录级的 `scope.json` 是当前凭据、不属于任何一条流程，不动。
+  - `lib/routes.js` 新增 `POST /api/flowgate/hub/flow/delete`：只认终态（`finished` 或 `cancelled`），进行中 409、别的目录的流程 404、复查不过 409 并提示刷新；删完把内存里的流程缓存一起摘掉。
+  - `lib/client.js` 的流程行从「整行一个按钮」改成容器 + 主按钮 + 删除按钮：内嵌按钮在 HTML 里非法。删除按钮只对终态出现，点开是原生确认框，写明「范围凭据、需求文档、评审报告、测试结果、结项证据和审计流水会一起删除，无法恢复」，并提示要留档先用 `flowgate_evidence` 读出来；默认焦点在「取消」。删掉当页最后一条时页码退回上一页，不把用户留在空白页上。
+  - `flowgate_cleanup` 的 tool 描述与成功文案从「审计事件保留」改成「审计流水、凭据历史与结项证据都随流程一起删除」，否则工具自己还在教用户「删了也能查」。
+- 测试：`test/snapshot.test.mjs` 的清理用例扩展成三表连坐（预置 12 条 `ward_history`，删后只剩活跃那条），失败回滚用例保持「一行都不删、审计也不动」；`test/client-hub.test.mjs` 新增「只有结束的流程才显示删除入口」「二次确认取消不删、确认后列表少一条并说明审计已删」；`test/host.test.mjs` 新增 E1–E3 路由用例（进行中 409、缺 flowId 与不存在 404、删后列表与审计同时消失、重复删 404）；`test/integration.test.mjs` 路由数 8→9；契约基线重生成。
+- 验证：`npm test` 52 套全 PASS；`npm run check` EXIT=0（37 模块 / 175 条本地依赖 / 18 tools 9 routes）。
 ## 0.3.58
 
 - 改：需求文档的主体从「文件 / 命令清单」换成**功能清单**（甲组① 第一件）。原来的结构是颠倒的：用户真正要核的是「这几件事是不是我要的」，而 `capabilities` 只是一串纯文本（没有 id、没有「怎么算做完」、挂不上验收标准），文件和命令清单反倒有三层体检、逐条核对、增补轮。**核对强度最弱的那一屏，恰好是最该由人拍板的那一屏。**

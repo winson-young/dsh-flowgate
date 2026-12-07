@@ -241,6 +241,7 @@ const hubId = (name) => 'w_' + createHash('sha256').update(name).digest('hex')
 const listCalls = []
 const addCalls = []
 const removeCalls = []
+const deleteCalls = []
 const flowCalls = []
 const ruleCalls = []
 const flowsById = new Map()
@@ -363,6 +364,23 @@ globalThis.fetch = async (url, init) => {
     state.members = state.members.filter((member) => member.id !== body.workspaceId)
     state.hubRevision += 1
     return response({ removed: true, revision: hubRevision(state.hubRevision) })
+  }
+  if (target.includes('/hub/flow/delete')) {
+    const body = JSON.parse(init.body)
+    deleteCalls.push(body)
+    const member = state.members.find((item) => item.id === body.workspaceId)
+    const list = flowsById.get(body.workspaceId) ?? member?.flows ?? []
+    const flow = list.find((item) => item.id === body.flowId)
+    if (!flow) return response({ code: 'hub-flow-missing', error: '这个工作区里没有这条流程。' }, 404)
+    // 服务端会再判一次终态：替身照做，前端就不能靠按钮是否渲染来兜底。
+    if (!flow.finished && !flow.cancelled) return response({ code: 'hub-flow-running', error: '这条流程还没结束，不能删除。' }, 409)
+    const next = list.filter((item) => item.id !== body.flowId)
+    if (flowsById.has(body.workspaceId)) flowsById.set(body.workspaceId, next)
+    if (member) {
+      member.flows = next
+      member.flowCount = Math.max(0, (member.flowCount ?? next.length) - 1)
+    }
+    return response({ deleted: 1 })
   }
   if (target.includes('/action')) {
     const body = JSON.parse(init.body)
@@ -591,7 +609,7 @@ export {
   plugin, clientFactory, memoryStore, results, check,
   texts, findTags, flat, buttons, buttonByText,
   stagesFor, baseView, hubRevision, hubId, listCalls,
-  addCalls, removeCalls, flowCalls, ruleCalls, flowsById,
+  addCalls, removeCalls, deleteCalls, flowCalls, ruleCalls, flowsById,
   rulesById, prepareCalls, prepareSignals, response, hubConflict,
   withoutFlows, flowPage, stageLabels, resolveWorkspaceStage, workspaceRules,
   mounted, render, click, changeValue, pressKey,

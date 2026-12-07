@@ -2363,6 +2363,12 @@
       ]
     },
     {
+      "path": "/api/flowgate/hub/flow/delete",
+      "methods": [
+        "POST"
+      ]
+    },
+    {
       "path": "/api/flowgate/hub/flows",
       "methods": [
         "POST"

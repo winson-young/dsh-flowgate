@@ -7,7 +7,7 @@ import {
   pressEscape, plugin, clientFactory, memoryStore, results,
   check, texts, findTags, flat, buttons,
   buttonByText, stagesFor, baseView, hubRevision, hubId,
-  listCalls, addCalls, removeCalls, flowCalls, ruleCalls,
+  listCalls, addCalls, removeCalls, deleteCalls, flowCalls, ruleCalls,
   flowsById, rulesById, prepareCalls, prepareSignals, response,
   hubConflict, withoutFlows, flowPage, stageLabels, resolveWorkspaceStage,
   workspaceRules, mounted, render, click, changeValue,
@@ -65,6 +65,7 @@ const resetHub = (members = []) => {
   listCalls.length = 0
   addCalls.length = 0
   removeCalls.length = 0
+  deleteCalls.length = 0
   flowCalls.length = 0
   ruleCalls.length = 0
   flowsById.clear()
@@ -1283,11 +1284,53 @@ await check('历史行直接呈现需求原文，旧记录的整理稿字段被�
   const renderer = await renderHub()
   try {
     await click(buttonByText(renderer.toJSON(), 'alpha'))
-    const rows = findTags(renderer.toJSON(), 'button').filter((node) => node.props.className === 'fg-flow-row')
+    // 整行不再是按钮：打开详情的是行内的主按钮，删除是另一个按钮。
+    const rows = findTags(renderer.toJSON(), 'div').filter((node) => node.props.className === 'fg-flow-row')
     assert.equal(rows.length, 2)
     const summaries = rows.map((row) => nodeByClass(row, 'fg-flow-summary').children.join(''))
     assert.deepEqual(summaries, ['历史行里应显示的旧原文', '没有整理稿时的旧需求摘要'])
     assert.ok(!summaries[0].includes('整理后的可见历史摘要'))
+  } finally { await act(async () => { renderer.unmount() }) }
+})
+
+const flowRowNodes = (renderer) => findTags(renderer.toJSON(), 'div').filter((node) => node.props.className === 'fg-flow-row')
+
+await check('只有结束的流程才显示删除入口', async () => {
+  resetHub([alphaMember])
+  const renderer = await renderHub()
+  try {
+    await click(buttonByText(renderer.toJSON(), 'alpha'))
+    const rows = flowRowNodes(renderer)
+    assert.equal(rows.length, 2)
+    const labels = rows.map((row) => {
+      const button = findTags(row, 'button').find((node) => node.props.className === 'fg-flow-row-delete')
+      return button ? button.props['aria-label'] : null
+    })
+    // f1 进行中、f2 已结束：删除不能成为跳过门禁的捷径。
+    assert.deepEqual(labels, [null, '删除流程：导出报表'])
+  } finally { await act(async () => { renderer.unmount() }) }
+})
+
+await check('删除终态流程要二次确认，确认后列表少一条并说明审计流水已一并删除', async () => {
+  resetHub([idleAlphaMember])
+  const renderer = await renderHub()
+  try {
+    await click(buttonByText(renderer.toJSON(), 'alpha'))
+    const deleteEntry = () => findTags(renderer.toJSON(), 'button').find((node) => node.props.className === 'fg-flow-row-delete')
+    const dialog = () => findTags(renderer.toJSON(), 'div').find((node) => node.props.className === 'fg-modal')
+    await click(deleteEntry())
+    assert.ok(dialog(), '点删除先出确认框')
+    assert.ok(flat(dialog()).includes('审计流水会一起删除'), flat(dialog()))
+    await click(buttonByText(dialog(), '取消'))
+    assert.equal(deleteCalls.length, 0, '取消不发请求')
+    assert.equal(flowRowNodes(renderer).length, 2, '取消后整条记录还在')
+    await click(deleteEntry())
+    await click(buttonByText(dialog(), '删除这条流程'))
+    await settle()
+    assert.equal(deleteCalls.length, 1)
+    assert.deepEqual(deleteCalls[0], { workspaceId: hubId('alpha-member'), flowId: 'f1' })
+    assert.equal(flowRowNodes(renderer).length, 1)
+    assert.ok(flat(renderer.toJSON()).includes('已删除「会话过期检测」'))
   } finally { await act(async () => { renderer.unmount() }) }
 })
 

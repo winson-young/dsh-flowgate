@@ -8,7 +8,7 @@ import { FLOW_SNAPSHOT_VERSION, migrateSnapshot, readSnapshots, snapshotVersionO
 import { captureTerminalEvidence, createFlow, repairFlow, terminalEvidenceOf } from '../lib/flow.js'
 import { verifyTerminalEvidence } from '../lib/evidence.js'
 import { EVENT } from '../lib/events.js'
-import { DATABASE_NAME, saveFlow } from '../lib/sqlite-store.js'
+import { DATABASE_NAME, appendWardHistory, saveFlow } from '../lib/sqlite-store.js'
 import { cwdKeyOf, dataRoot, deleteCleanupSnapshots, listCleanupSnapshots, readEvents, recordEvent, storeRoot } from '../lib/store.js'
 import { commitFlowChange } from '../lib/write.js'
 import { collectContract } from '../scripts/collect-contract.mjs'
@@ -328,11 +328,22 @@ function storedFlowBytes(cwd, flows) {
   }
 }
 
+// 凭据历史只能按 flow_id 看：删除之后「这个目录批过哪些版本」里不该再有被删流程的行。
+function storedWardFlows(cwd) {
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
+  try {
+    return db.prepare('SELECT flow_id FROM ward_history WHERE cwd_key = ? ORDER BY seq')
+      .all(cwdKeyOf(cwd)).map(({ flow_id }) => flow_id)
+  } finally {
+    db.close()
+  }
+}
+
 function cleanupExample(label, value) {
   if (process.env.FLOWGATE_CLEANUP_EXAMPLE === '1') console.log(label, JSON.stringify(value))
 }
 
-test('清理工具先预览，再按确认令牌删除 11 条终态快照并完整保留审计证据', async (t) => {
+test('清理工具先预览，再按确认令牌删除 11 条终态快照并连带删掉它们的三处记录', async (t) => {
   const cwd = temp(t)
   const terminal = []
   const timestamp = (day) => '2026-11-' + String(day).padStart(2, '0') + 'T08:00:00.000Z'
@@ -351,8 +362,17 @@ test('清理工具先预览，再按确认令牌删除 11 条终态快照并完�
     cancelled: true, updatedAt: null, createdAt: timestamp(11),
   }))
   const active = seedCleanupFlow(cwd, '进行中的流程')
+  // 每条流程都有一份凭据历史：它和被取代的凭据一样，属于这条流程而不是这个目录。
+  for (const flow of [...terminal, active]) {
+    appendWardHistory({
+      cwd, flowId: flow.id, digest: 'sha256-' + flow.id, kind: 'frozen',
+      frozenAt: '2026-11-01T08:00:00.000Z', at: '2026-11-01T08:00:00.000Z',
+      doc: JSON.stringify({ version: 1 }),
+    })
+  }
   const auditBefore = readEvents(cwd)
   assert.equal(auditBefore.events.length, 12)
+  assert.deepEqual(storedWardFlows(cwd), [...terminal, active].map(({ id }) => id))
   const cleanup = cleanupTool(cwd)
 
   const preview = await cleanup()
@@ -376,7 +396,10 @@ test('清理工具先预览，再按确认令牌删除 11 条终态快照并完�
   assert.equal(deleted.status, 'deleted', deleted.message)
   assert.equal(deleted.deleted, 11)
   assert.deepEqual(readSnapshots(cwd).map(({ id }) => id), [active.id])
-  assert.deepEqual(readEvents(cwd), auditBefore)
+  // 删除是连坐的（用户 2026-12-07 拍板）：被删流程的审计流水与凭据历史一起走，
+  // 没被删的那条一行都不许少。只保留「审计事件已保留」这句旧承诺就会在这里失败。
+  assert.deepEqual(readEvents(cwd).events.map(({ flowId }) => flowId), [active.id])
+  assert.deepEqual(storedWardFlows(cwd), [active.id])
   // 证据随流程行一起删（用户拍板）：清理之后不再有独立的证据文件留下。
   assert.equal(existsSync(join(dataRoot(cwd), 'evidence')), false)
   cleanupExample('flowgate_cleanup deleted', deleted)
@@ -491,7 +514,7 @@ test('清理只认本目录库里的终态行：读不出来与认不得的行�
   assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })
-test('结项证据跟着流程行走：库里能核验，清理时随流程行一起删，审计还在', async (t) => {
+test('结项证据跟着流程行走：库里能核验，清理时随流程行一起删，审计流水与凭据历史一并删', async (t) => {
   const cwd = temp(t)
   const flow = seedCleanupFlow(cwd, '带证据的终态', {
     finished: true,
@@ -529,9 +552,10 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   assert.equal(preview.status, 'preview', preview.message)
   assert.deepEqual(preview.titles, ['带证据的终态'])
   assert.equal((await cleanup({ confirmation: preview.confirmation })).status, 'deleted')
-  // 用户拍板：证据随流程行一起删，不单独留档；审计是另一张表，只增不减。
+  // 用户拍板：证据随流程行一起删；这条流程的审计流水与凭据历史也一并删（0.3.59）。
   assert.deepEqual(readSnapshots(cwd), [])
-  assert.deepEqual(readEvents(cwd), auditBefore)
+  assert.deepEqual(readEvents(cwd).events.filter(({ flowId }) => flowId === flow.id), [])
+  assert.deepEqual(storedWardFlows(cwd), [])
   const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME), { readOnly: true })
   try {
     assert.equal(db.prepare('SELECT count(*) AS n FROM flows WHERE id = ?').get(flow.id).n, 0, '证据没有第二张表可留')
