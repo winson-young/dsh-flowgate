@@ -8,6 +8,46 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 命令补录退回 S1 之后是增补轮，不是重写需求（2026-12-07）
+
+问题不是「补录该不该重新批准」——授权边界必须由用户重新点头，这一点不能让。问题是**重新批准的代价被做成了重写需求**：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构一起没了；重新批准时 `scopeReadiness` 又报 `supplemented-command-without-ac`（补进来的命令没有任何 unit / integration 验收标准引用它），Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。**补一条命令等于重写一份需求文档。**
+
+### 增量核查放在补录当场，而不是批准时
+
+一开始的方案只讲了流程形态（「S1 增补轮」），没讲这一轮怎么核查新补进来的命令。这是真缺口：增补轮没有「重新提交文档」这一趟，如果有效性还是等到批准时才在 risks 里报，用户又回到原来的二选一——接受缺口，或者重写文档。所以核查必须在补录那一刻做完，分四层：
+
+| 层 | 查什么 | 失败后果 |
+| --- | --- | --- |
+| 安全 | 逃逸、长度、目录后缀合法、可执行本体存在（`validateCommandSupplement`） | 拒绝，不入口 |
+| 有效性 | 脚本键存在、脚本本体路径存在、可执行体在 PATH（`commandFeasibility`） | 拒绝，并说清它在这个仓库里为什么跑不起来 |
+| 授权 | 已被现有清单覆盖、清单未满 20 条（`assessCommandSupplement`） | 拒绝 |
+| 作证 | 系统拿命令去匹配 AC 的 `verification.commands`（`assignSupplementCommands`） | 批准时拦下，Agent 必须指认 AC |
+
+有效性这一层是抽出来的：`scopeReadiness` 里原本内联的三层检查（`command-not-applicable` / `command-script-unresolved` / `command-runtime-missing`）原样抽成 `commandFeasibility(commands, project)`，批准体检与补录当场共用同一份判定，只在严重级别上不同——体检记 risks（不拦流程），补录当场直接拒绝。两个调用点必须同源：只在批准时查，用户就得二选一；只在补录时查，旧问题会漏。
+
+它**没有**并进 `assessCommandSupplement`，这是刻意的：那个函数同时是「被拒命令入队」的门槛（`rememberDeniedCommand`），而入队只是记账。一条被拒过的命令不该因为此刻 PATH 里没有 npm 就整条丢掉——用户就再也看不到它、也没有「补进清单」按钮可点。**记账要全，拦住只发生在真的往清单里写的那一刻。**
+
+### 举证由系统算，不采信申请方自报
+
+`flowgate_supplement({ assignments: [{ command, acs }] })` 里 Agent 只声明「这条命令挂到哪条验收标准」，系统核对：AC id 真实存在、验证方法不是 `manual`、追加后不超每条 AC 的 20 条命令上限、命令确实在这批补录单里。**不接受 Agent 自报「这条命令证明了什么」的结论**，只接受「挂到哪条」这个动作。这与文件侧的 `fileAttestationOf` 同一套口径：让申请方给自己判卷等于没判。
+
+### 用例与实测
+
+`test/host.test.mjs` 新增 G61 五个 check，把整条链串起来跑：
+
+- 「G61-1 跑不起来的命令在补录当场就被拒，不等批准时才发现」——`npm run deploy` 被拒后进待补清单，`canSupplement === false`、`supplementIssue.code === 'command-unusable'`，工具直调也被同一句话拒绝。
+- 「G61-2 补录退回 S1：文档原样留着，这一轮等的是重新批准」——`stage === 'S1'`、`doc.pending === true`、`doc.supplement.commands === ['npm run build']`、`assigned === []`。
+- 「G61-3 没人作证就批准：拦下来说清是哪条命令」——错误文案同时提到「S4 不会为它们产出证据」与 `flowgate_supplement`，`scope.frozen` 仍是 false。
+- 「G61-4 指认到 AC：命令挂上去，S4 才有证据可产出」——命令进入 `AC-1` 的 `verification.commands`，`remaining` 清零，事件 `scope.command_assigned` 的 `commands` / `acs` 对得上。
+- 「G61-5 指认完再批准：scope 冻结，补进来的命令不再被拒」——`scopeCycle.supplement === null`，守卫对 `npm run build` 判 `allow`。
+
+夹具也跟着改了：`g40Workspace` 与 `startCommandGapHost` 的 `package.json` 补上 `build` / `lint` 脚本与脚本本体。补录现在会当场核对命令跑不跑得起来，夹具里挂不上的命令会让既有用例在有效性层翻车——这是这层提前带来的副作用，也是它真的在起作用的证据。
+
+`npm test` 52 套全 `PASS`；`npm run check` 退出码 0（18 个工具、8 条路由）；`node scripts/stamp-revisions.mjs --check` 报 37 个模块全部核过。
+
+### 剩下什么
+
+`commandFeasibility` 只核对 `project.ecosystems` 声明过的生态，且「脚本本体路径存在」只认像路径的参数（带分隔符或扩展名）。一个脚本内部转调别的脚本、或者参数里藏了不存在的路径，静态看不到——S2 / S4 真跑的时候才会失败。这一层是「别让明显跑不起来的命令混进授权」，不是「保证命令一定跑得通」。
 ## S1 的「先不定」：三段式，而不是一票否决（2026-12-07）
 
 问题不是「未决问题该不该拦」，而是**原来只有一条合法出路**。`open_questions` 非空就硬拒绝交件（`lib/acceptance.js` 的 `open-questions-remain`），Agent 想往下走只能把没问清的东西塞进 `assumptions`、或者改写成一条 `decisions`。规则看起来在守质量，实际在教 Agent 撒谎：诚实写下「这个还没定」的反而被拦，装作已经问清的顺利通过。

@@ -221,10 +221,10 @@ const check = async (name, fn) => {
   console.log('ok   ' + name)
 }
 
-await check('apply 注册 17 个工具与 8 条路由', () => {
+await check('apply 注册 18 个工具与 8 条路由', () => {
   assert.deepEqual([...host.tools.keys()].sort(), [
     'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate', 'flowgate_pause', 'flowgate_resume', 'flowgate_review',
-    'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_test', 'flowgate_test_run',
+    'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_supplement', 'flowgate_test', 'flowgate_test_run',
     'flowgate_wait',
   ])
   assert.ok(host.routes.has('/api/flowgate/state'))

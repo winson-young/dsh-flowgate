@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.57
+
+- 改：命令补录退回 S1 之后是**增补轮**，不再重写整份需求文档（甲组① 的第三件）。原来补一条命令的代价是重走一遍 S1：`rollbackTo` 把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，于是 Agent 唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令等于重写需求。
+  - 新增第 18 个工具 `flowgate_supplement({ assignments: [{ command, acs }] })`：Agent 只声明「这条命令挂到哪条验收标准」，系统核对 AC id 真实存在、方法不是 `manual`、每条 AC 的 `verification.commands` 不超过 20 条、命令确实在这批补录单里，然后把命令写进对应 AC 的 `verification.commands`。**不采信 Agent 自报「这条命令证明了什么」的结论**，只接受「挂到哪条」这个动作——与文件侧 `fileAttestationOf` 同一套口径（让申请方给自己判卷等于没判）。
+  - `scopeCycle` 新增 `supplement = { commands, from, by, at, assigned }`：补录时写入，批准冻结时作废；重交文档时 `assigned` 清空（指认挂在旧 AC 上，留着会让界面说「已认领」而新文档根本没引用它）。视图投影 `doc.supplement`（含 `remaining` 未认领清单），工作台在必答面缺口之后渲染「S1 增补轮」块，逐条标「已认领 / 还没人认领」。
+  - **有效性层提到补录当场**：把 `scopeReadiness` 里「命令跑不跑得起来」的三层检查（`command-not-applicable` / `command-script-unresolved` / `command-runtime-missing`）原样抽成 `commandFeasibility(commands, project)`，S1 批准体检与增补轮共用同一份判定。增补轮没有「重新提交文档」这一趟，等到批准时才在 risks 里报「这条命令跑不起来」，用户又只剩「接受缺口」或「重写文档」两条路——那正是这一轮要消掉的坑。现在补录当场拒绝，并说清它在这个仓库里为什么跑不起来。
+  - 有效性**不并进 `assessCommandSupplement`**：那个函数同时是「被拒命令入队」的门槛，而入队只是记账。一条被拒过的命令不该因为此刻 PATH 里没有 npm 就整条丢掉——用户就再也看不到它、也没有「补进清单」按钮可点。记账要全，拦住只发生在真的往清单里写的那一刻（`commandUsableIssue` 单独一个函数，三个调用点共用：补录申请、门禁待补按钮、工具执行）。
+  - 保住 `scopeCycle.requests`：`supplemented-command-dropped` 与 `supplemented-command-without-ac` 两条硬缺口都靠它撑着，增补轮里它在 `rollbackTo` 之后写回，顺序不能反（先写后换等于自己把现场清掉）。
+  - 新增事件 `scope.command_assigned`（补录命令被挂到验收标准上），`scope.command_supplemented` 的 detail 补 `by`。
+  - 测试：`test/host.test.mjs` 新增 G61 五个 check 覆盖「跑不起来的命令当场被拒 → 补录退回 S1 文档原样留着 → 没人作证就批准被拦 → 指认到 AC → 批准后命令真正可用」整条链；`test/integration.test.mjs` 工具数 17→18。夹具 `g40Workspace` 与 `startCommandGapHost` 的 package.json 补 `build` / `lint` 脚本与脚本本体——补录现在会当场核对命令跑不跑得起来，夹具里挂不上的命令会让用例在有效性层翻车。
 ## 0.3.56
 
 - 改：S1 的未决问题不再一票否决，改成三段式——先问、问不定就退回再问、还定不下来才暂停等用户。原来 `open_questions` 非空是硬拒绝（`lib/acceptance.js` 的 `open-questions-remain`），只有「问完」一个合法出口：Agent 想交件就只能把没问清的东西塞进 `assumptions` 或改写成 `decisions`，**惩罚诚实、奖励装懂**。用户给出的规矩是「先不定要先定之后这个流程才算完成，不定就最后问题再问一次，还不定就暂停，等用户自己恢复」。

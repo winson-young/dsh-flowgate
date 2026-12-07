@@ -422,7 +422,7 @@ check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   assert.deepEqual(names, [
     'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate',
     'flowgate_pause', 'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
-    'flowgate_status', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
+    'flowgate_status', 'flowgate_supplement', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
   for (const name of names) {
     const definition = host.tools.get(name)
@@ -6634,7 +6634,9 @@ function g40Workspace(label) {
   writeFileSync(join(ws, 'test', 'session.test.mjs'), "import assert from 'node:assert/strict'\nimport { response } from '../src/session.mjs'\nassert.equal(response(true), 401)\n")
   mkdirSync(join(ws, 'scripts'), { recursive: true })
   writeFileSync(join(ws, 'scripts', 'build.mjs'), "console.log('built')\n")
-  writeFileSync(join(ws, 'package.json'), JSON.stringify({ name: 'g40-fixture', scripts: { test: 'node --test test/session.test.mjs' } }, null, 2) + '\n')
+  // build 也要真的挂在 scripts 上：补录会当场核对「这条命令在这个仓库里跑不跑得起来」，
+  // 脚本文件放着而 scripts 里没登记，补录就会被有效性层拒掉，用例验的门禁语义反而测不到。
+  writeFileSync(join(ws, 'package.json'), JSON.stringify({ name: 'g40-fixture', scripts: { test: 'node --test test/session.test.mjs', build: 'node scripts/build.mjs' } }, null, 2) + '\n')
   return ws
 }
 
@@ -7285,9 +7287,14 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
 const N02_COMMAND = 'npm run build'
 
 async function startCommandGapHost(ws, sid) {
+  // 三条命令都要真的挂得上：补录会当场核对「这条命令在这个仓库里跑不跑得起来」。
+  // 有效性层自己那条用例（G61）要的是仓库里真没有的脚本，所以它另用 npm run deploy。
+  mkdirSync(join(ws, 'scripts'), { recursive: true })
+  writeFileSync(join(ws, 'scripts', 'build.mjs'), "console.log('built')\n")
+  writeFileSync(join(ws, 'scripts', 'lint.mjs'), "console.log('linted')\n")
   writeFileSync(join(ws, 'package.json'), JSON.stringify({
     name: 'n02-fixture',
-    scripts: { test: 'node --test test/session.test.mjs', build: 'node scripts/build.mjs' },
+    scripts: { test: 'node --test test/session.test.mjs', build: 'node scripts/build.mjs', lint: 'node scripts/lint.mjs' },
   }))
   const cx = makeHost(ws, sid)
   const started = await cx.tool('flowgate_start', { title: '命令补录持久化', preset: 'fast' })
@@ -8195,6 +8202,82 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(record.detail.by, 'agent')
       assert.equal(record.detail.auto, false)
       assert.deepEqual(record.detail.commands, ['npm run lint'])
+    })
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
+// ---------------------------------------------------------------------------
+// G61：补录退回 S1 之后是增补轮，不重走文档
+//
+// 补一条命令的代价原来是重写整份需求文档：退回 S1 把 doc 与三份追问清单一起清空，
+// 重新批准时体检又报「这条命令没人作证」。G61 把那一趟拆成「指认 + 批准」两步：
+// 文档原样留着，命令挂到哪条验收标准由系统核对，指认完再批准。
+// ---------------------------------------------------------------------------
+{
+  const ws = g40Workspace('g61-supplement')
+  const sid = 'g61-supplement'
+  try {
+    const { cx } = await startCommandGapHost(ws, sid)
+    assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
+    assert.equal((await cx.guard('bash', { command: 'npm run deploy' })).kind, 'deny')
+    await checkAsync('G61-1 跑不起来的命令在补录当场就被拒，不等批准时才发现', async () => {
+      const pending = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.pendingCommands
+      const deploy = pending.find((item) => item.command === 'npm run deploy')
+      assert.ok(deploy, '被拒过的命令要进待补清单')
+      // package.json 里没有 deploy 脚本：界面当场就要说不行，不能让用户先勾、再被拒一次。
+      assert.equal(deploy.canSupplement, false)
+      assert.equal(deploy.supplementIssue.code, 'command-unusable')
+      assert.match(deploy.supplementIssue.message, /补录当场就核对/)
+      await assert.rejects(
+        cx.tool('flowgate_commands', { action: 'supplement', commands: [deploy.selectionKey] }),
+        /补录当场就核对/,
+      )
+    })
+    await checkAsync('G61-2 补录退回 S1：文档原样留着，这一轮等的是重新批准', async () => {
+      const build = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.pendingCommands
+        .find((item) => item.command === N02_COMMAND)
+      const supplemented = await cx.tool('flowgate_commands', { action: 'supplement', commands: [build.selectionKey] })
+      assert.equal(supplemented.rolledBack, true)
+      const state = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.equal(state.stage, 'S1')
+      assert.equal(state.doc.pending, true, '文档还在：等的是重新批准，不是重写')
+      assert.deepEqual(state.doc.supplement.commands, [N02_COMMAND])
+      assert.deepEqual(state.doc.supplement.remaining, [N02_COMMAND], '刚补进来的还没人作证')
+      assert.deepEqual(state.doc.supplement.assigned, [])
+      assert.equal(state.doc.supplement.by, 'agent', 'Agent 申请的记 agent')
+    })
+    await checkAsync('G61-3 没人作证就批准：拦下来说清是哪条命令', async () => {
+      const blocked = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+      assert.notEqual(blocked.status, 200)
+      assert.match(String(blocked.body.error), /S4 不会为它们产出证据/)
+      assert.match(String(blocked.body.error), /flowgate_supplement/)
+      assert.notEqual(currentService().get(sid).scope?.frozen, true, '被拦就是没冻结')
+    })
+    await checkAsync('G61-4 指认到 AC：命令挂上去，S4 才有证据可产出', async () => {
+      const assigned = await cx.tool('flowgate_supplement', {
+        assignments: [{ command: N02_COMMAND, acs: ['AC-1'] }],
+      })
+      assert.equal(assigned.changed, true)
+      assert.deepEqual(assigned.remaining, [])
+      const flow = currentService().get(sid)
+      assert.deepEqual(flow.scopeCycle.draft.acceptance_criteria[0].verification.commands, ['npm test', N02_COMMAND])
+      const state = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.deepEqual(state.doc.supplement.assigned.map((item) => item.command), [N02_COMMAND])
+      assert.deepEqual(state.doc.supplement.assigned[0].acs, ['AC-1'])
+      assert.deepEqual(state.doc.supplement.remaining, [])
+      const record = readEvents(ws).events.find((event) => event.type === 'scope.command_assigned' && event.flowId === flow.id)
+      assert.ok(record, '要写审计')
+      assert.deepEqual(record.detail.commands, [N02_COMMAND])
+      assert.deepEqual(record.detail.acs, ['AC-1'])
+    })
+    await checkAsync('G61-5 指认完再批准：scope 冻结，补进来的命令不再被拒', async () => {
+      const approved = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'doc', payload: { decision: 'approve' } })
+      assert.equal(approved.status, 200, JSON.stringify(approved.body))
+      const flow = currentService().get(sid)
+      assert.equal(flow.scope?.frozen, true)
+      assert.equal(flow.stage, 'S2')
+      assert.equal(flow.scopeCycle.supplement, null, '批准之后增补轮作废')
+      assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'allow', '批准之后才真正可用')
     })
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }

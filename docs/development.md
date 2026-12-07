@@ -41,6 +41,10 @@ S1 批准或跳过文档批准后，宿主冻结 scope。S2 对写入 / 编辑 /
 
 S2 工作台的「补录 scope」允许用户追加具体文件和命令（可指定项目内执行目录）。宿主整批校验后重新冻结 `scope.json`，并在 `scope.supplemented` 事件中记录实际新增项。阶段、轮次、已提交的开发摘要和门禁记录全部保留。守卫从同一份冻结清单即时读取授权。删除或修改现有条款只能走门禁上的「回到需求分析调整 scope」退回 S1 重新批准——那条路会清掉现有文档，与「补录 scope」不是同一个动作（R5：越界拒绝文案以前把两者写成「补录范围」和「退回需求分析阶段」，界面上的名字对不上）。
 
+**命令补录退回 S1 之后是「增补轮」，不重写需求文档。** 授权边界必须由用户重新批准，这一点不能让——但重走一遍完整 S1 是另一回事：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令的代价成了重写需求。现在补录时把这一批写进 `flow.scopeCycle.supplement = { commands, from, by, at, assigned }`，S1 这一轮只等两件事：Agent 用 `flowgate_supplement` 把每条命令挂到对应验收标准上（`assignSupplementCommands` 核对 AC id 真实存在、方法不是 `manual`、每条 AC 的 `verification.commands` 不超 20 条、命令确实在这批补录单里），用户核对完点「批准并冻结 scope」。`supplement` 与 `requests` 同寿命，冻结时一起作废；重交文档时 `assigned` 清空（指认挂在旧 AC 上，留着会让界面说「已认领」而新文档根本没引用它）。
+
+**有效性层必须在补录当场判，不能等批准。** 增补轮没有「重新提交文档」这一趟，等到批准时才在 risks 里报「这条命令在这个仓库里跑不起来」，用户又只剩「接受缺口」或「重写文档」两条路——那正是增补轮要消掉的坑。所以 `scopeReadiness` 里那三层检查（脚本键不存在 / 脚本本体路径不存在 / 可执行体不在 PATH）抽成了 `commandFeasibility(commands, project)`，批准体检与补录当场共用同一份判定，只在严重级别上不同：体检记 risks，补录当场直接拒绝并说清为什么。它**不并进** `assessCommandSupplement`——那个函数同时是「被拒命令入队」的门槛，而入队只是记账：一条被拒过的命令不该因为此刻 PATH 里没有 npm 就整条丢掉，否则用户再也看不到它、也没有「补进清单」按钮可点。记账要全，拦住只发生在真的往清单里写的那一刻。
+
 冻结前还有一道**验收方案体检**（`scopeReadiness`）：能在静态确认的矛盾直接拒收，只能推断的风险则必须让用户看见。硬阻塞两种——验收标准缺 `id`（S4 无法把执行证据挂到它身上，它永远是未覆盖）、`id` 重复（同一条证据能同时顶两条 AC）。风险四种——声明了可执行验证（`unit` / `integration`）却没有能识别的测试命令、集成验收但 scope 里没有任何测试文件、验证步骤点名了 scope 之外的文件（目录级覆盖也算覆盖，`manual` 方法不检查）、视觉验收没写测量方式。风险不拦流程，但也不留给用户替 Agent 收拾：`flowgate_doc` 提交时若体检报出风险，直接退回给 Agent 补齐，不挂门禁，也不摆到「批准并冻结 scope」前面。退回按缺口签名计数：签名是每条缺口的 AC 身份与缺口代码（`ac:code`）去重排序后拼成的串，同一批缺口连续出现三次就不再自动重试——流程停在 S1 交给用户选路（让 Agent 改 scope 后重交 / 补一条被拒的命令清零计数 / 放弃流程），不替用户判死，也不再 `cancelFlow`。计数与上一轮的缺口原文分别存在 `flow.scopeCycle.strikes` / `flow.scopeCycle.riskLast`，视图对应 `doc.scopeRiskStrikes` / `doc.scopeRiskLast`，工作台与 dock 都能就地摊开看；提交成功、点「修改需求」、或从冻结态退回 S1 补命令清单时，两者一起归零。`flow.scopeCycle` 是这一轮 scope 作业的全部易失状态：`{ epoch, draft, dropped, risks, riskLast, strikes, requests, pendingCommands, declinedCommands }`；退回 S1 时整块换成 `emptyScopeCycle(epoch + 1)`，只有 `pendingCommands` / `declinedCommands` 跨轮保留（它们记的是用户想补、拒绝过的命令，与方案内容无关），并在 scope 冻结时按新清单对账出队。视图字段仍是拍平的 `doc.pendingScope` / `doc.scopeRiskStrikes` 等，名字不变。`decideDoc` 仍保留 `acceptScopeRisks: true` 这条显式接受的路径（冻结落盘写 `scope.data.scope_risks` 与 `scope.risks_accepted` 事件），但正常流程走不到它：缺口在提交时就已经退回去了。接受缺口只表示「知道方法对不上、仍然先走」，不表示缺口算通过：S4 仍按每条 AC 声明的方法核验证据，`unit` 证据顶不了 `integration`。体检放在冻结前而不是 S4，是因为方法对不上证据到 S4 才发现，只剩带缺口结项或整轮退回两条路。缺口清单一律以服务端重算结果为准，界面不自己推断；客户端在操作失败后补拉一次 `/state`，避免服务端已经改口而界面还摆着旧结论。
 
 守卫按**只读白名单**工作：只有显式登记为无磁盘副作用的工具（读取、检索、任务调度、上下文管理、flowgate 自身）直接放行，其余工具一律进入路径核对；没有登记的工具按拒绝处理。这样宿主新增一个写工具时不会静默放行，代价是漏登记的工具会被误拒。漏登记有两个出口：插件侧把它登记进 `PASSIVE_TOOLS`，或用户在工作台「阶段设置 → 只读豁免」里声明（`toolAllowlist`，最多 12 条）。豁免只对既不是写工具、也不是 shell、也不是 flowgate 自身状态工具的未知工具生效：写工具照旧按 scope 核对路径，shell 照旧按自己的命令规则判定，豁免名单不会变成后门。
@@ -485,7 +489,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `scope.frozen` | active | 需求文档被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
 | `scope.supplemented` | active | 用户在 S2 追加条目并就地重新冻结 scope | `files`、`commands` |
 | `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
-| `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto` |
+| `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto`、`by` |
+| `scope.command_assigned` | active | 补录命令被挂到验收标准上，S4 才有证据可产出 | `commands`、`acs`、`remaining` |
 | `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
 | `scope.file_gap_decided` | active | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
 | `flow.tool_denied` | active | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
