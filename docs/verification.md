@@ -8,6 +8,40 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 命令候选由机器读出来，发给 Agent 选（2026-12-08）
+
+[施工单](../reports/flowgate-实机实测施工单-2026-12-06.html) 与 [理念与实现的偏离](principles.md) 里「文件 / 命令清单仍由用户手填且为必填」那一行记着两件未做的事：机器读候选、S2 文件对账。0.3.65 落地第一件，本节是证据。
+
+### 要证的问题
+
+插件在 S1 批准时已经读过仓库：`projectProfile(cwd)` 给出 `scripts`、测试框架配置、monorepo 子包、PATH 里的可执行体，`scopeReadiness` 的 `commandFeasibility` 用它判每条命令跑不跑得起来。但这份事实以前只用来判卷——Agent 手里只有一句「`commands` 必须从项目里读出来」。要证的是：**同一份事实能不能发回给 Agent**，而且是可核验的形态（每条命令指得出磁盘出处），不是又一段自由文本。
+
+### 怎么证
+
+`test/candidates.test.mjs` 十一项，分两组。
+
+候选表（七项，原 `test/profile.test.mjs` 迁来）：根 `scripts` 只出白名单键、钩子（`preinstall` / `prepare` / `publish` 等）一个都不进；识别出 vitest 时给的是 `npx vitest run` 而不是 `npm run`；monorepo 子包出 `npm run build [packages/web]` 且只认白名单脚本名；`limit` 截断时 `total` 仍是全量；每条候选的写法能被 `lib/scope.js` 的 `parseScopeCommand` 原样解析（候选表与 scope 用同一套写法，抄进去不改字）；`projectProfile` 能从根 `package.json` 的 `workspaces` 读出目录；空目录一条都不编。
+
+来源核验（四项）：`from` 照抄候选表时三档判定都对；出处写错时进 `unverified` 而不是 `verified`；`manual:<说明>` 进 `manual`、没标注的出 `missing`；**没有 profile 时四项全空**——不把每条都判成对不上，那是误报，不是发现。
+
+### 为什么来源核验没做成门禁
+
+第一版把它写进 `scopeReadiness` 的 risks。全量 `npm test` 当场红：十几份老夹具的 `from` 写成空格形态 `package.json scripts.test`，对不上候选表的冒号形态，于是每一份 scope 都多一条缺口，交件被退回，报错原文「这些命令标的来源对不上系统读到的候选表：npm test（标的是 package.json scripts.test）」。
+
+更根本的理由不是夹具难改：`command_sources` 本来就是可选字段，写错出处只会让后来的人查不到这条命令从哪来；而 0.3.58 已经定下 S1 那一屏用户核的是功能清单，不是命令。把它塞进 risks 等于让一道与用户关切无关的门槛拦住批准。于是只保留函数与它的四条单测，结论改由 `sourceLines` 在 S1 状态与交件回执里念给 Agent——改得动的是它。
+
+### 实跑
+
+- `node --test test/candidates.test.mjs` → `pass 11` / `fail 0`。
+- `npm test` → 55 套全 `PASS`。
+- `npm run check` → exit 0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / check contracts verified 962 calls in 53 files）。
+- `node scripts/stamp-revisions.mjs --check` → `40 modules verified`。
+
+### 剩下什么
+
+- **S2 文件对账没做**：`collectChanges` 已经拿到真实 git 变更，`approvedPositions` 只用来给 intent 起名「冻结范围第 N 项」，从不核对「清单点名了但一个字节没动」。这是 `docs/principles.md` 那一行剩下的另一半。
+- **候选表只覆盖 package.json 与已识别的测试框架**：Makefile 目标、`justfile`、`tox`、`nox` 都没投影。目录空着时不编命令，但「有、没读到」在界面上分不开。
+- **`commandFeasibility` 与候选表读的是同一份 profile，判定的是两件事**：前者判「这条命令能不能跑」，后者答「这个仓库里有哪些命令」。两边都新增生态时要同步，目前靠同一处 `projectProfile` 兜住。
 ## T3 跨进程并发写同一个流程库（2026-12-07）
 
 [测试缺口](test-gaps.md) 原先记着 T3：两个宿主进程同时写同一个流程库时，等锁与认输的行为没有任何测试钉住；现有的「另一个宿主抢先写过」是同进程执行 `UPDATE flows SET revision = revision + 1` 伪造出来的。0.3.64 补上这一条，本节是证据。

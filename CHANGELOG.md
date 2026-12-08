@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.65
+
+- 改：**命令候选由机器读出来，发给 Agent 选**（判据 ①）。系统在批准时用来判 Agent 的那份事实——package.json 的 `scripts`、测试框架配置、monorepo 子包、PATH 里的可执行体——从来没回过给 Agent。「`commands` 必须从项目里读出来」这句话只写在工具描述里，读得对不对要到批准那一刻由 `commandFeasibility` 判。判卷的不发卷，于是「读错了」的代价是退回重写整份 scope。
+  - 新增 `lib/candidates.js`：`commandCandidates(profile, { limit })` 把 `projectProfile` 的结果投影成候选命令表，每条带 `command` / `from` / `kind` / `dir` / `body`。`from` 是可核验的出处（`package.json:scripts.test`、`packages/web/package.json:scripts.build`、`vitest.config.ts`），不是一句「我认为该这么跑」。根脚本 `test` / `start` 写成 `npm test` / `npm start`，子包写成 `npm run build [packages/web]`——与 scope 命令条目同一套写法，`parseScopeCommand` 能直接解析。上限 40 条，排序让 test / lint / check 排在 build 之前：清单读得完才有用。
+  - `lib/profile.js` 只留读盘：新增 `testRunnerFiles`（哪个配置文件命中了哪个 runner，候选表的出处用它）与 `workspaceDirs`（读根 `package.json` 的 `workspaces`，只认精确目录与一层 `dir/*`，`**` 跳过——猜错目录比不猜更糟）。
+  - 发卷的两个时机：`flowgate_start` 的回执与 `flowgate_status` 的 S1 段都由 `candidateLines` 念一遍「这个仓库里能跑的命令（系统读出来的，不是猜的）」；`flowgate_doc` 的描述从「先看 package.json 的 scripts、测试框架配置、tsconfig、Makefile」改成「优先从候选表里挑，表外的命令也能写，但每条都要标清出处」。
+  - **来源核验只交回 Agent，不进 risks**：`sourceVerdicts` 判「写的出处系统认不认」，结论由 `sourceLines` 在 S1 状态里念、并在交件回执末尾补一句。第一版把它塞进 `scopeReadiness` 的 risks，结果所有老夹具的 `package.json scripts.test`（空格形态）全被判成对不上，每一份 scope 都多一条缺口，交件当场被退回；更根本的是这违背 0.3.58 定下的分工——用户那一屏核的是功能，不是命令，写错出处不该拦批准。该版已撤销，`lib/acceptance.js` 与 `lib/client.js` 回到原样。
+  - 允许 `from: 'manual:<说明>'` 作为逃生口：命令确实来自外部脚本或运维手册时，说清它来自哪，而不是被逼着编一个仓库里的出处。
+  - 候选表**不落盘**进流程快照，每次现场算：仓库随时会变，存下来的表会把「表里没有」误读成「跑不了」。
+- 验证：`node --test test/candidates.test.mjs` → 11 项全通过；`npm test` 55 套全 PASS；`npm run check` EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / check contracts verified 962 calls in 53 files）；`node scripts/stamp-revisions.mjs --check` → 40 modules verified。
+- 没做：`docs/principles.md` 那条的另一半——S2 按真实 git 变更对账「清单点了但一个字节没动」——留到下一版。
 ## 0.3.64
 
 - 改：**并发保护第一次在真并发下被验证**（判据 ② / ④）。保护本身早就写在代码里：`lib/sqlite-store.js:183-219` 的 `saveFlow` 在 `BEGIN IMMEDIATE` 事务里把内存的 `storageRevision` 与库里的 `revision` 对账，不等就抛 `storage-conflict`；删除走 `DELETE … AND revision=?` 的 CAS；抢锁失败走 `storage-busy` 重试。但**验证是假的**：`test/n08-persist-cache.test.mjs:123` 与 `test/snapshot.test.mjs:430` 都在同一个进程里执行 `UPDATE flows SET revision = revision + 1` 假装「另一个宿主写过」。这只证明对账算式算得对，证不了两个进程真抢锁时的行为——而 SQLite 的写锁与 busy handler 恰恰是跨进程的。插件按工作区目录存库，同一个人开两个窗口是正常用法，这条通道是真实存在的。

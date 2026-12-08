@@ -55,6 +55,9 @@ const testSuites = [
   ...conditional('test/shellchain.test.mjs', ['shellchain', 'test:shellchain', tap]),
   // 文本计量：按字素切、按字素数上限，宿主与工作台共用同一份常量（G26）。
   ...conditional('test/text.test.mjs', ['text', 'test:text', tap]),
+  // 候选命令表：系统在批准时用来判命令的那些事实（scripts、测试框架、子包），
+  // 要先在动手之前交给 Agent，否则「机器读候选」只是一句叮嘱。
+  ...conditional('test/candidates.test.mjs', ['candidates', 'test:candidates', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],
