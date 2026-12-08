@@ -58,6 +58,7 @@ const testSuites = [
   // 候选命令表：系统在批准时用来判命令的那些事实（scripts、测试框架、子包），
   // 要先在动手之前交给 Agent，否则「机器读候选」只是一句叮嘱。
   ...conditional('test/candidates.test.mjs', ['candidates', 'test:candidates', tap]),
+  ...conditional('test/reconcile.test.mjs', ['reconcile', 'test:reconcile', tap]),
   ['runtime', 'test:runtime', /^Runtime: [1-9]\d* checks passed\s*$/m],
   ['host', 'test:host', /^(?:全部通过：|通过：)[1-9]\d* 项\s*$/m],
   ['gatemode', 'test:gatemode', completed],

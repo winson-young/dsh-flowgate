@@ -2386,6 +2386,12 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
         { path: 'src/auth/types.ts', intent: '调整类型', added: 0, removed: 3, isNew: false, inScope: true },
         { path: 'docs/old.md', intent: null, added: 2, removed: 0, isNew: false, inScope: false },
       ],
+      reconcile: {
+        scopeFiles: 5,
+        changed: 4,
+        untouched: ['src/auth/store.ts'],
+        unlisted: ['docs/new.md', 'docs/old.md'],
+      },
     },
     waiting: true,
     waitingKind: 'gate',
@@ -2408,6 +2414,15 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
     assert.deepEqual(rows.map((row) => row.props.className === 'fg-dev-out-of-scope'), [true, true, false, false])
     assert.ok(flat(tree).includes('4 个文件'))
     assert.ok(flat(tree).includes('1 个新增'))
+  })
+
+  await check('S2 清单对账：点名了却没动的文件，以及清单外的改动', () => {
+    const note = findTags(tree, 'div').find((node) => node.props['aria-label'] === '清单对账')
+    assert.ok(note, 'DevCard 必须把清单对账念出来')
+    const text = flat(note)
+    assert.ok(text.includes('冻结清单点了 5 个文件，实际动了 4 个，其中 1 个一个字节没动'), text)
+    assert.ok(text.includes('src/auth/store.ts'), text)
+    assert.ok(text.includes('另有 2 个改动不在冻结清单里'), text)
   })
 }
 

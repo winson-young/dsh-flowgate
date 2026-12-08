@@ -42,6 +42,37 @@
 - **S2 文件对账没做**：`collectChanges` 已经拿到真实 git 变更，`approvedPositions` 只用来给 intent 起名「冻结范围第 N 项」，从不核对「清单点名了但一个字节没动」。这是 `docs/principles.md` 那一行剩下的另一半。
 - **候选表只覆盖 package.json 与已识别的测试框架**：Makefile 目标、`justfile`、`tox`、`nox` 都没投影。目录空着时不编命令，但「有、没读到」在界面上分不开。
 - **`commandFeasibility` 与候选表读的是同一份 profile，判定的是两件事**：前者判「这条命令能不能跑」，后者答「这个仓库里有哪些命令」。两边都新增生态时要同步，目前靠同一处 `projectProfile` 兜住。
+## S2 清单对账：点名了却没动的文件（2026-12-08）
+
+[施工单](../reports/flowgate-实机实测施工单-2026-12-06.html) 与 [理念与实现的偏离](principles.md) 里「文件 / 命令清单仍由用户手填且为必填」那一行记着两件未做的事：机器读候选、S2 文件对账。0.3.65 落地第一件，本节是第二件的证据。
+
+### 要证的问题
+
+清单决定的是这条流程的授权范围，但 S2 那一屏以前只回答一半：改了什么、在不在清单内（`inScope`）。反向那一半——**清单点了、实际一个字节没动**——没有出口。`collectChanges` 明明已经拿到真实 git 变更，`approvedPositions` 却只用来给 intent 起名「冻结范围第 N 项」。要证的是：把这一半算出来念给人听，而且**不把它变成一道门禁**。
+
+### 怎么证
+
+`lib/routes.js` 的 `workbenchDevChangesOf` 在原有 rows 之外多返回一份 `reconcile = { scopeFiles, changed, untouched, unlisted }`：`untouched` 是清单里点名却没动的（拿 `pathKey` 精确比对，与 guard 判越界用同一套口径），`unlisted` 是动了但不在清单里的。数据来源是 `devChanges.fileChanges`，**不新增采集**。
+
+念两次，因为能改的人不同：界面由 `ReconcileNote` 念给用户（`aria-label` 为「清单对账」），S2 交件回执末尾由 `reconcileLines` 念给 Agent。后者是关键——这一轮结束后，唯一还能据此把下一轮清单写准的就是它。
+
+### 为什么不判定
+
+`untouched` 不进 blockers、不进 risks、也不改 `devChanges` 本体。计划要改、后来发现不用改，是正常开发；它说明的是清单估宽了，不是这一轮做错了。把它做成缺口，等于因为「授权范围比实际需要的大」而拦住一次本来正确的开发。
+
+### 实跑
+
+- `node scripts/node-test.mjs test/reconcile.test.mjs` → `6 项全通过`。
+- `node --test test/client.test.mjs` → `193 项全通过`（新增一条：对账段念出「冻结清单点了 5 个文件，实际动了 4 个，其中 1 个一个字节没动」）。
+- `node --test test/integration.test.mjs` → `53 项全通过`；其中 R1 那条断言 S2 交件回执里有「冻结清单点了 1 个文件，实际动了 1 个，清单里点的每一个都动过」。
+- `npm test` → 56 套全 `PASS`。
+
+### 剩下什么
+
+- **对账结果不落盘**：每次按当前 scope 现算。补录会立刻改变 `untouched`（补进来的文件自然「还没动」），存下来的旧结论会与当前授权范围对不上。`test/integration.test.mjs` 的 R11 那段把这件事钉住了：补录后 `devChanges` 本体不变，只有 `reconcile` 变成 `{ scopeFiles: 2, changed: 1, untouched: ['src/auth/c3-added.ts'] }`。
+- **只按精确路径比**：清单不接受目录目标（guard 就拒），所以对账也不做前缀展开。要支持目录级授权得先改 guard 的匹配口径，两处必须一起动。
+- **不判断「该改却没改」**：`untouched` 只说「清单点了、实际没动」，说不了「这条功能因此没做成」。后者要靠验收标准，不是靠清单。
+
 ## T3 跨进程并发写同一个流程库（2026-12-07）
 
 [测试缺口](test-gaps.md) 原先记着 T3：两个宿主进程同时写同一个流程库时，等锁与认输的行为没有任何测试钉住；现有的「另一个宿主抢先写过」是同进程执行 `UPDATE flows SET revision = revision + 1` 伪造出来的。0.3.64 补上这一条，本节是证据。

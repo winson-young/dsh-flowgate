@@ -799,6 +799,8 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   const dev = await submitDev('改完了')
   assert.equal(dev.decision, 'submitted')
   assert.ok(dev.gateId)
+  // 对账结论随回执一起回来：这一轮结束后，只有 Agent 还能据此把下一轮清单写准。
+  assert.match(String(dev.message ?? ''), /冻结清单点了 1 个文件，实际动了 1 个，清单里点的每一个都动过/)
   const before = await getState()
   assert.equal(before.stage, 'S2')
   assert.equal(before.scope.frozen, true)
@@ -923,6 +925,7 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(view.stage, 'S3')
   assert.equal(view.devChanges.files.length, 1)
   assert.equal(view.devChanges.added, 3)
+  assert.deepEqual(view.devChanges.reconcile, { scopeFiles: 1, changed: 1, untouched: [], unlisted: [] })
 })
 
 await check('S3 工作台可提交单选答案', async () => {
@@ -1346,7 +1349,12 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.deepEqual(after.scope.commands, [])
   assert.deepEqual(after.scope.acceptance, before.scope.acceptance)
   assert.deepEqual(after.scope.outOfScope, before.scope.outOfScope)
-  assert.deepEqual(after.devChanges, before.devChanges)
+  // 补录改的是授权范围，开发摘要本身不该动。reconcile 是按当前 scope 现算的派生视图，
+  // 补进来的文件自然多一条「还没动」——所以摘要本体与对账分开比，并把这一条当成预期钉住。
+  const { reconcile: afterReconcile, ...afterSummary } = after.devChanges
+  const { reconcile: _beforeReconcile, ...beforeSummary } = before.devChanges
+  assert.deepEqual(afterSummary, beforeSummary)
+  assert.deepEqual(afterReconcile, { scopeFiles: 2, changed: 1, untouched: [addedFile], unlisted: [] })
   assert.deepEqual(after.gate, before.gate)
   assert.deepEqual(after.rollbacks, before.rollbacks)
   const afterSnapshot = snapshot(before.id)

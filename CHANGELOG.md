@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.66
+
+- 改：**S2 按真实 git 变更对账「清单点了但一个字节没动」**（判据 ①）。清单决定的是这条流程的授权范围，但这一屏以前只回答一半：改了什么、在不在清单内（`inScope`）。反向那一半——清单点了、实际一个字节没动——从来没有出口，于是「清单估宽了」这件事从头到尾没人看得见。`collectChanges` 明明已经拿到真实 git 变更，`approvedPositions` 却只用来给 intent 起名「冻结范围第 N 项」。
+  - `lib/routes.js` 的 `workbenchDevChangesOf` 里 `approved` 的 value 从 `index + 1` 换成 `{ key, position, rel }`，同时留下比大小写用的 key 与念给用户看的归一化路径；新增 `reconcile = { scopeFiles, changed, untouched, unlisted }`，`untouched` 是清单里点名却没动的，`unlisted` 是动了但不在清单里的。不新增采集——用的就是 `devChanges.fileChanges`。
+  - **只陈述、不判定**：`untouched` 不进 blockers 也不进 risks，`devChanges` 本体不动。计划要改、后来发现不用改是正常开发；它说明的是清单估宽了，不是这一轮做错了。做成缺口，等于因为「授权范围比实际需要的大」拦住一次本来正确的开发。
+  - 结论两头各念一次，因为能改的人不同：界面由 `ReconcileNote` 念给用户（`aria-label` 为「清单对账」），S2 交件回执末尾由 `reconcileLines` 念给 Agent——这一轮结束后，唯一还能据此把下一轮清单写准的就是它。
+  - 匹配沿用 guard 的精确口径（`pathKey` 精确相等，不引入目录前缀语义）：界面若按前缀算，会出现「界面说没动、写的时候却被拦」这种自相矛盾。
+  - `test/reconcile.test.mjs`（六项）：全对上 / 清单估宽 / 清单外改动（范围外仍置顶）/ 未冻结不对账 / 老摘要只有 `files` 没有 `fileChanges` 照样对账 / 没有开发摘要时不凭空造一份。
+- 验证：`node scripts/node-test.mjs test/reconcile.test.mjs` → 6 项全通过；`node --test test/client.test.mjs` → 193 项全通过；`node --test test/integration.test.mjs` → 53 项全通过；`npm test` 56 套全 PASS。
+- 设计上不做的：对账结果不落盘，每次按当前 scope 现算——补录会立刻改变 `untouched`（补进来的文件自然「还没动」），存下来的旧结论会与当前授权范围对不上。
+
 ## 0.3.65
 
 - 改：**命令候选由机器读出来，发给 Agent 选**（判据 ①）。系统在批准时用来判 Agent 的那份事实——package.json 的 `scripts`、测试框架配置、monorepo 子包、PATH 里的可执行体——从来没回过给 Agent。「`commands` 必须从项目里读出来」这句话只写在工具描述里，读得对不对要到批准那一刻由 `commandFeasibility` 判。判卷的不发卷，于是「读错了」的代价是退回重写整份 scope。
