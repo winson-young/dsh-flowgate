@@ -82,11 +82,123 @@ const inspectLayout = async phase => {
   const info = await evaluate('(()=>({overflow:[...document.querySelectorAll(".fg-root,.fg-content,.fg-head,.fg-card,.fg-opt,.fg-hint,.fg-hub-ws,.fg-stage-list,.fg-gate,.fg-workspace-overview,.fg-workspace-primary,.fg-workspace-card,.fg-pagination,.fg-modal,.fg-workspace-rule-row,.fg-workspace-rule-body,.fg-workspace-rule-footer,.fg-requirement,.fg-disclosure,.fg-disclosure-body")].filter(el=>el.getClientRects().length&&el.scrollWidth>el.clientWidth+2).map(el=>({class:el.className,width:el.clientWidth,scroll:el.scrollWidth})),background:getComputedStyle(document.querySelector(".fg-root,.fg-hint")).backgroundColor}))()')
   cases.push({ ...currentCase, phase, ...info })
 }
+const inspectDetailGeometry = async (phase = 'initial') => {
+  const info = await evaluate(`(() => {
+    const flow = document.querySelector('.fg-hub-flow');
+    const bounds = el => {
+      if (!el?.getClientRects().length) return null;
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return { left, right, top, bottom };
+    };
+    const measure = selector => bounds(flow.querySelector(selector));
+    return {
+      containerWidth: flow.closest('.fg-root').getBoundingClientRect().width,
+      frame: bounds(flow), toolbar: measure(':scope > .fg-toolbar'),
+      progress: measure(':scope > .fg-progress'), banner: measure(':scope > .fg-banner'),
+      nav: measure(':scope > .fg-nav'), main: measure(':scope > .fg-main'),
+      side: measure(':scope > .fg-hub-side'), gate: measure('.fg-gate'), settings: measure('.fg-settings'),
+      stages: [...flow.querySelectorAll('.fg-stage-list > .fg-stage')].map(bounds),
+    };
+  })()`)
+  const { containerWidth, frame, toolbar, progress, banner, nav, main, side, gate, settings, stages } = info
+  const close = (a, b) => Math.abs(a - b) <= 2
+  const above = (a, b) => a.bottom <= b.top + 2
+  const before = (a, b) => a.right <= b.left + 2
+  const inside = (el, box) => el.left >= box.left - 2 && el.right <= box.right + 2
+  const fullWidth = (el, box) => close(el.left, box.left) && close(el.right, box.right)
+  const { stage } = currentCase
+  const rail = side && side.bottom - side.top > 2 ? side : null
+  const valid = toolbar && nav && main && stages.length === 4 && stages.every(el => el && inside(el, nav))
+  const columns = !valid ? false : containerWidth >= 1100
+    ? before(nav, main) && close(nav.top, main.top) && (!rail || (before(main, rail) && close(main.top, rail.top))) &&
+      stages.slice(1).every((el, index) => above(stages[index], el) && fullWidth(el, stages[0]))
+    : fullWidth(nav, frame) && above(nav, main) &&
+      stages.slice(1).every((el, index) => before(stages[index], el) && close(el.top, stages[0].top)) &&
+      (containerWidth >= 760
+        ? !rail || (before(main, rail) && close(main.top, rail.top))
+        : fullWidth(main, frame) && (!rail || (fullWidth(rail, frame) && above(main, rail))))
+  check('detail columns and stage order at ' + phase, columns && (stage === 'paused' || !!rail) &&
+    [nav, main, rail].filter(Boolean).every(el => inside(el, frame)), info)
+  const controls = [toolbar, progress, banner].filter(Boolean)
+  check('detail header rows clear the columns at ' + phase, valid &&
+    controls.slice(1).every((el, index) => above(controls[index], el)) &&
+    controls.every(el => inside(el, frame) && above(el, nav) && above(el, main)), info)
+  if (gate && settings) check('settings are reachable below the gate in the same column at ' + phase,
+    !!rail && inside(gate, rail) && inside(settings, rail) && above(gate, settings), info)
+}
+const inspectDetailScroll = async () => {
+  const info = await evaluate(`(() => {
+    const host = document.querySelector('.fg-hub > .fg-main');
+    const main = document.querySelector('.fg-hub-flow > .fg-main');
+    const target = main.querySelector('.fg-content').lastElementChild;
+    const action = document.querySelector('.fg-hub-flow .fg-gate button:not([disabled])');
+    const original = host.scrollTop;
+    const clip = host.getBoundingClientRect();
+    const inView = el => {
+      const { top, bottom } = el.getBoundingClientRect();
+      return top >= clip.top - 2 && bottom <= clip.bottom + 2;
+    };
+    host.scrollTop = 0;
+    const targetAtStart = target.getBoundingClientRect().bottom;
+    target.scrollIntoView({ block: 'end', behavior: 'instant' });
+    const content = { scrolled: host.scrollTop, detailScroll: main.scrollTop,
+      targetAtStart, targetAtEnd: target.getBoundingClientRect().bottom, clipTop: clip.top, clipBottom: clip.bottom };
+    action?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const actionVisible = !!action && inView(action);
+    host.scrollTop = original;
+    return { content, actionVisible };
+  })()`)
+  const { scrolled, detailScroll, targetAtStart, targetAtEnd, clipTop, clipBottom } = info.content
+  check('long detail scrolls to the final content via the workbench', targetAtStart > clipBottom + 2 &&
+    scrolled > 0 && detailScroll === 0 && targetAtEnd <= clipBottom + 2 && targetAtEnd > clipTop, info.content)
+  check('the same scroll area can reveal a gate action', info.actionVisible, info)
+}
+const inspectTheme = async (selector, phase = 'initial') => {
+  const info = await evaluate(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)});
+    if (!el?.getClientRects().length) return null;
+    // Let Chromium resolve and alpha-composite its computed colors, including color-mix().
+    const canvas = document.createElement('canvas');
+    canvas.width = 2; canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const layers = [];
+    for (let layer = el; layer; layer = layer.parentElement) layers.unshift(getComputedStyle(layer).backgroundColor);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 2, 1);
+    for (const color of layers) { ctx.fillStyle = color; ctx.fillRect(0, 0, 2, 1); }
+    const foreground = getComputedStyle(el).color;
+    ctx.fillStyle = foreground; ctx.fillRect(1, 0, 1, 1);
+    const luminance = rgb => rgb.map(x => x / 255).map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+      .reduce((total, x, i) => total + x * [0.2126, 0.7152, 0.0722][i], 0);
+    const pixels = [...ctx.getImageData(0, 0, 2, 1).data];
+    const bg = luminance(pixels.slice(0, 3)), fg = luminance(pixels.slice(4, 7));
+    return { bg, fg, contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05), foreground, layers };
+  })()`)
+  check('theme surfaces and text are readable at ' + phase,
+    !!info && info.contrast >= 4.5 && (currentCase.theme === 'dark' ? info.bg < info.fg : info.bg > info.fg), info)
+}
 const inspectWorkspace = async state => {
   const info = await evaluate('(()=>{const primary=document.querySelector(".fg-workspace-primary"),overview=document.querySelector(".fg-workspace-overview"),history=document.querySelector(".fg-flow-history"),rules=document.querySelector(".fg-workspace-tools"),form=primary?.querySelector(".fg-start-section"),current=primary?.querySelector(".fg-current-flow");return {formTag:form?.tagName,current:!!current,forms:document.querySelectorAll(".fg-start-section").length,historyClosed:!history?.open,historyAfterOverview:!!(overview.compareDocumentPosition(history)&Node.DOCUMENT_POSITION_FOLLOWING),rulesAside:rules?.tagName==="ASIDE",primaryBeforeRules:!!(primary.compareDocumentPosition(rules)&Node.DOCUMENT_POSITION_FOLLOWING),primaryVisible:(form||current)?.getBoundingClientRect().top<innerHeight,firstPageHasCurrent:[...document.querySelectorAll(".fg-flow-row")].some(row=>row.textContent.includes("会话过期检测与重新认证提示"))}})()')
   check('primary entry matches workspace state', state === 'active' ? info.current && info.forms === 0 : info.formTag === 'SECTION' && info.forms === 1, info)
   check('history starts collapsed after overview; rules follow primary in aside', info.historyClosed && info.historyAfterOverview && info.rulesAside && info.primaryBeforeRules && info.primaryVisible, info)
   if (state === 'active') check('current flow is available independently of first history page', !info.firstPageHasCurrent && info.current)
+  const geometry = await evaluate(`(() => {
+    const bounds = selector => {
+      const { top, bottom, left, right } = document.querySelector(selector).getBoundingClientRect();
+      return { top, bottom, left, right };
+    };
+    return { primary: bounds('.fg-workspace-primary'), rules: bounds('.fg-workspace-tools'),
+      overview: bounds('.fg-workspace-overview'), history: bounds('.fg-flow-history') };
+  })()`)
+  const { primary, rules, overview, history } = geometry
+  const close = (a, b) => Math.abs(a - b) <= 2
+  const sameEdges = (a, b) => close(a.left, b.left) && close(a.right, b.right)
+  const alignedCards = currentCase.width >= 900
+    ? close(primary.top, rules.top) && close(primary.left, overview.left) &&
+      primary.right <= rules.left + 2 && close(rules.right, overview.right)
+    : primary.bottom <= rules.top + 2 && sameEdges(primary, overview) && sameEdges(rules, overview)
+  check('workspace primary and rules align above history', alignedCards && sameEdges(history, overview) &&
+    overview.bottom <= history.top + 2, geometry)
+  await inspectTheme('.fg-workspace-primary .fg-section-head h2', 'workspace primary')
 }
 const historyAndKeyboard = async state => {
   await focus('.fg-flow-history > summary'); await key('Enter')
@@ -123,6 +235,10 @@ const openAndInspectDetail = async state => {
   check('detail precedes history and has no restart form', info.historyAfterDetail && info.detailForms === 0 && info.allForms === (state === 'active' ? 0 : 1), { historyAfterDetail: info.historyAfterDetail, detailForms: info.detailForms, allForms: info.allForms })
   if (state === 'finished' || state === 'cancelled') check('ended flow status stays visible in history with the read-only detail open', info.readOnly && info.historyStatus?.includes(state === 'cancelled' ? '已放弃' : '已结束'))
   await inspectLayout('detail opened')
+  if (state === 'active' || state === 'finished') {
+    await inspectDetailGeometry(state + ' workspace detail')
+    await inspectTheme('.fg-hub-flow .fg-flow-requirement > h2', state + ' workspace detail')
+  }
   await click('收起')
   await ready('!document.querySelector(".fg-hub-flow")')
 }
@@ -246,7 +362,7 @@ try {
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
     ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused', 'quick', 'decision-multi', 'quick-answer'].map(stage => ({ stage }))
   ].filter(({ stage }) => !questionsOnly || questionStages.includes(stage))
-  const widths = [1280, 768, 390, 320, 264]
+  const widths = [1280, 900, 768, 390, 320, 264]
   const themes = ['light', 'dark']
   for (const width of widths) for (const theme of themes) for (const scenario of scenarios) {
     currentCase = { width, theme, ...scenario }
@@ -301,6 +417,11 @@ try {
         check('multi-select sends both choices in one answer', answers.length === 1 && answers[0].questionId === 'question-development' && Array.isArray(answers[0].selected) && answers[0].selected.length === 2 && ['未提交的表单草稿', '当前页面的位置'].every(label => answers[0].selected.includes(label)), answers)
       }
       await inspectLayout('initial')
+      if (['S3', 'paused'].includes(scenario.stage)) {
+        await inspectDetailGeometry()
+        await inspectTheme('.fg-hub-flow .fg-flow-requirement > h2', 'session detail')
+      }
+      if (scenario.stage === 'quick') await inspectTheme('.fg-hint-stage', 'session dock')
       if (scenario.stage === 'home') await saveScreenshot('home')
       if (scenario.stage === 'S1') await saveScreenshot('decision')
       if (scenario.stage === 'paused') await saveScreenshot('paused')
@@ -326,9 +447,21 @@ try {
           }
         }
       }
-      if (width === 1280 && scenario.stage === 'S3') {
-        const issues = await evaluate('(()=>{const flow=document.querySelector(".fg-hub-flow"),nav=flow.querySelector(".fg-nav"),banner=document.createElement("div");banner.className="fg-banner";banner.textContent="无法刷新，正在显示上次保存的结果";flow.insertBefore(banner,nav);return [true,false].flatMap(progress=>{if(!progress)flow.querySelector(".fg-progress")?.remove();const b=banner.getBoundingClientRect(),n=nav.getBoundingClientRect(),m=flow.querySelector(".fg-main").getBoundingClientRect(),g=flow.querySelector(".fg-gate").getBoundingClientRect(),s=flow.querySelector(".fg-settings").getBoundingClientRect();return b.bottom>n.top||n.bottom>m.top||Math.abs(g.top-m.top)>2||s.top-g.bottom>20?[{progress,bannerBottom:b.bottom,navTop:n.top,navBottom:n.bottom,mainTop:m.top,gateTop:g.top}]:[]})})()')
-        check('review banner and stage controls do not overlap', issues.length === 0, issues)
+      if (scenario.stage === 'S3') {
+        if ([1280, 900, 768, 390].includes(width)) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 480, deviceScaleFactor: 1, mobile: false })
+          await inspectDetailScroll()
+        }
+        await evaluate(`(() => {
+          const flow = document.querySelector('.fg-hub-flow');
+          const banner = document.createElement('div');
+          banner.className = 'fg-banner';
+          banner.textContent = '无法刷新，正在显示上次保存的结果';
+          flow.insertBefore(banner, flow.querySelector('.fg-nav'));
+        })()`)
+        await inspectDetailGeometry('review banner with progress')
+        await evaluate('document.querySelector(".fg-hub-flow > .fg-progress")?.remove()')
+        await inspectDetailGeometry('review banner without progress')
       }
     } catch (error) {
       errors.push({ case: currentCase, error: error.message })
@@ -337,6 +470,9 @@ try {
   const after = await json('/json/list')
   const result = { preview: 'file fixtures, not deployed DSH', scenarios: scenarios.length * widths.length * themes.length, layoutSnapshots: cases.length, checks: checks.length, failedChecks: checks.filter(item => !item.pass), errors, overflows: cases.filter(item => item.overflow.length), layoutIssues, screenshots, originalTabsPreserved: originalPages.every(page => after.some(item => item.id === page.id && item.url === page.url)) }
   console.log(JSON.stringify(result, null, 2))
+  for (const { width, theme, stage, state, issue } of layoutIssues) {
+    console.error(`布局异常 ${width}px ${theme} ${stage}${state ? `/${state}` : ""}：${issue}`)
+  }
   if (errors.length || result.overflows.length || layoutIssues.length) process.exitCode = 1
 } finally {
   ws?.close()
