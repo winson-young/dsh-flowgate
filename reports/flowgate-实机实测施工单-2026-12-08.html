@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>flowgate 实机实测施工单 · 2026-12-08</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #edf2f7;
+  --card: #fff;
+  --ink: #182436;
+  --muted: #4d5e73;
+  --line: #cfdae7;
+  --accent: #1454a3;
+  --accent-soft: #e9f2ff;
+  --warn: #8b3f0c;
+  --ok: #186444;
+  --soft: #f4f7fb;
+  --code: #edf2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101722;
+    --card: #182232;
+    --ink: #edf3fa;
+    --muted: #b6c3d4;
+    --line: #3a4b60;
+    --accent: #a1caff;
+    --accent-soft: #223955;
+    --warn: #ffbb81;
+    --ok: #8cdeb2;
+    --soft: #1e2c3e;
+    --code: #26364a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+}
+.wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+h1, h2, h3 { line-height: 1.3; }
+h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
+h2 { margin: 0 0 14px; font-size: 1.24rem; }
+.hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
+.hero p, .lead, .meta, .foot { color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: .84rem; }
+.meta b { display: block; color: var(--ink); }
+.hero nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.evidence { padding: 0 18px; margin-bottom: 24px; }
+.evidence summary { padding: 14px 0; cursor: pointer; font-weight: 650; }
+.evidence-body { padding-bottom: 12px; }
+.callout { border-left: 3px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; background: var(--soft); border-radius: 0 8px 8px 0; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; background: var(--soft); }
+tr:last-child td { border-bottom: none; }
+.work-list td:first-child { white-space: nowrap; }
+.toolbar { display: grid; gap: 12px; padding: 15px; margin: 16px 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 3px; font-size: .84rem; }
+.filters label:first-child { flex: 1 1 15rem; min-width: 0; }
+button, select, input[type="search"], textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button, select, input[type="search"] { min-height: 38px; padding: 5px 10px; }
+input[type="search"] { width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+.copybtn { color: var(--accent); font-size: .83rem; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: .85rem; }
+progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
+.toolbar p, .feedback { margin: 0; color: var(--muted); font-size: .82rem; }
+.card { margin-bottom: 16px; scroll-margin-top: 12px; }
+.card:target { border-color: var(--accent); }
+.card .ch { padding: 16px 20px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 15px 15px 0 0; }
+.rid { font: 700 .86rem ui-monospace, Consolas, monospace; color: var(--accent); }
+.ch h3 { margin: 0; font-size: clamp(1.02rem, 2.3vw, 1.23rem); }
+.rtags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: .77rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.tag.p1 { color: var(--warn); border-color: currentColor; }
+.tag.p2 { color: var(--accent); border-color: currentColor; }
+.tag.done { color: var(--ok); border-color: currentColor; }
+.cb { padding: 16px 20px; }
+.kv { margin: 0 0 16px; display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 13px 16px; }
+.kv dt { font-weight: 650; }
+.kv dd { margin: 0; min-width: 0; }
+.kv p { margin: 0 0 6px; }
+.kv p:last-child { margin-bottom: 0; }
+.pm { padding: 7px 10px; background: var(--accent-soft); border-radius: 7px; }
+.pm b { color: var(--accent); }
+.src { font-size: .86rem; overflow-wrap: anywhere; }
+.src ul { margin: 4px 0 14px; padding-left: 20px; }
+.tracking { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.copy-area { padding: 0 20px 16px; }
+.copy-area textarea { display: block; width: 100%; min-height: 7rem; padding: 8px; margin-top: 6px; resize: vertical; }
+.foot { padding: 14px 0; border-top: 1px solid var(--line); font-size: .8rem; }
+@media (max-width: 600px) {
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .kv dd:not(:last-child) { margin-bottom: 10px; }
+  .card .ch, .cb { padding-inline: 12px; }
+  .copy-area { padding-inline: 12px; }
+  th, td { padding: 8px; }
+}
+@media print {
+  :root { color-scheme: light; }
+  body { background: white; color: black; }
+  .wrap { max-width: none; padding: 0; }
+  .hero nav, .toolbar, .copybtn, .copy-area { display: none !important; }
+  .card[hidden] { display: block !important; }
+  .evidence::details-content { content-visibility: visible; }
+  .ch, .kv dt { break-after: avoid; }
+}
+</style></head><body><main class="wrap">
+<header class="hero"><h1>flowgate 实机实测施工单</h1><p>界面改版后的四阶段复测 · 2026-12-08</p><div class="meta"><span>仓库版本<b>0.3.71 · 354d538</b></span><span>工单<b>5 项</b></span><span>浏览器<b>Chrome 158</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看实测证据</a></nav></header>
+<details class="evidence" id="evidence"><summary>实测过程和证据</summary><div class="evidence-body">
+<div class="callout"><b>独立桌面</b> 使用独立 Electron 用户目录与临时工作区新建真实会话。会话中的 <code>flowgate_status</code> 确认运行插件为 0.3.71，加载模块与磁盘指纹一致，客户端工厂状态为 <code>verified</code>，指纹 <code>bbc8e1f2d4fd35e616ee72296ab36edf5df77e56c49f0e3208a52f163d88a22c</code>。流程编号 <code>f_925be47c-0c6</code>。六项追问均通过真实会话卡片完成。首次自动批准后，测试员核对发现落盘验收清单为空，随后切换为「每步确认」并退回需求阶段。修正后人工签收 S1（<code>gate_485c2b86</code>），落盘验收项为 <code>AC-1</code>，方法为 <code>manual</code>。S2 实际写入 <code>result.txt</code>，独立回读首行 <code>flowgate-e2e-ok</code>，并签收开发门禁（<code>gate_71939779</code>）。 S3 首次交件因读取记录缺失退回，换用批量读取后人工签收（<code>gate_9e789a42</code>）。</div>
+<div class="callout"><b>修正输入后完整结项</b> 首次 S4 因验收标准不完整停在人工门禁。保留账本后在同一隔离流程回到 S1，补全触发条件和预期结果，再依次人工批准 S1（<code>gate_1ef4be7c</code>）、签收 S2（<code>gate_1e5ed669</code>）、通过 S3（<code>gate_b5bca9a5</code>）和结束 S4（<code>gate_16423526</code>）。实机状态 <code>finished:true</code>，测试要点 2 项通过，验收标准 1 项通过，账本理由为「当前代码版本的执行证据已核验」。结项证据回读为 <code>status: ok</code>、<code>verified: true</code>，SHA-256 为 <code>b03bd46b18932dee7e1906a89863057382bf7aecb9c73ca1f1af36bcb45955c7</code>。</div>
+<div class="tablewrap"><table><thead><tr><th>验证方式</th><th>结果与范围</th></tr></thead><tbody>
+<tr><td>仓库独立流程包装器</td><td>严格档 N07 完成 S1 批准 → S2 完成 → S3 两次退回 S2 → S3 通过 → S4 通过 → 结项。交件与等待门禁编号一致，动作响应均为 HTTP 200。N06 也结项并覆盖报告回退。</td></tr>
+<tr><td>仓库集成验证</td><td><code>npm run test:integration</code> 54 项通过，覆盖真实插件的注册、守卫、路由和门禁逻辑，宿主由测试夹具提供。另有门禁模式与宿主相关套件合计 555 项通过。</td></tr>
+<tr><td>仓库 UI 预览</td><td>Chrome 158 挂载 0.3.71 客户端组件，工作台状态由夹具提供。三张施工卡的滚动、尺寸和文案均在此复现。像素值随报告内容、视口与字体变化。桌面内的窄屏门禁与暂停布局尚待复核。实机 S2 两次点击暂停后未观察到暂停生效，本次未确认其触发条件，保留为后续复测项。</td></tr>
+</tbody></table></div>
+<p class="lead">修复以用户的审批权、可核对的证据和当前可执行的动作作为设计依据。<a href="../docs/principles.md#四条判据">插件设计理念</a></p></div></details>
+<section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
+<tr><td>P1</td><td><a href="#FG-01">FG-01 交件字段校验缺口</a></td><td>S1 自动批准了零条验收标准，S4 把格式错误的测试点记成未覆盖。</td></tr>
+<tr><td>P1</td><td><a href="#FG-02">FG-02 评审漏记实际读取</a></td><td>评审已读取文件，却因换了读取入口而被退回。</td></tr>
+<tr><td>P1</td><td><a href="#UI-01">UI-01 窄屏门禁入口</a></td><td>待确认提示不能直接带用户找到该处理的门禁。</td></tr>
+<tr><td>P1</td><td><a href="#UI-02">UI-02 暂停状态一致性</a></td><td>页面同时说「暂停了」和「等你确认」。</td></tr>
+<tr><td>P2</td><td><a href="#UI-03">UI-03 暂停布局</a></td><td>宽屏空操作栏挤占了读材料的宽度。</td></tr>
+</tbody></table></div><p>先修交件契约与评审读取登记，再处理暂停状态、窄屏门禁入口和暂停布局。在一次真实桌面回归中共验暂停、恢复、待确认、阻塞和历史查看。</p>
+<div class="toolbar" id="work-tools" hidden>
+  <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="5" value="0"></progress><span id="progress-text" role="status"></span></div>
+  <div class="filters">
+    <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
+    <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option></select></label>
+    <label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label>
+    <button id="clear-filters" type="button">清除筛选</button>
+  </div>
+  <p id="visible-text" role="status"></p>
+  <p id="storage-note">勾选由本浏览器保存。两项均勾选时，工单显示已验收。</p>
+</div>
+<p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
+<p id="copy-status" class="feedback" role="status"></p>
+<article class="card" id="FG-01">
+<div class="ch"><span class="rid">FG-01</span><h3 class="rt" tabindex="-1">交件字段填错后，验收和测试数据被静默降级</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 1、2、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01">复制提示词</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 独立桌面 0.3.71 的会话完成六项 S1 追问。一次交件因决策清单格式被退回。重交把验收标准放到交件参数顶层，工具继续执行，自动门禁推进到 S2，回执显示冻结范围内共有 0 条验收标准。</p><p class="pm"><b>产品</b> 用户已经给了验收要求。交件时填错位置，系统却放行了，开发开始时验收清单成了空白。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 交件实现只从 <code>scope.acceptance_criteria</code> 读取条目。模型提交了允许进入执行处理的对象，顶层同名字段未进入校验。后续体检没有识别这次输入的层级错位，自动批准回执也没有阻止推进。S4 另一次交件将测试点的 <code>result</code> 写成 <code>status</code>。虽然工具声明要求 <code>result</code>，报告仍被接收，两个测试点均显示未覆盖。随后以正确的测试点字段重交，两点通过。宿主账本仍将 AC-1 记为未覆盖，因为第二次 S1 人工签收时，验收条目的 <code>when</code> 和 <code>then</code> 已为空，账本显示「验收标准缺少触发条件或预期结果」。报告已绑定当前内容快照。</p><p class="pm"><b>产品</b> 测试报告也收下了填错的字段。用户看到「没测」，却看不出报告格式有误。</p><p class="pm"><b>产品</b> 第二次需求审批虽然有验收项，却没有写清什么时候检查、看到什么算通过。这个缺口直到测试阶段才暴露，导致已经开发和评审的任务回头补需求。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在交件入口校验验收标准的字段路径。遇到顶层同名字段或上下两处都声明时，返回可修复诊断，说明正确路径与保留原条目的方式。为 S4 测试点加入同源字段校验，分别提示格式错误和验证证据不足。审批体检应区分字段缺失、显式空清单、条目缺少触发条件或预期结果，以及完整清单，并明确哪些场景允许零条验收。手动与自动审批应消费同一份校验结果，用户确认时可看见实际清单。</p><p class="pm"><b>产品</b> 填错位置时请 Agent 把原来的要求放对。哪些任务可以没有验收项，由产品规则明确约定。审批前能看到最终生效的验收内容。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 分别测试顶层误传、双处声明、正确嵌套、缺字段和显式空清单。错误输入应给出具体字段路径并停留在 S1。正确输入应保留条目 ID，并在冻结范围和 S4 账本中一致显示。S1 分别省略 when、then，核对两种门禁模式都明确显示缺项。S4 回归误用 status、合法 result 和显式 uncovered 三种情况。错误字段应得到具体诊断，显式未覆盖仍应照实入账。用真实桌面分别回归人工和自动模式。</p><p class="pm"><b>产品</b> 放错位置时页面能说清楚怎么改。改对后，开发开始前看到的验收项，最终交付时还能一条条对上。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L2927">交件读取范围内的验收条目 · lib/index.js:2927</a></li><li><a href="../lib/acceptance.js#L550">统一验收体检 · lib/acceptance.js:550</a></li><li><a href="../lib/acceptance.js#L1156">验收条目完整性 · lib/acceptance.js:1156</a></li><li><a href="../lib/index.js#L3866">S4 测试点字段 · lib/index.js:3866</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-01">手动复制施工提示词</label><textarea id="tpl-FG-01" readonly>修复 FG-01。交件入口检测验收条目字段层级，向 Agent 指明正确路径并保留原条目。统一手动和自动审批前的校验与零条验收政策。测试顶层误传、双处声明、正确嵌套、缺字段及显式空清单，核对冻结范围与 S4 账本中的验收条目 ID。S4 检测误用 status 的测试点，明确提示 result，并允许如实申报 uncovered。</textarea></div></article>
+<article class="card" id="FG-02">
+<div class="ch"><span class="rid">FG-02</span><h3 class="rt" tabindex="-1">评审漏记单文件读取，导致有效报告退回</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-02">复制提示词</button></div></div>
+<div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> 实机 0.3.71 在 S3 使用 ops_inspect_local_file 成功读取工作区内的 result.txt。提交零发现评审后，被提示必读文件没有读取记录。随后用 ops_read_files 重读同一文件，重提后进入正常签收，门禁编号 gate_9e789a42。</p><p class="pm"><b>产品</b> 评审已经看过文件，系统却要求它用另一个入口再打开一次，用户才能继续。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 守卫允许 ops_inspect_local_file，评审读取登记的 recordReadAttempts 只解析 read 和 ops_read_files。S3 交件依赖这一登记判定必读范围，放行工具与证据消费端对读取的定义不一致。</p><p class="pm"><b>产品</b> 两个工具都能读文件，审批环节只认其中一个工具留下的记录。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 为内容读取定义共享的证据适配契约，接入当前 SDK 的单文件和批量读取入口。按轮次与目标路径记录，校验读取结果和覆盖范围。保留必读校验，并将失败、空结果或实际覆盖不足传给评审，不得把只放行或只查元数据当成证据。</p><p class="pm"><b>产品</b> 让受支持的文件阅读入口都能留下可核对的记录。打不开或没看完时，报告仍要把缺口说清楚。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 在真实桌面以同一当前轮次和目标文件分别通过单文件读取、批量读取提交同一零发现报告。成功内容读取应被识别，读取失败、仅查属性、错误工作区和上轮记录均不可补足本轮证据。</p><p class="pm"><b>产品</b> 能用正常的读取入口完成评审。以前读过、读错文件或根本没读到时，系统仍会拦下。</p></dd></dl>
+<div class="src"><b>源码锚点</b><ul><li><a href="../lib/guard.js#L41">允许的读取工具 · lib/guard.js:41</a></li><li><a href="../lib/guard.js#L1258">读取登记 · lib/guard.js:1258</a></li><li><a href="../lib/index.js#L3768">S3 必读校验 · lib/index.js:3768</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-02-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-02">手动复制施工提示词</label><textarea id="tpl-FG-02" readonly>为内容读取定义共享的证据适配契约，接入当前 SDK 的单文件和批量读取入口。按轮次与目标路径记录，校验读取结果和覆盖范围。保留必读校验，并将失败、空结果或实际覆盖不足传给评审，不得把只放行或只查元数据当成证据。
+验收 在真实桌面以同一当前轮次和目标文件分别通过单文件读取、批量读取提交同一零发现报告。成功内容读取应被识别，读取失败、仅查属性、错误工作区和上轮记录均不可补足本轮证据。</textarea></div></article>
+<article class="card" id="UI-01">
+<div class="ch"><span class="rid">UI-01</span><h3 class="rt" tabindex="-1">窄屏的待决策提示缺少直达门禁的入口</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 3、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-01">复制提示词</button></div></div>
+<div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> Chrome 158，仓库 0.3.71 客户端预览。分别在 390 × 844 和 390 × 1000 视口打开 S3、S4，滚动位置归零。首屏可操作项只有「暂停流程」和「刷新」，阶段条与「门禁等你确认」都是纯展示。390 × 844 下，完整露出 S3「通过评审，进入测试」需滚动 2622 px（该夹具中按钮禁用），S4「结束流程」需 1413 px（按钮可用）。高度改为 1000 px，两者分别需 2466 px、1257 px。</p><p class="pm"><b>产品</b> 桌面变窄后，用户一打开页面只看见暂停和刷新。虽然系统告诉他要处理门禁，却没告诉他怎么找到处理位置。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 窄屏单列按 DOM 顺序展示阶段材料，再展示操作区。长报告把操作区推到视口之外。现有浏览器验证覆盖滚动后可达，首屏能否找到入口是另一个可单独断言的行为。</p><p class="pm"><b>产品</b> 报告越长，用户越难从「门禁等你确认」找到实际的处理位置。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 从当前阶段与门禁投影派生一个指向现有门禁区的导航入口，放在首屏状态区。由原门禁组件展示核对材料、阻塞原因和最终决定。定位后将焦点放到门禁标题或原因摘要。依据实际门禁状态处理可签收、有阻塞、暂停、只读历史及轮次变化。</p><p class="pm"><b>产品</b> 在「等你确认」旁给一个「查看待办」入口，带用户看需要核对的材料。最终通过或结束，仍由他在原来的门禁区决定。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 真实桌面用长报告覆盖 S3、S4，在 390 px 等效内容宽度及宽屏验证。窄屏首屏入口可通过鼠标和键盘使用，焦点抵达对应门禁，定位不发送决策请求。阻塞原因可读，当前门禁的审批按钮状态与宿主一致。</p><p class="pm"><b>产品</b> 打开页面就知道去哪里处理。点入口只是过去看，最终确认仍要自己点。</p></dd></dl>
+<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L3820">阶段条 · lib/client.js:3820</a></li><li><a href="../lib/client.js#L5050">进度条 · lib/client.js:5050</a></li><li><a href="../lib/client.js#L5984">详情 DOM 顺序 · lib/client.js:5984</a></li><li><a href="../docs/capture-ui.mjs#L134">滚动可达断言 · docs/capture-ui.mjs:134</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-01-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-UI-01">手动复制施工提示词</label><textarea id="tpl-UI-01" readonly>处理 UI-01 窄屏的待决策提示缺少直达门禁的入口。从当前阶段与门禁投影派生一个指向现有门禁区的导航入口，放在首屏状态区。由原门禁组件展示核对材料、阻塞原因和最终决定。定位后将焦点放到门禁标题或原因摘要。依据实际门禁状态处理可签收、有阻塞、暂停、只读历史及轮次变化。
+验收要求：真实桌面用长报告覆盖 S3、S4，在 390 px 等效内容宽度及宽屏验证。窄屏首屏入口可通过鼠标和键盘使用，焦点抵达对应门禁，定位不发送决策请求。阻塞原因可读，当前门禁的审批按钮状态与宿主一致。</textarea></div></article>
+<article class="card" id="UI-02">
+<div class="ch"><span class="rid">UI-02</span><h3 class="rt" tabindex="-1">暂停后进度条仍显示「门禁等你确认」</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-02">复制提示词</button></div></div>
+<div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> 用 0.3.71 客户端预览加载 S2 暂停夹具，同时保留 waiting 事实。首屏进度条显示「S2 开发 · 门禁等你确认」，下方横幅同时显示「流程已暂停。恢复后先做：核对开发摘要，然后确认本轮变更」。本轮浏览器复现命中 waiting 分支。</p><p class="pm"><b>产品</b> 同一屏一边催用户确认，一边说流程停了。用户很难判断此刻能做什么。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> ProgressStrip 按 waiting、activity.text、默认等待依次判定，缺少 pause 优先级。横幅和门禁区却各自使用 pause。宿主的 waiting 与 activity 是运行事实，页面需要把它们与当前操作状态合成清晰的展示语义。</p><p class="pm"><b>产品</b> 系统还记得暂停前在等什么，但没区分那是恢复后要做的事，还是现在能处理的事。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 流程状态由同一份视图派生，暂停优先于等待门禁与活动。暂停横幅继续展示原因与恢复提示，进度条同步展示暂停，恢复后按最新宿主视图显示实际待办。保留用户恢复控制及故障提示。</p><p class="pm"><b>产品</b> 停住时，各处都显示「已暂停」。怎么恢复、恢复后做什么，放在暂停提示里说清楚。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 覆盖 pause 与 waiting、activity、无活动三种组合，再测恢复和冷恢复。进度条与横幅一致，暂停时不显示活跃动效或可立即签收的暗示。真实宿主点恢复后按新状态更新。</p><p class="pm"><b>产品</b> 暂停后每处说法一致。恢复后，页面才告诉用户现在该做什么。</p></dd></dl>
+<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L5057">进度条状态分支 · lib/client.js:5057</a></li><li><a href="../lib/client.js#L5934">暂停横幅 · lib/client.js:5934</a></li><li><a href="../lib/client.js#L5990">门禁渲染分支 · lib/client.js:5990</a></li><li><a href="../lib/index.js#L1334">宿主 waiting 与 activity 投影 · lib/index.js:1334</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-02-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-UI-02">手动复制施工提示词</label><textarea id="tpl-UI-02" readonly>处理 UI-02 暂停后进度条仍显示「门禁等你确认」。流程状态由同一份视图派生，暂停优先于等待门禁与活动。暂停横幅继续展示原因与恢复提示，进度条同步展示暂停，恢复后按最新宿主视图显示实际待办。保留用户恢复控制及故障提示。
+验收要求：覆盖 pause 与 waiting、activity、无活动三种组合，再测恢复和冷恢复。进度条与横幅一致，暂停时不显示活跃动效或可立即签收的暗示。真实宿主点恢复后按新状态更新。</textarea></div></article>
+<article class="card" id="UI-03">
+<div class="ch"><span class="rid">UI-03</span><h3 class="rt" tabindex="-1">暂停后空操作栏仍占宽屏阅读空间</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">判据 3</span><button class="copybtn" hidden type="button" data-src="tpl-UI-03">复制提示词</button></div></div>
+<div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> Chrome 158 暂停 S2 夹具。视口 768 px 和 1280 px 时主区宽 468.16 px 和 636 px，空操作栏仍占 230 px 和 256 px。仅隐藏 DOM 栏位时宽度不变。临时移除对应网格列后，主内容分别宽 698.16 px 和 892 px。390 px 下主区暂停前后均为 351 px。</p><p class="pm"><b>产品</b> 暂停后右边没有操作，宽屏却还留了一条空白。用户要看的开发材料被挤在左边。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 暂停分支清空右栏子组件，外层 aside 与断点网格的右侧轨道仍在。布局跟随固定模板，缺少对实际操作区是否有内容的判断。</p><p class="pm"><b>产品</b> 内容已经收起来了，排版还按右栏有内容的方式留位置。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 由实际右栏内容决定网格模板，在暂停且侧栏为空时把空间给阅读区。有历史说明或其他实际内容时保留栏位，恢复时回到正常门禁布局。保留顶部暂停说明与恢复入口。</p><p class="pm"><b>产品</b> 右边没内容时，用那块空间展示材料。恢复后，正常的操作栏再回来。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 在 390、768、1280 px 浏览器视口量主区和侧栏矩形，并在真实桌面量实际详情容器宽度。覆盖暂停、恢复、只读历史以及明暗主题。暂停空栏无有效宽度，材料与恢复入口可见，恢复后门禁和设置无溢出。</p><p class="pm"><b>产品</b> 暂停时宽屏把空位还给材料，窄屏看起来和原来一样。恢复按钮和恢复后的操作都找得到。</p></dd></dl>
+<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L719">单列规则 · lib/client.js:719</a></li><li><a href="../lib/client.js#L752">容器断点 · lib/client.js:752</a></li><li><a href="../lib/client.js#L5990">右栏渲染分支 · lib/client.js:5990</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-03-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-UI-03">手动复制施工提示词</label><textarea id="tpl-UI-03" readonly>处理 UI-03 暂停后空操作栏仍占宽屏阅读空间。由实际右栏内容决定网格模板，在暂停且侧栏为空时把空间给阅读区。有历史说明或其他实际内容时保留栏位，恢复时回到正常门禁布局。保留顶部暂停说明与恢复入口。
+验收要求：在 390、768、1280 px 浏览器视口量主区和侧栏矩形，并在真实桌面量实际详情容器宽度。覆盖暂停、恢复、只读历史以及明暗主题。暂停空栏无有效宽度，材料与恢复入口可见，恢复后门禁和设置无溢出。</textarea></div></article></section>
+<footer class="foot">源码基线 354d538 · 本单记录本轮复测发现与验收条件。</footer></main>
+<script>
+const cards = [...document.querySelectorAll('.card')].map(element => ({
+  element,
+  priority: element.querySelector('[data-priority]').textContent.trim(),
+  checks: [...element.querySelectorAll('input[data-k]')],
+  status: element.querySelector('[data-status]'),
+  searchText: element.querySelector('.ch').textContent.toLowerCase()
+    + ' ' + element.querySelector('.cb').textContent.toLowerCase(),
+}));
+const search = document.querySelector('#work-search');
+const priority = document.querySelector('#work-priority');
+const status = document.querySelector('#work-status');
+const progress = document.querySelector('#work-progress');
+const progressText = document.querySelector('#progress-text');
+const visibleText = document.querySelector('#visible-text');
+const empty = document.querySelector('#work-empty');
+const evidence = document.querySelector('.evidence');
+const storedKey = input => 'flowgate-work-orders-2026-12-08:' + input.dataset.k;
+
+function storageUnavailable() {
+  document.querySelector('#storage-note').textContent = '浏览器无法保存勾选。刷新后会丢失当前进度。';
+}
+
+function refresh() {
+  const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let finished = 0;
+  let steps = 0;
+  let visible = 0;
+  for (const card of cards) {
+    const [fixed, verified] = card.checks.map(input => input.checked);
+    const state = fixed && verified ? 'done' : fixed || verified ? 'partial' : 'open';
+    const label = state === 'done' ? '已验收' : fixed ? '待复测' : verified ? '已记录复测 · 待确认施工' : '待施工';
+    card.status.textContent = label;
+    card.status.classList.toggle('done', state === 'done');
+    card.element.hidden = (priority.value !== 'all' && priority.value !== card.priority)
+      || (status.value !== 'all' && status.value !== state)
+      || !words.every(word => card.searchText.includes(word));
+    steps += Number(fixed) + Number(verified);
+    finished += Number(state === 'done');
+    visible += Number(!card.element.hidden);
+  }
+  progress.max = cards.length;
+  progress.value = finished;
+  progressText.textContent = '已验收 ' + finished + ' / ' + cards.length + ' 项 · 勾选 ' + steps + ' / ' + cards.length * 2;
+  visibleText.textContent = '显示 ' + visible + ' / ' + cards.length + ' 项';
+  empty.hidden = visible !== 0;
+}
+
+function clearFilters() {
+  search.value = '';
+  priority.value = 'all';
+  status.value = 'all';
+  refresh();
+}
+
+for (const { element, checks } of cards) {
+  for (const input of checks) {
+    try { input.checked = localStorage.getItem(storedKey(input)) === '1'; }
+    catch { storageUnavailable(); }
+    input.addEventListener('change', () => {
+      try { localStorage.setItem(storedKey(input), input.checked ? '1' : '0'); }
+      catch { storageUnavailable(); }
+      refresh();
+      if (element.hidden) search.focus();
+    });
+  }
+}
+
+function revealCard(id) {
+  const card = cards.find(({ element }) => element.id === id);
+  if (!card) return;
+  if (card.element.hidden) clearFilters();
+  card.element.querySelector('h3').focus({ preventScroll: true });
+  card.element.scrollIntoView({ block: 'start' });
+}
+
+document.querySelector('.work-list').addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  revealCard(link.hash.slice(1));
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#evidence') evidence.open = true;
+  revealCard(location.hash.slice(1));
+});
+search.addEventListener('input', refresh);
+priority.addEventListener('change', refresh);
+status.addEventListener('change', refresh);
+document.querySelector('#clear-filters').addEventListener('click', clearFilters);
+document.querySelector('#open-evidence').addEventListener('click', () => { evidence.open = true; });
+refresh();
+document.querySelector('#work-tools').hidden = false;
+for (const button of document.querySelectorAll('[data-src]')) button.hidden = false;
+if (location.hash === '#evidence') evidence.open = true;
+if (location.hash) revealCard(location.hash.slice(1));
+
+function copySelection(source) {
+  source.focus({ preventScroll: true });
+  source.select();
+  try { return document.execCommand('copy'); }
+  catch { return false; }
+}
+
+async function copyPrompt(button, source) {
+  const area = source.closest('.copy-area');
+  const finish = () => {
+    if (document.activeElement === source) button.focus({ preventScroll: true });
+    area.hidden = true;
+    return true;
+  };
+  const localFile = location.protocol === 'file:';
+  if (localFile) {
+    area.hidden = false;
+    // 本地文件优先同步复制，保留按钮点击带来的用户激活。
+    if (copySelection(source)) return finish();
+  }
+  try {
+    await navigator.clipboard.writeText(source.value);
+    return finish();
+  } catch {
+    area.hidden = false;
+    if (!localFile && copySelection(source)) return finish();
+    source.scrollIntoView({ block: 'nearest' });
+    return false;
+  }
+}
+
+for (const button of document.querySelectorAll('[data-src]')) {
+  button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.src);
+    const message = document.getElementById('copy-status');
+    const copied = await copyPrompt(button, source);
+    button.textContent = copied ? '已复制' : '重新复制';
+    message.textContent = copied
+      ? '已复制 ' + button.closest('.card').id + ' 的施工提示词。'
+      : '浏览器限制了剪贴板写入。提示词已选中，可按系统复制快捷键。';
+  });
+}
+let evidenceWasOpen = false;
+window.addEventListener('beforeprint', () => {
+  evidenceWasOpen = evidence.open;
+  evidence.open = true;
+});
+window.addEventListener('afterprint', () => { evidence.open = evidenceWasOpen; });
+</script></body></html>
