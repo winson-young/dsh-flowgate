@@ -141,7 +141,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#FG-05">FG-05 点「不补」之后缺口还在</a></td><td>用户已经表态不要这条命令，批准却仍被同一条缺口拒绝。</td></tr>
 <tr><td>P1</td><td><a href="#FG-06">FG-06 缺口提示给了走不通的出路</a></td><td>照提示去收回命令，被告知范围还没冻结，无从下手。</td></tr>
 <tr><td>P2</td><td><a href="#FG-07">FG-07 验证步骤提到脚本被当成要改脚本</a></td><td>只是用脚本核对结果，却被判成要改一个范围外的文件。</td></tr>
-</tbody></table></div><p>按 0.3.73 代码核对，FG-02、FG-04 至 FG-07 已修复，待桌面复测。FG-02 的新读取规则适用于新版规则下创建的流程。FG-01 部分修复，FG-03 和 UI-01 至 UI-04 待施工。</p>
+</tbody></table></div><p>按 0.3.73 代码核对，FG-02、FG-04 至 FG-07 已修复，待桌面复测。FG-02 的新读取规则适用于新版规则下创建的流程。FG-01 部分修复，UI-01 至 UI-03 待施工，FG-03 和 UI-04 已修复，待桌面复测。</p>
 <div class="toolbar" id="work-tools" hidden>
   <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="11" value="0"></progress><span id="progress-text" role="status"></span></div>
   <div class="filters">
@@ -214,13 +214,14 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-03-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-UI-03">手动复制问题描述</label><textarea id="tpl-UI-03" readonly>在预览里把开发流程暂停后，右边已经没有可操作的内容，但在 768 和 1280 像素宽的页面上还留着一整列空白，开发材料被挤在左边。希望暂停且右边没有内容时，把空出来的宽度给材料，顶部的暂停提示和恢复入口仍能找到。如果右边有历史说明等内容，就保留这一栏。恢复流程后，门禁和设置应回到原位。请在桌面版核对宽屏下材料区确实变宽、约 390 像素宽时仍能正常阅读，并检查恢复后按钮和内容有没有被挤出页面。</textarea></div></article>
 <article class="card" id="UI-04">
-<div class="ch"><span class="rid">UI-04</span><h3 class="rt" tabindex="-1">整理测试阶段快捷栏，让用户看清进度和下一步</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><button class="copybtn" hidden type="button" data-src="tpl-UI-04">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">UI-04</span><h3 class="rt" tabindex="-1">整理测试阶段快捷栏，让用户看清进度和下一步</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-UI-04">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>现场</dt><dd><p>DeepSeek Harness 桌面端的 S4 测试快捷栏同时显示「正在执行命令」、AI 尚未提交本阶段结果，以及「决定已生效」。截图中 9 条验收标准全部待验证，测试要点为 0 条，同一区域还显示「结束流程」和「退回开发修复」。此前退回及缺少命令的长说明占了几行，难以一眼看出现在该等测试结果、看缺口，还是做决定。</p><p>依据为用户提供的桌面截图。截图未显示「决定已生效」对应哪次操作，也未验证按钮点击后的结果。</p></dd>
 <dt>施工方向</dt><dd><p>首屏先交代这一轮正在做什么、在等谁、现在能做什么。未收到测试报告时直接说「等待测试报告」，将验收进度概括为「9 条待验证，尚无测试要点」。退回原因、完整命令和计数明细可按需展开。把「对齐确认」「评审报告」等查看入口，与结束、退回和放弃等决定放在各自的位置。决定回执写清动作和所属轮次，过往回执放到历史里。允许带缺口结束时，确认前显示缺口及结束后会如何记录。</p></dd>
 <dt>验收</dt><dd><p>在桌面端用截图中的状态复测，再覆盖测试报告已提交、有未通过或未覆盖项目、全部通过、暂停和已结束。宽窗和窄窗都能直接看清当前状态和下一步，较长命令及退回原因可展开查看，按钮可用状态与当前轮次一致。进入缺口清单后，由用户明确确认才能带缺口结束，原有验收状态按原样保留。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L4333">决定回执文案</a></li><li><a href="../lib/client.js#L4354">阶段结果未提交提示</a></li><li><a href="../lib/client.js#L5370">快捷栏验收统计及缺口提示</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-04-check">实机复测完成，已记录证据</label></div>
+<dt>进度核对</dt><dd><p>已实现测试快捷栏简版。未提交报告时显示待验证进度，执行命令和退回说明可展开查看。提交报告后按当前状态提供验收操作，带缺口结束仍需先查看清单再确认。</p><p>组件回归和 Chrome 预览通过，预览覆盖 264 至 1280 像素宽度。已认证的桌面端实机复测待执行。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L4333">决定回执文案</a></li><li><a href="../lib/client.js#L4354">阶段结果未提交提示</a></li><li><a href="../lib/client.js#L5368">快捷栏验收统计及缺口提示</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-04-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="UI-04-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-UI-04">手动复制问题描述</label><textarea id="tpl-UI-04" readonly>我在 DeepSeek Harness 桌面端打开流程工作台的测试阶段，输入框上方一边说 AI 正在执行命令、还没提交测试结果，一边又说「决定已生效」，旁边还有「结束流程」和「退回开发修复」。这时 9 条验收标准都还在等验证，也没有测试要点。我看不出来自己现在该等报告、看缺口，还是已经可以做决定。希望这一区域先说清楚现在正在做什么、我接下来能做什么。把以前为什么退回、跑了哪些命令放到可以展开的位置。若允许带着缺口结束，先列出具体缺口，再由我确认。请用同样的状态在桌面端复测，宽窗和窄窗都要能看清这些信息和按钮。</textarea></div></article>
 <article class="card" id="FG-04">
 <div class="ch"><span class="rid">FG-04</span><h3 class="rt" tabindex="-1">补录命令要挂验收项，这一步自己做就被拦下</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><span class="tag">判据 2、3</span><button class="copybtn" hidden type="button" data-src="tpl-FG-04">复制问题描述</button></div></div>

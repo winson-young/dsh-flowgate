@@ -360,6 +360,7 @@ try {
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const scenarios = [
     ...['idle', 'active', 'finished', 'cancelled'].map(state => ({ stage: 'workspace', state })),
+    ...['running', 'gaps', 'passed'].map(state => ({ stage: 'quick-test', state })),
     ...['home', 'rules', 'empty', 'missing', 'S1', 'S2', 'S3', 'S4', 'closed', 'doc', 'paused', 'quick', 'decision-multi', 'quick-answer'].map(stage => ({ stage }))
   ].filter(({ stage }) => !questionsOnly || questionStages.includes(stage))
   const widths = [1280, 900, 768, 390, 320, 264]
@@ -381,7 +382,7 @@ try {
         if (scenario.stage === 'rules') {
           await inspectRules()
         }
-      } else if (!['home', 'empty', 'quick', 'quick-answer'].includes(scenario.stage)) {
+      } else if (!['home', 'empty', 'quick', 'quick-answer', 'quick-test'].includes(scenario.stage)) {
         await ready('document.querySelector(".fg-nav")')
       }
       if (scenario.stage === 'home') await ready(button('添加目录…'))
@@ -391,6 +392,21 @@ try {
         await ready('document.querySelector(".fg-hint-stage") && ' + button('完成开发'))
         check('session dock shows ready development actions', await evaluate('!(' + button('完成开发') + ').disabled && !!(' + button('暂停流程') + ')'))
         await saveScreenshot('quick-panel')
+      }
+      if (scenario.stage === 'quick-test') {
+        await ready('document.querySelector(".fg-hint-test-summary")')
+        const content = await evaluate('(()=>{const dock=document.querySelector(".fg-hint");const summary=dock.querySelector(".fg-hint-content");const group=dock.querySelector(".fg-hint-test-actions");return {text:summary.innerText,details:dock.querySelector(".fg-hint-test-details").open,summary:summary.getBoundingClientRect().toJSON(),group:group.getBoundingClientRect().toJSON(),overflow:dock.scrollWidth>dock.clientWidth+2}})()')
+        check('test dock summary and actions fit at current viewport', !content.overflow && !content.details && (width <= 640 ? content.group.top >= content.summary.bottom - 1 : content.group.left >= content.summary.right - 1), content)
+        if (scenario.state === 'running') {
+          check('running test waits for a report with nine pending criteria', content.text.includes('9 条待验证') && content.text.includes('等待测试报告') && !await evaluate(button('带缺口结束…')+' || '+button('退回开发修复')))
+          await evaluate('document.querySelector(".fg-hint-test-details > summary").click()')
+          check('expanded details retain command and rollback record', await evaluate('(()=>{const d=document.querySelector(".fg-hint-test-details");return d.open && d.innerText.includes("npm test") && d.innerText.includes("已退回 1 次") && d.scrollWidth<=d.clientWidth+2})()'))
+        } else if (scenario.state === 'gaps') {
+          await click('带缺口结束…')
+          check('gap details appear before a decision is sent', await evaluate('document.querySelector(".fg-quick-panel").innerText.includes("AC-2") && !window.fixtureActions.some(entry=>entry.action==="gate")'))
+        } else {
+          check('passing tests offer explicit acceptance', await evaluate('Boolean('+button('确认验收并结束')+')'))
+        }
       }
       if (['decision-multi', 'quick-answer'].includes(scenario.stage)) {
         const compact = scenario.stage === 'quick-answer'

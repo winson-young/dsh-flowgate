@@ -15,7 +15,7 @@ if(query.get('theme')==='dark') document.body.setAttribute('data-ds-dark-theme',
 if(query.has('width')) document.getElementById('app').style.width=query.get('width')+'px';
 const mode=query.get('stage')||'workspace';
 const workspaceState=query.get('state')||'idle';
-const stage=['paused','quick','decision-multi','quick-answer'].includes(mode)?'S2':mode==='doc'?'S1':(['home','workspace','rules','missing'].includes(mode)?'S2':mode==='closed'?'S4':mode);
+const stage=['paused','quick','decision-multi','quick-answer'].includes(mode)?'S2':mode==='doc'?'S1':(['home','workspace','rules','missing'].includes(mode)?'S2':['closed','quick-test'].includes(mode)?'S4':mode);
 const ids=['S1','S2','S3','S4'];
 const angleCatalog=[{id:'correctness',name:'正确性',points:['核对核心逻辑与边界条件']},{id:'test-quality',name:'测试质量',points:['检查成功与失败路径的覆盖']},{id:'security',name:'安全',points:['核对敏感信息和访问控制']},{id:'style',name:'风格',points:['遵循项目已有代码约定']}];
 const directionCatalog=[{id:'functional',name:'功能验证',points:['按验收标准验证完整功能路径']},{id:'smoke',name:'冒烟验证',points:['核心使用路径可正常完成']},{id:'boundary',name:'边界与异常',points:['输入为空、超时与重试']},{id:'regression',name:'回归影响',points:['原有功能保持可用']}];
@@ -38,6 +38,19 @@ view.acceptance={items:[
   {id:'AC-1',when:'会话超过 30 分钟未活动',then:'返回 401 并附重新认证入口',method:'integration',procedure:'运行集成用例并核对响应',status:'pass',summary:'示例：集成用例通过',command:'npm test',exitCode:0},
   {id:'AC-2',when:'用户正在编辑内容',then:'重新认证后仍保留草稿',method:'manual',procedure:'在真实宿主中重新认证后核对草稿',status:stage==='S4'||mode==='closed'?'uncovered':'pending',summary:'示例：宿主认证流程尚未实际验证'}
 ]};
+if(mode==='quick-test'){
+  if(workspaceState==='running'){
+    view.waiting=false;
+    view.waitingKind=null;
+    view.test=null;
+    view.activity={text:'执行命令：npm test -- ' + 'very-long-test-target-'.repeat(20)};
+    view.rollbacks={total:1};
+    view.acceptance={items:Array.from({length:9},(_,i)=>({id:'AC-'+(i+1),status:'pending'}))};
+  } else if(workspaceState==='passed') {
+    view.test={directions:[{name:'冒烟验证',points:[{point:'主路径可用',result:'pass'}]}]};
+    view.acceptance={items:[{id:'AC-1',status:'pass'}]};
+  }
+}
 if(mode==='closed'){view.finished=true;view.waiting=false;view.closure={kind:'accepted_with_gaps',counts:{total:2,pass:1,fail:0,uncovered:1,pending:0},pointCounts:{total:2,pass:1,fail:0,uncovered:1,excluded:0},note:'示例：确认一条宿主手动验证缺口后结项'};}
 if(['S1','decision-multi'].includes(mode)) delete view.acceptance;
 if(stage==='S1') view.grill.pending={id:'question-1',stage:'S1',question:'会话过期后，用户应如何重新登录？',context:'选择将决定接口返回内容，以及前端如何引导用户恢复操作。',options:[{is_recommended:true,label:'保留当前页面并展示重新登录入口',tradeoff:'用户重新认证后可以继续原来的操作，体验更连贯。'},{label:'立即跳转到登录页',tradeoff:'实现直接，但用户可能丢失尚未提交的内容。'},{label:'交由调用方自行处理',tradeoff:'接口更通用，各客户端需要额外实现统一的错误提示。'}]};
@@ -142,7 +155,7 @@ const bundle=document.createElement('script');bundle.src='../lib/client.js';bund
 const h=React.createElement, hub=['home','workspace','rules','empty','missing'].includes(mode);
 const props={sessionId:'preview',useHubWorkspaces:()=>[],hubActions:{pickDirectory:async()=>null,sessionForWorkspace:async()=>'preview',openSession:()=>{}}};
 const root=ReactDOM.createRoot(document.getElementById('app'));
-if(['quick','quick-answer'].includes(mode)){
+if(['quick','quick-answer','quick-test'].includes(mode)){
   root.render(h('main',{style:{maxWidth:920,margin:'32px auto',padding:'0 16px',color:'var(--dsw-alias-label-primary)'}},
     h(window.QuickDock,{session:{sessionId:'preview'}}),
     h('textarea',{readOnly:true,placeholder:'输入消息…','aria-label':'会话输入框示意',style:{width:'100%',boxSizing:'border-box',marginTop:8,padding:12,border:'1px solid var(--dsw-alias-border-l2)',borderRadius:10,background:'var(--dsw-alias-bg-layer-1)',font:'inherit',resize:'none'}})));

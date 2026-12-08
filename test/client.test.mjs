@@ -327,7 +327,7 @@ await check('阶段提示：dock 给出本阶段的流转按钮，四个阶段�
     ['S2', {}, ['完成开发', '查看 scope 问题', '放弃这次流程']],
     ['S3', {}, ['通过评审，进入测试', '退回开发修复', '回到需求分析调整 scope', '放弃这次流程']],
     // S4 无缺口时只留结束流程：没有可修的东西，跳过门禁的结果还更差。
-    ['S4', { acceptance: { items: [{ id: 'AC-1', status: 'pass', evidence: '日志' }], counts: { total: 1, pass: 1, fail: 0, uncovered: 0, pending: 0 } } }, ['结束流程', '放弃这次流程']],
+    ['S4', { waiting: true, waitingKind: 'gate', test: { id: 'clean' }, acceptance: { items: [{ id: 'AC-1', status: 'pass', evidence: '日志' }], counts: { total: 1, pass: 1, fail: 0, uncovered: 0, pending: 0 } } }, ['确认验收并结束']],
   ]
   const seen = []
   for (const [stage, patch, expected] of cases) {
@@ -428,10 +428,27 @@ await check('N16：同阶段轮询换轮后阻止旧确认，关闭再选可提�
   }
 })
 
+await check('测试尚未交报告时快捷栏只呈现待验证进度，命令和退回记录折叠', async () => {
+  state.view = baseView('S4', {
+    activity: { text: '执行命令：npm test' },
+    rollbacks: { total: 1 },
+    acceptance: { counts: { total: 9, pending: 9 } },
+  })
+  const tree = (await render(stageHint, {})).toJSON()
+  assert.match(flat(nodeByClass(tree, 'fg-hint-content')), /测试进行中 · 等待测试报告/)
+  assert.match(flat(nodeByClass(tree, 'fg-hint-test-summary')), /验收标准 9 条待验证 \/ 暂无测试要点/)
+  assert.deepEqual(buttons(nodeByClass(tree, 'fg-hint-actions')).map(flat), [])
+  const details = nodeByClass(tree, 'fg-hint-test-details')
+  assert.equal(details.props.open, undefined)
+  assert.match(flat(details), /npm test/)
+  assert.match(flat(details), /已退回 1 次/)
+})
+
 await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一键结束', async () => {
   state.view = baseView('S4', {
     waiting: true,
     waitingKind: 'gate',
+    test: { id: 'with-gaps' },
     acceptance: { items: [{ id: 'AC-1', status: 'fail', reason: '返回 500' }], counts: { total: 1, pass: 0, fail: 1, uncovered: 0, pending: 0 } },
   })
   const renderer = await render(stageHint, {})
@@ -442,17 +459,12 @@ await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一�
   await click(buttonByText(renderer.toJSON(), '再想想'))
   assert.ok(buttonByText(renderer.toJSON(), '放弃这次流程'), '反悔后回到原按钮')
   assert.equal(state.posted.length, 0)
-  // R9：按钮只按后果分档，不按「要不要弹确认」分文案——有缺口时按钮同样叫「结束流程」，
-  // 点下去先摊开缺口清单、第一次点击不投递，靠行为而不是靠按钮名保证「看清了再接受」。
   const hintTree = renderer.toJSON()
-  const hintLabels = buttons(hintTree).map((node) => flat(node))
-  assert.ok(hintLabels.includes('结束流程'), '快捷入口也有结束流程')
-  assert.equal(hintLabels.includes('结束流程（需确认）'), false, '文案不再随有没有缺口改口')
-  assert.ok(buttonByText(hintTree, '退回开发修复'), '带缺口时仍能退回修复')
-  // 两本账并排写在一行：只报测试要点会让人把「0 失败」读成验收通过。
-  assert.match(flat(hintTree), /验收标准：通过 0 · 未通过 1 · 未覆盖 0 · 环境受限 0 · 待验证 0（共 1 条）/, '快捷入口要说清 AC 账本')
-  assert.match(flat(hintTree), /测试要点：通过 0 · 失败 0 · 未覆盖 0 · 环境受限 0（共 0 个）/, '快捷入口要并排报测试要点')
-  assert.match(flat(hintTree), /带缺口结束要先看清缺口，再点「结束流程」，它会先把缺口清单摊开/)
+  assert.ok(buttonByText(hintTree, '退回开发修复'))
+  assert.match(flat(hintTree), /验收标准 1 条未通过 \/ 暂无测试要点/)
+  await click(buttonByText(hintTree, '带缺口结束…'))
+  assert.ok(buttonByText(renderer.toJSON(), '确认结束流程'))
+  assert.equal(state.posted.length, 0, '第一次点击只展开实际缺口')
   assert.equal(state.posted.length, 0, '摆说明本身不投递任何请求')
   // 放弃：两次确认后才真的投递 cancel。
   await click(buttonByText(renderer.toJSON(), '放弃这次流程'))
