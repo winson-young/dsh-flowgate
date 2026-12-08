@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.3.70",
+  "version": "0.3.71",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -98,6 +98,7 @@
     "stamp": "node scripts/stamp-revisions.mjs",
     "cdp": "node scripts/start-cdp.mjs",
     "ui": "node docs/capture-ui.mjs",
+    "test:ui": "node scripts/run-ui.mjs --verify-only",
     "ui:verify": "node docs/capture-ui.mjs --verify-only",
     "docs:events": "node scripts/gen-events-doc.mjs",
     "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-tool-schema.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs && node scripts/verify-references.mjs --self-test && node scripts/verify-references.mjs"

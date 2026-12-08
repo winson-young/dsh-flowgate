@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.71
+
+- 改：**界面断言一条命令就能跑完，不用再手工起浏览器**。`docs/capture-ui.mjs` 靠 CDP 的 `PUT /json/new` 建专用标签（不导航用户已有页面），而 DSH 桌面端是 Electron，该接口返回 HTTP 500，于是「对着桌面端点跑截图脚本」必然安全退出，跑一次界面验证得先照文档手工拉一个 Chrome。
+  - 新增 `scripts/run-ui.mjs`：先探测 CDP 端点（默认 `http://127.0.0.1:9229`），已就绪就复用且**跑完不关闭**（那是别人的实例，只做只读）；未就绪则按 Chrome → Edge 顺序定位浏览器（`--browser` 或 `FLOWGATE_BROWSER` 可指定），用独立用户目录 `.dsh-flowgate/ui-profile` 拉起 headless 实例，跑完只关自己拉起的那个。另有 `--cdp` 直接复用、`--clean` 跑完删用户目录，其余参数原样透传给 `capture-ui.mjs`。
+  - `npm run test:ui` = `node scripts/run-ui.mjs --verify-only`；要更新 README 图片仍是 `npm run ui`。
+  - 修：`openAndInspectDetail` 把焦点打到 `.fg-flow-row`，可这个节点早已是容器——`lib/client.js` 写明「整行不再是按钮：左边打开详情、右边的删除是另一个动作」，可聚焦的是内层 `.fg-flow-row-main`。修正前 1280 / 768 宽度下 30 个 workspace 场景全部抛 `Error: Focus failed`，键盘入口实际从未被验证过。
+  - 文档：`docs/development.md` 的插图步骤不再让人手工起浏览器，改为指向一键脚本并说明 Electron 做不到新建标签；`docs/capture-ui.mjs` 头注释同步；`docs/verification.md` 新增本轮的核验小节与限制。
+- 验证：`node scripts/run-ui.mjs --verify-only` → 180 个场景、310 次布局快照、824 项检查，`failedChecks` / `errors` / `overflows` / `layoutIssues` 全为空，`originalTabsPreserved: true`，退出码 0（Node v24.22.3、Chrome 158.0.8127.108）；`npm test` 58 套全 PASS；`npm run check` EXIT=0（40 模块 / 117 文件 / 18 tools 10 routes）。
+- 设计上不做：不把 `playwright-core` 加进依赖——实测 `connectOverCDP` 既能截图也能量矩形，确实能绕开 Electron，但为此在零依赖的仓库里引入一个浏览器自动化框架，只省掉「找一个 Chromium」这一步，代价不对等；也不去适配 Electron 的新建标签，那是宿主不给的接口。仍不覆盖「在真实门禁上点按钮走完四阶段」——那是下一步，不是加一个启动脚本能解决的。
+
 ## 0.3.70
 
 - 改：**清单写宽了，没人依赖的那条命令可以就地收回，不用退回 S1 重批**（判据 ① 的第四段）。命令清单此前只增不减：`flowgate_commands` 只有 `supplement` / `decline` 两个动作，`appendScopeEntries` 明写「禁止删除或替换已冻结条款」。于是 S2 才发现某条命令用不上时，Agent 只剩一条路——把整份需求文档重写一遍换一份更窄的清单。命令数还有硬天花板（`over-broad-command`：`Math.max(8, 可执行验收标准数 × 2)`），只加不减的清单迟早顶到它，顶到就只能退 S1。

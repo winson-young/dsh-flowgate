@@ -7,6 +7,8 @@
  * A dedicated tab is created and closed without navigating existing tabs. Browsers
  * that cannot create a tab through PUT /json/new are rejected: navigating an existing
  * page would discard unsaved user input even if its URL were restored afterwards.
+ * DSH desktop (Electron) is one of them, so point FLOWGATE_CDP at a Chromium browser
+ * instead; scripts/run-ui.mjs does exactly that, starting one when 9229 is free.
  */
 import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -109,7 +111,7 @@ const openAndInspectDetail = async state => {
     await focus('.fg-current-flow button'); await key('Enter')
   } else {
     await focus('.fg-flow-history > summary'); await key('Enter')
-    await focus('.fg-flow-row'); await key('Enter')
+    await focus('.fg-flow-row-main'); await key('Enter')
   }
   await ready('document.querySelector(".fg-hub-flow .fg-nav")')
   if (state !== 'active') {
