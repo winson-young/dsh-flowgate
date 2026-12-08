@@ -647,6 +647,12 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 **来源标注写了什么，结论只交回 Agent。** `sourceVerdicts` 拿 `command_sources` 与候选表对一遍，分三档：系统在仓库里读到过它 / 标了 `manual:<说明>` / 对不上。第一版把第三档写进 `scopeReadiness` 的 risks，等于给它加了一道门禁——而 `command_sources` 本是可选字段，写错出处只该影响「后来的人查不查得到它从哪来」，不该拦住批准；更何况用户那一屏核的是功能（见上）。现在这档结论由 `sourceLines` 在 S1 状态里念一遍、并在 `flowgate_doc` 交件回执末尾补一句，Agent 看到就能自己改。**判定只有一处，呈现分两处**：`scopeReadiness` 不读它，谁也没有第二套判据。
 **清单对账只陈述，不判定。** S2 的开发摘要以前只回答一半：改了什么、在不在清单内（`inScope`）。反向那一半——清单点了却没动——没有出口，于是「清单估宽了」没人看得见。`lib/routes.js` 的 `workbenchDevChangesOf` 现在多返回一份 `reconcile`：`scopeFiles` / `changed` / `untouched` / `unlisted`，数据还是 `collectChanges` 已经采到的那份 git 变更，不新增采集。它**不进任何门禁**：计划要改、后来发现不用改是正常开发，它说明的是清单估宽了，不是这一轮做错了。结论两头各念一次——界面念给用户（`ReconcileNote`），S2 交件回执念给 Agent（`reconcileLines`）：这一轮结束后，只有 Agent 还能据此把下一轮清单写准。匹配沿用 guard 的精确口径（`pathKey` 精确相等），不引入目录前缀语义——界面若按前缀算，就会出现「界面说没动、写的时候却被拦」的自相矛盾。
 
+**清单不该让用户审宽窄，该让验收标准决定它长什么样。** 文件清单与命令清单是这条流程的授权范围，可用户审不了它们：他看得出「这个功能做没做到」，看不出「改 12 个文件是不是改多了」——他自己就说过「谁会管文件改多少、命令用多少」。所以清单要能从验收标准长出来，而不是让他逐条点头。系统早就会按验收标准反查这两份清单（`fileAttestationOf` 从 procedure 里抽路径、`ac-command-not-authorized` 拦清单外的命令），只是从来没反过来用它**生成**清单，只用来事后审 Agent。
+
+现在验收标准有 `verification.files`（与 `verification.commands` 对称）：这条标准要改哪些文件，由它自己声明。[lib/acceptance.js](../lib/acceptance.js) 的 `fileAttestationOf` 先看声明，再回落到 procedure 的自然语言匹配——`procedureOutsideScope` 只认含变更动词的分句，漏抽是常态，所以声明是主路，反推只当线索。`scopeOwnership(criteria, files, commands)` 列出答不上「为哪条验收标准服务」的文件与命令（测试文件豁免：它是验收标准的执行载体，已经出现在 `verification.commands` 里）。
+
+**这套结论刻意不进 risks。** S1 的 risks 是「接受缺口，还是退回去改」的二选一清单，而「这条文件/命令没人认领」不需要用户拍板——它该由 Agent 自己改。第一版做成 risks，15 套测试当场打红：每一份老夹具都多出一条缺口，交件被退回。结论改由 `ownershipLines` 走 `flowgate_status` 与交件回执交回 Agent，与 0.3.65 的来源核验同构；界面上只做归属陈列——功能卡说「这条要用到 N 个文件、M 条命令」，文件树每行末尾标 `· AC-1` 或「· 没有验收标准认领」，命令代码块下方逐条列归属（代码块本身保持纯净可复制）。
+
 **自动通过是在替用户认下一个范围，认之前先确认系统真的看过。** `judgmentGaps(flow, stage)`（[lib/flow.js](../lib/flow.js#L1213)）只问一件事：这一关该看的，系统看到了没有。四种「检查员没到岗」的情况一律挡住自动通过，由 `stageGateBlockers` 加在所有阻塞项之前——S1 命令清单有内容，但仓库里既没有 `package.json` 也没有系统认得的工程配置（那一层整个没判）；S2 变更采集没跑完（`devChanges.error`）；S3 评审读取痕迹标了 `partial`；S4 通过项是 unit / integration，却只有报告里自报的退出码、没有实测输出。**只在自动模式下生效**：手动模式下用户自己就是那个看的人，再拦一次等于替他做决定。
 
 S2 另有两条进判据、但 `untouched` 不进：这一轮一个文件都没动却交了开发摘要，是「替你认下一个没有发生的改动」；动的全在冻结清单之外，是「替你认下一份没人授权过的改动」。`untouched`（清单点了却没动）只说明授权范围比实际需要大，那不该拦住一次本来正确的开发。对账口径只有一份——[lib/scope.js](../lib/scope.js) 的 `reconcileScopeFiles`——判据与界面读同一个结果，避免「界面说没动、判据说动了」。

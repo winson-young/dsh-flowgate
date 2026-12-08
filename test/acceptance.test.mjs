@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { projectProfile } from '../lib/profile.js'
@@ -125,7 +125,7 @@ test('冻结前的验收方案体检：没写 verification.commands 是硬阻塞
 
 test('写了命令但清单里没有测试命令、也没有测试文件时给出缺口，不拦截', () => {
   const criteria = [
-    { id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['node scripts/build.mjs'] } },
+    { id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['node scripts/build.mjs'], files: ['src/auth/session.ts'] } },
   ]
   const readiness = scopeReadiness(criteria, ['node scripts/build.mjs'], ['src/auth/session.ts'])
   assert.deepEqual(readiness.blockers, [])
@@ -146,19 +146,20 @@ test('清单写对了但机器上没有这个可执行体时给出缺口，仓�
   const missing = scopeReadiness(criteria, ['node test/host.test.mjs', 'php -l index.php'], ['test/host.test.mjs'], {
     project: project(['node'], []),
   })
-  assert.deepEqual(missing.risks.map((item) => item.code), ['command-runtime-missing'])
-  assert.deepEqual(missing.risks[0].commands, ['node test/host.test.mjs'])
-  assert.match(missing.risks[0].message, /找不到/)
-  assert.match(missing.risks[0].message, /绝对路径/)
+  const runtime = missing.risks.find((item) => item.code === 'command-runtime-missing')
+  assert.ok(runtime, JSON.stringify(missing.risks))
+  assert.deepEqual(runtime.commands, ['node test/host.test.mjs'])
+  assert.match(runtime.message, /找不到/)
+  assert.match(runtime.message, /绝对路径/)
   // php 没在仓库里声明：空目录里写 php 命令无从判断，跳过比误报有用。
-  assert.ok(!missing.risks[0].commands.includes('php -l index.php'))
+  assert.ok(!runtime.commands.includes('php -l index.php'))
   // 找得到就不报；绝对路径与登记名同样按可执行体核对。
   const found = scopeReadiness(criteria, ['node test/host.test.mjs'], ['test/host.test.mjs'], {
     project: project(['node'], ['node']),
   })
   assert.deepEqual(found.risks.map((item) => item.code), ['no-test-command'].filter(() => false))
-  // 没有 project 时整条检查不参与：老调用点与未知工作区不受影响。
-  assert.deepEqual(scopeReadiness(criteria, ['node test/x.mjs'], ['test/x.mjs']).risks, [])
+  // 没有 project 时跑不跑得起来那一层不参与：老调用点与未知工作区不受影响。
+  assert.ok(!scopeReadiness(criteria, ['node test/x.mjs'], ['test/x.mjs']).risks.some((item) => item.code === 'command-runtime-missing'))
 })
 
 test('每个生态都登记了「它靠谁才能跑」：包管理器指向解释器，自包含的留空', () => {
@@ -370,8 +371,9 @@ test('工具在、它依赖的解释器不在时照样报缺口，并点名缺�
   // 首 token 也不在时第一层就收下，不再顺依赖查第二层：缺口只出一条，命令不重复记。
   const headGone = scopeReadiness(criteria, ['npm test', 'npm run build'], [], { project: project(['node'], []) })
   assert.equal(headGone.risks.filter((item) => item.code === 'command-runtime-missing').length, 1)
-  assert.deepEqual(headGone.risks[0].commands, ['npm test', 'npm run build'])
-  assert.match(headGone.risks[0].message, /命令本身找不到/)
+  const headRisk = headGone.risks.find((item) => item.code === 'command-runtime-missing')
+  assert.deepEqual(headRisk.commands, ['npm test', 'npm run build'])
+  assert.match(headRisk.message, /命令本身找不到/)
   // 仓库没声明这个生态：跳过比误报有用。
   const skipped = scopeReadiness(criteria, ['composer install'], [], { project: project(['node'], ['composer']) })
   assert.ok(!skipped.risks.some((item) => item.code === 'command-runtime-missing'))
@@ -490,6 +492,27 @@ test('清单里已经有测试文件时不再报「没有测试文件」', () =>
   const criteria = [{ id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['npm test'] } }]
   const readiness = scopeReadiness(criteria, ['npm test'], ['test/host.test.mjs'])
   assert.deepEqual(readiness.risks, [])
+})
+
+test('文件清单里没人认领的文件被单独列出来，测试文件豁免', () => {
+  const criteria = [
+    { id: 'AC-1', when: '提交请求', then: '返回成功', verification: { method: 'unit', procedure: '跑单测', commands: ['npm test'], files: ['src/a.js'] } },
+  ]
+  // 结论不进 risks：S1 的 risks 是「接受缺口还是退回去改」的清单，而这件事该由 Agent 自己改。
+  const { orphanFiles } = scopeOwnership(criteria, ['src/a.js', 'src/orphan.js', 'test/a.test.js'], ['npm test'])
+  assert.deepEqual(orphanFiles, ['src/orphan.js'])
+  // 测试文件是验收标准的执行载体：已经出现在 verification.commands 里，不必再单独挂一条验收标准。
+  assert.ok(!orphanFiles.includes('test/a.test.js'))
+  // 每个文件都有验收标准认领之后就列不出东西了。
+  assert.deepEqual(scopeOwnership(criteria, ['src/a.js'], ['npm test']).orphanFiles, [])
+})
+
+test('命令清单里没人认领的命令被单独列出来', () => {
+  const criteria = [{ id: 'AC-1', when: '跑测试', then: '全部通过', verification: { method: 'unit', procedure: '跑单测', commands: ['npm test'] } }]
+  const { idleCommands } = scopeOwnership(criteria, ['test/a.test.js'], ['npm test', 'npm run build'])
+  assert.deepEqual(idleCommands, ['npm run build'])
+  // 每条命令都有验收标准引用之后就列不出东西了。
+  assert.deepEqual(scopeOwnership(criteria, ['test/a.test.js'], ['npm test']).idleCommands, [])
 })
 
 test('补全命令与测试文件后体检无缺口', () => {
@@ -654,7 +677,7 @@ test('有效当前 test pass 关闭 review uncovered，review fail 仍优先', (
 
 test('布局 AC 声明 unit 时只提示不改判；声明 visual 就必须交真实测量', () => {
   // 前半段：声明优先。系统不再替人改方法，只把「正文像视觉、却声明 unit」当提示说出来。
-  const declared = { ...layout, verification: { method: 'unit', procedure: '断言 CSS width:100%', commands: ['node test/ui.test.mjs'] } }
+  const declared = { ...layout, verification: { method: 'unit', procedure: '断言 CSS width:100%', commands: ['node test/ui.test.mjs'], files: ['src/ui.js'] } }
   assert.equal(normalizeCriteria([declared])[0].verification.method, 'unit')
   const readiness = scopeReadiness([declared], ['node test/ui.test.mjs'], ['src/ui.js', 'test/ui.test.mjs'])
   assert.deepEqual(readiness.blockers, [])

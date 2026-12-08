@@ -8,6 +8,37 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 清单从验收标准长出来（2026-12-08）
+
+### 要证的问题
+
+0.3.58 把用户要核的那一屏换成了功能清单，但「改哪些文件、跑哪些命令」仍是两份平铺清单。用户既看不出某一项为哪条验收标准服务，也判不了它宽了还是窄了——他上一轮的原话是「谁会管文件改多少、命令用多少」。于是这两份清单事实上没有人审：Agent 写多宽，用户就批多宽。
+
+要证的是：这两份清单能不能从验收标准推导出来，让「没人认领」的条目自己露出来，而不是让用户逐条判断。
+
+### 怎么证
+
+- `lib/acceptance.js` 的 `normalizeCriteria` 支持 `verification.files`（与 `verification.commands` 对称），`fileAttestationOf` 先看声明、再回落到 procedure 的自然语言匹配。
+- `scopeOwnership(criteria, files, commands)` 返回 `{ orphanFiles, idleCommands }`：答不上「为哪条验收标准服务」的文件与命令。测试文件豁免——它是验收标准的执行载体，已经出现在 `verification.commands` 里。
+- 结论**不进 risks**：S1 的 risks 是「接受缺口，还是退回去改」的二选一，而这件事该由 Agent 自己改。第一版做成 risks，15 套测试当场打红（每份老夹具多一条缺口、交件被退回）。改由 `ownershipLines` 交回 Agent：`flowgate_status` 的 S1 段与 `flowgate_doc` 交件回执各念一次。
+
+用例：
+
+- `test/acceptance.test.mjs` 的「文件清单里没人认领的文件被单独列出来，测试文件豁免」与「命令清单里没人认领的命令被单独列出来」。
+- `test/client.test.mjs` 的「S1 文档卡默认展示复述和文件、命令、验收清单……」与「快捷文档：弹窗先展示复述和清单，再展开技术细节里的文件与命令」里的归属与计数断言。
+
+### 实跑
+
+- `node scripts/node-test.mjs test/acceptance.test.mjs` → 61 项，0 失败。
+- `node scripts/node-test.mjs test/client.test.mjs` → 195 项全通过。
+- `npm test` → 58 套全 PASS；`npm run check` → EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / references 2942 calls）。
+
+### 剩下什么
+
+- `verification.files` 是 Agent 声明的，系统只核「有没有人认领」，不核「声明得对不对」：一条验收标准说要改 `src/a.ts`、实际要改的是 `src/b.ts`，系统看不出来——它只知道这两个文件各自有没有主人。
+- procedure 的自然语言反推仍然会漏抽，所以声明是主路；不声明就等于没人认领，会被交回 Agent。
+- 不给用户「删掉这一项」的按钮：他判不了宽窄，该问的是系统为什么这一项在清单里。
+
 ## 真实 DOM 下的组件测试（2026-12-08）
 
 [测试缺口](test-gaps.md) 里 T1 是清单表上最后一条：「没有真实 DOM 下的组件测试」。组件测试跑在 `react-test-renderer` 上，`document` 是手写的桩，于是「弹窗真的开在浏览器顶层」这件事从来没有被任何检查看过。本节是补上它的证据，也是**这条结论的边界**。

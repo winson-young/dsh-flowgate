@@ -547,6 +547,10 @@ await check('快捷文档：弹窗先展示复述和清单，留痕按需加载�
   // 文件树按目录分层，行上只显示这一段的名字；完整路径在每行的 title 上。
   assert.match(flat(quickDialog(renderer)), /shortcut\.js.*npm run shortcut/)
   assert.deepEqual(findTags(quickDialog(renderer), 'div').filter((node) => node.props?.role === 'treeitem').map((node) => node.props.title), ['src', 'src/shortcut.js'])
+  // 文件自己说不出「为哪条验收标准服务」时，技术细节里直接标出来。
+  assert.match(flat(quickDialog(renderer)), /shortcut\.js · 没有验收标准认领/)
+  // 功能卡也说实话：没有声明要动什么，就不假装牵动了什么东西。
+  assert.match(flat(quickDialog(renderer)), /这一条没有声明要动哪些文件、跑哪些命令/)
   assert.equal(findTags(quickDialog(renderer), 'iframe').length, 0)
   await click(buttonByText(quickDialog(renderer), '查看完整留痕文档（附录）'))
   const [iframe] = findTags(quickDialog(renderer), 'iframe')
@@ -1308,10 +1312,13 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       html: '<html><body>对齐确认</body></html>',
       restatement: '核对 <script>字面文本</script>\n保留换行',
       pendingScope: {
-        features: [{ id: 'F-1', what: '需求已复述', done_when: '确认入口可用' }],
+        features: [{ id: 'F-1', what: '需求已复述', done_when: '确认入口可用', acs: ['AC-4'] }],
         files_expected_to_change: ['src/alignment.js'],
         commands: ['npm run alignment'],
-        acceptance_criteria: [{ id: 'AC-4', when: '需求已复述', then: '确认入口可用' }],
+        acceptance_criteria: [{
+          id: 'AC-4', when: '需求已复述', then: '确认入口可用',
+          verification: { method: 'unit', procedure: '跑对齐用例', commands: ['npm run alignment'], files: ['src/alignment.js'] },
+        }],
       },
       recommendedPreset: 'fast',
       reason: '只改两个文件，一个验收标准',
@@ -1332,8 +1339,12 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     assert.equal(findTags(card, 'script').length, 0)
     // 主体是功能清单与验收标准；文件与命令收在技术细节里，展开才看得见。
     assert.match(flat(card), /F-1.*需求已复述.*AC-4.*确认入口可用/)
+    // 每条功能标明它牵动多少文件、多少命令：用户判断的是功能，不是那两个数字本身。
+    assert.match(flat(card), /这条要用到 1 个文件、1 条命令/)
     await click(buttonByText(card, '技术细节'))
     assert.match(flat(renderer.toJSON()), /alignment\.js.*npm run alignment/)
+    // 文件与验收标准的归属在技术细节里逐行可见：没人认领的条目一眼就能看出来。
+    assert.match(flat(renderer.toJSON()), /alignment\.js · AC-4/)
     assert.equal(findTags(renderer.toJSON(), 'iframe').length, 0)
     const trigger = buttonByText(renderer.toJSON(), '查看完整留痕文档（附录）')
     assert.equal(trigger.props['aria-expanded'], false)

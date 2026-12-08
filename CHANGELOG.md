@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.69
+
+- 改：**文件清单与命令清单改由验收标准推导，不再让用户逐条审**（判据 ① 的第三段）。0.3.58 把用户要核的那一屏换成了功能清单，但「改哪些文件、跑哪些命令」仍是两份平铺清单：用户既看不出某一项为哪条验收标准服务，也判不了它宽了还是窄了——他自己上一轮就说过「谁会管文件改多少、命令用多少」。而系统本来就会按验收标准反查这两份清单（`fileAttestationOf` 从 procedure 里抽路径、`ac-command-not-authorized` 拦清单外的命令），只是从来没用它**生成**清单，只用来事后审 Agent。
+  - `lib/acceptance.js` 的 `normalizeCriteria` 支持 `verification.files`（与 `verification.commands` 对称）：这条验收标准要改哪些文件，由它自己声明。`fileAttestationOf` 先看显式声明，再回落到 procedure 的自然语言匹配——`procedureOutsideScope` 只认含变更动词的分句，漏抽是常态，所以声明是主路，反推只当线索。
+  - 新增 `scopeOwnership(criteria, files, commands)`，返回 `{ orphanFiles, idleCommands }`：答不上「为哪条验收标准服务」的文件、以及没有任何验收标准说要跑的命令。测试文件豁免——它是验收标准的执行载体，已经出现在 `verification.commands` 里，不必再单独挂一条验收标准。
+  - **刻意不做成 risks**：S1 的 risks 是「接受缺口，还是退回去改」的二选一清单，而「这条文件/命令没人认领」不需要用户拍板——用户核的是功能，这件事该由 Agent 自己改。第一版做成 risks，15 套测试当场打红：每一份老夹具都多出一条缺口，交件被退回。结论改成由 `lib/index.js` 的 `ownershipLines` 交回 Agent（`flowgate_status` 的 S1 段 + `flowgate_doc` 交件回执），与 0.3.65 的来源核验同构。
+  - 界面：`FeatureList` 每条功能加一句「这条要用到 N 个文件、M 条命令」，没有声明时直接说「这一条没有声明要动哪些文件、跑哪些命令」；`TechAppendix` 的文件树每行末尾标出归属（`· AC-1`）或「· 没有验收标准认领」，命令代码块下方逐条列「「npm test」 · AC-1」。代码块本身保持纯净可复制，归属另起一行。
+  - `flowgate_doc` 的描述与 schema 补上 `verification.files` 的要求：写在这里才算有人认领，只读来核对结果的文件不要写。
+- 测试：`test/acceptance.test.mjs` 新增两条（没人认领的文件 / 没人认领的命令，均断言测试文件豁免与「认领之后列不出东西」）；`test/client.test.mjs` 补归属与计数的界面断言；`test/fixtures/contract-baseline.json` 因 schema 增加 `verification.files` 重生成。
+- 验证：`node scripts/node-test.mjs test/acceptance.test.mjs` → 61 项全通过；`node scripts/node-test.mjs test/client.test.mjs` → 195 项全通过；`npm test` 58 套全 PASS；`npm run check` EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / references 2942 calls）。
+- 设计上不做：不从 `procedure` 纯推导清单（自然语言启发式漏抽的代价是那个文件进不了清单、写盘被拒，比多填一条贵得多）；不给用户「删掉这一项」的按钮（他判不了宽窄，该问的是系统为什么这一项在清单里）。
+
 ## 0.3.68
 
 - 改：**补上真实 DOM 下的组件测试**（测试缺口 T1）。组件测试一直跑在 `react-test-renderer` 上，`document` 是手写的桩：`showModal()` 只是测试自己把 `open` 赋成 `true`，`focus()` 只记「谁调了」，`body.style` 是个空对象。于是「弹窗真的开在顶层」「Esc 走 `<dialog>` 的取消语义」「焦点真的回到元素上」「滚动锁真的生效」这四件事，桩里写错了也不会红。
