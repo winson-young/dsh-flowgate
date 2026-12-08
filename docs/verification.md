@@ -8,6 +8,30 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 自动放行前先确认「系统真的看过」（2026-12-08）
+
+[施工单](../reports/flowgate-实机实测施工单-2026-12-06.html) 与 [理念与实现的偏离](principles.md) 里「自动放行判据是产物内部自洽」那一行长期标着「部分」。本节记录把它推进到「先确认系统真的看过」之前，那些「检查员没到岗却照样放行」的入口，以及「这一关是谁批的」怎么进了结项证据。
+
+### 要证的问题
+
+自动通过是替用户认下一个范围。可此前 `gateBlockers` 只判产物内部自洽，四种采集失败被静默跳过：`commandFeasibility` 在仓库读不出工程配置时直接 `continue`；`devChanges.error` 写了没人读；`readTrace.partial` 只被陈述；S4 的通过项在没有实测输出时回落到报告里自报的退出码。于是一份「一个文件都没动」的开发摘要也能自动过——系统没看到，仍写着「一切正常」。
+
+### 怎么证
+
+`test/gatemode.test.mjs` 新增三条，全部断言 `waitReason === 'auto-blocked'` 且阶段不前进：S1 读不到工程配置（删掉夹具的 `package.json`）、S2 一个文件都没动（`gitStatus` 只给分隔行）、S2 改动全在清单之外（` M lib/other.js`）。夹具 `freshCwd()` 补了一份 `package.json`：没有它，S1 判据会把 9 条旧用例一起打红——这本身也说明判据真的在跑。
+
+`test/snapshot.test.mjs` 的结项证据用例注入 `autoPassed` 与 `gateReceipts`，核对 `approvals` 是 `S1 by auto`（带 `checks`）与 `S2 by user`（带 `decision`）。`test/client.test.mjs` 新增两条：有自动放行时门禁上念出逐关判据，没有时不渲染这块说明。`test/r19-auto-checks.test.mjs` 的夹具补一条模拟的 `shell.result`——这个夹具有自己的 shell、不经过守卫，不补就过不了 S4 的新判据；它同时证明那条判据真的在查实测输出。
+
+### 实跑
+
+`node scripts/node-test.mjs test/gatemode.test.mjs` → 32 项全通过；`node --test test/snapshot.test.mjs` → 17 项全通过；`node --test test/client.test.mjs` → 195 项全通过；`node scripts/node-test.mjs test/r19-auto-checks.test.mjs` → 4 项全通过；`npm test` → 57 套全 PASS；`npm run check` → exit 0（40 模块 / 182 条本地依赖 / 18 tools 10 routes）。
+
+### 剩下什么
+
+- 判据只覆盖「系统有没有看到」，不判断「看到的内容够不够」：命令清单只写了 `npm test`，而仓库里还有 `npm run e2e`，自动通过不会因此停下。
+- S3 只拦 `readTrace.partial === true`：读取痕迹为 0 不拦，因为痕迹只在评审期间记，Agent 完全可能在进入 S3 之前就读完了代码——把 0 次读成「没看」，是拿机制的边界当结论。
+- 自动通过仍不等于「检查过产物」：它只保证该看的都看到了，判断仍是那几条规则。
+
 ## 命令候选由机器读出来，发给 Agent 选（2026-12-08）
 
 [施工单](../reports/flowgate-实机实测施工单-2026-12-06.html) 与 [理念与实现的偏离](principles.md) 里「文件 / 命令清单仍由用户手填且为必填」那一行记着两件未做的事：机器读候选、S2 文件对账。0.3.65 落地第一件，本节是证据。

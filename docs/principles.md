@@ -301,7 +301,7 @@ skip 只留下 `skipped_by_user`，没有说清跳过了什么。两者都是「
 | ~~`open_questions` 非空仍被硬拒绝，未决事项不能作为正常状态提交~~ | 已落地：非空不再抛错而是退回 `needs-revision`（流程停 S1、门禁不开），用户第二次说「先不定」则以 `pauseReason: 'open-question'` 暂停等用户恢复；必答面六项覆盖写进 `flow.doc.intake`，工作台在批准前念出缺口（[lib/acceptance.js](../lib/acceptance.js)、[lib/index.js](../lib/index.js)、[lib/routes.js](../lib/routes.js)） | 已落地（0.3.56，判据 4） |
 | ~~S1 门禁 kind 仍是 `doc`，不是 `align`~~ | 已落地：S1 门禁 kind 已改成 `align`，`lib/artifact.js` 是唯一来源（[lib/artifact.js](../lib/artifact.js)、[lib/decisions.js](../lib/decisions.js#L328)） | 已落地（0.3.62，判据 ①/②） |
 | scope 指纹是整份一个哈希，未细化到字段级；无「收窄自动生效、放宽必须重批」的单向棘轮 | [自动放行的边界](./auto-approval-boundary.md) | 未落地（已拍板推迟，方案见链接） |
-| 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1259)（`autoPassChecks` 只陈述已有事实，不新增采集） | 部分 |
+| 自动放行判据是产物内部自洽，不是外部事实 | [lib/flow.js](../lib/flow.js#L1213)（`judgmentGaps` 只问「这一关该看的，系统看到了没有」，四种采集不到一律停下等人） | 已落地（0.3.67，判据 ②/④） |
 | ~~出口未记录「断言计数」与失败行引用~~ | 已落地：命令输出由插件自己采集进 `audit_output` 表（单条 256KB 上限、按 4KB 分段），`shell.result` 事件带 `output` / `assertions` / `failedLines`；签收时命令自报失败而退出码是 0 的 AC 判未覆盖，账本与结项证据带 `observed`（[lib/guard.js](../lib/guard.js#L696)、[lib/acceptance.js](../lib/acceptance.js)、[lib/evidence.js](../lib/evidence.js#L37)） | 已落地（0.3.60，判据 2） |
 | ~~同一后果开了多个按钮（S3 出口三种文案），按钮数随状态排列组合膨胀~~ | 已落地：出口只问「继续 / 返工」，记哪一种由系统按报告事实判定（[lib/client.js](../lib/client.js#L2181)） | 已落地（R9 / 0.3.22，见「按钮的数量等于决策的数量」） |
 | ~~`skip` 让「没人看过」不留痕迹：S1 的 skip 与 approve 后果相同、只少了证据；S3 的 skip 只留 `skipped_by_user`~~ | 已落地：S1 与 S3 的 skip 入口删除（[lib/decisions.js](../lib/decisions.js#L42)），只剩 S4 验收门禁的 skip | 已落地（0.3.21，见「文档评审不能跳过」） |

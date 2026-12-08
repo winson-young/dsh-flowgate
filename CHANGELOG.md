@@ -2,8 +2,19 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
-## 0.3.66
+## 0.3.67
 
+- 改：**自动放行前先确认「系统真的看过」**（判据 ② / ④）。自动通过是在替用户认下一个范围，可此前的判据只问产物内部自洽，不问系统看没看到：`commandFeasibility` 在仓库读不出工程配置时直接 `continue`（那一层整个没判）、`devChanges.error` 写了没人读、`readTrace.partial` 只被陈述、S4 的通过项在没有实测输出时回落到报告里自报的退出码。检查员没到岗，报告却写着「一切正常」。
+  - `lib/flow.js` 新增 `judgmentGaps(flow, stage)`：四种「该看的没看到」一律挡住自动通过，由 `stageGateBlockers` 加在所有阻塞项之前，且只在 `gateMode === 'auto'` 时生效——手动模式下用户自己就是那个看的人，再拦一次等于替他做决定。
+  - S2 另补两条进判据：这一轮一个文件都没动却交了开发摘要（「替你认下一个没有发生的改动」）、动的全在冻结清单之外（「替你认下一份没人授权过的改动」）。`untouched`（清单点了却没动）仍不进判据：授权范围估宽不说明这一轮做错了。
+  - 对账口径收敛到 `lib/scope.js` 的 `reconcileScopeFiles`：`lib/routes.js` 的 `workbenchDevChangesOf` 与 `lib/flow.js` 的判据读同一份结果，不再各算一遍。顺带修掉它未冻结时返回空对账（`scopeFiles: 0`）的老毛病——那会让界面说「点了 0 个文件，动的全在清单外」。
+  - 结项证据新增 `approvals`：逐关 `by: 'auto'`（附当时逐条判据 `checks`）或 `by: 'user'`（附用户的决定）。此前全自动走完的流程与用户逐关点过的流程，在证据里一模一样。
+  - 界面新增 `AutoPassedNote`：「这几关是系统自动放行的」+ 逐关判据 + 「没有人为你点过按钮」，并指向切换按钮。此前只有没通过才说话（`AutoBlockedNote`），通过了就当没这回事。
+- 测试：`test/gatemode.test.mjs` 新增三条（S1 读不到工程配置 / S2 一个文件都没动 / S2 改动全在清单外），夹具 `freshCwd()` 补一份 `package.json`——没有它，S1 判据会把 9 条旧用例一起打红；`test/snapshot.test.mjs` 核对 `approvals` 的逐关来源；`test/client.test.mjs` 新增两条（有 / 无自动放行）；`test/r19-auto-checks.test.mjs` 补一条模拟 `shell.result`（该夹具有自己的 shell、不经过守卫）；`test/test-runner.test.mjs` 套数 54 → 56。
+- 验证：`node scripts/node-test.mjs test/gatemode.test.mjs` → 32 项全通过；`node --test test/snapshot.test.mjs` → 17 项全通过；`node --test test/client.test.mjs` → 195 项全通过；`node scripts/node-test.mjs test/r19-auto-checks.test.mjs` → 4 项全通过；`npm test` 57 套全 PASS；`npm run check` EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / references 2930 calls）。
+- 设计上不做：判据只覆盖「系统有没有看到」，不判断「看到的内容够不够」——只写了 `npm test` 而仓库里还有 `npm run e2e`，不会因此停下。S3 也只拦 `readTrace.partial === true`，痕迹为 0 不拦：痕迹只在评审期间记，把 0 次读成「没看」是拿机制的边界当结论。
+
+## 0.3.66
 - 改：**S2 按真实 git 变更对账「清单点了但一个字节没动」**（判据 ①）。清单决定的是这条流程的授权范围，但这一屏以前只回答一半：改了什么、在不在清单内（`inScope`）。反向那一半——清单点了、实际一个字节没动——从来没有出口，于是「清单估宽了」这件事从头到尾没人看得见。`collectChanges` 明明已经拿到真实 git 变更，`approvedPositions` 却只用来给 intent 起名「冻结范围第 N 项」。
   - `lib/routes.js` 的 `workbenchDevChangesOf` 里 `approved` 的 value 从 `index + 1` 换成 `{ key, position, rel }`，同时留下比大小写用的 key 与念给用户看的归一化路径；新增 `reconcile = { scopeFiles, changed, untouched, unlisted }`，`untouched` 是清单里点名却没动的，`unlisted` 是动了但不在清单里的。不新增采集——用的就是 `devChanges.fileChanges`。
   - **只陈述、不判定**：`untouched` 不进 blockers 也不进 risks，`devChanges` 本体不动。计划要改、后来发现不用改是正常开发；它说明的是清单估宽了，不是这一轮做错了。做成缺口，等于因为「授权范围比实际需要的大」拦住一次本来正确的开发。

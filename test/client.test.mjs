@@ -3396,6 +3396,39 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
     assert.ok(!flat(renderer.toJSON()).includes('等待 Agent 下一步'))
   })
 }
+// 自动放行：没人为你点过按钮的关卡，事后要能看见当时是按什么放的。
+{
+  state.view = baseView('S2', {})
+  const renderer = await render(FlowDetail, {})
+  await check('没有自动放行过任何关：门禁上不渲染这块说明', () => {
+    const found = findTags(renderer.toJSON(), 'div').some((node) => node.props['aria-label'] === '这几关是系统自动放行的')
+    assert.equal(found, false)
+  })
+}
+
+{
+  state.view = baseView('S2', {
+    autoPassed: {
+      S1: {
+        at: '2026-11-01T07:00:00.000Z',
+        round: 1,
+        snapshot: 'snap-1',
+        checks: ['命令清单 1 条：npm test', '冻结的文件清单 2 条'],
+      },
+    },
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('自动放行过的关：门禁上要念出当时按什么放的', () => {
+    const note = findTags(renderer.toJSON(), 'div').find((node) => node.props['aria-label'] === '这几关是系统自动放行的')
+    assert.ok(note, '门禁上要渲染自动放行的关卡说明')
+    const text = flat(note)
+    assert.ok(text.includes('没有人为你点过按钮'), text)
+    assert.ok(text.includes('S1（第 1 轮）'), text)
+    assert.ok(text.includes('命令清单 1 条：npm test'), text)
+    assert.ok(text.includes('切成「每步确认」'), text)
+  })
+}
+
 // ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------

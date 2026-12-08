@@ -522,6 +522,9 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   })
   // 证据由生产函数组装：手写一份「形状对得上」的对象，测的只是自己的想象力。
   const archived = { ...flow }
+  // 一关自动放行、一关用户点过：全自动走完的流程，用户可能一次按钮都没点过。
+  archived.autoPassed = { S1: { at: '2026-11-01T07:00:00.000Z', round: 1, snapshot: 'snap-1', checks: ['命令清单 1 条：npm test'] } }
+  archived.gateReceipts = { g_s2: { stage: 'S2', gateId: 'g_s2', decision: 'pass', next: 'S3', round: 1 } }
   captureTerminalEvidence(archived)
   saveFlow(flow, archived, [])
   const stored = readSnapshots(cwd).find(({ id }) => id === flow.id)
@@ -530,6 +533,13 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   assert.equal(verified.ok, true, '库里的证据必须能通过指纹核验')
   assert.equal(verified.data.flowId, flow.id)
   assert.equal(verified.data.acceptance.source, 'closure')
+  // 每一关是谁批的：全自动放行与用户逐关点过，在证据里必须分得开。
+  assert.deepEqual(verified.data.approvals.map(({ stage, by }) => ({ stage, by })), [
+    { stage: 'S1', by: 'auto' },
+    { stage: 'S2', by: 'user' },
+  ])
+  assert.deepEqual(verified.data.approvals[0].checks, ['命令清单 1 条：npm test'])
+  assert.equal(verified.data.approvals[1].decision, 'pass')
 
   // 六条拒绝分支：读路径上每一句「不行」都要能真的被走到，否则等于没有核验。
   const evidence = stored.terminalEvidence

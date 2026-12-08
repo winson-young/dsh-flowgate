@@ -177,6 +177,9 @@ function freshCwd() {
   mkdirSync(join(dir, 'test'), { recursive: true })
   writeFileSync(join(dir, 'src', 'app.js'), 'export const value = 1\n')
   writeFileSync(join(dir, 'test', 'app.test.mjs'), "import assert from 'node:assert/strict'\nassert.equal(1, 1)\n")
+  // 仓库里得有真的工程配置：自动通过会先核对「这份命令清单能不能在这个仓库里跑起来」，
+  // 一个凭空的目录骗不过它——那正是这条判据存在的理由。
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'gate-fixture', scripts: { test: 'node --test test/app.test.mjs' } }, null, 2) + '\n')
   return dir
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
@@ -392,6 +395,44 @@ await check('自动通过模式下 S2 快照完整就当场放行进 S3', async 
   assert.equal(gate.stage, 'S2')
   assert.equal(gate.next, 'S3')
   assert.ok((await host.state()).autoPassed?.S2)
+})
+// B：判据完整性——采集不到不许自动过。派出去的检查员没到岗，报告不能写「一切正常」。
+await check('S1 读不到工程配置：自动通过不认这份命令清单', async () => {
+  const dir = freshCwd()
+  // 把工程配置拿掉：命令清单还在，但「这些命令在这个仓库里跑不跑得起来」这一层整个判不了。
+  rmSync(join(dir, 'package.json'), { force: true })
+  const host = makeHost(dir, 'sess-auto-s1-noprofile')
+  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+  const stopped = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+  assert.equal(stopped.decision, 'halt', JSON.stringify(stopped))
+  assert.equal(stopped.waitReason, 'auto-blocked')
+  assert.ok(stopped.blockers.some((item) => item.includes('这一层整个没判')), JSON.stringify(stopped.blockers))
+  assert.equal((await host.state()).stage, 'S1', '没自动通过，还停在 S1')
+})
+
+// A：清单对账进了自动放行判据——一个文件都没动却交开发摘要，那是冒认。
+await check('S2 一个文件都没动：自动通过不认这份开发摘要', async () => {
+  const host = makeHost(freshCwd(), 'sess-auto-s2-empty', undefined, () => '---numstat---\n')
+  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+  await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+  const submitted = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
+  assert.equal(submitted.decision, 'halt', JSON.stringify(submitted))
+  assert.equal(submitted.waitReason, 'auto-blocked')
+  assert.ok(submitted.blockers.some((item) => item.includes('一个文件都没动')), JSON.stringify(submitted.blockers))
+  assert.equal((await host.state()).stage, 'S2', '没自动通过，还停在 S2')
+})
+
+// A 的另一半：改动全在冻结清单之外，等于这一轮压根没用上授权。
+await check('S2 改动全在冻结清单之外：自动通过不认', async () => {
+  const host = makeHost(freshCwd(), 'sess-auto-s2-unlisted', undefined, () => ' M lib/other.js\n---numstat---\n1\t0\tlib/other.js\n')
+  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+  await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+  const submitted = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
+  assert.equal(submitted.decision, 'halt', JSON.stringify(submitted))
+  assert.ok(submitted.blockers.some((item) => item.includes('全部在冻结清单之外')), JSON.stringify(submitted.blockers))
+  // 清单估宽了仍只陈述、不拦：这一轮的 untouched 不进阻塞项。
+  const reconcile = (await host.state()).devChanges?.reconcile
+  assert.deepEqual(reconcile?.unlisted, ['lib/other.js'])
 })
 
 await check('每步确认下挂起，切成自动通过后当场放行', async () => {

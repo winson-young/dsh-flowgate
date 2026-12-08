@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { autoPassChecks } from '../lib/flow.js'
-import { readEvents } from '../lib/store.js'
+import { appendEventRecord, readEvents, recordEvent } from '../lib/store.js'
+import { getService } from '../lib/service.js'
 
 // ---------------------------------------------------------------------------
 // R19：自动放行留下逐条判据。
@@ -125,7 +126,7 @@ function makeHost(cwd, sessionId) {
   const act = (action, payload) => request('/api/flowgate/action', { sessionId, action, payload })
   const read = (file) => guard(execOf('read', { file_path: file }))
 
-  return { tools, routes, shell, tool, request, state, act, read, cwd }
+  return { tools, routes, shell, tool, request, state, act, read, cwd, sessionId }
 }
 
 function freshCwd() {
@@ -134,13 +135,16 @@ function freshCwd() {
   mkdirSync(join(dir, 'test'), { recursive: true })
   writeFileSync(join(dir, 'src', 'app.js'), 'export const value = 1\n')
   writeFileSync(join(dir, 'test', 'app.test.mjs'), "import assert from 'node:assert/strict'\nassert.equal(1, 1)\n")
+  // 自动通过现在会先确认「仓里读得出工程配置」：没有 package.json 时命令可行性那一层整个没判，
+  // 判据会把这条流程拦在 S1（见 lib/flow.js 的 judgmentGaps）。
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'r19-fixture', scripts: { test: 'node --test test/app.test.mjs' } }, null, 2) + '\n')
   return dir
 }
 
 const cleanScope = (over = {}) => ({
   files_expected_to_change: ['src/app.js', 'test/app.test.mjs'],
   commands: ['node --test test/app.test.mjs'],
-  command_sources: [{ command: 'node --test test/app.test.mjs', from: 'package.json scripts.test' }],
+  command_sources: [{ command: 'node --test test/app.test.mjs', from: 'package.json:scripts.test' }],
   capabilities: [],
   out_of_scope_explicitly: [],
   acceptance_criteria: [
@@ -199,6 +203,19 @@ async function runFast(host, { testOver = {} } = {}) {
   assert.equal(review.decision, 'pass', 'S3 应当自动放行：' + JSON.stringify(review))
   const view = await host.state()
   assert.equal(view.stage, 'S4', '准备到 S4 失败：' + JSON.stringify(view.stage))
+  // S4 的自动放行现在要求「系统真采到过这条命令的执行输出」（judgmentGaps）。这个夹具有自己的
+  // shell，不经过守卫，也就没有 shell.result；补一条同样的记录，模拟一次走插件 shell 的执行。
+  const live = getService()?.flows?.get(host.sessionId)
+  assert.ok(live, '拿不到当前流程：夹具无法补模拟执行记录')
+  const shellRecord = recordEvent(live, 'shell.result', {
+    command: 'node --test test/app.test.mjs',
+    exitCode: 0,
+    timedOut: false,
+    aborted: false,
+    truncated: false,
+    assertions: { passed: 1, failed: 0 },
+  })
+  appendEventRecord(host.cwd, live, shellRecord)
   const test = await host.tool('flowgate_test', {
     directions: passDirections(view),
     acceptance: acceptanceOf(GOOD_CITATION),

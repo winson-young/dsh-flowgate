@@ -646,6 +646,13 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 **来源标注写了什么，结论只交回 Agent。** `sourceVerdicts` 拿 `command_sources` 与候选表对一遍，分三档：系统在仓库里读到过它 / 标了 `manual:<说明>` / 对不上。第一版把第三档写进 `scopeReadiness` 的 risks，等于给它加了一道门禁——而 `command_sources` 本是可选字段，写错出处只该影响「后来的人查不查得到它从哪来」，不该拦住批准；更何况用户那一屏核的是功能（见上）。现在这档结论由 `sourceLines` 在 S1 状态里念一遍、并在 `flowgate_doc` 交件回执末尾补一句，Agent 看到就能自己改。**判定只有一处，呈现分两处**：`scopeReadiness` 不读它，谁也没有第二套判据。
 **清单对账只陈述，不判定。** S2 的开发摘要以前只回答一半：改了什么、在不在清单内（`inScope`）。反向那一半——清单点了却没动——没有出口，于是「清单估宽了」没人看得见。`lib/routes.js` 的 `workbenchDevChangesOf` 现在多返回一份 `reconcile`：`scopeFiles` / `changed` / `untouched` / `unlisted`，数据还是 `collectChanges` 已经采到的那份 git 变更，不新增采集。它**不进任何门禁**：计划要改、后来发现不用改是正常开发，它说明的是清单估宽了，不是这一轮做错了。结论两头各念一次——界面念给用户（`ReconcileNote`），S2 交件回执念给 Agent（`reconcileLines`）：这一轮结束后，只有 Agent 还能据此把下一轮清单写准。匹配沿用 guard 的精确口径（`pathKey` 精确相等），不引入目录前缀语义——界面若按前缀算，就会出现「界面说没动、写的时候却被拦」的自相矛盾。
+
+**自动通过是在替用户认下一个范围，认之前先确认系统真的看过。** `judgmentGaps(flow, stage)`（[lib/flow.js](../lib/flow.js#L1213)）只问一件事：这一关该看的，系统看到了没有。四种「检查员没到岗」的情况一律挡住自动通过，由 `stageGateBlockers` 加在所有阻塞项之前——S1 命令清单有内容，但仓库里既没有 `package.json` 也没有系统认得的工程配置（那一层整个没判）；S2 变更采集没跑完（`devChanges.error`）；S3 评审读取痕迹标了 `partial`；S4 通过项是 unit / integration，却只有报告里自报的退出码、没有实测输出。**只在自动模式下生效**：手动模式下用户自己就是那个看的人，再拦一次等于替他做决定。
+
+S2 另有两条进判据、但 `untouched` 不进：这一轮一个文件都没动却交了开发摘要，是「替你认下一个没有发生的改动」；动的全在冻结清单之外，是「替你认下一份没人授权过的改动」。`untouched`（清单点了却没动）只说明授权范围比实际需要大，那不该拦住一次本来正确的开发。对账口径只有一份——[lib/scope.js](../lib/scope.js) 的 `reconcileScopeFiles`——判据与界面读同一个结果，避免「界面说没动、判据说动了」。
+
+**全自动走完的流程，结项后要能回答「谁批的」。** 自动放行以前只写在 `flow.autoPassed` 里，结项证据不带它，于是全自动走完的流程与用户逐关点过的流程在证据里一模一样。[lib/evidence.js](../lib/evidence.js) 的 `buildTerminalEvidence` 新增 `approvals`：按 S1→S4 逐关记 `by: 'auto'`（附当时逐条判据 `checks`）或 `by: 'user'`（附用户的决定）。界面同时补上 `AutoPassedNote`：此前只有「没通过」才说话（`AutoBlockedNote`），通过了就当没这回事，用户连自己被放行过几关都不知道。
+
 `*_run` 入口要求宿主具备下述协议与守卫能力；条件不满足时返回带原因的降级结果，也可由当前 Agent 使用直接提交报告的工具。四个交件工具（`flowgate_doc` / `flowgate_gate` / `flowgate_review` / `flowgate_test`）落盘后立即返回 `decision: 'submitted'` 与 `gateId`，真正挂起的是 `flowgate_wait`，它等到用户在工作台确认、退回、跳过或放弃才返回。`flowgate_review_run` / `flowgate_test_run` 是例外：它们把「跑子代理、落盘、等签收」放在同一次调用里，落盘后直接挂起，中断时返回 `decision: 'halt'` 与 `submitted` 回执。
 
 ## 代码结构与分层
