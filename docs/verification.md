@@ -8,6 +8,35 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 补录闭环四处断点修复，评审读取入口并入口径（2026-12-09）
+
+### 要证的问题
+
+一次真实桌面流程（0.3.72，严格档）在 S1 增补轮反复点批准都失败，报「这些命令是补进清单的，但没有任何 unit / integration 验收标准在 verification.commands 里引用它们」，并且提示用 `flowgate_supplement` 挂上去。照做时这一步自己被守卫拒掉；改用重写对齐确认，又被判「验证步骤写着要改 scope 之外的文件」。四条断点串在同一条「命令被拒 → 补录 → 批准」的路径上，任意一条没修，用户点批准都只会看到同一条报错。
+
+要证的是：这条路径上每一环都真的能走通，而且走不通时给出的提示指向的路本身可执行。
+
+### 怎么证
+
+- 通道登记：`flowgate_supplement` 与 `flowgate_commands`、`flowgate_allow_tool` 同列进 `PASSIVE_TOOLS`（[lib/guard.js](../lib/guard.js)）。它只改流程状态、不碰项目磁盘，是否生效仍由用户在门禁上决定。
+- 提示指错方向：`unregisteredToolDenial` 对 `flowgate_` 前缀的未登记工具改说「插件漏了一条登记，让用户升级或修复，不要重试、不要绕路」，不再教 Agent 去申请只读豁免——流程工具本来就不接受豁免。
+- 「不补」是终态：`declineScopeCommands` 在移出 `pendingCommands` 的同时摘掉 `scopeCycle.requests` 里的同名项（两种写法都认），与 `trimScopeCommands` 的清理口径一致。不摘的话下一轮体检仍从申请单读出这条命令：在清单里报「没人作证」，不在清单里报「补进来的命令不见了」，再点一次「不补」也清不掉。
+- 解冻态也能收回：`trimScopeCommands` 在 scope 未冻结时改走 `trimDraftCommands`，收回待批准草稿里的命令，不再抛「scope 还没冻结」。缺口不在收回时重算——批准那一刻会按新清单重新体检，两处口径分叉更糟。
+- 动词归属：`procedureOutsideScope` 先判否定句，再按「路径到动词的字符距离」取最近的一个动词判归属。执行类动词（跑、执行、检查、核对、重打…）不再算变更，于是「改了 lib 模块之后先用某脚本重打指纹」不会被判成要改那个脚本。
+
+### 实跑
+
+- `npm run check` → 退出 0，40 个模块指纹一致。
+- `npm test` → 60 套中 58 套 PASS。`output` 与 `concurrency` 两套 FAIL，均为本机沙箱禁止起子进程（`spawn EPERM`）：`output` 的「真流水」用例要真跑一次 `node --test` 读它自己的输出，`concurrency` 的六条要两个真子进程用栅栏文件对齐。两条都与本轮改动无关，在允许 spawn 的环境里应重跑。
+- 新增 [test/review-read-entry.test.mjs](../test/review-read-entry.test.mjs)（8 项）与 [test/scope-supplement.test.mjs](../test/scope-supplement.test.mjs)（3 项），接入默认链路为 `read-entry` 与 `supplement` 两套；`test/host.test.mjs` 新增 G69-1、G69-2 两条（「不补」连申请单一起清空、解冻态收回改草稿清单）；`test/review-plan.test.mjs` 新增 G68（规则版本 2 的缺口带原因，老流程形状不变）。
+- 评审读取入口：单文件读取、批量读取、只读 shell 打印三种入口同一判据，此前只认后两者。缺口逐条写明缺在哪一步：这一轮没读过、打不开、只看了文件属性、读到的是别处的同名文件、只在上一轮读过、读取方式还没被认出。规则按流程创建时的 `readRuleVersion` 分支，升级前已在跑的流程判定与提示保持原样。
+
+### 剩下什么
+
+- 未做真实桌面交互复测：上面证的是代码与回归层，不证明在真实门禁上点批准能一次过。
+- `output` 与 `concurrency` 两套在本机跑不了，属环境限制，不是结论。
+- 补录闭环的修复由代码核对定位（`declineScopeCommands` 那条尤甚），复现证据记在[施工单](../reports/flowgate-实机实测施工单-2026-12-08.html)的 FG-04 至 FG-07。
+
 ## 界面断言一键可跑，历史详情行的键盘入口修正（2026-12-08）
 
 对应修复提交 `151cea3`（0.3.71）。

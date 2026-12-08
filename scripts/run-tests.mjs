@@ -80,6 +80,12 @@ const testSuites = [
   ...conditional('test/review-plan.test.mjs', ['plan', 'test:plan', tap]),
   // 引文口径：行首行尾空白不参与比较、其余逐字、只写一行（G46）。纯函数套，不搭宿主。
   ...conditional('test/quote-match.test.mjs', ['quote', 'test:quote', tap]),
+  // 评审读取入口：单独打开一个文件、一次打开一批、只读 shell 打印，三种入口必须同一判据；
+  // 缺口要能逐条说清缺在哪一步。这套只喂守卫与判缺口的纯函数，不搭宿主（G68）。
+  ...conditional('test/review-read-entry.test.mjs', ['read-entry', 'test:read-entry', tap]),
+  // 补录闭环：命令被拒之后的补录通道不能被守卫自己拦下，未登记的流程工具不能教人去申请
+  // 只读豁免，验证步骤里提到脚本不能被判成要改脚本（G69）。
+  ...conditional('test/scope-supplement.test.mjs', ['supplement', 'test:supplement', tap]),
   // subagents 用例是顶层 `await test(...)` 顺序执行的：Node 26 的 --experimental-test-isolation=none
   // 配上顶层 await 会挂死（最小复现三行即可，EXIT=124），所以这一套直跑。
   // 直跑报告格式由 Node 决定：22.13.0 输出 TAP，较新版本通常输出 spec。

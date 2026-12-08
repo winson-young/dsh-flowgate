@@ -7286,6 +7286,84 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
 }
 
 // ---------------------------------------------------------------------------
+// G69：「不补」是终态。申请单不摘掉，下一轮体检还会从它读出这条命令——
+// 在清单里报「补进来的命令没人作证」，不在清单里报「补进来的命令不见了」，
+// 用户再点一次「不补」也清不掉：缺口在下一轮体检里复活，批准永远过不去。
+{
+  const ws = g40Workspace('declined-request')
+  const sid = 'g69-declined-request'
+  try {
+    const cx = makeHost(ws, sid)
+    const service = currentService()
+    await cx.tool('flowgate_start', { title: '不补清申请单', preset: 'fast' })
+    const docCall = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE })
+    await tick()
+    // 队列与申请单直接从内存造：这条用例验的是「不补」之后的清理，不是入队判定。
+    const flow = service.get(sid)
+    flow.scopeCycle.pendingCommands = [{ command: 'npm run build', dir: '.', cwd: ws, reason: '不在 scope 命令清单', stage: 'S1', at: Date.now() }]
+    flow.scopeCycle.requests = [{ command: 'npm run build', dir: '.', cwd: ws, entry: 'npm run build', by: 'user', addedAt: Date.now() }]
+    const declined = await cx.request('/api/flowgate/action', {
+      sessionId: sid, action: 'declineScopeCommands', payload: { commands: ['npm run build'] },
+    })
+    assert.equal(declined.status, 200, JSON.stringify(declined.body))
+    check('G69-1 点「不补」之后补录申请单一起摘掉，缺口不会在下一轮体检里复活', () => {
+      const after = service.get(sid)
+      assert.deepEqual(after.scopeCycle.pendingCommands, [])
+      assert.deepEqual(after.scopeCycle.requests, [])
+      // 「不补」是用户可见的决定，账本要留痕：复盘时唯一能看出「他拒绝了这条命令」的地方。
+      assert.ok(after.scopeCycle.declinedCommands.some((item) => item.command === 'npm run build'))
+    })
+    const cancelled = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body))
+    await keepAlive(docCall)
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
+// G69：退回 S1 时 scope 会解冻，而缺口文案写着「或者从清单里去掉」。
+// 以前这条路必抛「scope 还没冻结：没有可收回的命令授权」——提示指的路自己走不通。
+// 解冻态能收的是待批准的草稿清单：那本来就是这一轮要批准的东西。
+{
+  const ws = g40Workspace('trim-draft')
+  const sid = 'g69-trim-draft'
+  try {
+    const cx = makeHost(ws, sid)
+    const service = currentService()
+    await cx.tool('flowgate_start', { title: '草稿里收回命令', preset: 'fast' })
+    // 两条命令，只有 npm test 被 AC 引用：另一条可以收回，被引用的那条不能。
+    const scope = {
+      ...G40_SCOPE,
+      commands: ['npm test', 'npm run build'],
+      command_sources: [
+        { command: 'npm test', from: 'package.json scripts.test' },
+        { command: 'npm run build', from: 'package.json scripts.build' },
+      ],
+    }
+    const docCall = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope })
+    await tick()
+    assert.equal(service.get(sid).scope?.frozen, false, '用例前提：草稿态，scope 还没冻结')
+    const trimmed = await cx.request('/api/flowgate/action', {
+      sessionId: sid, action: 'trim-scope-command', payload: { commands: ['npm run build'] },
+    })
+    assert.equal(trimmed.status, 200, JSON.stringify(trimmed.body))
+    check('G69-2 未冻结时收回命令改的是草稿清单，流程仍停在 S1 等批准', () => {
+      const after = service.get(sid)
+      assert.equal(after.stage, 'S1')
+      assert.equal(after.scope?.frozen, false)
+      assert.deepEqual(after.scopeCycle.draft.commands, ['npm test'])
+      // 缺口不在这里重算：批准那一刻会按新清单重新体检，两处口径分叉更糟。
+      assert.equal(after.scopeCycle.risks.length, 0)
+    })
+    // 被验收标准引用的命令仍然收不回：删了它 S4 就没有实测输出可归档。
+    const blocked = await cx.request('/api/flowgate/action', {
+      sessionId: sid, action: 'trim-scope-command', payload: { commands: ['npm test'] },
+    })
+    assert.notEqual(blocked.status, 200, '被 AC 引用的命令不能收回')
+    const cancelled = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
+    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body))
+    await keepAlive(docCall)
+  } finally { rmSync(ws, { recursive: true, force: true }) }
+}
+
 // N02：命令拒绝与用户决定的状态以流程快照为准。
 const N02_COMMAND = 'npm run build'
 

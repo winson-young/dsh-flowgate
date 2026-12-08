@@ -149,3 +149,13 @@ test('G63：有发现的角度与已声明未覆盖的角度都不追读取痕�
   assert.deepEqual(unreadAngleGaps(noTargets, [{ id: 'x', name: 'x', verdict: 'pass' }], []), { gaps: [], partial: [] })
 })
 
+test('G68：规则版本 2 的流程在缺口里带原因，老流程形状不变', (t) => {
+  const flow = makeFlow(t, ['src/a.ts'], [{ file: 'src/a.ts', added: 1, removed: 0 }])
+  const pass = { id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }
+  flow.readRuleVersion = 2
+  flow.reviewReadMisses = [{ file: 'src/a.ts', reason: 'stat-only', tool: 'ops_stat', at: '2026-01-01T00:00:00.000Z' }]
+  // 同一个缺口，新流程要多说一句：不是没读，是只看了属性。
+  assert.deepEqual(unreadAngleGaps(flow, [pass], []).gaps[0].reasons, [{ file: 'src/a.ts', reason: 'stat-only' }])
+  assert.deepEqual(unreadAngleGaps(flow, [pass], ['src/a.ts']), { gaps: [], partial: [], unknownEntries: [] })
+})
+

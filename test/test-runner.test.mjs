@@ -247,13 +247,13 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
 // R25 的追问口径（grill-wording）之后接入 51；命令原始输出（output）接入后 52；
 // 产物种类唯一枚举（artifact）接入后 53；跨进程并发（concurrency）接入后 54；
 // 命令候选（candidates）接入后 55；S2 清单对账（reconcile）接入后 56；
-// 真 DOM 组件测试（client-dom）接入后 57。
+// 真 DOM 组件测试（client-dom）接入后 57；评审读取入口（read-entry）与补录闭环（supplement）接入后 59。
   // 这几套都是「按文件存在与否接入」的，工作副本里都在，所以基数按它们存在时算。
   assert.ok(suiteFor('hub-registry'), '默认链路应当包含登记专项')
   assert.ok(suiteFor('flow-config'), '默认链路应当包含规则快照专项')
   assert.equal(suiteFor('ask')?.command, manifest.scripts['test:ask'], '默认链路应当包含追问专项')
   assert.equal(suiteFor('ask-native')?.command, manifest.scripts['test:ask-native'], '默认链路应当包含原生提问专项')
-  assert.equal(suites.length, 57 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.equal(suites.length, 59 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('接上输出通道时子进程输出不进汇总通道', async (t) => {
