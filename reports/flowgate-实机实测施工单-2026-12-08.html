@@ -118,7 +118,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
   .ch, .kv dt { break-after: avoid; }
 }
 </style></head><body><main class="wrap">
-<header class="hero"><h1>flowgate 实机实测施工单</h1><p>界面改版后的四阶段复测 · 2026-12-08</p><div class="meta"><span>仓库版本<b>0.3.71 · 354d538</b></span><span>工单<b>6 项</b></span><span>浏览器<b>Chrome 158</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看实测证据</a></nav></header>
+<header class="hero"><h1>flowgate 实机实测施工单</h1><p>界面改版后的四阶段复测 · 2026-12-08</p><div class="meta"><span>仓库版本<b>0.3.71 · 354d538</b></span><span>工单<b>7 项</b></span><span>浏览器<b>Chrome 158</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看实测证据</a></nav></header>
 <details class="evidence" id="evidence"><summary>实测过程和证据</summary><div class="evidence-body">
 <div class="callout"><b>独立桌面</b> 使用独立 Electron 用户目录与临时工作区新建真实会话。会话中的 <code>flowgate_status</code> 确认运行插件为 0.3.71，加载模块与磁盘指纹一致，客户端工厂状态为 <code>verified</code>，指纹 <code>bbc8e1f2d4fd35e616ee72296ab36edf5df77e56c49f0e3208a52f163d88a22c</code>。流程编号 <code>f_925be47c-0c6</code>。六项追问均通过真实会话卡片完成。首次自动批准后，测试员核对发现落盘验收清单为空，随后切换为「每步确认」并退回需求阶段。修正后人工签收 S1（<code>gate_485c2b86</code>），落盘验收项为 <code>AC-1</code>，方法为 <code>manual</code>。S2 实际写入 <code>result.txt</code>，独立回读首行 <code>flowgate-e2e-ok</code>，并签收开发门禁（<code>gate_71939779</code>）。 S3 首次交件因读取记录缺失退回，换用批量读取后人工签收（<code>gate_9e789a42</code>）。</div>
 <div class="callout"><b>修正输入后完整结项</b> 首次 S4 因验收标准不完整停在人工门禁。保留账本后在同一隔离流程回到 S1，补全触发条件和预期结果，再依次人工批准 S1（<code>gate_1ef4be7c</code>）、签收 S2（<code>gate_1e5ed669</code>）、通过 S3（<code>gate_b5bca9a5</code>）和结束 S4（<code>gate_16423526</code>）。实机状态 <code>finished:true</code>，测试要点 2 项通过，验收标准 1 项通过，账本理由为「当前代码版本的执行证据已核验」。结项证据回读为 <code>status: ok</code>、<code>verified: true</code>，SHA-256 为 <code>b03bd46b18932dee7e1906a89863057382bf7aecb9c73ca1f1af36bcb45955c7</code>。</div>
@@ -135,9 +135,10 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#UI-01">UI-01 窄屏门禁入口</a></td><td>待确认提示不能直接带用户找到该处理的门禁。</td></tr>
 <tr><td>P1</td><td><a href="#UI-02">UI-02 暂停状态一致性</a></td><td>页面同时说「暂停了」和「等你确认」。</td></tr>
 <tr><td>P2</td><td><a href="#UI-03">UI-03 暂停布局</a></td><td>宽屏空操作栏挤占了读材料的宽度。</td></tr>
-</tbody></table></div><p>先修交件校验、评审读取登记和问答卡残留，再处理暂停状态、窄屏门禁入口和暂停布局。在一次真实桌面回归中共验暂停、恢复、待确认、阻塞和历史查看。</p>
+<tr><td>P1</td><td><a href="#UI-04">UI-04 测试阶段快捷栏</a></td><td>执行状态、决定回执和结束操作同时出现，用户看不清下一步。</td></tr>
+</tbody></table></div><p>先修交件校验、评审读取登记和问答卡残留，再处理暂停状态、窄屏门禁入口、暂停布局和测试阶段快捷栏。在一次真实桌面回归中共验暂停、恢复、待确认、阻塞和历史查看。</p>
 <div class="toolbar" id="work-tools" hidden>
-  <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="6" value="0"></progress><span id="progress-text" role="status"></span></div>
+  <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="7" value="0"></progress><span id="progress-text" role="status"></span></div>
   <div class="filters">
     <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
     <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option></select></label>
@@ -204,7 +205,17 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <dt>验收</dt><dd><p><b>技术</b> 在 390、768、1280 px 浏览器视口量主区和侧栏矩形，并在真实桌面量实际详情容器宽度。覆盖暂停、恢复、只读历史以及明暗主题。暂停空栏无有效宽度，材料与恢复入口可见，恢复后门禁和设置无溢出。</p><p class="pm"><b>产品</b> 暂停时宽屏把空位还给材料，窄屏看起来和原来一样。恢复按钮和恢复后的操作都找得到。</p></dd></dl>
 <div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L719">单列规则 · lib/client.js:719</a></li><li><a href="../lib/client.js#L752">容器断点 · lib/client.js:752</a></li><li><a href="../lib/client.js#L5990">右栏渲染分支 · lib/client.js:5990</a></li></ul></div>
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-03-check">实机复测完成，已记录证据</label></div>
-</div><div class="copy-area" hidden><label for="tpl-UI-03">手动复制问题描述</label><textarea id="tpl-UI-03" readonly>在预览里把开发流程暂停后，右边已经没有可操作的内容，但在 768 和 1280 像素宽的页面上还留着一整列空白，开发材料被挤在左边。希望暂停且右边没有内容时，把空出来的宽度给材料，顶部的暂停提示和恢复入口仍能找到。如果右边有历史说明等内容，就保留这一栏。恢复流程后，门禁和设置应回到原位。请在桌面版核对宽屏下材料区确实变宽、约 390 像素宽时仍能正常阅读，并检查恢复后按钮和内容有没有被挤出页面。</textarea></div></article></section>
+</div><div class="copy-area" hidden><label for="tpl-UI-03">手动复制问题描述</label><textarea id="tpl-UI-03" readonly>在预览里把开发流程暂停后，右边已经没有可操作的内容，但在 768 和 1280 像素宽的页面上还留着一整列空白，开发材料被挤在左边。希望暂停且右边没有内容时，把空出来的宽度给材料，顶部的暂停提示和恢复入口仍能找到。如果右边有历史说明等内容，就保留这一栏。恢复流程后，门禁和设置应回到原位。请在桌面版核对宽屏下材料区确实变宽、约 390 像素宽时仍能正常阅读，并检查恢复后按钮和内容有没有被挤出页面。</textarea></div></article>
+<article class="card" id="UI-04">
+<div class="ch"><span class="rid">UI-04</span><h3 class="rt" tabindex="-1">整理测试阶段快捷栏，让用户看清进度和下一步</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><button class="copybtn" hidden type="button" data-src="tpl-UI-04">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>现场</dt><dd><p>DeepSeek Harness 桌面端的 S4 测试快捷栏同时显示「正在执行命令」、AI 尚未提交本阶段结果，以及「决定已生效」。截图中 9 条验收标准全部待验证，测试要点为 0 条，同一区域还显示「结束流程」和「退回开发修复」。此前退回及缺少命令的长说明占了几行，难以一眼看出现在该等测试结果、看缺口，还是做决定。</p><p>依据为用户提供的桌面截图。截图未显示「决定已生效」对应哪次操作，也未验证按钮点击后的结果。</p></dd>
+<dt>施工方向</dt><dd><p>首屏先交代这一轮正在做什么、在等谁、现在能做什么。未收到测试报告时直接说「等待测试报告」，将验收进度概括为「9 条待验证，尚无测试要点」。退回原因、完整命令和计数明细可按需展开。把「对齐确认」「评审报告」等查看入口，与结束、退回和放弃等决定放在各自的位置。决定回执写清动作和所属轮次，过往回执放到历史里。允许带缺口结束时，确认前显示缺口及结束后会如何记录。</p></dd>
+<dt>验收</dt><dd><p>在桌面端用截图中的状态复测，再覆盖测试报告已提交、有未通过或未覆盖项目、全部通过、暂停和已结束。宽窗和窄窗都能直接看清当前状态和下一步，较长命令及退回原因可展开查看，按钮可用状态与当前轮次一致。进入缺口清单后，由用户明确确认才能带缺口结束，原有验收状态按原样保留。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L4333">决定回执文案</a></li><li><a href="../lib/client.js#L4354">阶段结果未提交提示</a></li><li><a href="../lib/client.js#L5370">快捷栏验收统计及缺口提示</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-04-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-UI-04">手动复制问题描述</label><textarea id="tpl-UI-04" readonly>我在 DeepSeek Harness 桌面端打开流程工作台的测试阶段，输入框上方一边说 AI 正在执行命令、还没提交测试结果，一边又说「决定已生效」，旁边还有「结束流程」和「退回开发修复」。这时 9 条验收标准都还在等验证，也没有测试要点。我看不出来自己现在该等报告、看缺口，还是已经可以做决定。希望这一区域先说清楚现在正在做什么、我接下来能做什么。把以前为什么退回、跑了哪些命令放到可以展开的位置。若允许带着缺口结束，先列出具体缺口，再由我确认。请用同样的状态在桌面端复测，宽窗和窄窗都要能看清这些信息和按钮。</textarea></div></article>
+</section>
 <footer class="foot">源码基线 354d538 · 本单记录本轮复测发现与验收条件。</footer></main>
 <script>
 const cards = [...document.querySelectorAll('.card')].map(element => ({

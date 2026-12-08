@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
 import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { acceptanceManifestHtml } from '../lib/index.js'
+import { archiveDirectionPoints } from '../lib/subagents.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { projectProfile } from '../lib/profile.js'
@@ -1117,3 +1119,103 @@ test('只认同一条命令：流水里是 npm run test、AC 填 npm test 时不
   assert.equal(item.observed, undefined)
 })
 
+// ---------------------------------------------------------------------------
+// 开始开发前：验收要求填错位置、缺必填项、以及「本次不需要验收项」。
+// ---------------------------------------------------------------------------
+
+const declare = (over = {}) => ({ enforceAcceptanceDeclaration: true, ...over })
+const feature = (over = {}) => ({ id: 'scope-check', what: '开始开发前的检查会指出填错的位置', done_when: '提交被退回并逐条列出哪条错在哪，改好后才能进入开发', ...over })
+
+test('验收要求写在功能描述里、验收标准却是空的：拦下并点名那条功能', () => {
+  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare({
+    features: [feature({ what: '开始开发前的检查会指出填错的位置，AC-1 通过才算完' })],
+  }))
+  const blocker = readiness.blockers.find((entry) => entry.code === 'feature-carries-acceptance')
+  assert.ok(blocker, '应当拦下：' + JSON.stringify(readiness.blockers))
+  assert.deepEqual(blocker.features, ['scope-check'])
+  assert.match(blocker.message, /acceptance_criteria/)
+  assert.match(blocker.message, /scope-check/)
+})
+
+test('一条验收标准都没有、也没写不需要的理由：拦下', () => {
+  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare())
+  const blocker = readiness.blockers.find((entry) => entry.code === 'no-ac-without-reason')
+  assert.ok(blocker, '应当拦下：' + JSON.stringify(readiness.blockers))
+  assert.match(blocker.message, /out_of_scope_explicitly/)
+})
+
+test('写明不需要验收项并给出理由：放行，理由进确认文档', () => {
+  const reason = '这次只改注释与文档，没有可执行的行为变化。'
+  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare({ noAcceptanceReason: reason }))
+  assert.deepEqual(readiness.blockers, [])
+  const html = acceptanceManifestHtml({ acceptance_criteria: [] }, reason)
+  assert.match(html, /本次不设验收项/)
+  assert.ok(html.includes(reason), '确认文档里应当原样出现这条理由：' + html)
+})
+
+test('确认文档逐条列出本次生效的验收标准', () => {
+  const html = acceptanceManifestHtml({ acceptance_criteria: [unit, layout] }, '', { includeList: true })
+  assert.match(html, /本次生效的验收标准（2 条）/)
+  assert.ok(html.includes('AC-1') && html.includes('AC-2'), '编号要逐条出现：' + html)
+  assert.ok(html.includes('运行请求断言'), '验证步骤要逐条出现：' + html)
+})
+
+test('测试阶段按验收标准逐条给结论，每条都能对上报告里的执行证据', () => {
+  // observed 只由插件自己采到的 shell.result 事件提供：报告里自报的退出码不算「追到了那次执行」。
+  const flow = shellFlow([shellEvent({ command: 'npm test', exitCode: 0, assertions: { passed: 12, failed: 0 } })])
+  flow.scope.data.acceptance_criteria = [npmUnit, { ...npmUnit, id: 'AC-2' }]
+  flow.test = report([npmEvidence(), npmEvidence({ ac: 'AC-2' })])
+  const ledger = acceptanceLedger(flow, snapshot, runtime)
+  assert.equal(ledger.items.length, 2)
+  for (const item of ledger.items) {
+    assert.equal(item.status, 'pass', item.id + ' 应当对上自己的证据：' + JSON.stringify(item))
+    assert.ok(item.observed, item.id + ' 应当能追到那次执行')
+    assert.equal(item.observed.command, 'npm test')
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 测试阶段：报告填错位置不等于没测。
+// ---------------------------------------------------------------------------
+
+const pointPlan = [
+  { id: 'p1', point: 'src/app.js 的导出值不变' },
+  { id: 'p2', point: '测试命令退出码为 0' },
+]
+const direction = { id: 'correctness', name: '正确性', pointPlan }
+
+test('两项结果填反了编号：指出错位、按要点内容各自归位，都不算未覆盖', () => {
+  // 用户实测的正是这一种：两条结果互相填到了对方的编号下，旧实现把两条都降成「未覆盖」。
+  const resolved = archiveDirectionPoints(direction, [
+    { id: 'p2', point: 'src/app.js 的导出值不变', result: 'pass', detail: '导出值仍是 1' },
+    { id: 'p1', point: '测试命令退出码为 0', result: 'fail', detail: '退出码 1' },
+  ])
+  const first = resolved.find((item) => item.id === 'p1')
+  assert.equal(first.result, 'pass', '按要点内容对得上就不该算未覆盖：' + JSON.stringify(first))
+  assert.equal(first.misplacedFrom, 'p2')
+  assert.match(first.detail, /填在了 p2 下/)
+  assert.ok(first.detail.includes('导出值仍是 1'), '原说明要保留：' + first.detail)
+  const second = resolved.find((item) => item.id === 'p2')
+  assert.equal(second.result, 'fail', '另一条同样按内容归位：' + JSON.stringify(second))
+  assert.equal(second.misplacedFrom, 'p1')
+  assert.match(second.detail, /填在了 p1 下/)
+})
+
+test('编号不在计划里、要点也对不上：说清它对不上任何要点，并给最接近的候选', () => {
+  const resolved = archiveDirectionPoints(direction, [
+    { id: 'p9', point: '完全无关的一句话', result: 'pass' },
+  ])
+  const first = resolved.find((item) => item.id === 'p1')
+  assert.equal(first.result, 'uncovered')
+  assert.ok(first.detail.includes('p9'), '要指出哪条结果编号对不上：' + first.detail)
+  assert.match(first.detail, /填错了位置/)
+  assert.match(first.detail, /最接近的候选/)
+})
+
+test('确实没有结果的要点记未覆盖，其余要点的结论不受影响', () => {
+  const resolved = archiveDirectionPoints(direction, [
+    { id: 'p1', point: 'src/app.js 的导出值不变', result: 'pass' },
+  ])
+  assert.equal(resolved.find((item) => item.id === 'p1').result, 'pass')
+  assert.equal(resolved.find((item) => item.id === 'p2').result, 'uncovered')
+})
