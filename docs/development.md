@@ -891,7 +891,7 @@ README 的界面图来自真实插件组件与示例数据；[预览页](ui-prev
 ```bash
 pnpm install --frozen-lockfile
 npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 工具 schema 体检 + 分层校验 + 不变量索引
-npm test                  # 并发执行默认链路（默认按核数取 2–4 路，FLOWGATE_TEST_CONCURRENCY 可调，设 1 回退串行；全量五十套；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
+npm test                  # 并发执行默认链路（默认按核数取 2–4 路，FLOWGATE_TEST_CONCURRENCY 可调，设 1 回退串行；全量五十余套（准确套数以 `scripts/run-tests.mjs` 的 `testSuites` 为准）；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
 npm run test:snapshot      # 快照代数与迁移链：旧快照怎么升、未来版本为什么不能读
@@ -907,10 +907,11 @@ npm run test:subagents     # 新版 activation、最终守卫、取消与降级�
 npm run test:integration   # 假宿主运行真实 apply()，检查工具、路由与挂起唤醒
 npm run test:client        # React 渲染与按钮行为、布局契约、主题变量（门禁、弹窗与阶段提示）
 npm run test:client-hub    # 左侧栏工作台面板、验收表、结项与追问卡
+npm run test:client-dom    # 真 DOM 下的 <dialog>：showModal、原生 cancel、焦点、滚动锁（happy-dom）
 npm run test:install:fixture # 使用临时 profile 检查安装契约
 npm run test:layout        # 单独跑 25 项布局脚本自检（check 里也会跑一次）
 npm run test:checks        # check 契约扫描：用例名后面必须真有断言
-npm run test:schema        # 工具 schema 体检：按宿主接受的子集核对 13 个工具与 8 条路由（additionalProperties 只收布尔，见 G43）
+npm run test:schema        # 工具 schema 体检：按宿主接受的子集核对 18 个工具与 10 条路由（additionalProperties 只收布尔，见 G43）
 npm run test:layers        # 分层校验：模块清单一致、无反向依赖、每人有修订戳、底层依赖不出白名单、依赖无环
 npm run test:invariants    # 不变量索引：lib/ 与 test/ 里出现的 G 编号、docs/invariants.md 里登记的，双向对账
 npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上
@@ -926,6 +927,10 @@ node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上�
 默认并发跑，输出仍按清单顺序整块吐出：先跑完的套件不抢跑，等它前面的几套都写完再一起打印，元测试对「`=== 标题 ===`」与子进程输出的逐行交替比对因此不受影响——并发只改变「什么时候拿到结果」，不改变结果与顺序。并发度默认按 CPU 核数取 2–4 路，`FLOWGATE_TEST_CONCURRENCY` 可显式指定，设 `1` 就回到原来的串行行为（排障时想看「现在卡在哪一套」用它）。判定逻辑抽在 `judge(suite, child)` 一处，串行与并发两条路径共用，不会出现「并发下判定变松」。`subagents`（65 s）与 `client`（约 40 s）曾是两处瓶颈：前者按主题拆成 `subagents` / `subagents-guard` / `subagents-test`（约 37 / 25 / 22 s），后者把共享环境抽进 `test/helpers/client-host.mjs` 后拆成 `client` / `client-hub`（约 22 / 33 s），关键路径于是从「最慢那一套」降成「三份里最慢的那一份」。拆分后全量五十套在同一台机器上四路并发 55.6 s，`FLOWGATE_TEST_CONCURRENCY=8` 再降到 37.6 s；`FLOWGATE_TEST_CONCURRENCY=1` 仍回退串行、结论一致。默认仍是 2–4 路：机器核数少时八路会互相争抢，收益要自己按机器量。
 
 受限沙箱里子进程的捕获走 [scripts/capture-child.mjs](../scripts/capture-child.mjs)：沙箱拒绝的是「用管道 stdio 派生进程」（`spawn EPERM`），不是派生本身，所以捕获先把子进程输出指向临时文件描述符、读回、再删，临时文件打不开才回落管道。`test/subagents.test.mjs` 是顶层 `await test(...)` 顺序执行的，配上 `--experimental-test-isolation=none` 在 Node 26 下会挂死，因此这一套直跑而不是经 `scripts/node-test.mjs`。
+
+**`<dialog>` 那条路只有 `test/client-dom.test.mjs` 在看。** 其余组件测试跑在 `react-test-renderer` 上、`document` 是手写替身：`showModal()` 之后 `open` 是测试自己赋的 `true`，`focus()` 只记「谁被调了」，`body.style` 是个空对象。所以弹窗「真的开在顶层」「Esc 走 `<dialog>` 的取消语义」「滚动锁真的生效」这三件事，在替身上写错了也不会红。改 `lib/client.js` 的 `Modal` 之前先跑这一套。
+
+它用的是 `happy-dom` 而不是 `jsdom`：jsdom 至今只给了 `HTMLDialogElement` 空壳（`showModal` / `show` / `close` 全是 `undefined`，[jsdom PR #3890](https://github.com/jsdom/jsdom/pull/3890) 未合），照 `docs/test-gaps.md` 原来那条「用 jsdom」的建议做会卡在第一步。**但 `happy-dom` 不是浏览器**：没有 `::backdrop`、没有 `:modal` 伪类、没有浏览器级焦点陷阱、也没有真的滚动锁定。这一套证明的是「代码调的是真 API、元素是真的、状态翻转是对的」，不能证明「浏览器的模态行为」——那仍然只有实机点一次才算数。也正因为需要真 `document`，它必须单开一份：`test/helpers/client-host.mjs` 在模块顶层就把 `globalThis.document` 换成了替身，两者不能共存于同一个进程。
 
 默认安装套件使用临时 profile。真实安装检查 `test:install` 默认读取 `~/.dsh/profiles/desktop`，可通过 `FLOWGATE_PROFILE_DIR` 指定绝对路径。布局自检无需打开 DSH，真实页面的布局取证请按上面的 CDP 步骤执行。子代理测试使用测试替身，入口、门禁按钮和回退可在真实 DSH 中进一步确认。
 

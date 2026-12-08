@@ -97,6 +97,9 @@ const testSuites = [
   // 两份可以并行跑。
   ['client', 'test:client', completed],
   ...conditional('test/client-hub.test.mjs', ['client-hub', 'test:client-hub', completed]),
+  // 真 DOM 下的组件测试：`<dialog>` 的 showModal / cancel 在 react-test-renderer
+  // 的替身里走不到，只能另起一份（自带 happy-dom，不与上面那套的 document 替身共存）。
+  ...conditional('test/client-dom.test.mjs', ['client-dom', 'test:client-dom', tap]),
   ['install', 'test:install:fixture', completed],
   ['layout', 'test:layout', /"checks": 25\s*}/m],
   // check 契约扫描器：它守的是「用例名后面真的有断言」。同样按存在与否接入——

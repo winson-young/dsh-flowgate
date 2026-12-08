@@ -8,6 +8,43 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 真实 DOM 下的组件测试（2026-12-08）
+
+[测试缺口](test-gaps.md) 里 T1 是清单表上最后一条：「没有真实 DOM 下的组件测试」。组件测试跑在 `react-test-renderer` 上，`document` 是手写的桩，于是「弹窗真的开在浏览器顶层」这件事从来没有被任何检查看过。本节是补上它的证据，也是**这条结论的边界**。
+
+### 要证的问题
+
+桩能证的只有「代码调了某个名字的方法」：`showModal()` 之后 `open` 是测试自己赋的 `true`，`focus()` 只记下「谁被调了」，`body.style` 是个空对象。可真实 DOM 的差异恰好是这类组件最容易写错的地方——`showModal()` 在非 `<dialog>` 元素上会抛错、`<dialog>` 自带取消语义、打开时要锁背景滚动、Tab 要在弹窗内循环。这些在桩里全都不存在，写错了桩也不会红。
+
+### 怎么证
+
+`test/client-dom.test.mjs` 八项，自带 `happy-dom` 环境，用 `react-dom/client` 的 `createRoot` 渲染到真实容器，只测 `Modal` 的 `topLayer` 分支：
+
+| 用例 | 证明什么 |
+| --- | --- |
+| 顶层弹窗是真的 `<dialog>` | `showModal()` 之后 `open === true`，`aria-modal` / `aria-labelledby` 落在元素上 |
+| Esc：原生 `cancel` 事件 | 走到 `onClose`，且事件被 `preventDefault`（关由 React 来关，不是让浏览器直接收掉） |
+| Esc 的另一条路 | `document` 上的 `keydown` 监听也能关（无 `<dialog>` 语义时的兜底） |
+| `initialFocusRef` | 打开后焦点落在指定元素上，而不是停在卡片壳 |
+| 点遮罩关闭 | 点 `<dialog>` 本身关、点卡片内部不关 |
+| Tab 焦点陷阱 | 末位按 Tab 被拦下并循环回第一个 |
+| 两窗叠开 | 先关一个仍锁背景滚动，全关才还原（计数锁的意义） |
+| `topLayer: false` | 不渲染 `<dialog>`、无障碍属性落在内层卡片——对照组，证明差异确实来自 `topLayer` |
+
+**为什么不是 jsdom。** `test-gaps.md` 原来写的是「用 jsdom」，那条建议写的时候没验证过。实测 jsdom 31.0.1：`HTMLDialogElement` 存在，但 `showModal` / `show` / `close` 全是 `undefined`，`showModal()` 直接抛 `TypeError`，`matches(':modal')` 恒为 `false`。happy-dom 21.0.4 三个方法都在、`open` 会真的翻转。装 happy-dom 只多 14 个包、约 30 秒，纯 JS，不下载浏览器。
+
+**为什么单开一份。** `test/helpers/client-host.mjs` 在模块顶层就把 `globalThis.document` 换成手写替身，几十个用例共用；这里需要真 `document`，两者不能共存于同一个进程。分开之后既有 195 项一行没动，也不互相污染。
+
+### 实跑
+
+`node scripts/node-test.mjs test/client-dom.test.mjs` → 8 项全通过；`node scripts/node-test.mjs test/test-runner.test.mjs` → 15 项全通过（套数 56 → 57）；`npm test` → 57 套全 PASS；`npm run check` → exit 0。
+
+### 剩下什么（这条结论的边界）
+
+- **happy-dom 不是浏览器。** 它给了 `showModal` / `close` 的开关语义，但没有 `::backdrop`、没有 `:modal` 伪类、没有浏览器级焦点陷阱、也没有真的滚动锁定。所以这套测试证明的是「代码调的是真 API、元素是真的、状态翻转是对的」；**不能**证明「浏览器的模态行为」——那仍然只有实机点一次才算数。
+- **只覆盖 `<dialog>` 那一个组件。** 其余 `Modal` 调用点（`topLayer` 默认 `false`）仍跑在替身上，它们渲染的是普通 `div`，替身与真 DOM 的差异小得多，没有搬过去的价值。
+- **焦点回归仍由调用方负责。** `Modal` 的注释一直写着「关闭由调用方负责把焦点还给触发按钮」，这里只证了「真 DOM 的 `focus()` 能把焦点落到元素上」，没证「每个调用方都还了」——那是八处调用点各自的账，不属于这一套。
+
 ## 自动放行前先确认「系统真的看过」（2026-12-08）
 
 [施工单](../reports/flowgate-实机实测施工单-2026-12-06.html) 与 [理念与实现的偏离](principles.md) 里「自动放行判据是产物内部自洽」那一行长期标着「部分」。本节记录把它推进到「先确认系统真的看过」之前，那些「检查员没到岗却照样放行」的入口，以及「这一关是谁批的」怎么进了结项证据。

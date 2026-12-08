@@ -14,26 +14,33 @@
 
 ## 清单
 
-| 编号 | 缺口 | 现在的替代品 | 风险 |
-| --- | --- | --- | --- |
-| T1 | 没有真实 DOM 下的组件测试 | `react-test-renderer` 加手写 `createNodeMock` | 中 |
+当前为空：没有已知的、`npm test` 覆盖不到的行为。T1 与 T3 已补上，各留一节作指针（本文不记已完成的测试，留指针是为了让改到那两块的人知道那里曾经是无人看守的区域、以及现在的看守范围到哪里为止）。
 
 ## T1 没有真实 DOM 下的组件测试
 
-**现在有什么。** 组件测试跑在 `react-test-renderer` 上，`document` 是手写的桩：
+**已补上，留此节作指针。** 0.3.68 用 `happy-dom` + `react-dom/client` 钉住了 `<dialog>` 那条路，
+证据在[验证记录](verification.md)的「真实 DOM 下的组件测试」一节，用例在 [test/client-dom.test.mjs](../test/client-dom.test.mjs)。
+
+**原来只有什么。** 组件测试跑在 `react-test-renderer` 上，`document` 是手写的桩：
 `TestRenderer.create(h(stageHint, …), { createNodeMock: mock })` 里的 `mock` 自己实现
 `focus()`、`open`、`showModal()`、`querySelectorAll()`（[test/client.test.mjs](../test/client.test.mjs#L900)）。
-断言的是「焦点落在哪个节点」「`showModal` 被调了几次」，不是「弹窗真的开在浏览器顶层」。
+断言的是「焦点落在哪个节点」「`showModal` 被调了几次」，不是「弹窗真的开在浏览器顶层」——
+`open` 是测试自己赋的 `true`，`body.style` 是个空对象，写错了桩也不会红。
 
-**缺什么。** 仓库里没有 jsdom、happy-dom、playwright。而真实 DOM 的差异恰好是这类组件最容易出错的地方：
-`showModal()` 在非 `<dialog>` 元素上抛错、`<dialog>` 自带的焦点陷阱、`:modal` 伪类、
-打开时的滚动锁定——桩里全都不存在，写错了桩也不会红。
+**现在由什么看守。** 八项用例，只覆盖 `Modal` 的 `topLayer` 分支：真的 `<dialog>` 且
+`showModal()` 之后 `open === true`、原生 `cancel` 事件走到 `onClose` 且被 `preventDefault`、
+`initialFocusRef` 赢过卡片壳的 `focus()`、点遮罩关而点卡片内部不关、末位 Tab 循环回第一个、
+两窗叠开时先关一个锁不解、`topLayer: false` 不碰 `<dialog>`（对照组）。
 
-**为什么暂时不补。** 引 playwright 会把测试从 55 秒拉到几分钟，还要维护浏览器下载；
-把整套组件测试迁到 jsdom 是一次大改，收益不如先把写盘失败与跨进程并发这两块补上。
+**这条结论到哪里为止。** `happy-dom` 不是浏览器：它给了 `showModal` / `close` 的开关语义，
+但没有 `::backdrop`、没有 `:modal` 伪类、没有浏览器级焦点陷阱、也没有真的滚动锁定。
+所以它证明的是「代码调的是真 API、元素是真的、状态翻转是对的」，**不能**证明「浏览器的模态行为」。
+另外两件仍不在看守范围内：其余 `Modal` 调用点（`topLayer` 默认 `false`，渲染普通 `div`）仍跑在替身上；
+「关闭后焦点回到触发按钮」由各调用方负责，这套测试只证了真 DOM 的 `focus()` 能落到元素上。
 
-**真要补。** 只补 `<dialog>` 那一个组件，用 jsdom（纯 JS、不下载浏览器），
-断言 `open` 属性、`close` 事件、以及关闭后焦点回到触发按钮。不要把整套组件测试搬过去。
+**为什么不用 jsdom。** 这里原来写的是「用 jsdom」，那条建议写的时候没验证过。实测 jsdom 31.0.1：
+`HTMLDialogElement` 存在，但 `showModal` / `show` / `close` 全是 `undefined`，`showModal()` 直接抛
+`TypeError`（[jsdom PR #3890](https://github.com/jsdom/jsdom/pull/3890) 至今未合）。happy-dom 21.0.4 三个方法都在。
 
 ## T3 跨进程并发写同一个流程库
 

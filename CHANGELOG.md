@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.68
+
+- 改：**补上真实 DOM 下的组件测试**（测试缺口 T1）。组件测试一直跑在 `react-test-renderer` 上，`document` 是手写的桩：`showModal()` 只是测试自己把 `open` 赋成 `true`，`focus()` 只记「谁调了」，`body.style` 是个空对象。于是「弹窗真的开在顶层」「Esc 走 `<dialog>` 的取消语义」「焦点真的回到元素上」「滚动锁真的生效」这四件事，桩里写错了也不会红。
+  - 新增 `test/client-dom.test.mjs`（八项）：自带 `happy-dom` 环境，用 `react-dom/client` 的 `createRoot` 渲染到真实容器，只覆盖 `<dialog>` 那一个组件（`Modal` 的 `topLayer` 分支）。断言：真的 `<dialog>` 且 `showModal()` 之后 `open === true`、原生 `cancel` 事件走到 `onClose` 且被 `preventDefault`、`initialFocusRef` 赢过卡片壳的 `focus()`、点遮罩关而点卡片内部不关、末位按 Tab 循环回第一个、两窗叠开时先关一个锁不解、`topLayer: false` 不碰 `<dialog>`（对照组）。
+  - `lib/client.js` 把 `Modal` 一并导出（`exports.components = { FlowDetail, Modal }`）：它是闭包里的局部组件，不导出外部拿不到，理由与 `FlowDetail` 相同。
+  - 新增开发依赖 `happy-dom ^21.0.4`（纯 JS，安装 14 个包、约 30 秒，不下载浏览器）。
+  - **不用 jsdom**：实测 jsdom 31.0.1 只给了 `HTMLDialogElement` 空壳，`showModal` / `show` / `close` 全是 `undefined`（[jsdom PR #3890](https://github.com/jsdom/jsdom/pull/3890) 至今未合）。`docs/test-gaps.md` 里「用 jsdom 测 `<dialog>`」这条建议是当初没验证就写下的，照做会卡在第一步。
+  - 单开一份而不是并进 `test/client.test.mjs`：那套 helper 在模块顶层就把 `globalThis.document` 换成手写替身、几十个用例共用，两者不能共存于同一个进程。分开之后既有 195 项一行没动。
+- 测试：新套件 `client-dom` 接入默认链路（`scripts/run-tests.mjs` 与 `package.json` 的 `test:client-dom`），`test/test-runner.test.mjs` 套数 56 → 57。
+- 验证：`node scripts/node-test.mjs test/client-dom.test.mjs` → 8 项全通过；`node scripts/node-test.mjs test/test-runner.test.mjs` → 15 项全通过；`npm test` 57 套全 PASS；`npm run check` EXIT=0。
+- 边界（写清楚，免得后来的人把结论读大）：happy-dom 不是浏览器。它给了 `showModal` / `close` 的开关语义，但没有 `::backdrop`、没有 `:modal` 伪类、没有浏览器级焦点陷阱、也没有真的滚动锁定。这套测试证明的是「代码调的是真 API、元素是真的、状态翻转是对的」，**不能**证明「浏览器的模态行为」。
+
 ## 0.3.67
 
 - 改：**自动放行前先确认「系统真的看过」**（判据 ② / ④）。自动通过是在替用户认下一个范围，可此前的判据只问产物内部自洽，不问系统看没看到：`commandFeasibility` 在仓库读不出工程配置时直接 `continue`（那一层整个没判）、`devChanges.error` 写了没人读、`readTrace.partial` 只被陈述、S4 的通过项在没有实测输出时回落到报告里自报的退出码。检查员没到岗，报告却写着「一切正常」。
