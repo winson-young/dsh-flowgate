@@ -118,7 +118,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
   .ch, .kv dt { break-after: avoid; }
 }
 </style></head><body><main class="wrap">
-<header class="hero"><h1>flowgate 实机实测施工单</h1><p>界面改版后的四阶段复测 · 2026-12-08</p><div class="meta"><span>仓库版本<b>0.3.71 · 354d538</b></span><span>工单<b>11 项</b></span><span>浏览器<b>Chrome 158</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看实测证据</a></nav></header>
+<header class="hero"><h1>flowgate 实机实测施工单</h1><p>界面改版后的四阶段复测 · 2026-12-08</p><div class="meta"><span>实测基线<b>0.3.71 · 354d538</b></span><span>代码核对<b>0.3.73 · b5e846a</b></span><span>工单<b>11 项</b></span><span>浏览器<b>Chrome 158</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看实测证据</a></nav></header>
 <details class="evidence" id="evidence"><summary>实测过程和证据</summary><div class="evidence-body">
 <div class="callout"><b>独立桌面</b> 使用独立 Electron 用户目录与临时工作区新建真实会话。会话中的 <code>flowgate_status</code> 确认运行插件为 0.3.71，加载模块与磁盘指纹一致，客户端工厂状态为 <code>verified</code>，指纹 <code>bbc8e1f2d4fd35e616ee72296ab36edf5df77e56c49f0e3208a52f163d88a22c</code>。流程编号 <code>f_925be47c-0c6</code>。六项追问均通过真实会话卡片完成。首次自动批准后，测试员核对发现落盘验收清单为空，随后切换为「每步确认」并退回需求阶段。修正后人工签收 S1（<code>gate_485c2b86</code>），落盘验收项为 <code>AC-1</code>，方法为 <code>manual</code>。S2 实际写入 <code>result.txt</code>，独立回读首行 <code>flowgate-e2e-ok</code>，并签收开发门禁（<code>gate_71939779</code>）。 S3 首次交件因读取记录缺失退回，换用批量读取后人工签收（<code>gate_9e789a42</code>）。</div>
 <div class="callout"><b>修正输入后完整结项</b> 首次 S4 因验收标准不完整停在人工门禁。保留账本后在同一隔离流程回到 S1，补全触发条件和预期结果，再依次人工批准 S1（<code>gate_1ef4be7c</code>）、签收 S2（<code>gate_1e5ed669</code>）、通过 S3（<code>gate_b5bca9a5</code>）和结束 S4（<code>gate_16423526</code>）。实机状态 <code>finished:true</code>，测试要点 2 项通过，验收标准 1 项通过，账本理由为「当前代码版本的执行证据已核验」。结项证据回读为 <code>status: ok</code>、<code>verified: true</code>，SHA-256 为 <code>b03bd46b18932dee7e1906a89863057382bf7aecb9c73ca1f1af36bcb45955c7</code>。</div>
@@ -141,7 +141,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#FG-05">FG-05 点「不补」之后缺口还在</a></td><td>用户已经表态不要这条命令，批准却仍被同一条缺口拒绝。</td></tr>
 <tr><td>P1</td><td><a href="#FG-06">FG-06 缺口提示给了走不通的出路</a></td><td>照提示去收回命令，被告知范围还没冻结，无从下手。</td></tr>
 <tr><td>P2</td><td><a href="#FG-07">FG-07 验证步骤提到脚本被当成要改脚本</a></td><td>只是用脚本核对结果，却被判成要改一个范围外的文件。</td></tr>
-</tbody></table></div><p>先修交件校验、评审读取登记和问答卡残留，再处理暂停状态、窄屏门禁入口、暂停布局和测试阶段快捷栏。补录闭环的四条（FG-04 至 FG-07）与 FG-02 同批处理：它们都在同一条「命令被拒 → 补录 → 批准」的路径上。在一次真实桌面回归中共验暂停、恢复、待确认、阻塞和历史查看。</p>
+</tbody></table></div><p>按 0.3.73 代码核对，FG-02、FG-04 至 FG-07 已修复，待桌面复测。FG-02 的新读取规则适用于新版规则下创建的流程。FG-01 部分修复，FG-03 和 UI-01 至 UI-04 待施工。</p>
 <div class="toolbar" id="work-tools" hidden>
   <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="11" value="0"></progress><span id="progress-text" role="status"></span></div>
   <div class="filters">
@@ -151,17 +151,18 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
     <button id="clear-filters" type="button">清除筛选</button>
   </div>
   <p id="visible-text" role="status"></p>
-  <p id="storage-note">勾选由本浏览器保存。两项均勾选时，工单显示已验收。</p>
+  <p id="storage-note">首次打开按工单记录显示进度，已有的浏览器勾选会保留。施工和实机复测均完成时显示已验收。</p>
 </div>
 <p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
 <p id="copy-status" class="feedback" role="status"></p>
-<article class="card" id="FG-01">
-<div class="ch"><span class="rid">FG-01</span><h3 class="rt" tabindex="-1">交件字段填错后，验收和测试数据被静默降级</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 1、2、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01">复制问题描述</button></div></div>
+<article class="card" id="FG-01" data-partial-fix>
+<div class="ch"><span class="rid">FG-01</span><h3 class="rt" tabindex="-1">交件字段填错后，验收和测试数据被静默降级</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>部分修复</span><span class="tag">判据 1、2、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 独立桌面 0.3.71 的会话完成六项 S1 追问。一次交件因决策清单格式被退回。重交把验收标准放到交件参数顶层，工具继续执行，自动门禁推进到 S2，回执显示冻结范围内共有 0 条验收标准。</p><p class="pm"><b>产品</b> 用户已经给了验收要求。交件时填错位置，系统却放行了，开发开始时验收清单成了空白。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 交件实现只从 <code>scope.acceptance_criteria</code> 读取条目。模型提交了允许进入执行处理的对象，顶层同名字段未进入校验。后续体检没有识别这次输入的层级错位，自动批准回执也没有阻止推进。S4 另一次交件将测试点的 <code>result</code> 写成 <code>status</code>。虽然工具声明要求 <code>result</code>，报告仍被接收，两个测试点均显示未覆盖。随后以正确的测试点字段重交，两点通过。宿主账本仍将 AC-1 记为未覆盖，因为第二次 S1 人工签收时，验收条目的 <code>when</code> 和 <code>then</code> 已为空，账本显示「验收标准缺少触发条件或预期结果」。报告已绑定当前内容快照。</p><p class="pm"><b>产品</b> 测试报告也收下了填错的字段。用户看到「没测」，却看不出报告格式有误。</p><p class="pm"><b>产品</b> 第二次需求审批虽然有验收项，却没有写清什么时候检查、看到什么算通过。这个缺口直到测试阶段才暴露，导致已经开发和评审的任务回头补需求。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 在交件入口校验验收标准的字段路径。遇到顶层同名字段或上下两处都声明时，返回可修复诊断，说明正确路径与保留原条目的方式。为 S4 测试点加入同源字段校验，分别提示格式错误和验证证据不足。审批体检应区分字段缺失、显式空清单、条目缺少触发条件或预期结果，以及完整清单，并明确哪些场景允许零条验收。手动与自动审批应消费同一份校验结果，用户确认时可看见实际清单。</p><p class="pm"><b>产品</b> 填错位置时请 Agent 把原来的要求放对。哪些任务可以没有验收项，由产品规则明确约定。审批前能看到最终生效的验收内容。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 分别测试顶层误传、双处声明、正确嵌套、缺字段和显式空清单。错误输入应给出具体字段路径并停留在 S1。正确输入应保留条目 ID，并在冻结范围和 S4 账本中一致显示。S1 分别省略 when、then，核对两种门禁模式都明确显示缺项。S4 回归误用 status、合法 result 和显式 uncovered 三种情况。错误字段应得到具体诊断，显式未覆盖仍应照实入账。用真实桌面分别回归人工和自动模式。</p><p class="pm"><b>产品</b> 放错位置时页面能说清楚怎么改。改对后，开发开始前看到的验收项，最终交付时还能一条条对上。</p></dd>
+<dt>进度核对</dt><dd><p>0.3.72 已拦截未说明理由的空验收清单。测试结果的计划内编号互换时，能按唯一匹配的要点文字归位。</p><p>仍待核验或补齐的场景包括验收字段误传到顶层或两处重复声明，条目缺触发条件或预期结果，自带 HTML 时显示实际验收清单，以及测试点误用 <code>status</code> 的诊断。桌面复测待执行。</p></dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L2927">交件读取范围内的验收条目 · lib/index.js:2927</a></li><li><a href="../lib/acceptance.js#L550">统一验收体检 · lib/acceptance.js:550</a></li><li><a href="../lib/acceptance.js#L1156">验收条目完整性 · lib/acceptance.js:1156</a></li><li><a href="../lib/index.js#L3866">S4 测试点字段 · lib/index.js:3866</a></li></ul></div>
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-01">手动复制问题描述</label><textarea id="tpl-FG-01" readonly>在 DeepSeek Harness 桌面端，用户回答完需求问题后，由会话里的 AI 提交需求说明，流程工作台负责检查并决定能否开始开发。实测时，AI 把验收要求填错了位置，工作台仍自动进入开发，验收清单变成了空白。后来补了一条，但没写清什么时候检查、看到什么算通过，直到测试阶段才被发现，流程只好退回去补需求。希望无论由用户手动确认，还是由工作台自动确认，都能在开始开发前指出验收要求哪里填错、缺了什么，让 AI 保留原内容、改好再交。用户确认前应能看到最终生效的清单，测试时也能逐条对上。如果任务允许没有验收项，页面应明确说明。测试阶段还有一个类似问题：AI 提交报告时，把两项测试结果填错了位置，工作台却把两项都显示为「未覆盖」。希望工作台指出报告哪里填错了，确实没测到的项目才显示「未覆盖」。</textarea></div></article>
@@ -175,14 +176,15 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-02-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-02-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-02">手动复制问题描述</label><textarea id="tpl-FG-02" readonly>在 DeepSeek Harness 桌面端的评审阶段，会话里的 AI 用单文件读取工具打开了 result.txt，并读到了内容。AI 提交没有发现问题的评审报告后，流程工作台却说这个必读文件没读过，把报告退了回来。AI 换成批量读取工具读同一个文件，再交相同的报告，工作台就放行了。希望只要 AI 在本轮通过受支持的入口读到了要求检查的内容，工作台就认这次读取。打不开、只看了文件属性、没读够要求的内容、读错工作区，或者使用上一轮的读取记录时，工作台仍应指出具体缺了什么。</textarea></div></article>
 <article class="card" id="FG-03">
-<div class="ch"><span class="rid">FG-03</span><h3 class="rt" tabindex="-1">追问超时后在原生问答里答完，旧卡片仍显示待答</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><button class="copybtn" hidden type="button" data-src="tpl-FG-03">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-03</span><h3 class="rt" tabindex="-1">追问超时后在原生问答里答完，旧卡片仍显示待答</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-FG-03">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p>用户在 DeepSeek Harness 桌面端的需求分析阶段遇到一次问答超时。超时后，流程工作台的追问卡留在输入框上方。等了一会儿，会话里的 AI 又调起了 DSH 原生问答。用户继续通过原生问答作答，答完后，截图里的工作台卡片仍显示待答。</p><p>依据为用户的实际操作顺序和截图。本次核对了对应代码，桌面复测待执行。</p></dd>
 <dt>解析</dt><dd><p>工作台的追问超时后会保留原题。会话发起另一张原生问答卡时，会保留已有的工作台卡。原生答案保存后，收卡逻辑只处理原生问答的卡片，旧的工作台卡仍处于待答状态。</p></dd>
 <dt>施工方向</dt><dd><p>让工作台能认出哪次原生提问接续了超时前的旧题。同一道题的原生答案保存成功后，同步收起旧卡。如果 AI 问了另一个问题，原来的待答题应继续显示。</p></dd>
+<dt>进度核对</dt><dd><p>0.3.73 之后已实现：原生提问时按「同阶段同轮 + 题面一致」判断是否接续超时旧卡，答案保存成功后一并收起旧卡并记成已回答；问另一题、报错、未提交都保留旧卡。</p><p>回归用例 14 项通过，静态检查通过。桌面复测待执行。</p></dd>
 <dt>验收</dt><dd><p>在桌面端让一张工作台追问卡超时，再让 AI 通过 DSH 原生问答继续问同一道题。提交有效答案后，工作台应收起旧卡，流程应能继续，刷新页面后旧卡也不应再出现。再用另一道题、未提交答案和保存失败分别验证，原题应继续显示待答。</p></dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L2494">工作台追问超时处理</a></li><li><a href="../lib/guard.js#L847">原生提问保留已有工作台卡</a></li><li><a href="../lib/guard.js#L876">原生答案保存与收卡</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-03-check">实机复测完成，已记录证据</label></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-03-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-03-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-03">手动复制问题描述</label><textarea id="tpl-FG-03" readonly>我在 DeepSeek Harness 桌面端的需求分析阶段遇到一次问答超时，流程工作台的追问卡一直留在输入框上方。等了一会儿，会话里的 AI 又弹出了 DSH 原生问答，我就继续在那里回答。答完后，输入框上方原来的工作台卡片还显示待答，看起来像要我再答一次。希望同一道题的原生答案保存后，工作台就收起旧卡，刷新后也不会再出现。如果 AI 问的是另一道题，或者这次没提交成功，旧题应继续显示，方便我回来回答。</textarea></div></article>
 <article class="card" id="UI-01">
 <div class="ch"><span class="rid">UI-01</span><h3 class="rt" tabindex="-1">窄屏的待决策提示缺少直达门禁的入口</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 3、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-01">复制问题描述</button></div></div>
@@ -288,8 +290,12 @@ function refresh() {
   let visible = 0;
   for (const card of cards) {
     const [fixed, verified] = card.checks.map(input => input.checked);
-    const state = fixed && verified ? 'done' : fixed || verified ? 'partial' : 'open';
-    const label = state === 'done' ? '已验收' : fixed ? '待复测' : verified ? '已记录复测 · 待确认施工' : '待施工';
+    const partialFix = card.element.hasAttribute('data-partial-fix');
+    const state = fixed && verified ? 'done' : fixed || verified || partialFix ? 'partial' : 'open';
+    const label = state === 'done' ? '已验收'
+      : fixed ? '已修复 · 待复测'
+      : verified ? '已记录复测 · 待确认施工'
+      : partialFix ? '部分修复' : '待施工';
     card.status.textContent = label;
     card.status.classList.toggle('done', state === 'done');
     card.element.hidden = (priority.value !== 'all' && priority.value !== card.priority)
@@ -315,7 +321,10 @@ function clearFilters() {
 
 for (const { element, checks } of cards) {
   for (const input of checks) {
-    try { input.checked = localStorage.getItem(storedKey(input)) === '1'; }
+    try {
+      const saved = localStorage.getItem(storedKey(input));
+      if (saved === '0' || saved === '1') input.checked = saved === '1';
+    }
     catch { storageUnavailable(); }
     input.addEventListener('change', () => {
       try { localStorage.setItem(storedKey(input), input.checked ? '1' : '0'); }

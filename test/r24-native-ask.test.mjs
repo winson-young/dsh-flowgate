@@ -187,4 +187,71 @@ test('流程结束后不再投影', async t => {
   assert.equal(flow.grill.pending, null)
 })
 
-console.log('全部通过：8 项')
+// ---------------------------------------------------------------------------
+// 超时之后换入口重问：原生答案保存成功才算接续，旧卡随之收起。
+// ---------------------------------------------------------------------------
+
+/** 超时留下的工作台卡片：题还挂着，Agent 那边的等待早就返回了。 */
+function timeoutCard(flow, over = {}) {
+  return {
+    id: 'q_timeout', stage: flow.stage, round: 1, question: '用哪种方案？', context: '',
+    options: [{ label: 'A', tradeoff: '省事' }, { label: 'B', tradeoff: '灵活' }],
+    multiSelect: false, allowCustom: true, at: new Date().toISOString(), ...over,
+  }
+}
+
+test('超时旧卡遇到原生同题提问：先记下接续，答案回来才收起', async t => {
+  const { flow, pre, result, events } = await fixture(t)
+  flow.grill.pending = timeoutCard(flow)
+  const exec = nativeAsk('q20')
+  await pre(exec)
+  assert.equal(flow.grill.pending.id, 'q_timeout', '答案还没回来，旧卡不能先收')
+  assert.equal(flow.grill.pending.resumedByNative, 'q20', '要记下这次原生提问接续的是哪张卡')
+  assert.equal(events('grill.asked').at(-1).detail.resumes, 'q_timeout')
+  result(exec, { isError: false, value: { answers: [{ id: 'q20', selected: ['A（推荐）'], custom: '' }] } })
+  assert.equal(flow.grill.pending, null, '答案保存成功后旧卡要收起')
+  const resolved = flow.grill.answered.find((entry) => entry.questionId === 'q_timeout')
+  assert.ok(resolved, '旧卡那道题也要记成已回答：' + JSON.stringify(flow.grill.answered))
+  assert.equal(resolved.resolvedBy, 'q20')
+  assert.deepEqual(resolved.selected, ['A'])
+  assert.equal(flow.grill.answered.filter((entry) => entry.questionId === 'q20').length, 1, '原生答案只记一条')
+})
+
+test('原生问的是另一道题：不建立接续，旧卡继续挂着', async t => {
+  const { flow, pre } = await fixture(t)
+  flow.grill.pending = timeoutCard(flow)
+  await pre(nativeAsk('q21', { question: '另一个问题？' }))
+  assert.equal(flow.grill.pending.id, 'q_timeout', '换了题目，旧卡必须留着')
+  assert.equal(flow.grill.pending.resumedByNative, undefined)
+})
+
+test('题面只是措辞不同：不算同一道题，旧卡不接续', async t => {
+  const { flow, pre } = await fixture(t)
+  flow.grill.pending = timeoutCard(flow)
+  await pre(nativeAsk('q22', { question: '用哪种方案呢？' }))
+  assert.equal(flow.grill.pending.id, 'q_timeout')
+  assert.equal(flow.grill.pending.resumedByNative, undefined)
+})
+
+test('原生问答报错：接续不成立，旧卡继续待答', async t => {
+  const { flow, pre, result } = await fixture(t)
+  flow.grill.pending = timeoutCard(flow)
+  const exec = nativeAsk('q23')
+  await pre(exec)
+  result(exec, { isError: true })
+  assert.equal(flow.grill.pending.id, 'q_timeout', '没答成，旧卡要留着让用户回来答')
+})
+
+test('旧卡已被工作台答过：原生答案回来只记自己那条，不重复', async t => {
+  const { flow, pre, result, action } = await fixture(t)
+  flow.grill.pending = timeoutCard(flow)
+  await action('answer', { questionId: 'q_timeout', selected: ['A'], customText: '' })
+  assert.equal(flow.grill.pending, null)
+  const exec = nativeAsk('q24')
+  await pre(exec)
+  result(exec, { isError: false, value: { answers: [{ id: 'q24', selected: ['B'], custom: '' }] } })
+  assert.equal(flow.grill.pending, null)
+  assert.equal(flow.grill.answered.filter((entry) => entry.questionId === 'q_timeout').length, 1, '旧题只记一次')
+})
+
+console.log('全部通过：13 项')
