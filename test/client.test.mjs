@@ -1381,6 +1381,47 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
 }
 
+// 清单写宽了：没人依赖的那条命令可以就地收回，不用退回 S1 重批。
+{
+  state.posted = []
+  state.view = baseView('S1', {
+    brief: '收回没人依赖的命令授权',
+    waiting: true,
+    waitingKind: 'doc',
+    doc: {
+      html: '<html><body>对齐确认</body></html>',
+      restatement: '清单里有一条命令没人依赖',
+      pendingScope: {
+        features: [{ id: 'F-1', what: '写宽的命令授权能单独收回', done_when: '清单只剩被验收标准引用的那一条', acs: ['AC-1'] }],
+        files_expected_to_change: ['src/trim.js'],
+        commands: ['npm run trim', 'npm run spare'],
+        acceptance_criteria: [{
+          id: 'AC-1', when: '跑收回用例', then: '清单只剩被引用的那一条',
+          verification: { method: 'unit', procedure: '跑 npm run trim 核对清单', commands: ['npm run trim'], files: ['src/trim.js'] },
+        }],
+      },
+      recommendedPreset: 'fast',
+      reason: '一个验收标准',
+      at: '2026-12-08T09:20:00Z',
+      pending: true,
+    },
+  })
+  const renderer = await render(FlowDetail, {})
+  await click(buttonByText(renderer.toJSON(), '技术细节'))
+  const tree = renderer.toJSON()
+  const owners = findTags(tree, 'div').find((node) => node.props?.['aria-label'] === '命令的归属')
+  assert.ok(owners, '技术细节里应列出每条命令的归属')
+  // 被验收标准引用的命令没有收回入口：删了它 S4 就没有实测输出可归档。
+  assert.match(flat(owners), /npm run trim」 · AC-1/)
+  assert.ok(flat(owners).includes('npm run spare」 · 没有验收标准认领'))
+  const trims = buttons(owners).filter((node) => flat(node).includes('去掉这条命令的授权'))
+  assert.equal(trims.length, 1, '只有没人认领的那条命令给出收回入口')
+  await click(trims[0])
+  const last = state.posted.at(-1)
+  assert.equal(last.action, 'trim-scope-command')
+  assert.deepEqual(last.payload.commands, ['npm run spare'])
+}
+
 // 提交对齐确认的那次工具调用可能被中断：文档还在就必须还能确认。
 {
   state.posted = []

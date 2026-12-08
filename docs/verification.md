@@ -8,6 +8,34 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 没人依赖的命令可以就地收回（2026-12-08）
+
+### 要证的问题
+
+命令清单此前只增不减：`flowgate_commands` 只有 `supplement` / `decline`，`appendScopeEntries` 明写「禁止删除或替换已冻结条款」。S2 才发现某条命令用不上时，Agent 只剩一条路——退回 S1 把整份需求文档重写一遍换一份更窄的清单，S2/S3/S4 已有产物一起作废。命令数还有硬天花板 `over-broad-command`（`Math.max(8, 可执行验收标准数 × 2)`），只加不减的清单迟早顶到它。
+
+要证的是：收回一条没人依赖的命令，能不能不走需求分析那一趟，同时不削弱「授权只能由用户给」这条底线。
+
+### 怎么证
+
+- 判据由系统算：`trimScopeCommands`（[lib/decisions.js](../lib/decisions.js)）只接受落在 `scopeOwnership` 的 `idleCommands` 里的命令，也就是「没有任何验收标准的 `verification.commands` 引用它」。申请方自报的一律不采信，与 `fileAttestationOf` 同一条规矩。
+- 被引用的命令删不掉：逐条 `commandOwnersOf(criteria, command)` 找出谁在引用它，有就整批拒绝，报「AC-1 靠它产出证据」。要收回得先改那条验收标准的 `verification.commands`——那是需求变更，本来就该回 S1。
+- 不退回、不作废产物：走 `commitFrozenScope` 重写 scope.json、归档上一版凭据、`frozenAt` 用 `Math.max(Date.now(), previousAt + 1)` 保持单调递增，流程停在原阶段。
+- 被收回的命令同步从 `scopeCycle.requests` 与 `pendingCommands` 里清掉，否则 `supplemented-command-dropped` 会误报「补进来的命令不见了」。
+- 事件分两条：`scope.command_trimmed`（detail 带 `commands` / `by` / `remaining`）与 `scope.command_assigned`。合成一条，事后就看不出这份清单是被收紧过还是被放宽过。
+
+### 实跑
+
+- `node scripts/node-test.mjs test/integration.test.mjs` → 54 项全通过。新增的用例「收回一条没人依赖的命令授权：就地重新冻结，不退回 S1」走完整链路：批准冻结 → 删被引用的那条被拒且清单不变 → 删没人依赖的那条成功 → 阶段仍 S2、`frozenAt` 递增、事件与盘上 `scope.json` 都跟着变。
+- `node --test test/client.test.mjs` → 195 项全通过。「只有没人认领的那条命令给出收回入口」这条断言界面上确实只有一个按钮，点下去发的是 `trim-scope-command` 且只带那条命令。
+- `npm test` → 58 套全 PASS；`npm run check` → EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / 68 事件）。
+
+### 剩下什么
+
+- 只做命令侧。文件清单没有收回通道：多授权一个文件写不了什么，多授权一条命令能跑任意脚本，两者的风险不对称。
+- 判据是「有没有验收标准引用它」，不是「这条命令还有没有用」。一条被引用的命令即使实际不再需要，也删不掉——要先改那条验收标准。
+- 甲组② 的字段级指纹与单向棘轮仍然不做，理由已写进 [原则表](principles.md)：它的前提（收窄总是安全的）被 S2 自动放行判据证伪了。
+
 ## 清单从验收标准长出来（2026-12-08）
 
 ### 要证的问题

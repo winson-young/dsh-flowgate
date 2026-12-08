@@ -2,6 +2,20 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.70
+
+- 改：**清单写宽了，没人依赖的那条命令可以就地收回，不用退回 S1 重批**（判据 ① 的第四段）。命令清单此前只增不减：`flowgate_commands` 只有 `supplement` / `decline` 两个动作，`appendScopeEntries` 明写「禁止删除或替换已冻结条款」。于是 S2 才发现某条命令用不上时，Agent 只剩一条路——把整份需求文档重写一遍换一份更窄的清单。命令数还有硬天花板（`over-broad-command`：`Math.max(8, 可执行验收标准数 × 2)`），只加不减的清单迟早顶到它，顶到就只能退 S1。
+  - 新增 `trimScopeCommands`（`lib/decisions.js`）：**判据由系统算，不采信申请方自报**——只接受落在 `scopeOwnership` 的 `idleCommands` 里的命令，也就是「没有任何验收标准的 `verification.commands` 引用它」。这与 `fileAttestationOf` 同一条规矩：让被测方给自己判卷，等于没判。
+  - **不退回 S1**：走现成的 `commitFrozenScope` 重写 scope.json、归档上一版凭据、`frozenAt` 用 `Math.max(Date.now(), previousAt + 1)` 保持单调递增。流程停在原阶段，S2/S3/S4 已有产物一件不作废。
+  - 被验收标准引用的命令拒绝收回，报「AC-1 靠它产出证据，删掉它们 S4 就没有实测输出可归档」。要收回得先改那条验收标准的 `verification.commands`——那是需求变更，本来就该回 S1。
+  - 被收回的命令同步从 `scopeCycle.requests` 与 `pendingCommands` 里清掉，否则 `supplemented-command-dropped` 会误报「补进来的命令不见了」。
+  - 新事件 `scope.command_trimmed`（detail 带 `commands` / `by` / `remaining`），与 `scope.command_assigned` 分开记：前者不退回、不作废产物，后者要退 S1 重批。合成一条，事后就看不出这份清单是被收紧过还是被放宽过。
+  - 界面：冻结 scope 卡的技术细节里，「命令的归属」那一行只有「没有验收标准认领」的命令旁边出现「去掉这条命令的授权」。**这不违反 0.3.69 的「不给用户删掉这一项的按钮」**：那条说的是别让用户判「宽了还是窄了」——他判不了；这里判的是「有没有验收标准依赖它」，系统按冻结 scope 算出来的可测量事实，用户只是确认，不是判断。
+  - `lib/routes.js` 新增 `trim-scope-command` 路由，`by` 由会话 header 推（与补录同一口径）；`flowgate_commands` 的 `action` 扩到 `['supplement', 'decline', 'trim']`。
+- 测试：`test/integration.test.mjs` 新增一条端到端用例（删被引用的那条被拒且清单不变 → 删没人依赖的那条成功 → 流程停在 S2、`frozenAt` 递增、事件与盘上 scope.json 都跟着变）；`test/client.test.mjs` 补界面断言（只有没人认领的那条命令给出收回入口，点下去发的是 `trim-scope-command`）。
+- 验证：`node scripts/node-test.mjs test/integration.test.mjs` → 54 项全通过；`node --test test/client.test.mjs` → 195 项全通过；`npm test` 58 套全 PASS；`npm run check` EXIT=0（40 模块 / 182 条本地依赖 / 18 tools 10 routes / 68 事件）。
+- 设计上不做：不引入字段级指纹与单向棘轮（甲组② 的原方案）——它的前提是「收窄总是安全的、可以自动生效」，而 S2 自动放行判据是 `reconcile.unlisted.length === reconcile.changed`：清单批得越宽 `unlisted` 越少、判据越松，让 Agent 自己收窄等于让它调低自己的门槛。收回这件事必须由用户点，而且只点系统算得出「没人依赖」的那些；不碰文件清单（多授权一个文件写不了什么，多授权一条命令能跑任意脚本）。
+
 ## 0.3.69
 
 - 改：**文件清单与命令清单改由验收标准推导，不再让用户逐条审**（判据 ① 的第三段）。0.3.58 把用户要核的那一屏换成了功能清单，但「改哪些文件、跑哪些命令」仍是两份平铺清单：用户既看不出某一项为哪条验收标准服务，也判不了它宽了还是窄了——他自己上一轮就说过「谁会管文件改多少、命令用多少」。而系统本来就会按验收标准反查这两份清单（`fileAttestationOf` 从 procedure 里抽路径、`ac-command-not-authorized` 拦清单外的命令），只是从来没用它**生成**清单，只用来事后审 Agent。

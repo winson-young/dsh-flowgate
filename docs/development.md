@@ -491,6 +491,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
 | `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto`、`by` |
 | `scope.command_assigned` | active | 补录命令被挂到验收标准上，S4 才有证据可产出 | `commands`、`acs`、`remaining` |
+| `scope.command_trimmed` | active | 用户收回了一条没人依赖的命令授权，scope 就地重新冻结 | `commands`、`by`、`remaining` |
 | `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
 | `scope.file_gap_decided` | active | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
 | `flow.tool_denied` | active | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
@@ -652,6 +653,16 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 现在验收标准有 `verification.files`（与 `verification.commands` 对称）：这条标准要改哪些文件，由它自己声明。[lib/acceptance.js](../lib/acceptance.js) 的 `fileAttestationOf` 先看声明，再回落到 procedure 的自然语言匹配——`procedureOutsideScope` 只认含变更动词的分句，漏抽是常态，所以声明是主路，反推只当线索。`scopeOwnership(criteria, files, commands)` 列出答不上「为哪条验收标准服务」的文件与命令（测试文件豁免：它是验收标准的执行载体，已经出现在 `verification.commands` 里）。
 
 **这套结论刻意不进 risks。** S1 的 risks 是「接受缺口，还是退回去改」的二选一清单，而「这条文件/命令没人认领」不需要用户拍板——它该由 Agent 自己改。第一版做成 risks，15 套测试当场打红：每一份老夹具都多出一条缺口，交件被退回。结论改由 `ownershipLines` 走 `flowgate_status` 与交件回执交回 Agent，与 0.3.65 的来源核验同构；界面上只做归属陈列——功能卡说「这条要用到 N 个文件、M 条命令」，文件树每行末尾标 `· AC-1` 或「· 没有验收标准认领」，命令代码块下方逐条列归属（代码块本身保持纯净可复制）。
+
+**收回授权与扩大授权的代价不同，所以是两条路。**
+
+命令清单此前只增不减：`flowgate_commands` 只有补录与拒绝，`appendScopeEntries` 明写「禁止删除或替换已冻结条款」。清单写宽了（S2 才发现某条命令用不上）只能退回 S1 重写整份需求文档，而命令数还有硬天花板 `Math.max(8, 可执行验收标准数 × 2)`，只加不减迟早顶到。
+
+补上的是 `trimScopeCommands`，它只做一件窄事：收回「没有任何验收标准的 `verification.commands` 引用它」的命令。判据由系统按冻结 scope 自己算（与 `fileAttestationOf` 同一条规矩：不采信申请方自报），走 `commitFrozenScope` 就地重写条款、归档上一版凭据，**不退回、不作废任何产物**。被引用的命令删不掉——删了那条验收标准就没有实测输出可归档，要删得先改验收标准，那是需求变更，本来就该回 S1。
+
+这与 0.3.69 的「不给用户删掉这一项的按钮」不矛盾。那条说的是别让用户判「清单宽了还是窄了」——他判不了，也不该判；这里判的是「有没有验收标准依赖它」，系统算出来的可测量事实，用户只是确认。
+
+事件分两条记（`scope.command_trimmed` 与 `scope.command_assigned`）：合成一条，事后就看不出这份清单是被收紧过还是被放宽过。
 
 **自动通过是在替用户认下一个范围，认之前先确认系统真的看过。** `judgmentGaps(flow, stage)`（[lib/flow.js](../lib/flow.js#L1213)）只问一件事：这一关该看的，系统看到了没有。四种「检查员没到岗」的情况一律挡住自动通过，由 `stageGateBlockers` 加在所有阻塞项之前——S1 命令清单有内容，但仓库里既没有 `package.json` 也没有系统认得的工程配置（那一层整个没判）；S2 变更采集没跑完（`devChanges.error`）；S3 评审读取痕迹标了 `partial`；S4 通过项是 unit / integration，却只有报告里自报的退出码、没有实测输出。**只在自动模式下生效**：手动模式下用户自己就是那个看的人，再拦一次等于替他做决定。
 
