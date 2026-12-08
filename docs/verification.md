@@ -8,6 +8,27 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 界面断言一键可跑，历史详情行的键盘入口修正（2026-12-08）
+
+对应修复提交 `151cea3`（0.3.71）。
+
+### 要证的问题
+
+[截图脚本](capture-ui.mjs) 需要能新建标签页的 CDP 浏览器，DSH 桌面端（Electron）的 `PUT /json/new` 返回 HTTP 500，于是「跑一次界面断言」长期要靠人手起浏览器。同时脚本里 `openAndInspectDetail` 仍把焦点打到 `.fg-flow-row`，而该节点早已改成容器（`lib/client.js` 的注释写明「整行不再是按钮」），可聚焦的是里面的 `.fg-flow-row-main`。
+
+### 结果
+
+| 项 | 结论 | 证据 |
+| :--- | :--- | :--- |
+| 一键运行脚本 | 已落地 | 新增 [run-ui.mjs](../scripts/run-ui.mjs)：探测 9229，空闲则拉起 headless Chrome/Edge，跑完关掉本次实例；复用他人实例时只读不关。默认依次找 Chrome、Edge，可用 `--browser` / `FLOWGATE_BROWSER` 指定，`--cdp` 直接复用已有端点，`--clean` 跑完删用户数据目录 |
+| 旧断言修正 | 已修正 | `docs/capture-ui.mjs` 的 `openAndInspectDetail` 由 `.fg-flow-row` 改为 `.fg-flow-row-main`；修正前 30 个 workspace 场景全部抛 `Error: Focus failed` |
+| 全量断言 | 通过 | `node scripts/run-ui.mjs --verify-only`：180 个场景、310 次布局快照、824 项检查，`failedChecks` / `errors` / `overflows` / `layoutIssues` 全为空，`originalTabsPreserved: true`，退出码 0。环境 Node v24.22.3、Chrome 158.0.8127.108 |
+| 原有检查 | 通过 | `node scripts/check-syntax.mjs`（117 个文件）、`node docs/verify-layout.mjs --self-test`（25 项）、`node scripts/stamp-revisions.mjs --check`（40 个模块）均退出 0 |
+
+### 限制
+
+以上仍是 `file:` 预览加载源码组件与模拟接口，不证明真实 DSH 已加载改动；本轮的自动化也不覆盖「在真实门禁上点按钮走完四阶段」。市面上面向 dsh 的测试插件（如 DSH-Test-Plugin、dsh-plugin-browser）测的是 `dsh web` 页面，对桌面端 `dsh-app://app/` 窗口不适用。
+
 ## 没人依赖的命令可以就地收回（2026-12-08）
 
 ### 要证的问题
