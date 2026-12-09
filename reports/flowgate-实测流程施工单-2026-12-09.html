@@ -3,28 +3,35 @@
 <style>
 :root {
   color-scheme: light dark;
-  --bg: #edf2f7; --card: #fff; --ink: #182436; --muted: #4d5e73;
-  --line: #cfdae7; --accent: #1454a3; --accent-soft: #e9f2ff;
-  --warn: #8b3f0c; --ok: #186444; --soft: #f4f7fb; --code: #edf2f7;
+  --bg: #eef2f7; --card: #ffffff; --ink: #172233; --muted: #4b5d73;
+  --line: #d3dde9; --line-strong: #b8c7d8; --accent: #1454a3; --accent-soft: #e8f1fd;
+  --warn: #8b3f0c; --warn-soft: #fff3e8; --ok: #146347; --ok-soft: #e9f7f0;
+  --soft: #f5f8fc; --code: #eef3f9;
+  --shadow: 0 1px 2px rgba(20, 38, 60, .05), 0 14px 34px -22px rgba(20, 38, 60, .32);
+  --font-sans: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+  --font-display: "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101722; --card: #182232; --ink: #edf3fa; --muted: #b6c3d4;
-    --line: #3a4b60; --accent: #a1caff; --accent-soft: #223955;
-    --warn: #ffbb81; --ok: #8cdeb2; --soft: #1e2c3e; --code: #26364a;
+    --bg: #0f1620; --card: #172231; --ink: #edf3fa; --muted: #b6c3d4;
+    --line: #35465b; --line-strong: #4b5e75; --accent: #a1caff; --accent-soft: #213751;
+    --warn: #ffbb81; --warn-soft: #3a2a1c; --ok: #8cdeb2; --ok-soft: #17362b;
+    --soft: #1d2b3d; --code: #26364a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 16px 38px -22px rgba(0, 0, 0, .7);
   }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15.5px/1.75 var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-synthesis: none; }
 .wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
 a { color: var(--accent); text-underline-offset: .2em; }
 :where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
 p { margin: 0 0 12px; }
-h1, h2, h3 { line-height: 1.3; }
-h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
-h2 { margin: 0 0 14px; font-size: 1.24rem; }
+h1, h2, h3 { line-height: 1.3; font-family: var(--font-display); letter-spacing: -.015em; }
+h1 { margin: 0 0 8px; font-size: clamp(1.8rem, 4.2vw, 2.75rem); font-weight: 700; }
+h2 { margin: 0 0 14px; font-size: 1.3rem; font-weight: 680; }
 .hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 .hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
 .hero p, .lead, .meta, .foot { color: var(--muted); }
@@ -73,6 +80,117 @@ progress { width: 12rem; }
 .feedback { color: var(--ok); font-size: .85rem; min-height: 1.2em; }
 .foot { margin-top: 28px; font-size: .84rem; text-align: center; }
 #work-empty { padding: 18px; text-align: center; color: var(--muted); }
+
+/* ---- 2026-12-09 文档改版：字体、层级与阅读工具 ---- */
+body {
+  background:
+    radial-gradient(70rem 32rem at 8% -12%, var(--accent-soft), transparent 62%),
+    radial-gradient(55rem 28rem at 100% 0%, var(--soft), transparent 55%),
+    var(--bg);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+.wrap { width: 100%; max-width: 78rem; padding-bottom: 64px; }
+.hero { box-shadow: var(--shadow); }
+.hero h1 { max-width: 30ch; }
+.lead { max-width: 68ch; font-size: 1.02rem; }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 10px 24px; min-width: 0; }
+.meta span { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.meta b { margin-bottom: 2px; font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+.evidence, .toolbar, .tablewrap, .card { box-shadow: var(--shadow); }
+.toolbar {
+  position: sticky; top: 10px; z-index: 30; display: block; min-width: 0; padding: 12px 14px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .toolbar { background: var(--card); } }
+.toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; min-width: 0; }
+.toolbar-row > * { min-width: 0; }
+.toolbar-row + .toolbar-row { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.toolbar label { font-size: .84rem; }
+.toolbar input[type="search"], .toolbar select { min-height: 2rem; }
+.toolbar button, .copybtn, .collapsebtn {
+  font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); color: var(--ink); cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.toolbar button:hover, .copybtn:hover, .collapsebtn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.toolbar button:active, .copybtn:active, .collapsebtn:active { transform: translateY(1px); }
+.toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; font-size: .86rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+#progress-text { min-width: 0; overflow-wrap: anywhere; }
+progress { width: 11rem; height: .55rem; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); border-radius: 999px; }
+progress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--ok)); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+#visible-text { margin: 0; font-size: .84rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin-left: auto; }
+#storage-note { margin: 0; font-size: .8rem; color: var(--muted); }
+kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 .35em; background: var(--soft); color: var(--ink); }
+.jump { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.jump select { max-width: 20rem; }
+.card { transition: box-shadow .18s ease, border-color .18s ease; scroll-margin-top: 7.5rem; }
+.card:hover { box-shadow: 0 2px 4px rgba(20, 38, 60, .06), 0 18px 42px -24px rgba(20, 38, 60, .4); }
+.card[data-priority="P1"] { border-left: 4px solid var(--warn); }
+.card[data-priority="P2"] { border-left: 4px solid var(--accent); }
+.card[data-priority="P3"] { border-left: 4px solid var(--line-strong); }
+.card.is-done { border-color: color-mix(in srgb, var(--ok) 38%, var(--line)); }
+.ch { align-items: center; padding: 15px 18px 0; }
+.rid { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.rt { font-size: 1.06rem; font-weight: 680; letter-spacing: -.01em; cursor: pointer; }
+.rt:hover { color: var(--accent); }
+.rtags { align-items: center; }
+.tag { font-size: .74rem; font-weight: 600; letter-spacing: .01em; }
+.tag.done { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: var(--ok-soft); color: var(--ok); }
+.tag.status-open { border-color: var(--line); background: var(--soft); }
+.tag.status-partial { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--warn-soft); color: var(--warn); }
+.tag.status-done { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); background: var(--ok-soft); color: var(--ok); }
+.cb { padding: 12px 18px 18px; }
+.card.collapsed .cb, .card.collapsed .copy-area { display: none; }
+.card.collapsed .ch { padding-bottom: 16px; }
+.kv dt { letter-spacing: .02em; }
+.kv code { white-space: break-spaces; }
+.fixlog { margin-top: 6px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ok) 32%, var(--line)); border-radius: 10px; background: var(--ok-soft); }
+.fixlog p:last-child { margin-bottom: 0; }
+.fixlog .fixmeta { margin-top: 10px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--ok) 30%, var(--line)); color: var(--muted); font-size: .8rem; }
+.work-list { max-width: 100%; }
+.work-list tbody tr { transition: background .15s ease; }
+.work-list tbody tr:hover { background: var(--soft); }
+.src ul { display: flex; flex-wrap: wrap; gap: 4px 16px; padding-left: 0; list-style: none; }
+.src li::before { content: "↳ "; color: var(--line-strong); }
+.tracking { gap: 10px 22px; }
+.chk { font-size: .84rem; }
+.chk input { width: 1rem; height: 1rem; }
+.copy-area textarea { font-family: var(--font-mono); line-height: 1.6; }
+.foot { max-width: 60ch; margin-left: auto; margin-right: auto; }
+#backtop { position: fixed; right: 18px; bottom: 18px; z-index: 40; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); font: 600 .82rem var(--font-sans); cursor: pointer; }
+#backtop:hover { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 760px) {
+  .toolbar { position: static; }
+  .wrap { padding: 14px 12px 48px; }
+  .meta { grid-template-columns: 1fr; }
+  .ch { align-items: flex-start; }
+  .rtags { width: 100%; margin-left: 0; }
+  .toolbar label { width: 100%; }
+  .toolbar label input, .toolbar label select { width: 100%; }
+  .filters, .progress { width: 100%; }
+  .legend { margin-left: 0; }
+  .progress progress { flex: 1 1 6rem; width: auto; }
+  #progress-text { flex: 1 1 10rem; }
+}
+@media print {
+  :root { color-scheme: light; --bg: #fff; --card: #fff; --ink: #111; --muted: #444; --line: #bbb; --accent: #0b4a91; --ok: #146347; --accent-soft: #fff; --soft: #fff; --ok-soft: #fff; --warn-soft: #fff; --shadow: none; }
+  body { background: #fff !important; font-size: 10.5pt; line-height: 1.55; }
+  .wrap { max-width: none; padding: 0; }
+  .toolbar, #backtop, .tracking, .copy-area, .copybtn, .collapsebtn { display: none !important; }
+  .hero, .evidence, .tablewrap, .card { box-shadow: none; border: 1px solid #bbb; }
+  .card { break-inside: avoid; page-break-inside: avoid; }
+  .card.collapsed .cb { display: block !important; }
+  details.evidence .evidence-body { display: block !important; }
+  .hero { background: #fff !important; }
+  a { color: #111; text-decoration: none; }
+  a[href^="http"]::after, a[href^="../"]::after { content: " (" attr(href) ")"; font-size: 8pt; color: #555; }
+}
 </style></head>
 <body><div class="wrap">
 <header class="hero">
@@ -80,16 +198,19 @@ progress { width: 12rem; }
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
+    <span><b>修复版本</b>0.3.86 · 提交 8b6a620（FG-E01）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（P1 × 1、P2 × 5、P3 × 1）</span>
+    <span><b>工单数</b>7 条（已修复 1、待施工 6）</span>
+    <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
 <details class="evidence" open><summary>本轮实测经过（点开查看）</summary>
 <div class="evidence-body">
 <p>实测任务：给 <code>lib/text.js</code> 增加 <code>slugify()</code>，在 <code>test/text.test.mjs</code> 增加边界测试，运行 <code>npm run test:text</code>。S1 交件一次通过（autoPassed）；S2 被拦一次（被拒命令未决补录）；S3 两次 needs-revision 后通过；S4 一次通过，流程结项。</p>
 <p>总判断：流程主干通，范围可证（拒绝命令给出补录通道）与证据可核（退回、citation 逐条核对）都在真实交互里生效。问题集中在<strong>状态文案的诚实度</strong>与<strong>退回诊断的定位精度</strong>上。</p>
+<p><strong>截至 0.3.86：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；其余 6 条仍待施工，按下方修复顺序推进即可。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -103,27 +224,51 @@ progress { width: 12rem; }
 </tbody></table></div>
 <p><strong>修复顺序建议</strong>：先做 FG-E01（状态诚实度直接影响用户判断流程是否发生过），再从 FG-E02 → FG-E06 修「诊断信息在传输中被截短」这一类（同源问题：源头有信息、回执没有），最后把 FG-E03、FG-E04、FG-E07 的展示层文案统一成一套判定（stageLabel + 状态行 + rollback 口径）。</p>
 <div class="toolbar" id="work-tools">
-  <div class="progress"><progress id="work-progress" aria-label="已完成施工的工单" max="7" value="0"></progress><span id="progress-text" role="status"></span></div>
-  <div class="filters">
-    <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
-    <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option></select></label>
-    <label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label>
-    <button id="clear-filters" type="button">清除筛选</button>
+  <div class="toolbar-row">
+    <div class="progress"><progress id="work-progress" aria-label="已验收工单" max="7" value="0"></progress><span id="progress-text" role="status"></span></div>
+    <div class="filters">
+      <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词（/）"></label>
+      <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option></select></label>
+      <label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label>
+      <button id="clear-filters" type="button">清除筛选</button>
+    </div>
   </div>
-  <p id="visible-text" role="status"></p>
-  <p id="storage-note">勾选「施工完成」和「实机复测完成」后，该工单显示为已验收；进度保存在本机浏览器。</p>
+  <div class="toolbar-row">
+    <label class="jump">跳转工单<select id="work-jump"><option value="">选择工单…</option></select></label>
+    <div class="toolbar-actions" role="group" aria-label="文档工具">
+      <button id="collapse-all" type="button">全部收起</button>
+      <button id="expand-all" type="button">全部展开</button>
+      <button id="reset-progress" type="button">重置本机进度</button>
+      <button id="print-doc" type="button">打印 / 导出 PDF</button>
+    </div>
+  </div>
+  <div class="toolbar-row">
+    <p id="visible-text" role="status"></p>
+    <div class="legend" aria-label="状态图例">
+      <span class="tag status status-open">待施工</span>
+      <span class="tag status status-partial">部分完成</span>
+      <span class="tag status status-done">已验收</span>
+      <span class="tag done">已修复，待复测</span>
+    </div>
+  </div>
+  <p id="storage-note">勾选「施工完成」和「实机复测完成」后，该工单显示为已验收；进度保存在本机浏览器。快捷键 <kbd>/</kbd> 聚焦搜索，<kbd>Esc</kbd> 清除搜索。</p>
 </div>
 <p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
 <p id="copy-status" class="feedback" role="status"></p>
 <article class="card" id="FG-E01">
-<div class="ch"><span class="rid">FG-E01</span><h3 class="rt" tabindex="-1">S1 未交件流程谎报「对齐确认已提交」</h3><div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 2</span><button class="copybtn" type="button" data-src="tpl-FG-E01">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E01</span><h3 class="rt" tabindex="-1">S1 未交件流程谎报「对齐确认已提交」</h3><div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 2</span><span class="tag done">已修复 0.3.86 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E01">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 启动新流程后不做任何交件，直接 flowgate_status：summary 中出现「本阶段产物：对齐确认已提交（时间未知），scope 未冻结。」；调用 flowgate_cancel 放弃再查，同一句仍在。源码上 <code>stageArtifactLine</code>（lib/decisions.js:264）用 <code>if (!flow.doc) return ''</code> 判断「交了没有」，而 <code>flow.doc</code> 在创建流程时初始化为 <code>{html:null,recommendedPreset:null,reason:null,at:null}</code>（lib/flow.js:311）——永远非 null，于是 S1 的任何时刻都走「已提交」分支，<code>at</code> 为 null 就显示「时间未知」。</p><p class="pm"><b>产品</b> 流程还没交过任何东西，状态栏就说「对齐确认已提交」。用户会以为已经有一份对齐文档，可能直接放弃核对、或者在没交件的情况下去等门禁按钮。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 提交标记与初始占位共用同一个对象，存在性判断把「有字段」当成了「交过件」。真正的提交证据是 <code>doc.at</code>（交件时写入，lib/decisions.js:2148）或 <code>doc.submitted</code> 事件，不在判断式里。受影响的不只是放弃场景——任何 S1 中段查询都会看到这句假话，信息只流向 Agent 与用户两边。</p><p class="pm"><b>产品</b> 系统把「空壳」当成了「实交」：对象存在不等于事情发生过。这条直接影响用户对整个流程的信任——状态栏只要说过一次假话，后面每句话都要重新验证。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> <code>stageArtifactLine</code> 改判提交事实：<code>flow.doc?.at</code> 存在才输出「已提交（时间）」，否则输出「本阶段还没有交对齐确认」。顺手核对同函数的 S2–S4 分支（<code>hasDevSummary</code>、<code>flow.review</code>、<code>flow.test</code>）是否存在同类空壳误判。不升格式版本，旧快照回读兼容。改动在 lib/decisions.js，属共享契约，改后跑 <code>node scripts/stamp-revisions.mjs</code> 与对应套件。</p><p class="pm"><b>产品</b> 状态栏只说实话：没交过就写「还没交」，交了才写「什么时候交的」。用户任何时候看一眼就知道现在走到哪一步。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 新建流程后未交件查询：不出现「已提交」字样；交件后出现且时间与交件时刻一致；放弃或结项后状态行如实反映。补一条单元测试直接调 <code>stageArtifactLine</code> 覆盖三种状态。</p><p class="pm"><b>产品</b> 状态行说「没交」就是真没交，说「交了」就是真交了；用户不需要再猜。</p></dd>
+<dt>修复记录</dt><dd class="fixlog">
+<p><b>技术</b> 已在 0.3.86（提交 <code>8b6a620</code>）修复：<code>stageArtifactLine</code>（lib/decisions.js:264）的 S1 分支改为以 <code>flow.doc?.at</code> 作为提交事实，无 at 时输出「本阶段还没有交对齐确认。」；交件后输出实际交件时间，不再出现「时间未知」。新增 <code>test/status-line.test.mjs</code>，覆盖占位 doc、无 doc、已交件、revise 后 at=null、scope 已冻结、S2–S4 六种状态；<code>node scripts/stamp-revisions.mjs</code> 已重写模块指纹，status-line / stage-actions / runner / checks / references 套件与全量 <code>node scripts/run-tests.mjs</code> 均通过。</p>
+<p class="pm"><b>产品</b> 状态行只认真正的交件时间：没交过就显示「本阶段还没有交对齐确认」，交过才显示提交时刻。空壳 doc 不再冒充「已提交」，用户不会在没核对的情况下误以为对齐已完成。</p>
+<p class="fixmeta">修复版本 0.3.86 · 提交 <code>8b6a620</code> · 回归测试 6 例 · 待实机复测后勾选「实机复测完成」。</p>
+</dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L264">本阶段产物判断 · lib/decisions.js:264</a></li><li><a href="../lib/flow.js#L311">doc 初始化 · lib/flow.js:311</a></li><li><a href="../lib/decisions.js#L2148">交件写入 doc.at · lib/decisions.js:2148</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E01-check">实机复测完成</label></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E01-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E01-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E01">手动复制问题描述</label><textarea id="tpl-FG-E01" readonly>S1 未交件流程谎报「对齐确认已提交」
 
 复现
@@ -297,7 +442,8 @@ progress { width: 12rem; }
 技术　needs-revision 次数在状态视图可见，或字段文档与界面文案明确边界。
 产品　结项后能看到「评审被拦 2 次、最终通过」。</textarea></div></article>
 </section>
-<footer class="foot" id="foot">详细说明：每个工单的技术段给出源码锚点，产品段可直接转述给非技术同事。勾选施工与复测完成后进度自动更新，保存在本机浏览器。</footer>
+<footer class="foot" id="foot">详细说明：每个工单的技术段给出源码锚点，产品段可直接转述给非技术同事。勾选施工与复测完成后进度自动更新，保存在本机浏览器；支持一键收起、跳转、重置进度与打印 / 导出 PDF。</footer>
+<button id="backtop" type="button" aria-label="回到页面顶部" hidden>↑ 顶部</button>
 </div>
 <script>
 (function () {
@@ -326,18 +472,28 @@ progress { width: 12rem; }
     return t;
   }
   function syncCard(card) {
-    var id = card.id; var fix = document.getElementById(id + '-fix' ) || null;
     var done = 0, total = 0;
     card.querySelectorAll('.tracking input[type="checkbox"]').forEach(function (b) { total++; if (b.checked) done++; });
+    var state = done === 0 ? 'open' : done === total ? 'done' : 'partial';
+    var labels = { open: '待施工', partial: '部分完成', done: '已验收' };
     var t = tagOf(card);
-    t.textContent = done === 0 ? '待施工' : done === total ? '已验收' : '部分完成';
-    return { done: done, total: total };
+    t.className = 'tag status status-' + state;
+    t.textContent = labels[state];
+    card.setAttribute('data-state', state);
+    card.classList.toggle('is-done', state === 'done');
+    return { done: done, total: total, state: state };
   }
   function syncProgress() {
-    var doneCards = 0;
-    cards.forEach(function (c) { var s = syncCard(c); if (s.done === s.total && s.total > 0) doneCards++; });
-    if (bar) bar.value = doneCards;
-    if (txt) txt.textContent = doneCards + ' / ' + cards.length + ' 工单已验收';
+    var doneCards = 0, partialCards = 0, openCards = 0;
+    cards.forEach(function (c) {
+      var s = syncCard(c);
+      if (s.state === 'done') doneCards++; else if (s.state === 'partial') partialCards++; else openCards++;
+    });
+    if (bar) {
+      bar.max = cards.length; bar.value = doneCards;
+      bar.setAttribute('aria-valuetext', doneCards + ' / ' + cards.length + ' 工单已验收');
+    }
+    if (txt) txt.textContent = doneCards + ' / ' + cards.length + ' 工单已验收' + (partialCards ? ' · ' + partialCards + ' 部分完成' : '') + (openCards ? ' · ' + openCards + ' 待施工' : '');
   }
   function match(card) {
     var q = (search.value || '').trim().toLowerCase();
@@ -364,14 +520,118 @@ progress { width: 12rem; }
   if (pstat) pstat.addEventListener('change', filter);
   var clr = document.getElementById('clear-filters');
   if (clr) clr.addEventListener('click', function () { search.value = ''; prio.value = 'all'; pstat.value = 'all'; filter(); });
+  function flash(message) {
+    if (!status) return;
+    status.textContent = message;
+    if (statusTimer) window.clearTimeout(statusTimer);
+    statusTimer = window.setTimeout(function () { status.textContent = ''; }, 3000);
+  }
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
   document.querySelectorAll('.copybtn').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var area = document.getElementById(btn.getAttribute('data-src'));
-      var text = area ? area.textContent : '';
-      navigator.clipboard && navigator.clipboard.writeText(text).then(function () { (status || {}).textContent = '已复制到剪贴板'; }).catch(function () {});
+      var text = area ? (area.value || area.textContent) : '';
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { flash('已复制到剪贴板'); }).catch(function () {
+          flash(legacyCopy(text) ? '已复制到剪贴板' : '复制失败，请手动选择文本');
+        });
+      } else {
+        flash(legacyCopy(text) ? '已复制到剪贴板' : '复制失败，请手动选择文本');
+      }
     });
   });
-  document.querySelectorAll('article.card .rt').forEach(function (h) { h.addEventListener('click', function () { h.scrollIntoView({ block: 'center' }); }); });
+
+  // —— 文档阅读工具：收起、跳转、重置、打印、快捷键、回到顶部 ——
+  var jump = document.getElementById('work-jump');
+  var back = document.getElementById('backtop');
+  var collapseAll = document.getElementById('collapse-all');
+  var expandAll = document.getElementById('expand-all');
+  var resetBtn = document.getElementById('reset-progress');
+  var printBtn = document.getElementById('print-doc');
+  var initialChecked = boxes.map(function (b) { return b.defaultChecked; });
+  var statusTimer = null;
+
+  function setCollapsed(card, collapsed) {
+    card.classList.toggle('collapsed', collapsed);
+    var btn = card.querySelector('.collapsebtn');
+    if (btn) {
+      btn.textContent = collapsed ? '展开' : '收起';
+      btn.setAttribute('aria-expanded', String(!collapsed));
+    }
+  }
+  function setAllCollapsed(collapsed) { cards.forEach(function (c) { setCollapsed(c, collapsed); }); }
+  function clearFilters() { search.value = ''; prio.value = 'all'; pstat.value = 'all'; filter(); }
+
+  cards.forEach(function (card) {
+    var tags = card.querySelector('.rtags');
+    var copyBtn = tags.querySelector('.copybtn');
+    var collapseBtn = document.createElement('button');
+    collapseBtn.type = 'button'; collapseBtn.className = 'collapsebtn'; collapseBtn.textContent = '收起';
+    collapseBtn.setAttribute('aria-expanded', 'true');
+    collapseBtn.addEventListener('click', function () { setCollapsed(card, !card.classList.contains('collapsed')); });
+    tags.insertBefore(collapseBtn, copyBtn || null);
+
+    var prioTag = card.querySelector('.rtags .tag.p1, .rtags .tag.p2, .rtags .tag.p3');
+    if (prioTag) {
+      var match = prioTag.className.match(/p([123])/);
+      if (match) card.setAttribute('data-priority', 'P' + match[1]);
+    }
+
+    var title = card.querySelector('.rt');
+    if (title) title.addEventListener('click', function () { setCollapsed(card, false); title.scrollIntoView({ block: 'center' }); });
+
+    if (jump) {
+      var option = document.createElement('option');
+      option.value = card.id;
+      option.textContent = card.id + ' · ' + (title ? title.textContent : '');
+      jump.appendChild(option);
+    }
+  });
+
+  if (collapseAll) collapseAll.addEventListener('click', function () { setAllCollapsed(true); });
+  if (expandAll) expandAll.addEventListener('click', function () { setAllCollapsed(false); });
+  if (jump) jump.addEventListener('change', function () {
+    var card = document.getElementById(jump.value);
+    if (!card) return;
+    if (card.hidden) clearFilters();
+    setCollapsed(card, false);
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var title = card.querySelector('.rt');
+    if (title) window.setTimeout(function () { title.focus({ preventScroll: true }); }, 320);
+    jump.value = '';
+  });
+  if (resetBtn) resetBtn.addEventListener('click', function () {
+    if (!window.confirm('确定清除本机保存的施工与复测勾选，并恢复文档默认状态？')) return;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    boxes.forEach(function (b, i) { b.checked = initialChecked[i]; });
+    save(); syncProgress(); filter(); flash('本机进度已重置');
+  });
+  if (printBtn) printBtn.addEventListener('click', function () { window.print(); });
+
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (e.key === '/' && tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+      e.preventDefault();
+      if (search) { search.focus(); search.select(); }
+    }
+    if (e.key === 'Escape' && document.activeElement === search) { search.value = ''; filter(); }
+  });
+
+  if (back) {
+    var updateBack = function () { back.hidden = window.scrollY < 600; };
+    window.addEventListener('scroll', updateBack, { passive: true });
+    updateBack();
+    back.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  }
 })();
 </script>
 </body></html>
