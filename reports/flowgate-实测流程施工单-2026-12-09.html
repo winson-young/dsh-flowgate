@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）／0.3.90 · cc81198（FG-E05）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 4、待施工 3）</span>
+    <span><b>工单数</b>7 条（已修复 5、待施工 2）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -213,6 +213,7 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <p><strong>截至 0.3.87：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；FG-E02 已修复（提交 1a6fbbd），S3 退回回执逐条列出「角度 × 第几条 × 缺什么」，纯缺字段角度不再冒充「未核实」。</p>
 <p><strong>截至 0.3.88：</strong>FG-E03 已修复（提交 10dbabd）：终态回执与状态摘要共用同一份 TERMINAL_LABEL——不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾；其余 4 条仍待施工，按下方修复顺序推进即可。</p>
 <p><strong>截至 0.3.89：</strong>FG-E04 已修复（提交 587895c）：S4 的测试计划现在由 scope 的验收标准派生——每条 AC 一个带编号的要点，测试页与验收账本一一对应；其余 3 条仍待施工（FG-E05 / FG-E06 / FG-E07）。</p>
+<p><strong>截至 0.3.90：</strong>FG-E05 已修复（提交 cc81198）：用户反问「这是什么」不再被静默——下一问换大白话重问（同一次追问最多重来一次），第 2 次仍不懂就改用推荐项让用户一句话定；S1 状态页、追问卡与交件回执读同一份失败计数。其余 2 条仍待施工（FG-E06 / FG-E07）。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -377,14 +378,14 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 技术　AC 的 unit 方法必须出现在方向要点里；每个 AC 至少一个要点证据；要点编号与账本互相引用；单测覆盖「只有 AC、无内置目录」输入。
 产品　用户不用切视图就能确认自己提的要求全部测过。</textarea></div></article>
 <article class="card" id="FG-E05">
-<div class="ch"><span class="rid">FG-E05</span><h3 class="rt" tabindex="-1">追问规则写着「用用户的话问」，宿主提问没有执行</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 1、4</span><button class="copybtn" type="button" data-src="tpl-FG-E05">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E05</span><h3 class="rt" tabindex="-1">追问规则写着「用用户的话问」，宿主提问没有执行</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 1、4</span><span class="tag done">已修复 0.3.90 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E05">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 本次 S1 追问「slugify 遇到中文怎么办（丢弃还是折叠成短横线）」——用户 on_answer 回了一句 custom「slugify 是什么」，说明问题里出现了用户没见过的技术词（前提：这是我自己问的措辞，工具没义务阻止；但工具已声明用用户的话问，却没有执行通道）。修正方式只能是 Agent 自觉。</p><p class="pm"><b>产品</b> 追问是用户参与流程的唯一方式。问题里出现用户不懂的词，用户答不了、反问、甚至直接放弃——这套流程本来要靠追问把需求问清楚，结果第一步就卡住。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 「用用户的话问」只写在 S1 规则目录（lib/stages.js:46）与 flowgate_doc 的工具说明里，宿主的 ask_user_question 不受任何校验；guard.js:844 只对答案做归一化（是/否、选中项），不检查问句措辞。规则没有执行点。</p><p class="pm"><b>产品</b> 规则写了但没人执行，跟没写一样。用户不知道规则存在，只感受到一个不好回答的问题。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 在宿主话境的会话里给 Agent 一个执行点：(1) S1 阶段把「问题里不许出现未定义技术词；出现即视作一次追问失败」并入 flowgate_doc 的交件前提示与 status 已知事项；(2) 答案归一化（guard.js:844）识别「这是什么/看不懂/啥意思」这类反问，把它记成「问题不懂」，在返回给 Agent 的文本里要求换成大白话重问一次——同一次追问最多重来一次，防死循环。产品——把追问设计成「用户答得上」，用户答不上时系统主动兜底。</p><p class="pm"><b>产品</b> 系统主动兜底：用户说「这是什么」，流程就把这句话翻成提示「刚才那个问题太技术了，用用户能懂的话重问」，而不是把一次失败静默掉。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> ask_user_question 答案里出现「这是什么/看不懂/啥意思」时，返回文本含重问要求且本轮追问计为失败一次；S1 status 在用户反问后可见一条提醒。新增单测覆盖归一化分支。</p><p class="pm"><b>产品</b> 追问失败不会静默：要么换个说法重问，要么 Agent 明白该自己定下来。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/stages.js#L46">追问规则 · lib/stages.js:46</a></li><li><a href="../lib/guard.js#L844">答案归一化 · lib/guard.js:844</a></li><li><a href="../lib/index.js#L2363">访谈措辞要求 · lib/index.js:2363</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E05-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E05-check">实机复测完成</label></div>
+<dt>修复记录</dt><dd class="fixlog"><p><b>技术</b> 反问没有固定的技术词表可查，反问本身就是最准的检测器：<code>REASK_MARKERS</code> 与 <code>reaskMarkerOf</code>（<a href="../lib/flow.js#L93">lib/flow.js:93</a>）把「这是什么 / 啥意思 / 看不懂 / 说人话…」认成一次追问失败，不误伤正常回答；<code>flow.grill.wording = { round, count, question, at }</code> 记本轮次数与最近被反问的那道题（<a href="../lib/flow.js#L111">lib/flow.js:111</a>）——同轮累加、退回 S1 重新审批后从 1 重记，上一轮的失败不压下一轮；<code>grillReaskHint</code> 两档要求：第 1 次「换大白话重问」，第 2 次起「按推荐定 / 先不定」，同一次追问最多重来一次。判定只有一份，三条消费端各取所需：<code>flowgate_ask</code> 只在反问答追加 <code>reask</code> / <code>reaskCount</code>（正常答案回执字段不变，<a href="../lib/index.js#L2437">lib/index.js:2437</a>）；<code>render</code> 把要求转成 Agent 能看到的一句（<a href="../lib/index.js#L2465">lib/index.js:2465</a>）；<code>flowgate_status</code> 的 S1 必答面末尾念「本轮追问失败 N 次」；工作台追问卡题面下多一行提示（<a href="../lib/client.js#L2084">lib/client.js:2084</a>）。宿主原生提问的回执文字插件改不了，但反问就是一次失败——<code>lib/guard.js</code> 用同一条判定把原生通道也记进同一份计数（<a href="../lib/guard.js#L954">lib/guard.js:954</a>）。</p><p class="pm"><b>产品</b> 追问是用户参与流程的唯一入口，用户说「这是什么」不再被静默掉：Agent 的下一问会换成大白话（最多重来一次），第二遍还不懂就改用推荐项、让用户一句话定下来；S1 状态页与追问卡上都能看到「这道题已经问失败过几次、最近一次反问的是什么」，用户不用自己记，也不用假装懂了。</p><p class="fixmeta">修复版本 0.3.90 · 提交 <code>cc81198</code> · 回归测试 6 例 + 契约基线更新（只多两个可选字段） · 待实机复测后勾选「实机复测完成」。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/stages.js#L46">追问规则 · lib/stages.js:46</a></li><li><a href="../lib/guard.js#L844">答案归一化 · lib/guard.js:844</a></li><li><a href="../lib/index.js#L2363">访谈措辞要求 · lib/index.js:2363</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E05-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E05-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E05">手动复制问题描述</label><textarea id="tpl-FG-E05" readonly>追问规则写着「用用户的话问」，宿主提问没有执行
 
 复现
