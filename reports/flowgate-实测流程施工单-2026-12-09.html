@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 2、待施工 5）</span>
+    <span><b>工单数</b>7 条（已修复 3、待施工 4）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -210,7 +210,8 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <div class="evidence-body">
 <p>实测任务：给 <code>lib/text.js</code> 增加 <code>slugify()</code>，在 <code>test/text.test.mjs</code> 增加边界测试，运行 <code>npm run test:text</code>。S1 交件一次通过（autoPassed）；S2 被拦一次（被拒命令未决补录）；S3 两次 needs-revision 后通过；S4 一次通过，流程结项。</p>
 <p>总判断：流程主干通，范围可证（拒绝命令给出补录通道）与证据可核（退回、citation 逐条核对）都在真实交互里生效。问题集中在<strong>状态文案的诚实度</strong>与<strong>退回诊断的定位精度</strong>上。</p>
-<p><strong>截至 0.3.87：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；FG-E02 已修复（提交 1a6fbbd），S3 退回回执逐条列出「角度 × 第几条 × 缺什么」，纯缺字段角度不再冒充「未核实」；其余 5 条仍待施工，按下方修复顺序推进即可。</p>
+<p><strong>截至 0.3.87：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；FG-E02 已修复（提交 1a6fbbd），S3 退回回执逐条列出「角度 × 第几条 × 缺什么」，纯缺字段角度不再冒充「未核实」。</p>
+<p><strong>截至 0.3.88：</strong>FG-E03 已修复（提交 10dbabd）：终态回执与状态摘要共用同一份 TERMINAL_LABEL——不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾；其余 4 条仍待施工，按下方修复顺序推进即可。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -317,14 +318,19 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 技术　缺字段与原因逐条出现在回执里且可定位；新增单元测试断言 missing 进入回执。
 产品　退回一次就能改对，不再修复往返。</textarea></div></article>
 <article class="card" id="FG-E03">
-<div class="ch"><span class="rid">FG-E03</span><h3 class="rt" tabindex="-1">结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><button class="copybtn" type="button" data-src="tpl-FG-E03">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E03</span><h3 class="rt" tabindex="-1">结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><span class="tag done">已修复 0.3.88 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E03">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> flowgate_test 通过后的返回原文：<code>现在在 done（）。不要再调用 flowgate_wait——这里没有人在点按钮，直接开始当前阶段的工作。</code>；同一时刻 flowgate_status 顶部 <code>stageLabel=已结束</code>、<code>finished=true</code>，但 summary 中「当前阶段：S4（测试）」与档位、门禁模式、testPlan 照常渲染（lib/index.js:2144）。</p><p class="pm"><b>产品</b> 一边说流程已结束、全部验收通过，一边说「当前是 S4（测试）」。用户会以为测试还没做完，或者不知道流程到底有没有结束。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 自动放行消息（lib/decisions.js:765–766）直接拼 <code>'现在在 ' + receipt.next</code>；<code>next='done'</code> 没有对应的 STAGE_LABEL（lib/stages.js:19 只有 S1–S4），括号留空。stageLabel() 的映射已存在，只是这条消息没走它。summary 生成处（lib/index.js:2144）无条件输出「当前阶段」，结项时没有切换到状态行。</p><p class="pm"><b>产品</b> 两处文案各自说各话：消息说结束了，摘要说还在测试。界面上同一件事有两个说法时，用户只会相信其中一个（通常是错的那个）。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 收敛为一条映射：<code>labelOf(next)</code> 返回 done → 「流程已结束」；全部门禁消息、状态摘要、客户端门禁卡都从它派生。summary 在 <code>flow.finished || flow.cancelled</code> 时把「当前阶段：S4」换成「状态：已结束（全部验收通过）/ 状态：已放弃」并附时间与方式，同时隐藏 S4 专属展示（testPlan）。</p><p class="pm"><b>产品</b> 流程结束后所有地方用同一句话：「结束了，全部验收通过」（或「已放弃，原因是什么」），时间也一起给。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> done 回执、结项后 flowgate_status、门禁卡三处文案一致，不再出现「现在在 done」；结项/放弃后 summary 不含「当前阶段」行。客户端测试补断言。</p><p class="pm"><b>产品</b> 看任何一处都知道流程真的结束了。</p></dd>
+<dt>修复记录</dt><dd class="fixlog">
+<p><b>技术</b> 已在 0.3.88（提交 <code>10dbabd</code>）修复：<code>lib/stages.js</code> 新增共享映射 <code>TERMINAL_LABEL</code>（done → 「流程已结束（全部验收通过）」、cancelled → 「流程已放弃」），回执、状态摘要与工作台三条消费端只读这一份。自动放行消息（lib/decisions.js:767）终态优先——done/cancelled 直接念 <code>TERMINAL_LABEL</code>，不再拼出「现在在 done（）」，终态尾句改为「流程已经结束，没有下一阶段的工作，不要再调用 flowgate_wait。」，认不出的 next 如实说「终态未知」。summary 生成处（lib/index.js:2144）在 <code>flow.finished</code> 时把「当前阶段：S4（测试）」换成「状态：流程已结束（全部验收通过）」（放弃 →「已放弃」、超时 →「已超时」）。<code>test/gatemode.test.mjs</code> 新增自动模式走完全程用例：终态回执不含 <code>done（</code>、summary 不含「当前阶段：」且含「状态：流程已结束（全部验收通过）」、终态视图 <code>stage=null</code>／<code>endedStage='S4'</code>／<code>closure.kind='passed'</code>；<code>test/n11-revision.test.mjs</code> 重提动作断言适配 FG-E02 后的逐条话术。全量 <code>npm test</code>（62 套）与 <code>npm run check</code> 通过。</p>
+<p class="pm"><b>产品</b> 流程结束后，回执和状态页说的是同一句话：「流程已结束，全部验收通过」（或「已放弃」）。不会再一边说结束了、一边说还在测试——用户在任何一处看一眼，都知道流程真的结束了。</p>
+<p class="fixmeta">修复版本 0.3.88 · 提交 <code>10dbabd</code> · 回归测试 62 套全量 · 待实机复测后勾选「实机复测完成」。</p>
+</dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L765">自动放行消息 · lib/decisions.js:765</a></li><li><a href="../lib/stages.js#L19">阶段标签表 · lib/stages.js:19</a></li><li><a href="../lib/index.js#L2144">summary 当前阶段行 · lib/index.js:2144</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E03-check">实机复测完成</label></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E03-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E03-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E03">手动复制问题描述</label><textarea id="tpl-FG-E03" readonly>结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」
 
 复现
