@@ -256,7 +256,7 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
 // 真 DOM 组件测试（client-dom）接入后 57；评审读取入口（read-entry）与补录闭环（supplement）接入后 59；
 // REV-06 的 ac 归属口径（rev06）接入后 60；FG-E01 的 S1 状态行（status-line）接入后 61；
 // FG-E02 的评审退回明细（fg-e02）接入后 62；FG-E04 的验收标准方向（fg-e04）接入后 63；
-// FG-E05 的追问失败提醒（fg-e05）接入后 64。
+// FG-E05 的追问失败提醒（fg-e05）接入后 64；FG-E06 的阻塞项下一步（fg-e06）接入后 65。
   // 这几套都是「按文件存在与否接入」的，工作副本里都在，所以基数按它们存在时算。
   assert.ok(suiteFor('hub-registry'), '默认链路应当包含登记专项')
   assert.ok(suiteFor('flow-config'), '默认链路应当包含规则快照专项')
@@ -265,7 +265,7 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   // 每个 test:* 都指向 run-tests --only：单跑与全量共用一条入口，隔离才只有一份实现。
   assert.equal(manifest.scripts['test:ask'], 'node scripts/run-tests.mjs --only ask')
   assert.equal(manifest.scripts['test:ask-native'], 'node scripts/run-tests.mjs --only ask-native')
-  assert.equal(suites.length, 63 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.equal(suites.length, 64 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('--only 只跑点名的套件，拼错名字不静默通过', () => {

@@ -567,6 +567,12 @@
           "next": {
             "type": "string"
           },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "preset": {
             "type": "string"
           },
@@ -760,6 +766,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "revisions": {
             "type": "array",
@@ -2308,6 +2320,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "preset": {
             "type": "string"

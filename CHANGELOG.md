@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.91
+
+- 改：**自动通过被拦下时不再只说「为什么没放行」，每条阻塞项都给出「接下来做什么」（FG-E06）**。
+  - `lib/flow.js`：`gateBlockers` 拆成 `gateBlockerPlan(flow, stage)`——返回 `{ items, steps }`，两个数组同序同长；`gateBlockers` 保留旧签名只取 items，旧的调用方不受影响。判据缺口与阶段阻塞项各自带动作：S1 没交对齐确认 → 点名 `flowgate_doc`；S1 scope 缺口 → 补进草稿再交件；S2 采集失败 → 先确认 git 或切「每步确认」；S2 清单外改动 → 撤回或回 S1 重写 scope（不承诺不存在的补文件入口）；S3 有文件没读完 → 读完再交评审；S4 命令没被观测到 → 走插件 shell 真跑一遍或切手动；S3/S4 校验不过 → 改完重新交对应工具。
+  - 待补命令单独成条：文案给出可直接照抄的 `flowgate_commands({ action: "decline" / "supplement", commands: [...] })`，命令原文进调用参数，Agent 不必再去找 selectionKey；S1 时它排在最后并说明「上一轮遗留，可以先不管」，其余阶段排在前面（跨阶段残留，任何出口都要问一次）。
+  - `lib/decisions.js` 的 `gateAutoBlockedPayload`：回执新增 `nextSteps`（与 `blockers` 同序同长，缺位补空串，不让第 3 条的动作错位贴到第 2 条上），note 逐条念「（n）阻塞项 → 动作」；`autoDecide` 把 `plan.steps` 同时写进 `flow.gateBlockers.nextSteps`，`gateDiagnosticOf` 原样透传，工作台视图自然带上。
+  - `lib/index.js`：`flowgate_doc` / `flowgate_gate` / `flowgate_wait` 的输出 schema 加 `nextSteps`（`additionalProperties:false`，不加会被宿主判成非法输出），halt 回执把它透传出去。
+  - `lib/client.js`：自动拦截说明里每条阻塞项下面加「可以这样处理：…」，用户不必再凭一句话猜 Agent 该改什么。
+- 测试：新增 `test/fg-e06-gate-next-step.test.mjs` 7 项（S2 待补命令的下一步含可直接照抄的调用、S1 没交件点名 flowgate_doc、S1 待补命令排最后、无待补命令时不再出现 flowgate_commands、S3/S4 拦下时点名对应工具、gateBlockers 旧形状不变、回执 nextSteps 同长且 note 逐条带动作）；套件 `fg-e06` 接入 run-tests 清单与 `test:fg-e06` 单跑入口；`test/test-runner.test.mjs` 套数基数 63 → 64；契约基线更新（三个工具输出多 `nextSteps`）。
+- 验证：`npm test` 全量 65 套 PASS；`npm run check` 通过；`node scripts/stamp-revisions.mjs` 重写 3 模块指纹。
+
 ## 0.3.90
 
 - 改：**追问失败不再静默：用户反问（「slugify 是什么」）时下一问换大白话重问，第 2 次仍反问就改用推荐项；回执、S1 status、工作台题面与交件提示读同一份事实（FG-E05）**。
