@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { readEvents } from '../lib/store.js'
+import { archiveDirectionPoints } from '../lib/subagents.js'
 import {
   SUBMIT_TOOLS, WAIT_MS, defer, eventually, fixture, makeHost, observe,
   reportFor, reportForActivation, turn, uncoveredReasonsOf, within,
@@ -478,6 +479,23 @@ for (const [name, pointsFor, partial] of [
     })
   })
 }
+
+await test('FD-07 归位路径与手工路径对同一字段用同一份上限：超长说明被裁到安全长度', async () => {
+  const direction = { id: 'd1', name: '方向', pointPlan: [{ id: 'T1', point: '验证登录' }] }
+  const big = 'x'.repeat(50000)
+  const [passRow] = archiveDirectionPoints(direction, [
+    { id: 'T1', point: '验证登录', result: 'pass', detail: big, excludeReason: 'y'.repeat(2000) },
+  ], {})
+  const [excludedRow] = archiveDirectionPoints(direction, [
+    { id: 'T1', point: '验证登录', result: 'excluded', excludeReason: 'z'.repeat(2000) },
+  ], {})
+  // detail 2000 / excludeReason 400 与 normalizeSubmittedDirections 的白名单构造一致（G71：落盘不裸展开）。
+  // clampText 语义：正文裁到 2000，截断标记「…（超长已截断）」8 字——两条路径同限（2008）。
+  assert.ok(passRow.detail.length <= 2008 && passRow.detail.length > 0, 'detail 落盘长度受 clampText(2000) 控制，实际 ' + passRow.detail.length)
+  assert.equal(passRow.excludeReason, undefined, '非环境受限要点不落 excludeReason')
+  assert.ok(excludedRow.excludeReason.length <= 408, 'excludeReason 落盘长度受 clampText(400) 控制，实际 ' + excludedRow.excludeReason.length)
+  assert.equal(excludedRow.result, 'excluded')
+})
 
 await test('N17 文本唯一契约候选可从说明及示例中提取', async () => {
   await fixture({ response: (activation) => {

@@ -2,6 +2,14 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.85
+
+- 改：**测试报告的归位路径与手工路径对同一字段用同一份裁剪上限（FD-07 / TST-08 / TST-09 收尾）**。
+  - `lib/subagents.js` 的 `archiveDirectionPoints` 归位路径：`detail` 经 `clampText(…, 2000)`、`excludeReason` 经 `clampText(…, 400)` 落盘，与 `normalizeSubmittedDirections` 的白名单构造同限；归位前缀先拼再裁，总长与手工路径一致。此前 50000 字的执行日志原样进快照，多条累积可顶穿 `SNAPSHOT_LIMIT`，下一次保存报 `storage-failed` 且不指明罪魁。
+  - `test/subagents.test.mjs` 新增「两条路径同一份上限」用例。
+- 测试：`npm run test:subagents` 43 项全过；全量 `npm test` 与 `npm run check` 通过。
+- 验证：探针回归四行（50000 字 detail 落盘 2008 含截断标记、excludeReason 2000 字落盘 ≤408、excluded 空白原因仍降级 uncovered、非字符串 detail 仍为 undefined），见 docs/verification.md。
+
 ## 0.3.84
 
 - 改：**门禁决定的枚举口径收进形状表，脏值不再冒充「无需校验」放行（FD-06）**。
