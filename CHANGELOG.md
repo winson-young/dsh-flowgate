@@ -2,6 +2,15 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.87
+
+- 改：**S3 的评审退回逐条定位到「哪个角度、第几条、缺什么」，不再只给一句总括（FG-E02）**。
+  - `lib/findings.js` 的 `normalizeSubmittedAngles`：未核实发现记录 `submittedIndex`（提交顺序）。发现按 severity 排序后序号会漂移，回执必须指回提交者实际写下的第几条。
+  - `lib/flow.js` 的 `artifactSignals`：退回明细从「一句总括（位置与描述对不上）」改为逐条 details——每条带角度名、提交序号、严重度与病因。未核实说「evidence 标识符 xxx 不在 …」；缺字段说「缺少字段：kind、counter.attempt」，不再把两种病因混成同一句。
+  - 纯缺字段的角度（一条有效发现都没有）单独分类成 rejectedOnly，不再冒充「未核实（位置与描述对不上）」——Agent 照旧文案去补证据，实际该补的是字段。交件退回（`artifactDefectDetails` → revisions）逐条列出，pass 与 accept-risk 同样拦下（overridden 账本加 `overriddenRejected`）。
+- 测试：新增 `test/fg-e02-review-feedback.test.mjs` 5 项（缺字段逐条、未核实逐条序号不随排序漂移、dropped 与 rejectedOnly 不重复报、details 顺序、normalizeSubmittedAngles 记录提交序号）；套件 `fg-e02` 接入 run-tests 清单与 `test:fg-e02` 单跑入口；`test/gatemode.test.mjs` 缺字段角度的 skip 口径与回执断言适配；`test/host.test.mjs` 退回回执断言改逐条匹配；`test/test-runner.test.mjs` 套数基数 60 → 61。
+- 验证：`npm test` 全量 62 套 PASS；`npm run check` 通过；`node scripts/stamp-revisions.mjs` 重写 3 模块指纹。
+
 ## 0.3.86
 
 - 改：**S1 的「本阶段产物」行只认真实交件时间，占位对象不再冒充「对齐确认已提交」（FG-E01）**。

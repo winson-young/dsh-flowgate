@@ -515,7 +515,8 @@ const reviewCases = [
   { name: '全未核实角度', findings: [reviewFinding({ evidence: 'nonexistent' })], status: 409, message: /全部未核实/, skipped: ['correctness'] },
   { name: '部分未核实角度', findings: [reviewFinding(), reviewFinding({ evidence: 'nonexistent' })], status: 200, skipped: [] },
   { name: '零发现角度', findings: [], status: 200, skipped: [] },
-  { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: ['correctness'] },
+  // FG-E02：缺字段角度分类成 rejectedOnly，不再进 skippedUnverified（那是证据问题的口径）。
+  { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
 ]
 for (const [index, sample] of reviewCases.entries()) {
   await check('评审证据门禁：' + sample.name, async () => {
@@ -540,7 +541,8 @@ for (const [index, sample] of reviewCases.entries()) {
     if (sample.message?.source.includes('缺少证据字段')) {
       assert.ok(Number.isSafeInteger(current.revision))
       assert.equal(current.artifactDefects.stage, 'S3')
-      assert.match(current.artifactDefects.items.join(' '), /缺少证据字段被丢弃/)
+      // FG-E02：纯缺字段角度走 rejectedOnly（汇总串仍带这句话），混合角度仍走 dropped。
+      assert.match(current.artifactDefects.items.join(' '), /缺少证据字段被丢弃|缺少字段/)
       assert.ok((await host.state()).revision > current.revision)
       assert.deepEqual(current.review.angles[0].rejectedFindings[0].missing, ['counter.attempt', 'counter.survived'])
       assert.equal(Object.hasOwn(current.review.angles[0].rejectedFindings[0], 'summary'), false)

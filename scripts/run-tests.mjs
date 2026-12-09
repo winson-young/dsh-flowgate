@@ -145,6 +145,9 @@ const testSuites = [
   // FG-E01：S1 的「本阶段产物」行只认 doc.at 这个提交证据，占位 doc 不再冒充「已提交」。
   // 纯函数套：只喂 flow 对象看状态行说什么，不搭宿主。
   ...conditional('test/status-line.test.mjs', ['status-line', 'node scripts/node-test.mjs test/status-line.test.mjs', tap]),
+  // FG-E02：S3 退回回执按「角度 × 第几条」逐条定位。纯函数套：只喂伪造 flow 看
+  // rejectedOnly 分类与 details 明细，不搭宿主。
+  ...conditional('test/fg-e02-review-feedback.test.mjs', ['fg-e02', 'node scripts/node-test.mjs test/fg-e02-review-feedback.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

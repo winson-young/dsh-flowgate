@@ -6032,7 +6032,8 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
         const refused = await pending
         check('AC1 ' + severity + ' 仅未核实：交件当场返回 needs-revision，门禁不开', () => {
           assert.equal(refused.decision, 'needs-revision')
-          assert.match(String(refused.revisions), /全部未核实/)
+          // FG-E02：revisions 逐条列到 finding，含「evidence 标识符 xxx 不在 …」。
+          assert.match(String(refused.revisions), /不在|证据对不上/)
           assert.equal(before.gate.request, null)
         })
         // 交件已经说过一遍，flowgate_wait 不能换个说法重开一次等待：那样 Agent 会
@@ -6041,7 +6042,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
         check('AC1 ' + severity + ' 仅未核实：flowgate_wait 不挂起，只复述同一份缺口', () => {
           assert.equal(impatient.decision, 'needs-revision')
           assert.equal(impatient.stage, 'S3')
-          assert.match(String(impatient.revisions), /全部未核实/)
+          assert.match(String(impatient.revisions), /不在|证据对不上/)
           assert.match(String(impatient.message), /门禁没有打开/)
         })
       }
