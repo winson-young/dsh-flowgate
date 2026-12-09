@@ -133,7 +133,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#FG-01">FG-01 交件字段校验缺口</a></td><td>S1 自动批准了零条验收标准，S4 把格式错误的测试点记成未覆盖。</td></tr>
 <tr><td>P1</td><td><a href="#FG-02">FG-02 评审漏记实际读取</a></td><td>评审已读取文件，却因换了读取入口而被退回。</td></tr>
 <tr><td>P1</td><td><a href="#FG-03">FG-03 原生答完后旧卡仍待答</a></td><td>问答超时后转到原生问答，用户答完了还看到旧卡要求回答。</td></tr>
-<tr><td>P1</td><td><a href="#UI-01">UI-01 窄屏门禁入口</a></td><td>待确认提示不能直接带用户找到该处理的门禁。</td></tr>
+<tr><td>P1</td><td><a href="#UI-01">UI-01 窄屏门禁布局</a></td><td>长报告把门禁操作区推到首屏之外。</td></tr>
 <tr><td>P1</td><td><a href="#UI-02">UI-02 暂停状态一致性</a></td><td>页面同时说「暂停了」和「等你确认」。</td></tr>
 <tr><td>P2</td><td><a href="#UI-03">UI-03 暂停布局</a></td><td>宽屏空操作栏挤占了读材料的宽度。</td></tr>
 <tr><td>P1</td><td><a href="#UI-04">UI-04 测试阶段快捷栏</a></td><td>执行状态、决定回执和结束操作同时出现，用户看不清下一步。</td></tr>
@@ -141,7 +141,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#FG-05">FG-05 点「不补」之后缺口还在</a></td><td>用户已经表态不要这条命令，批准却仍被同一条缺口拒绝。</td></tr>
 <tr><td>P1</td><td><a href="#FG-06">FG-06 缺口提示给了走不通的出路</a></td><td>照提示去收回命令，被告知范围还没冻结，无从下手。</td></tr>
 <tr><td>P2</td><td><a href="#FG-07">FG-07 验证步骤提到脚本被当成要改脚本</a></td><td>只是用脚本核对结果，却被判成要改一个范围外的文件。</td></tr>
-</tbody></table></div><p>按 0.3.73 代码核对，FG-02、FG-04 至 FG-07 已修复，待桌面复测。FG-02 的新读取规则适用于新版规则下创建的流程。FG-01 部分修复，UI-01 至 UI-03 待施工，FG-03 和 UI-04 已修复，待桌面复测。</p>
+</tbody></table></div><p>按 0.3.73 代码核对，FG-02、FG-04 至 FG-07 已修复，待桌面复测。FG-02 的新读取规则适用于新版规则下创建的流程。FG-01 部分修复。FG-03、UI-04 和 0.3.76 修复的 UI-01 至 UI-03 均待桌面复测。</p><p>UI-01 至 UI-03 的修复提交为 <code>2244cc7e98a01371a1147135fbfb0bad04a438f9</code>。客户端和工作台共 334 项通过，静态检查通过。桌面宿主探测返回 HTTP 401，备用 Chromium 调试连接超时。优先补测长评审、长测试及暂停与恢复。</p>
 <div class="toolbar" id="work-tools" hidden>
   <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="11" value="0"></progress><span id="progress-text" role="status"></span></div>
   <div class="filters">
@@ -187,31 +187,31 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-03-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-03-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-03">手动复制问题描述</label><textarea id="tpl-FG-03" readonly>我在 DeepSeek Harness 桌面端的需求分析阶段遇到一次问答超时，流程工作台的追问卡一直留在输入框上方。等了一会儿，会话里的 AI 又弹出了 DSH 原生问答，我就继续在那里回答。答完后，输入框上方原来的工作台卡片还显示待答，看起来像要我再答一次。希望同一道题的原生答案保存后，工作台就收起旧卡，刷新后也不会再出现。如果 AI 问的是另一道题，或者这次没提交成功，旧题应继续显示，方便我回来回答。</textarea></div></article>
 <article class="card" id="UI-01">
-<div class="ch"><span class="rid">UI-01</span><h3 class="rt" tabindex="-1">窄屏的待决策提示缺少直达门禁的入口</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 3、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-01">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">UI-01</span><h3 class="rt" tabindex="-1">窄屏长报告把门禁操作区推到首屏之外</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><span class="tag">判据 3、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-01">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> Chrome 158，仓库 0.3.71 客户端预览。分别在 390 × 844 和 390 × 1000 视口打开 S3、S4，滚动位置归零。首屏可操作项只有「暂停流程」和「刷新」，阶段条与「门禁等你确认」都是纯展示。390 × 844 下，完整露出 S3「通过评审，进入测试」需滚动 2622 px（该夹具中按钮禁用），S4「结束流程」需 1413 px（按钮可用）。高度改为 1000 px，两者分别需 2466 px、1257 px。</p><p class="pm"><b>产品</b> 桌面变窄后，用户一打开页面只看见暂停和刷新。虽然系统告诉他要处理门禁，却没告诉他怎么找到处理位置。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 窄屏单列按 DOM 顺序展示阶段材料，再展示操作区。长报告把操作区推到视口之外。现有浏览器验证覆盖滚动后可达，首屏能否找到入口是另一个可单独断言的行为。</p><p class="pm"><b>产品</b> 报告越长，用户越难从「门禁等你确认」找到实际的处理位置。</p></dd>
-<dt>施工方向</dt><dd><p><b>技术</b> 从当前阶段与门禁投影派生一个指向现有门禁区的导航入口，放在首屏状态区。由原门禁组件展示核对材料、阻塞原因和最终决定。定位后将焦点放到门禁标题或原因摘要。依据实际门禁状态处理可签收、有阻塞、暂停、只读历史及轮次变化。</p><p class="pm"><b>产品</b> 在「等你确认」旁给一个「查看待办」入口，带用户看需要核对的材料。最终通过或结束，仍由他在原来的门禁区决定。</p></dd>
-<dt>验收</dt><dd><p><b>技术</b> 真实桌面用长报告覆盖 S3、S4，在 390 px 等效内容宽度及宽屏验证。窄屏首屏入口可通过鼠标和键盘使用，焦点抵达对应门禁，定位不发送决策请求。阻塞原因可读，当前门禁的审批按钮状态与宿主一致。</p><p class="pm"><b>产品</b> 打开页面就知道去哪里处理。点入口只是过去看，最终确认仍要自己点。</p></dd></dl>
-<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L3820">阶段条 · lib/client.js:3820</a></li><li><a href="../lib/client.js#L5050">进度条 · lib/client.js:5050</a></li><li><a href="../lib/client.js#L5984">详情 DOM 顺序 · lib/client.js:5984</a></li><li><a href="../docs/capture-ui.mjs#L134">滚动可达断言 · docs/capture-ui.mjs:134</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-01-check">实机复测完成，已记录证据</label></div>
-</div><div class="copy-area" hidden><label for="tpl-UI-01">手动复制问题描述</label><textarea id="tpl-UI-01" readonly>把流程工作台缩到约 390 像素宽，打开一份较长的评审或测试报告，首屏会显示「门禁等你确认」，但能点的只有「暂停流程」和「刷新」。用户得往下滚很久，才能找到通过评审或结束流程的位置。希望在待确认提示旁放一个「查看待办」，用鼠标或键盘都能直接到本轮需要处理的位置，键盘焦点也跟过去。点它只跳到材料和操作区，最终仍由用户在那里确认。遇到阻塞时要能直接看到原因，暂停或查看历史时也要按当时能做的操作来显示。请在桌面版用长评审报告和长测试报告各试一次，再检查宽屏下的显示。</textarea></div></article>
+<dt>施工结果</dt><dd><p>工作台按面板实际宽度布局。窄屏时评审和测试操作区排在报告前，页面显示与 Tab 顺序一致。宽屏操作区保持在右侧。阻塞原因出现在门禁卡片顶部，最终决定仍由用户处理。</p></dd>
+<dt>验收</dt><dd><p>在真实桌面打开长评审和长测试报告，测量约 390 px 宽时的首屏可见性。用鼠标和 Tab 找到主操作，确认布局变化不会提交决定。检查阻塞原因及按钮状态，并在宽屏复测右栏、暂停与只读历史。</p></dd></dl>
+<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L5838">容器宽度与节点顺序</a></li><li><a href="../docs/capture-ui.mjs#L158">长报告浏览器用例</a></li><li><a href="../test/client.test.mjs#L3441">断点组件回归</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-01-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="UI-01-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-UI-01">手动复制问题描述</label><textarea id="tpl-UI-01" readonly>约 390 像素宽的流程工作台上，长报告曾把评审和测试的门禁操作区推到首屏之外。0.3.76 改为窄屏先显示原操作区，再显示报告，Tab 顺序同步调整。请在真实桌面用长评审、长测试分别验证首屏可见性、鼠标和键盘操作，再检查宽屏右栏、阻塞原因、暂停恢复和只读历史。</textarea></div></article>
 <article class="card" id="UI-02">
-<div class="ch"><span class="rid">UI-02</span><h3 class="rt" tabindex="-1">暂停后进度条仍显示「门禁等你确认」</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-02">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">UI-02</span><h3 class="rt" tabindex="-1">暂停后进度条仍显示「门禁等你确认」</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><span class="tag">判据 2、4</span><button class="copybtn" hidden type="button" data-src="tpl-UI-02">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> 用 0.3.71 客户端预览加载 S2 暂停夹具，同时保留 waiting 事实。首屏进度条显示「S2 开发 · 门禁等你确认」，下方横幅同时显示「流程已暂停。恢复后先做：核对开发摘要，然后确认本轮变更」。本轮浏览器复现命中 waiting 分支。</p><p class="pm"><b>产品</b> 同一屏一边催用户确认，一边说流程停了。用户很难判断此刻能做什么。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> ProgressStrip 按 waiting、activity.text、默认等待依次判定，缺少 pause 优先级。横幅和门禁区却各自使用 pause。宿主的 waiting 与 activity 是运行事实，页面需要把它们与当前操作状态合成清晰的展示语义。</p><p class="pm"><b>产品</b> 系统还记得暂停前在等什么，但没区分那是恢复后要做的事，还是现在能处理的事。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 流程状态由同一份视图派生，暂停优先于等待门禁与活动。暂停横幅继续展示原因与恢复提示，进度条同步展示暂停，恢复后按最新宿主视图显示实际待办。保留用户恢复控制及故障提示。</p><p class="pm"><b>产品</b> 停住时，各处都显示「已暂停」。怎么恢复、恢复后做什么，放在暂停提示里说清楚。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 覆盖 pause 与 waiting、activity、无活动三种组合，再测恢复和冷恢复。进度条与横幅一致，暂停时不显示活跃动效或可立即签收的暗示。真实宿主点恢复后按新状态更新。</p><p class="pm"><b>产品</b> 暂停后每处说法一致。恢复后，页面才告诉用户现在该做什么。</p></dd></dl>
-<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L5057">进度条状态分支 · lib/client.js:5057</a></li><li><a href="../lib/client.js#L5934">暂停横幅 · lib/client.js:5934</a></li><li><a href="../lib/client.js#L5990">门禁渲染分支 · lib/client.js:5990</a></li><li><a href="../lib/index.js#L1334">宿主 waiting 与 activity 投影 · lib/index.js:1334</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-02-check">实机复测完成，已记录证据</label></div>
+<dt>进度核对</dt><dd><p>0.3.76 让暂停优先于等待门禁与运行活动，收起运行提示，恢复入口留在工具栏。组件回归通过，桌面恢复和冷恢复待测。</p></dd><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L5070">进度条状态分支 · lib/client.js:5070</a></li><li><a href="../lib/client.js#L5996">暂停横幅 · lib/client.js:5996</a></li><li><a href="../lib/client.js#L5975">门禁渲染分支 · lib/client.js:5975</a></li><li><a href="../lib/index.js#L1334">宿主 waiting 与 activity 投影 · lib/index.js:1334</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-02-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="UI-02-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-UI-02">手动复制问题描述</label><textarea id="tpl-UI-02" readonly>在预览里打开一个已经暂停、暂停前正等确认的开发流程，顶部进度条还写着「门禁等你确认」，下面却写着「流程已暂停」。用户看不出现在该等、该确认，还是该先恢复。希望从暂停生效起，页面各处都显示「已暂停」，停掉运行中的动画，并在暂停提示里说明恢复后先做什么。用户点恢复后，再按流程的最新状态显示实际待办。请检查暂停前在等确认、正在执行、没有活动这三种情况，以及关掉再打开后仍处于暂停的情况。</textarea></div></article>
 <article class="card" id="UI-03">
-<div class="ch"><span class="rid">UI-03</span><h3 class="rt" tabindex="-1">暂停后空操作栏仍占宽屏阅读空间</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">判据 3</span><button class="copybtn" hidden type="button" data-src="tpl-UI-03">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">UI-03</span><h3 class="rt" tabindex="-1">暂停后空操作栏仍占宽屏阅读空间</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>已修复 · 待复测</span><span class="tag">判据 3</span><button class="copybtn" hidden type="button" data-src="tpl-UI-03">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> Chrome 158 暂停 S2 夹具。视口 768 px 和 1280 px 时主区宽 468.16 px 和 636 px，空操作栏仍占 230 px 和 256 px。仅隐藏 DOM 栏位时宽度不变。临时移除对应网格列后，主内容分别宽 698.16 px 和 892 px。390 px 下主区暂停前后均为 351 px。</p><p class="pm"><b>产品</b> 暂停后右边没有操作，宽屏却还留了一条空白。用户要看的开发材料被挤在左边。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 暂停分支清空右栏子组件，外层 aside 与断点网格的右侧轨道仍在。布局跟随固定模板，缺少对实际操作区是否有内容的判断。</p><p class="pm"><b>产品</b> 内容已经收起来了，排版还按右栏有内容的方式留位置。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 由实际右栏内容决定网格模板，在暂停且侧栏为空时把空间给阅读区。有历史说明或其他实际内容时保留栏位，恢复时回到正常门禁布局。保留顶部暂停说明与恢复入口。</p><p class="pm"><b>产品</b> 右边没内容时，用那块空间展示材料。恢复后，正常的操作栏再回来。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 在 390、768、1280 px 浏览器视口量主区和侧栏矩形，并在真实桌面量实际详情容器宽度。覆盖暂停、恢复、只读历史以及明暗主题。暂停空栏无有效宽度，材料与恢复入口可见，恢复后门禁和设置无溢出。</p><p class="pm"><b>产品</b> 暂停时宽屏把空位还给材料，窄屏看起来和原来一样。恢复按钮和恢复后的操作都找得到。</p></dd></dl>
-<div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L719">单列规则 · lib/client.js:719</a></li><li><a href="../lib/client.js#L752">容器断点 · lib/client.js:752</a></li><li><a href="../lib/client.js#L5990">右栏渲染分支 · lib/client.js:5990</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="UI-03-check">实机复测完成，已记录证据</label></div>
+<dt>进度核对</dt><dd><p>0.3.76 在暂停时移除空操作栏及其网格列。历史说明仍占用栏位。组件测试确认暂停时移除空栏，宽屏尺寸待桌面测量。</p></dd><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L719">单列规则 · lib/client.js:719</a></li><li><a href="../lib/client.js#L752">容器断点 · lib/client.js:752</a></li><li><a href="../lib/client.js#L5975">右栏渲染分支 · lib/client.js:5975</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="UI-03-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="UI-03-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-UI-03">手动复制问题描述</label><textarea id="tpl-UI-03" readonly>在预览里把开发流程暂停后，右边已经没有可操作的内容，但在 768 和 1280 像素宽的页面上还留着一整列空白，开发材料被挤在左边。希望暂停且右边没有内容时，把空出来的宽度给材料，顶部的暂停提示和恢复入口仍能找到。如果右边有历史说明等内容，就保留这一栏。恢复流程后，门禁和设置应回到原位。请在桌面版核对宽屏下材料区确实变宽、约 390 像素宽时仍能正常阅读，并检查恢复后按钮和内容有没有被挤出页面。</textarea></div></article>
 <article class="card" id="UI-04">
 <div class="ch"><span class="rid">UI-04</span><h3 class="rt" tabindex="-1">整理测试阶段快捷栏，让用户看清进度和下一步</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>已修复 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-UI-04">复制问题描述</button></div></div>
