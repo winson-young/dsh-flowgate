@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 3、待施工 4）</span>
+    <span><b>工单数</b>7 条（已修复 4、待施工 3）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -212,6 +212,7 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <p>总判断：流程主干通，范围可证（拒绝命令给出补录通道）与证据可核（退回、citation 逐条核对）都在真实交互里生效。问题集中在<strong>状态文案的诚实度</strong>与<strong>退回诊断的定位精度</strong>上。</p>
 <p><strong>截至 0.3.87：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；FG-E02 已修复（提交 1a6fbbd），S3 退回回执逐条列出「角度 × 第几条 × 缺什么」，纯缺字段角度不再冒充「未核实」。</p>
 <p><strong>截至 0.3.88：</strong>FG-E03 已修复（提交 10dbabd）：终态回执与状态摘要共用同一份 TERMINAL_LABEL——不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾；其余 4 条仍待施工，按下方修复顺序推进即可。</p>
+<p><strong>截至 0.3.89：</strong>FG-E04 已修复（提交 587895c）：S4 的测试计划现在由 scope 的验收标准派生——每条 AC 一个带编号的要点，测试页与验收账本一一对应；其余 3 条仍待施工（FG-E05 / FG-E06 / FG-E07）。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -350,14 +351,14 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 产品　看任何一处都知道流程真的结束了。</textarea></div></article>
 
 <article class="card" id="FG-E04">
-<div class="ch"><span class="rid">FG-E04</span><h3 class="rt" tabindex="-1">S4 测试方向与 scope 验收标准脱节</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><button class="copybtn" type="button" data-src="tpl-FG-E04">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E04</span><h3 class="rt" tabindex="-1">S4 测试方向与 scope 验收标准脱节</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><span class="tag done">已修复 0.3.89 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E04">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 本次 scope 只有 AC-1/AC-2（unit 方法，命令 <code>npm run test:text</code>）。<code>flowgate_status</code> 的 testPlan 只有内置 smoke 方向（来源：内置默认），要点为「主路径可运行 / 无启动期错误」——两条 AC 在 directions / points 中完全不出现。S4 报告里 AC 证据只能放进 acceptance 账本，与要点账本是两套数字（本流程巧合相等，但自古无关）。</p><p class="pm"><b>产品</b> 测试页告诉用户「冒烟过了、没有启动错误」，但用户真正关心的是「我提的那两条验收标准过了没有」——这两件事在界面里是分开的。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> <code>resolveDirections</code>（lib/flow.js:665–677）只读 <code>stageConfig('S4').items</code>（内置目录 + overrides），不读 <code>scope.acceptance_criteria</code>；AC 的 <code>verification</code>（method + commands）没有被转成方向与要点。S4 的「要点 × 结果」这层证据链因此对 scope 是空集。</p><p class="pm"><b>产品</b> 两本账：一本记内置冒烟，一本记验收标准，用户核对时要来回切视图。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> <code>resolveDirections</code> 从 AC 派生方向（方向 = AC 文本，要点 = <code>when/then</code> + 命令），与内置目录合并去重；S4 报告要求覆盖所有 AC 派生要点或显式标未覆盖，账本与要点共用同一 id。注意 fast 档位下目录可能为空——正是从 AC 派生最该生效的场景。</p><p class="pm"><b>产品</b> 测试报告与验收清单一一对应：每条验收标准都能在测试页看到它是怎么被证明的。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> AC 的 unit 方法必须出现在方向要点里；报告里每个 AC 至少一个要点证据；要点编号与账本可互相引用。新增单测覆盖「只有 AC、无内置目录」的输入。</p><p class="pm"><b>产品</b> 用户不用切视图就能确认自己提的要求全部测过。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L665">方向解析 · lib/flow.js:665</a></li><li><a href="../lib/index.js#L2252">status 测试方向渲染 · lib/index.js:2252</a></li><li><a href="../lib/stages.js#L46">S1 验收字段定义 · lib/stages.js:46</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E04-check">实机复测完成</label></div>
+<dt>修复记录</dt><dd class="fixlog"><p><b>技术</b> <code>resolveDirections</code>（<a href="../lib/flow.js#L730">lib/flow.js:730</a>）在 scope 冻结且 <code>acceptance_criteria</code> 非空时追加一个 <code>source: 'scope'</code> 的派生方向「验收标准（来自本次 scope）」：每条 AC 一个要点，编号直接用 AC 编号（大写规范化），正文 = 「when → then」+ 证明方式（unit/integration 附「（命令：…）」、manual「（人工核验）」、visual「（视觉对齐）」，缺 when/then 回落 procedure）。派生方向刻意不过 <code>stageConfig</code>——内置方向全部关掉（<code>overrides.directions = []</code>）时 S4 不再报「没有启用的测试方向」，计划里仍有全部 AC；自定义方向占用 <code>acceptance</code> 时让位为 <code>acceptance-scope</code>。<code>archiveDirectionPoints</code> 漏交的 AC 要点补记未覆盖时明确点名「这条验收标准没有提交测试要点结果」（<a href="../lib/subagents.js#L728">lib/subagents.js:728</a>）；<code>toggleDirection</code> 收到派生方向的 id 时静默忽略（<a href="../lib/routes.js#L965">lib/routes.js:965</a>）。工作台验收账本新增「测试要点结果」列，按 AC 编号关联计划要点与已提交结果（交件前显示「待验证」）。</p><p class="pm"><b>产品</b> 测试页现在直接列着用户自己提的每条验收标准，报告逐条给 pass / fail / 未覆盖；验收账本多一列「测试要点结果」，不用切视图就能确认「我提的要求测过没有」。把内置方向全部关掉也不会丢掉这些要求——它们本来就是 scope 的事实，不是可勾选的目录条目。</p><p class="fixmeta">修复版本 0.3.89 · 提交 <code>587895c</code> · 回归测试 8 例 + 三套子代理夹具适配 · 待实机复测后勾选「实机复测完成」。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L665">方向解析 · lib/flow.js:665</a></li><li><a href="../lib/index.js#L2252">status 测试方向渲染 · lib/index.js:2252</a></li><li><a href="../lib/stages.js#L46">S1 验收字段定义 · lib/stages.js:46</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E04-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E04-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E04">手动复制问题描述</label><textarea id="tpl-FG-E04" readonly>S4 测试方向与 scope 验收标准脱节
 
 复现
