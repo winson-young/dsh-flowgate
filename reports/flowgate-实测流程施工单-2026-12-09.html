@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）／0.3.90 · cc81198（FG-E05）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）／0.3.90 · cc81198（FG-E05）／0.3.91 · 1f9f972（FG-E06）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 5、待施工 2）</span>
+    <span><b>工单数</b>7 条（已修复 6、待施工 1）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -214,6 +214,7 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <p><strong>截至 0.3.88：</strong>FG-E03 已修复（提交 10dbabd）：终态回执与状态摘要共用同一份 TERMINAL_LABEL——不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾；其余 4 条仍待施工，按下方修复顺序推进即可。</p>
 <p><strong>截至 0.3.89：</strong>FG-E04 已修复（提交 587895c）：S4 的测试计划现在由 scope 的验收标准派生——每条 AC 一个带编号的要点，测试页与验收账本一一对应；其余 3 条仍待施工（FG-E05 / FG-E06 / FG-E07）。</p>
 <p><strong>截至 0.3.90：</strong>FG-E05 已修复（提交 cc81198）：用户反问「这是什么」不再被静默——下一问换大白话重问（同一次追问最多重来一次），第 2 次仍不懂就改用推荐项让用户一句话定；S1 状态页、追问卡与交件回执读同一份失败计数。其余 2 条仍待施工（FG-E06 / FG-E07）。</p>
+<p><strong>截至 0.3.91：</strong>FG-E06 已修复：自动通过被拦下时，回执不只说「为什么没放行」，每条阻塞项都跟着一句「接下来做什么」——要表态的给出可照抄的 <code>flowgate_commands</code> 调用，要补件的点名补哪一份，要重跑的点名跑哪条命令；工作台自动拦截说明里同步显示这一行。其余 1 条仍待施工（FG-E07）。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -404,14 +405,14 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 技术　答案含反问时返回文本含重问要求且计失败一次；S1 status 可见提醒；新增单测覆盖归一化分支。
 产品　追问失败不会静默。</textarea></div></article>
 <article class="card" id="FG-E06">
-<div class="ch"><span class="rid">FG-E06</span><h3 class="rt" tabindex="-1">被拦回执（halt）不给可执行的下一步</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><button class="copybtn" type="button" data-src="tpl-FG-E06">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E06</span><h3 class="rt" tabindex="-1">被拦回执（halt）不给可执行的下一步</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><span class="tag done">已修复 0.3.91 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E06">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> S2 有未决的被拒命令时 <code>flowgate_gate</code> 返回 <code>decision=halt</code>、<code>blockers=["有 1 条被拒的变更性命令还没决定补不补：node scripts/stamp-revisions.mjs --check…"]</code>，消息结尾只有「把每一条解决掉再重新交件」，没有指明先调用 <code>flowgate_commands({action:'decline'|'supplement'})</code> 做决定。Agent 只能读 blocker 原文、自己拼出动作；实测为此多耗一次完整交件往返。</p><p class="pm"><b>产品</b> 被拦了，但没人告诉你下一步点哪里。Agent 会重交一遍同样的内容再被拦，用户看到的是「又被拒了一次」。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> halt 分支（lib/decisions.js:772–781）只回 blockers 与 note，没有按 blocker 类型附 next action；被拒命令的处置渠道（flowgate_commands）只写在工具描述里。诊断与处置分离在两处。</p><p class="pm"><b>产品</b> 拦截本身是对的（拒绝必须被用户看见），问题在于拦截没有给出路。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> halt 回执按 blocker 类型附可执行的下一步指令（命令未决 → 先 flowgate_commands 决定，再交件；族键检查没过 → 先补 scope entry）。更彻底的做法是把待补决定并入交件事务，一次完整往返压成半步。改动在 lib/decisions.js，注意不要复制整套工具文档——只给一句可照做的动作。</p><p class="pm"><b>产品</b> 每个拦截都自带下一步：照着提示做一次就能过。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 被拦回执里含可全选执行的下一个工具调用建议；按它执行后重交不再被同一原因拦。补一条断言 halt 消息含动作建议。</p><p class="pm"><b>产品</b> 被拦时不用猜，照提示做就通。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L772">auto-blocked 回执组装 · lib/decisions.js:772</a></li><li><a href="../lib/decisions.js#L780">halt 消息拼接 · lib/decisions.js:780</a></li><li><a href="../lib/index.js#L4744">补录通道说明 · lib/index.js:4744</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E06-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E06-check">实机复测完成</label></div>
+<dt>修复记录</dt><dd class="fixlog"><p><b>技术</b> 拦截与出路合成一件事：<code>gateBlockers</code> 拆出 <code>gateBlockerPlan(flow, stage)</code>（<a href="../lib/flow.js#L1483">lib/flow.js:1483</a>），返回 <code>{ items, steps }</code> 两个同序同长数组——阻塞项回答「为什么没放行」，动作回答「接下来做什么」。判据缺口与阶段阻塞项各自带动作：S1 没交对齐确认点名 <code>flowgate_doc</code>；S1 scope 缺口补进草稿再交件；S2 采集失败先确认 git 或切「每步确认」；S2 清单外改动撤回或回 S1 重写 scope（不承诺不存在的补文件入口）；S3 有文件没读完读完再交评审；S4 命令没被观测到就走插件 shell 真跑一遍；S3/S4 校验不过改完重新交对应工具。<code>gateBlockers</code> 保留旧签名只取 items，旧调用方不受影响。待补命令单独成条（<a href="../lib/flow.js#L1498">lib/flow.js:1498</a>）：动作里直接给出可照抄的 <code>flowgate_commands({ action: "decline" / "supplement", commands: [...] })</code>，命令原文进调用参数，Agent 不必再去找 selectionKey；S1 时它排最后并说明「上一轮遗留，可以先不管」，其余阶段排最前。回执侧 <code>gateAutoBlockedPayload</code>（<a href="../lib/decisions.js#L240">lib/decisions.js:240</a>）新增 <code>nextSteps</code>，与 <code>blockers</code> 同序同长、缺位补空串，note 逐条念「（n）阻塞项 → 动作」；<code>autoDecide</code> 同时把 <code>plan.steps</code> 写进 <code>flow.gateBlockers.nextSteps</code>，<code>gateDiagnosticOf</code> 原样透传，工作台视图自然带上。三个工具的 output schema 都加了 <code>nextSteps</code>（<code>additionalProperties:false</code>，不加会被宿主判成非法输出）；工作台自动拦截说明里每条阻塞项下多一行「可以这样处理：…」（<a href="../lib/client.js#L3438">lib/client.js:3438</a>）。</p><p class="pm"><b>产品</b> 被拦下不再只说「你错了」，每条原因后面直接跟着「那该怎么办」：要表态就用哪个调用、要补件就补哪一份、要重跑就跑哪条命令，Agent 照着做一次就能过，不用把同样的东西重交一遍再被拒。用户看到的是「被拦一次就解决」，而不是「又被拒了一次」。</p><p class="fixmeta">修复版本 0.3.91 · 提交 <code>1f9f972</code> · 回归测试 7 例 + 契约基线更新（三个工具输出多 <code>nextSteps</code>） · 待实机复测后勾选「实机复测完成」。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L772">auto-blocked 回执组装 · lib/decisions.js:772</a></li><li><a href="../lib/decisions.js#L780">halt 消息拼接 · lib/decisions.js:780</a></li><li><a href="../lib/index.js#L4744">补录通道说明 · lib/index.js:4744</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E06-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E06-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E06">手动复制问题描述</label><textarea id="tpl-FG-E06" readonly>被拦回执（halt）不给可执行的下一步
 
 复现
