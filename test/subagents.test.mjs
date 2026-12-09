@@ -517,9 +517,16 @@ for (const kind of ['review', 'test']) {
       const base = reportForActivation(activation)
       const body = JSON.parse(base.output[0].text)
       if (kind === 'review') {
+        // REV-06 修复后小写 ac 也挂得上标准（MAJOR + 在 scope 内 = 阻塞，skip 会被拦）。
+        // 这条用例关心的是验收证据链与拒收回执，不是门禁阻塞，文件移出 scope 保住 skip 路径。
         body.verdict = 'blocking'
-        body.findings[0] = { ...body.findings[0], severity: 'MAJOR', ac: ' ac-1 ',
-          counter: { attempt: '核查明确的契约和源码位置', survived: true } }
+        body.findings[0] = {
+          ...body.findings[0],
+          file: 'src/auth/other.ts',
+          severity: 'MAJOR',
+          ac: ' ac-1 ',
+          counter: { attempt: '核查明确的契约和源码位置', survived: true },
+        }
       }
       return { ...base, structured: { ...body, acceptance: [
         { ac: ' ac-1 ', status: 'pass', method: 'manual', citations: [{ file: 'src/auth/session.ts', line: 1, anchor: 'fixture source' }] },
@@ -539,8 +546,11 @@ for (const kind of ['review', 'test']) {
       // 阶段验收账只对 S4 执行结果记分，S3 的有效证据留在评审产物里。
       assert.equal(before.acceptance.counts.pass, kind === 'test' ? 1 : 0)
       if (kind === 'review') {
-        assert.equal(group.verdict, 'blocking')
-        assert.equal(group.findings[0].ac, 'ac-1')
+        // 发现文件移出 scope 后归属降级成建议：verdict 以归属判定为准，声明的 blocking
+        // 记进 verdictConflict——「说它阻塞」和「系统判它阻塞」必须对得上账。
+        assert.equal(group.verdict, 'advisory')
+        // 归一口径下发现上的 ac 返回规范写法：写法漂移不改变归属，也不保留漂移本身。
+      assert.equal(group.findings[0].ac, 'AC-1')
       }
     })
   })

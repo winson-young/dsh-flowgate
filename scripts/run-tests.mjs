@@ -89,6 +89,8 @@ const testSuites = [
   // 评审读取入口：单独打开一个文件、一次打开一批、只读 shell 打印，三种入口必须同一判据；
   // 缺口要能逐条说清缺在哪一步。这套只喂守卫与判缺口的纯函数，不搭宿主（G68）。
   ...conditional('test/review-read-entry.test.mjs', ['read-entry', 'node scripts/node-test.mjs test/review-read-entry.test.mjs', tap]),
+  // REV-06：评审发现的 ac 归属与验收证据同一条 normalizeAc 口径；顺带钉 canEnter 死代码已删。
+  ...conditional('test/rev06-ac-ownership.test.mjs', ['rev06', 'node scripts/node-test.mjs test/rev06-ac-ownership.test.mjs', tap]),
   // 补录闭环：命令被拒之后的补录通道不能被守卫自己拦下，未登记的流程工具不能教人去申请
   // 只读豁免，验证步骤里提到脚本不能被判成要改脚本（G69）。
   ...conditional('test/scope-supplement.test.mjs', ['supplement', 'node scripts/node-test.mjs test/scope-supplement.test.mjs', tap]),
