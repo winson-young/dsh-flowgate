@@ -8,6 +8,42 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 交件报告的字段形状：写错字段名的后果从「静默未覆盖」改成「当场退回」（2026-12-09）
+
+对应修复提交 `45fb14b`（0.3.79）。
+
+### 要证的问题
+
+「判定 / 交付 / 流转」三链路上凡是需要枚举的字段，此前只有宿主的 JSON schema 挡在门口，插件自己一处都不查：测试要点把结果写进 `status`（那是旁边 `acceptance` 数组的字段名）、评审角度把 `coverage` 写成 `Uncovered`、`findings` 写成对象、验收证据的 `viewport` 写成 0×0 —— 这些都走完了交件，被归档层换成「未覆盖」或静默清空，用户看到的是「这条没测」，而不是「这条填错了」。要证的是：形状错误在交件期整份拒绝、说清哪个字段哪种写法，且判定在归一之前读原始值。
+
+### 怎么证
+
+用探针直接调用判定层与归一函数（绕过宿主 schema，证明插件自己不再依赖 schema 兜底），逐条比对返回的拒绝原因与人话文案。探针在 `.dsh-flowgate/probe-fd.mjs`，跑完即删，不提交。
+
+### 实跑
+
+| 输入 | 结果 |
+| --- | --- |
+| `points[]: { status: 'pass' }`（该写 result） | 整份拒绝：`把结果写在了 status 字段（现在是「pass」）…测试要点用 result` |
+| `points[]: { point: '…' }`（漏 result） | 整份拒绝：`没有 result 字段。每个要点都要写 result：pass / fail / uncovered / excluded。` |
+| `points[]: { result: 'ok' }` | 整份拒绝并回显原值：`的 result 写成了「ok」，只认 pass / fail / uncovered / excluded。` |
+| `points[]: { result: ' PASS ', extra: { deep: 'y' } }` | 归一为 `result: 'pass'`，`extra` 不再落盘（白名单构造） |
+| `angles[]: { coverage: 'Uncovered' }` | 判定仍是 `uncovered`，`coverageRaw: 'Uncovered'` 留痕，`executionError` 保留 |
+| `angles[]: { findings: 'nope' }` | 整份拒绝：`第 1 个角度的 findings 必须是数组，现在是 string。没有发现就写空数组 []。` |
+| `angles[]: { suggestUpgrade: 'true', verdict: 'Blocking' }` | `suggestUpgrade: true`；`verdictConflict: { declared: 'Blocking', derived: 'pass' }` |
+| `findings[]: { line: 'abc' }` | `line` 落盘为 `undefined`，不再以字符串进快照 |
+| `acceptance[]`：`probe.exitCode: 0`、`citations[].line: 0`、`measurements[0].right < left`、`viewport: { width: 0 }` | 交件期报四条：`acceptance[0].probe.exitCode`、`acceptance[1].citations[0].line`、`acceptance[1].measurements[0]`、`acceptance[1].runtime.viewport` |
+| 干净输入 | `evidenceShapeProblems` 返回 `[]` |
+| `excluded` 缺 `excludeReason` 与 `probe` | `AC-1 缺少 excludeReason（环境限制原因）、probe（探测记录：命令、退出码、报错原文）` |
+| AC 声明 unit、证据交 manual | `AC-1 的证据方法 manual 与 AC 声明的方法 unit 不一致` |
+| 评审阶段（S3）交 `excluded` 证据 | 明确报「只有测试阶段能声明环境受限」 |
+
+### 结论与范围
+
+- 结论：测试要点、评审角度、验收证据三处的形状错误都在交件期整份拒绝并点名写法；归一与判定共用 `normalizeEnum` 一份口径；归档层仍保留降级能力，但「没测」与「填错」的说明已分开。
+- 范围：只覆盖 `flowgate_review` / `flowgate_test` 的 `execute` 入口与子代理聚合入口；宿主 schema 是否执行 `additionalProperties` 仍未实测，本方案不依赖它。存量报告不回溯改写、不重新冻结，只在展示层提示原文写法。
+- 验证：`npm test` 全量 PASS，`npm run check` 通过（40 模块 / 184 条本地依赖 / 56 个不变量编号 / 3104 处引用）；`test/acceptance.test.mjs` 新增 5 条用例，验收 79 项；`test/client.test.mjs` 200 项。
+
 ## 「本次不设验收项」写没写清，体检、复核与账本说的是同一句话（2026-12-09）
 
 对应修复提交 `3608917`（0.3.78）。
