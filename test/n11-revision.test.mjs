@@ -278,7 +278,8 @@ await check('requestRevision：200、attempts 0→1、不清空已有报告、Ag
   assert.equal(response.body.artifactDefects.attempts, 1, '请求一次之后 attempts 从 0 变 1')
   assert.equal(response.body.review?.id, beforeId, '请求重提不能把已有报告清掉')
   assert.equal(host.followups.length, 1, 'Agent 要收到一条重提消息：' + JSON.stringify(host.followups))
-  assert.match(host.followups[0], /重新提交/, '重提消息要说明动作：' + host.followups[0])
+  // FG-E02 后重提消息逐条列出病因，动作话术是「重新调用 flowgate_review 提交本阶段产物」。
+  assert.match(host.followups[0], /重新调用 flowgate_review|重新提交/, '重提消息要说明动作：' + host.followups[0])
   assert.match(host.followups[0], /正确性/, '重提消息要点名具体角度：' + host.followups[0])
 })
 

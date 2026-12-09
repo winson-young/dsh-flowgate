@@ -2,6 +2,15 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.88
+
+- 改：**结项文案统一：终态时回执与摘要都说「流程已结束（全部验收通过）」，不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾（FG-E03）**。
+  - `lib/stages.js`：新增共享映射 `TERMINAL_LABEL`（done → 「流程已结束（全部验收通过）」、cancelled → 「流程已放弃」），回执、状态摘要与工作台三条消费端只读这一份，不再各拼各的。
+  - `lib/decisions.js` 的自动放行消息：终态优先——done/cancelled 直接念 `TERMINAL_LABEL`，不再拼出「现在在 done（）」；终态尾句改为「流程已经结束，没有下一阶段的工作，不要再调用 flowgate_wait。」；认不出的 next 如实说「终态未知」，不兜底美化。
+  - `lib/index.js` 的 summary：`flow.finished` 时「当前阶段：S4（测试）」行换成「状态：流程已结束（全部验收通过）」（放弃 →「已放弃」、超时 →「已超时」），结束方式与状态从同一处判读。
+- 测试：`test/gatemode.test.mjs` 新增「自动通过模式走完全程：终态回执与摘要统一念『流程已结束』」——终态回执不含 `done（`、summary 不含「当前阶段：」且含「状态：流程已结束（全部验收通过）」、终态视图 `stage=null`/`endedStage='S4'`/`closure.kind='passed'`。
+- 验证：`npm test` 全量 62 套 PASS；`npm run check` 通过；`node scripts/stamp-revisions.mjs` 重写模块指纹。
+
 ## 0.3.87
 
 - 改：**S3 的评审退回逐条定位到「哪个角度、第几条、缺什么」，不再只给一句总括（FG-E02）**。

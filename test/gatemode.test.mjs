@@ -166,7 +166,10 @@ function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/a
   // 不是读取判定，所以由夹具替用例补上一次真实的守卫放行。
   const read = (file = 'src/app.js') => assert.equal(guard(execOf('read', { file_path: file })), undefined, file)
 
-  return { tools, routes, shell, tool, request, state, act, read }
+  // 宿主在工具结果返回后 emit tools/result——夹具对齐这一契约：
+  // auto 模式的 S4 验收（shellObservationOf）只认 flow.events 里宿主采到的那次执行。
+  const emit = (exec, result) => handlers.get('tools/result')?.(exec, result)
+  return { tools, routes, shell, tool, request, state, act, read, emit, execOf }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -1255,6 +1258,53 @@ await check('R10 状态没存上时盘上那份没生效的凭据被收回去，
     // 所以这条流程的归档里不该有 supplement / reapproved。
     const rows = readWardHistory(cwd).filter((row) => row.flow_id === start.flowId)
     assert.deepEqual(rows.filter((row) => row.kind === 'supplement' || row.kind === 'reapproved'), [])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+// FG-E03：终态是共享事实——S4 通过后回执与摘要都念 TERMINAL_LABEL 的人话，不再出现「done（…）」。
+await check('自动通过模式走完全程：终态回执与摘要统一念「流程已结束」', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-auto-full-done', (label) => [reviewFinding({ summary: label + ' 的有效发现' })])
+  try {
+    await host.tool('flowgate_start', { brief: '全程自动', preset: 'fast' })
+    assert.equal((await host.tool('flowgate_doc', { html: '<p>全程</p>', scope: cleanScope() })).frozen, true)
+    const gate = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(gate.next, 'S3', JSON.stringify(gate))
+    const review = await host.tool('flowgate_review_run', {})
+    assert.equal(review.decision, 'pass', JSON.stringify(review))
+    assert.equal(review.next, 'S4')
+    const exitCode = await runAcceptanceFixture(cwd)
+    const { directions } = await host.state()
+    // FG-E03：S4 验收前宿主真跑一次 AC 声明的命令并采到输出（emit tools/result）——
+    // 自动通过不能建立在没人观测过的执行上。
+    // 夹具没有宿主 shell 工具（注册表里只有 flowgate_*）：emit 与 mock shell.run
+    // 同形的返回值，对齐宿主在工具结果返回后 emit tools/result 的契约。
+    // 宿主的工具结果形状：{ isError: false, value: { exitCode, stdout, stderr, ... } }。
+    // emit 的 result 必须与 mock shell.run 的返回值同形，否则审计层读不到输出（shellResultOf）。
+    const shellRunResult = await host.shell.run({ command: 'node --test test/app.test.mjs' })
+    const shellResult = { isError: false, value: shellRunResult }
+    assert.equal(shellRunResult.exitCode, 0, JSON.stringify(shellRunResult))
+    host.emit(host.execOf('shell', { command: 'node --test test/app.test.mjs' }), shellResult)
+    const test = await host.tool('flowgate_test', {
+      directions: directions.map(({ id, name, pointPlan }) => ({ id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })) })),
+      acceptance: [{ ac: 'AC-1', method: 'unit', status: 'pass', command: 'node --test test/app.test.mjs', exitCode,
+        citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }] }],
+    })
+    assert.equal(test.decision, 'pass', JSON.stringify(test))
+    assert.equal(test.next, 'done')
+    assert.doesNotMatch(test.message, /done\(/u)
+    assert.match(test.message, /流程已结束（全部验收通过）/, test.message)
+    const status = await host.tool('flowgate_status', {})
+    assert.doesNotMatch(status.summary, /当前阶段：/u)
+    assert.match(status.summary, /状态：流程已结束（全部验收通过）/u)
+    const view = await host.state()
+    assert.equal(view.finished, true)
+    // view 的终态口径（R1）：stage 归 null、真实阶段进 endedStage，结束方式由 closure 承载。
+    assert.equal(view.stage, null)
+    assert.equal(view.endedStage, 'S4')
+    assert.equal(view.closure?.kind, 'passed')
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
