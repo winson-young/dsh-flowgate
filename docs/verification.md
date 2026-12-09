@@ -8,6 +8,45 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 验收标准缺 when / then 在 S1 就拦下，S1 与 S4 并到同一个判定（2026-12-09）
+
+### 要证的问题
+
+0.3.76 的工作区里，一条只声明了验证方法、没写触发条件（`when`）或预期结果（`then`）的验收标准，S1 交件返回 `blockers=[]` 与 `risks=[]`，能一路批准到开发，直到 S4 账本才被标成未覆盖。同一份清单在「批准」和「收货」两处得到不同结论——要证的是这两处现在说的是同一句话，而且缺口在批准前就能点名到「哪条 AC、缺在哪个字段」。
+
+根因有两层：`scopeReadiness` 只查 id 缺失或重复、验证方法、核验步骤，从没读过 `when` / `then`；而 `normalizeCriteria` 会拿 `when` / `then` 拼出 `procedure` 兜底，于是缺字段的条目连 `ac-without-procedure` 都不报——体检看到的是「填全了」。
+
+### 怎么证
+
+- 判定只有一处：`criterionGaps`（[lib/acceptance.js:176](../lib/acceptance.js#L176)）读原始字段，且发生在 `normalizeCriteria` 之前。先规范化再判会把「缺 when」洗成「有步骤」，这是这次必须绕开的顺序陷阱。
+- 四个消费点并到同一判定：S1 交件与自动确认复核走 `scopeReadiness`（[lib/acceptance.js:627](../lib/acceptance.js#L627)）；补录命令后的重算把 `blockers` 一并写回但不阻断补录本身（[lib/decisions.js:2165](../lib/decisions.js#L2165)）；冻结前重算 `blockers` 非空则拒绝冻结并把缺口带回草稿，冻结成功时清空（[lib/decisions.js:2585](../lib/decisions.js#L2585)、[lib/decisions.js:2628](../lib/decisions.js#L2628)）；S4 账本（[lib/acceptance.js:1300](../lib/acceptance.js#L1300)）。
+- 阻塞项带 `acs` 与 `fields`，用户看到的不是「有几处问题」，而是「AC-3 的 `acceptance_criteria[2].when` 没写」。
+- 展示层不再留白：门禁卡片新增「验收方案阻塞项」区且未清时不提供接受按钮（[lib/client.js:2264](../lib/client.js#L2264)、[lib/client.js:3328](../lib/client.js#L3328)）；预览清单与 S4 验收表把空字段写成「未填写」；确认文档表格同样（[lib/requirements.js:96](../lib/requirements.js#L96)）。
+
+### 实跑
+
+探针（0.3.77 工作区，直接调用 `scopeReadiness`，命令清单为空）：
+
+| 输入 | blockers | 点名字段 |
+| --- | --- | --- |
+| 完整对照（when / then / method / procedure 齐全） | 无 | — |
+| 删 `when` | `ac-without-when` | `acceptance_criteria[0].when` |
+| 删 `then` | `ac-without-then` | `acceptance_criteria[0].then` |
+| `when` 填三个空格 | `ac-without-when` | `acceptance_criteria[0].when` |
+| `then` 填制表符加空格 | `ac-without-then` | `acceptance_criteria[0].then` |
+| `when` / `then` 都缺、也没写 procedure | `ac-without-when`、`ac-without-then`、`ac-without-procedure` | 三个字段各一条 |
+| `when` / `then` 齐全、只缺 procedure | `ac-without-procedure` | `acceptance_criteria[0].verification.procedure` |
+
+- `npm run test:acceptance` → 71 项通过（新增两条用例：缺 when / then 或只填空白的条目在 S1 就是硬阻塞；S4 账本与 S1 体检用同一个判定）。
+- `npm test` → 60 套全部 PASS（含 `host` 557 项、`client` 198 项、`client-dom`、`integration` 54 项、`gatemode` 32 项）。
+- `npm run check` → 退出 0：40 个模块指纹一致、119 个文件语法通过、18 tools / 10 routes、不变量索引 55 个编号全部登记。
+
+### 结论与范围
+
+S1 批准前与 S4 收货时对「这条验收能不能核对」用的是同一个判定，缺口在批准前就能点名到字段，且只填空白不算填了。修复提交 `754f818`（0.3.77）。
+
+范围限制：以上是源码与自动化验证。真实桌面里「阻塞项区在门禁卡片上的实际显示、接受按钮确实不可点、补齐后能正常批准」尚未实机复测，留待下一轮桌面验收。历史快照不回填——升级前已冻结的流程里，缺字段的条目仍按 S4 账本标未覆盖并给出字段路径，不追溯拦批准。
+
 ## 补录闭环四处断点修复，评审读取入口并入口径（2026-12-09）
 
 ### 要证的问题
