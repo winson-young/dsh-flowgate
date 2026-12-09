@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>flowgate 字段校验施工单 · 2026-12-09</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #edf2f7;
+  --card: #fff;
+  --ink: #182436;
+  --muted: #4d5e73;
+  --line: #cfdae7;
+  --accent: #1454a3;
+  --accent-soft: #e9f2ff;
+  --warn: #8b3f0c;
+  --ok: #186444;
+  --soft: #f4f7fb;
+  --code: #edf2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101722;
+    --card: #182232;
+    --ink: #edf3fa;
+    --muted: #b6c3d4;
+    --line: #3a4b60;
+    --accent: #a1caff;
+    --accent-soft: #223955;
+    --warn: #ffbb81;
+    --ok: #8cdeb2;
+    --soft: #1e2c3e;
+    --code: #26364a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+}
+.wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+h1, h2, h3 { line-height: 1.3; }
+h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
+h2 { margin: 0 0 14px; font-size: 1.24rem; }
+.hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
+.hero p, .lead, .meta, .foot { color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: .84rem; }
+.meta b { display: block; color: var(--ink); }
+.hero nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.evidence { padding: 0 18px; margin-bottom: 24px; }
+.evidence summary { padding: 14px 0; cursor: pointer; font-weight: 650; }
+.evidence-body { padding-bottom: 12px; }
+.callout { border-left: 3px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; background: var(--soft); border-radius: 0 8px 8px 0; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; background: var(--soft); }
+tr:last-child td { border-bottom: none; }
+.work-list td:first-child { white-space: nowrap; }
+.toolbar { display: grid; gap: 12px; padding: 15px; margin: 16px 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 3px; font-size: .84rem; }
+.filters label:first-child { flex: 1 1 15rem; min-width: 0; }
+button, select, input[type="search"], textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button, select, input[type="search"] { min-height: 38px; padding: 5px 10px; }
+input[type="search"] { width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+.copybtn { color: var(--accent); font-size: .83rem; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: .85rem; }
+progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
+.toolbar p, .feedback { margin: 0; color: var(--muted); font-size: .82rem; }
+.card { margin-bottom: 16px; scroll-margin-top: 12px; }
+.card:target { border-color: var(--accent); }
+.card .ch { padding: 16px 20px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 15px 15px 0 0; }
+.rid { font: 700 .86rem ui-monospace, Consolas, monospace; color: var(--accent); }
+.ch h3 { margin: 0; font-size: clamp(1.02rem, 2.3vw, 1.23rem); }
+.rtags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: .77rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.tag.p1 { color: var(--warn); border-color: currentColor; }
+.tag.p2 { color: var(--accent); border-color: currentColor; }
+.tag.done { color: var(--ok); border-color: currentColor; }
+.cb { padding: 16px 20px; }
+.kv { margin: 0 0 16px; display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 13px 16px; }
+.kv dt { font-weight: 650; }
+.kv dd { margin: 0; min-width: 0; }
+.kv p { margin: 0 0 6px; }
+.kv p:last-child { margin-bottom: 0; }
+.kv ul { margin: 4px 0 0; padding-left: 20px; }
+.kv li { margin-bottom: 3px; }
+.pm { padding: 7px 10px; background: var(--accent-soft); border-radius: 7px; }
+.pm b { color: var(--accent); }
+.src { font-size: .86rem; overflow-wrap: anywhere; }
+.src ul { margin: 4px 0 14px; padding-left: 20px; }
+.tracking { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.copy-area { padding: 0 20px 16px; }
+.copy-area textarea { display: block; width: 100%; min-height: 7rem; padding: 8px; margin-top: 6px; resize: vertical; }
+.foot { padding: 14px 0; border-top: 1px solid var(--line); font-size: .8rem; }
+@media (max-width: 600px) {
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .kv dd:not(:last-child) { margin-bottom: 10px; }
+  .card .ch, .cb { padding-inline: 12px; }
+  .copy-area { padding-inline: 12px; }
+  th, td { padding: 8px; }
+}
+@media print {
+  :root { color-scheme: light; }
+  body { background: white; color: black; }
+  .wrap { max-width: none; padding: 0; }
+  .hero nav, .toolbar, .copybtn, .copy-area { display: none !important; }
+  .card[hidden] { display: block !important; }
+  .evidence::details-content { content-visibility: visible; }
+  .ch, .kv dt { break-after: avoid; }
+}
+</style></head><body><main class="wrap">
+<header class="hero"><h1>Flowgate 字段校验施工单</h1><p>判定 · 交付 · 流转 的字段校验缺口 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.78 · 3608917</b></span><span>工单<b>7 项</b></span><span>覆盖条目<b>41 条</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看排查证据</a></nav></header>
+<details class="evidence" id="evidence"><summary>排查口径与实测证据</summary><div class="evidence-body">
+<div class="callout"><p><b>排查范围</b> 判定、交付、流转三条线上所有「需要认得出固定取值」的字段：流程阶段与状态、门禁决定、退回原因、产物类型、档位、评审结论与覆盖声明、测试结果、验收方法与证据形态。共统计隐式枚举比较点 <code>stage</code> 146 处、<code>status</code> 42 处、<code>kind</code> 26 处、<code>reason</code> 11 处、<code>decision</code> 6 处、<code>severity</code> 5 处、<code>trigger</code> 4 处，分布在 10 个文件。</p><p class="pm"><b>产品</b> 系统里有几十个「只能填固定几个词」的格子。我们查的是：这些格子里填了别的词，系统认不认得出来。</p></div>
+<div class="callout"><p><b>全库只有 7 个 assert 函数</b> <code>assertExclusions</code>（decisions.js:1620）、<code>assertEventName</code>（events.js:171）、<code>assertFindingLimits</code>（findings.js:143）、<code>assertDirectionLimits</code>（:166）、<code>assertAcceptanceLimits</code>（:191）、<code>assertAngleLimits</code>（:200）、<code>assertBriefSize</code>（limits.js:46）。它们只数条数、只查某一个字段非空，<strong>没有一处做枚举校验</strong>。全部工具里唯一自己对枚举做判断的是 <code>flowgate_commands</code>（index.js:4583）。</p><p class="pm"><b>产品</b> 现在整个插件只有 7 个「检查」，而且检查的都是「够不够多」，没有一个是「填得对不对」。</p></div>
+<div class="callout"><p><b>排查方式</b> 三条链路各派一个只读审计子代理逐函数核对，再由主会话用源码探针实测关键判定（<code>.dsh-flowgate/probe-audit.mjs</code>、<code>probe-audit2.mjs</code>，跑完即删）。共 41 条，其中高危 7 条、中危 18 条、低危 16 条。下表是探针的原始输出。</p><p class="pm"><b>产品</b> 不是靠读代码猜的：每一条都实际喂了错的数据进去，看系统怎么反应。</p></div>
+<div class="tablewrap"><table><thead><tr><th>探针</th><th>喂进去的东西</th><th>系统实际反应</th></tr></thead><tbody>
+<tr><td>A1</td><td>存档里 <code>preset:'Strict'</code>、<code>gateMode:'AUTO'</code>、<code>cancelled:'true'</code>、<code>stages.S1.status:'PASSED'</code></td><td><code>preset</code> 变 <code>fast</code>、<code>gateMode</code> 变 <code>auto</code>（门禁自动放行）、<code>cancelled</code> 保留字符串、<code>status</code> 与 <code>gate</code> 原样留下</td></tr>
+<tr><td>A2</td><td><code>deriveAngleVerdict([], [], 'Uncovered')</code></td><td><code>'pass'</code>；写 <code>' uncovered '</code> 也是 <code>'pass'</code></td></tr>
+<tr><td>A3</td><td>角度声明 <code>coverage:'Uncovered'</code></td><td><code>{verdict:'pass', findings:[]}</code>，<code>coverage</code> 与 <code>executionError</code> 一起消失</td></tr>
+<tr><td>A4</td><td>角度 <code>findings:'oops'</code>（非数组）</td><td><code>{verdict:'pass', findings:[]}</code></td></tr>
+<tr><td>A5–A7</td><td>验收证据 <code>status:'excluded'</code>：缺原因 / 有原因无 probe / probe 退出码 0</td><td>三次都返回 <code>[]</code>，零拦截，门禁照开</td></tr>
+<tr><td>A8–B2</td><td>验收证据 <code>status:'Pass'</code>、<code>method:'Manual'</code></td><td>被接受并规范成 <code>pass</code>/<code>manual</code>；写 <code>'bogus'</code> 才报 <code>invalid-status</code></td></tr>
+<tr><td>B3–B4</td><td>证据引用 <code>ac:'ac-1'</code>（小写）、多塞一个 <code>extra</code> 字段</td><td>小写被规范成 <code>AC-1</code>；多余字段被丢弃（白名单构造）</td></tr>
+<tr><td>A10</td><td><code>canEnter(flow, 'S9')</code>（不存在的阶段）</td><td><code>true</code>——未知阶段被放行</td></tr>
+</tbody></table></div>
+<div class="callout"><p><b>两个反向证据</b> 同一批字段里也有做对的：<code>acceptance[]</code> 逐字段白名单构造、大小写先规范化再比对、非法状态当场 reject；<code>flowgate_commands</code> 的 <code>action</code> 自己就拒收不认识的值。说明缺的不是能力，是<strong>没形成统一的规矩</strong>。</p><p class="pm"><b>产品</b> 不是不会做，是有的地方做了、有的地方没做。所以修复方向是把做对的那套变成唯一做法，而不是逐个打补丁。</p></div>
+<div class="tablewrap"><table><thead><tr><th>链路</th><th>条目</th><th>高危</th><th>中危</th><th>低危</th></tr></thead><tbody>
+<tr><td>评审（REV）</td><td>11</td><td>2</td><td>5</td><td>4</td></tr>
+<tr><td>流转（FLW）</td><td>20</td><td>3</td><td>8</td><td>9</td></tr>
+<tr><td>测试（TST）</td><td>10</td><td>2</td><td>5</td><td>3</td></tr>
+<tr><td>合计</td><td>41</td><td>7</td><td>18</td><td>16</td></tr>
+</tbody></table></div>
+<p>41 条按根因收成 7 张工单，每张下面列出它覆盖的条目编号，方便逐条核对。同一个根因修一次，散在各处的条目一起消失。</p>
+<p class="lead">修复方向依据三条：<strong>认不出的值不能当成通过</strong>（判据 2）、<strong>缩小约束等于扩大权限，必须让用户重新批准</strong>（判据 1）、<strong>格式错误交给 Agent 改，不交给用户填</strong>（判据 3）。<a href="../docs/principles.md#四条判据">插件设计理念</a></p></div></details>
+<section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
+<tr><td>P1</td><td><a href="#FD-01">FD-01 冷恢复只归一了四个字段，脏存档能把活流程变成「已结束」</a></td><td>重启后流程可能被当成结束了、档位被悄悄降级、门禁不再停下来问你。</td></tr>
+<tr><td>P1</td><td><a href="#FD-02">FD-02 格式写错被当成「通过」，而不是被拒绝</a></td><td>Agent 写「我没看完」只是首字母大写，系统就显示这个角度通过了。</td></tr>
+<tr><td>P1</td><td><a href="#FD-03">FD-03 同一条链路的两条路径，一条查一条不查</a></td><td>同一份报告换个入口交，检查就没了；该查几个角度没人核，空着也能过；「环境受限」和「没测」被记成同一件事。</td></tr>
+<tr><td>P1</td><td><a href="#FD-04">FD-04 同一个状态有多张白名单，值在它们之间漂移</a></td><td>界面显示一个样、系统判定另一个样；不认识的阶段反而被放行。</td></tr>
+<tr><td>P2</td><td><a href="#FD-05">FD-05 填错的字段不在提交时拦，要等到结项才变成「未覆盖」</a></td><td>提交时没人提醒，走到最后一步才发现有一条没测到。</td></tr>
+<tr><td>P2</td><td><a href="#FD-06">FD-06 读侧只检查「是不是字符串」，脏值一路流进界面与统计</a></td><td>存档里看不懂的状态照原样显示，有的地方还会因此卡住不动。</td></tr>
+<tr><td>P2</td><td><a href="#FD-07">FD-07 入口与体积：手填字段的收口还差三处</a></td><td>界面点和对话里说，被检查的程度不一样；报告太长时只说一句「太大了」。</td></tr>
+</tbody></table></div>
+<p>优先级只看一件事：这条缺陷会不会让用户在没有证据、没有重新批准的情况下看到一个「通过」。会，就是 P1。</p>
+<div class="toolbar" id="work-tools" hidden><div class="progress"><progress id="work-progress" max="7" value="0"></progress><span id="progress-text">已验收 0 / 7 项</span></div><div class="filters"><label>搜索<input id="work-search" type="search" placeholder="工单编号、字段名、源码路径"></label><label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option></select></label><label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label><button id="clear-filters" type="button">清除筛选</button></div><p id="visible-text"></p><p id="storage-note"></p></div>
+<p id="work-empty" hidden>没有符合条件的工单。</p>
+<p id="copy-status" class="feedback"></p>
+<article class="card" id="FD-01"><div class="ch"><span class="rid">FD-01</span><h3 class="rt" tabindex="-1">冷恢复只归一了四个字段，脏存档能把活流程变成「已结束」</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 1</span><span class="tag">判据 4</span><span class="tag">10 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-01">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 把一份磁盘快照 <code>{stage:'S2', preset:'Strict', gateMode:'AUTO', cancelled:'true', finished:'false', scope:{frozen:'false'}, closure:{kind:'bogus'}, stages:{S1:{status:'PASSED', gate:'DONE'}}}</code> 交给 <code>repairFlow</code>，得到 <code>preset:'fast'</code>、<code>gateMode:'auto'</code>、<code>cancelled:'true'</code>、<code>closure.kind:'bogus'</code>、<code>stages.S1.status:'PASSED'</code>、<code>stages.S1.gate:'DONE'</code>，<code>scope.frozen</code> 被 <code>releaseScope</code> 顺手清成 <code>false</code>。探针 A1。</p><p class="pm"><b>产品</b> 把一份写坏的流程存档重新读进来，它会把「严格」当成「快速」、把「每步都要我确认」改成「自动放行」，还会把一条还在跑的流程当成已经结束——结束了，范围也就跟着解开了。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> <code>repairFlow</code>（<code>lib/flow.js:427</code>）用 <code>{ ...base, ...raw }</code> 裸展开，随后只归一四个字段：<code>stage</code>（:449）、<code>finished</code>（:450）、<code>preset</code>（:459）、<code>gateMode</code>（:461）。<code>cancelled</code>、<code>stages[*].status</code>、<code>stages[*].gate</code>、<code>stages[*].skipped</code>、<code>scope.frozen</code>、<code>closure.kind</code>、<code>readRuleVersion</code> 全部原样保留。最要命的是 <code>cancelled</code> 写成字符串 <code>'true'</code> 时是 truthy，<code>isLive</code> 判为结束，紧接着 <code>releaseScope</code> 解冻 scope。</p><p class="pm"><b>产品</b> 恢复存档的代码只认了四个格子，剩下的直接照抄。抄进来的「已结束」是个字符串，系统按「有内容就算结束」理解，于是顺手把范围也解开了。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在 <code>lib/stages.js</code> 建一张「快照枚举表」，把 <code>stage / stageStatus / gateState / cancelled / finished / scope.frozen / closure.kind / preset / gateMode / readRuleVersion</code> 列进去；<code>repairFlow</code> 按表逐字段归一：认得出就留，认不出就回落安全默认值并写一条 <code>snapshot.repaired</code> 事件（带字段名与原值），不许静默。布尔字段统一走 <code>=== true</code> 归一，<code>isLive</code> / <code>liveOf</code> / <code>evidence</code> / <code>progress</code> 四处改调同一个函数。</p><p class="pm"><b>产品</b> 读回来的每个状态都先问一句「这个值我认识吗」。不认识就退回安全默认，并在流程里留一行记录说明改了什么——出问题时能查到，不用靠猜。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 表驱动用例逐字段注入非法值，断言归一结果与事件内容；<code>cancelled:'true'</code> 不得让 <code>isLive</code> 变 false；<code>gateMode:'AUTO'</code> 不得落成 <code>auto</code> 而绕过用户确认；<code>preset:'Strict'</code> 要么规范成 <code>strict</code> 要么整份拒载，不能静默降档。</p><p class="pm"><b>产品</b> 把每种状态故意写坏一次，流程都还能正常打开，并且能看出它被改成了什么。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>FLW-01</b> <code>flow.cancelled</code> 无归一，三处判定口径不同（<code>lib/flow.js:450</code>、<code>lib/sqlite-store.js:173</code>、<code>lib/evidence.js:85</code>）</li><li><b>FLW-02</b> <code>flow.stage</code> 非法值静默回落 S1，但不复位 devChanges / review / test，可凭旧产物跳过 S2（<code>lib/flow.js:449</code>）</li><li><b>FLW-03</b> <code>flow.preset</code> 写侧抛错、读侧静默降档（<code>lib/flow.js:459</code>）</li><li><b>FLW-04</b> <code>flow.gateMode</code> 回落方向依赖已被归一的 preset（<code>lib/flow.js:461</code>）</li><li><b>FLW-05</b> <code>stages[*].status</code> 六值枚举不校验（<code>lib/flow.js:466</code>）</li><li><b>FLW-06</b> <code>stages[*].gate</code> 六值枚举不校验（同处）</li><li><b>FLW-07</b> <code>scope.frozen</code> 三处判法不同（<code>lib/flow.js:471</code>、<code>lib/index.js:2089</code>、<code>lib/routes.js:64</code>）</li><li><b>FLW-14</b> <code>stages[*].skipped</code> 只写不校验，与 status 失去对应</li><li><b>FLW-15</b> <code>closure.kind</code> 脏值直接成为结项证据（<code>lib/evidence.js:87</code>）</li><li><b>FLW-20</b> <code>readRuleVersion</code> 缺失或脏值让上一轮读取痕迹带进新一轮（<code>lib/flow.js:343</code>、<code>:1798</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L427">冷恢复入口 · lib/flow.js:427</a></li><li><a href="../lib/flow.js#L449">四个字段的归一 · lib/flow.js:449-461</a></li><li><a href="../lib/sqlite-store.js#L173">另一套存活判定 · lib/sqlite-store.js:173</a></li><li><a href="../lib/stages.js#L121">档位定义 · lib/stages.js:121</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-01-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-01">手动复制问题描述</label><textarea id="tpl-FD-01" readonly>FD-01 冷恢复只归一了四个字段，脏存档能把活流程变成「已结束」
+
+复现
+技术　把一份磁盘快照 {stage:'S2', preset:'Strict', gateMode:'AUTO', cancelled:'true', finished:'false', scope:{frozen:'false'}, closure:{kind:'bogus'}, stages:{S1:{status:'PASSED', gate:'DONE'}}} 交给 repairFlow，得到 preset:'fast'、gateMode:'auto'、cancelled:'true'、closure.kind:'bogus'、stages.S1.status:'PASSED'、stages.S1.gate:'DONE'，scope.frozen 被 releaseScope 顺手清成 false。
+产品　把一份写坏的流程存档重新读进来，它会把「严格」当成「快速」、把「每步都要我确认」改成「自动放行」，还会把一条还在跑的流程当成已经结束——结束了，范围也就跟着解开了。
+
+解析
+技术　repairFlow（lib/flow.js:427）用 { ...base, ...raw } 裸展开，随后只归一四个字段：stage、finished、preset、gateMode。cancelled、stages[*].status、stages[*].gate、stages[*].skipped、scope.frozen、closure.kind、readRuleVersion 全部原样保留。cancelled 写成字符串 'true' 时是 truthy，isLive 判为结束，releaseScope 随即解冻 scope。
+产品　恢复存档的代码只认了四个格子，剩下的直接照抄。抄进来的「已结束」是个字符串，系统按「有内容就算结束」理解，于是顺手把范围也解开了。
+
+施工方向
+技术　在 lib/stages.js 建一张快照枚举表，把 stage / stageStatus / gateState / cancelled / finished / scope.frozen / closure.kind / preset / gateMode / readRuleVersion 列进去；repairFlow 按表逐字段归一：认得出就留，认不出就回落安全默认并写 snapshot.repaired 事件（带字段名与原值）。布尔字段统一走 === true，isLive / liveOf / evidence / progress 四处改调同一函数。
+产品　读回来的每个状态都先问一句「这个值我认识吗」。不认识就退回安全默认，并留一行记录说明改了什么。
+
+验收
+技术　表驱动用例逐字段注入非法值，断言归一结果与事件；cancelled:'true' 不得让 isLive 变 false；gateMode:'AUTO' 不得落成 auto；preset:'Strict' 要么规范成 strict 要么整份拒载。
+产品　把每种状态故意写坏一次，流程都还能正常打开，并且能看出它被改成了什么。
+
+覆盖条目　FLW-01、FLW-02、FLW-03、FLW-04、FLW-05、FLW-06、FLW-07、FLW-14、FLW-15、FLW-20</textarea></div></article>
+<article class="card" id="FD-02"><div class="ch"><span class="rid">FD-02</span><h3 class="rt" tabindex="-1">格式写错被当成「通过」，而不是被拒绝</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2</span><span class="tag">5 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-02">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>deriveAngleVerdict([], [], 'Uncovered')</code> 得 <code>'pass'</code>，写 <code>' uncovered '</code> 也是 <code>'pass'</code>；<code>normalizeSubmittedAngles(flow, [{id:'a', coverage:'Uncovered', findings:[]}])</code> 得 <code>{verdict:'pass', findings:[]}</code>，<code>coverage</code> 与 <code>executionError</code> 一起消失；<code>findings:'oops'</code> 同样得 <code>{verdict:'pass'}</code>。探针 A2–A4。</p><p class="pm"><b>产品</b> Agent 在报告里写「这个角度我没看完」，只是把首字母大写了，系统就把它当成「这个角度通过了」——而且连「为什么没看完」那句解释一起删掉了。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> <code>deriveAngleVerdict</code>（<code>lib/findings.js</code>）用 <code>===</code> 精确比较 <code>'uncovered'</code>；<code>normalizeSubmittedAngles</code>（:226-253）在 derived 不是 <code>uncovered</code> 时<strong>删掉</strong> <code>coverage</code> 与 <code>executionError</code> 两个键，于是「没覆盖」的声明连同原因一起蒸发。零发现即 <code>pass</code>，于是 <code>findings</code> 写成非数组也被清空成「没问题」。<code>verdict</code> 只与 derived 比对写进 <code>verdictConflict</code>，从不校验；<code>suggestUpgrade === true</code> 让字符串 <code>'true'</code> 变 <code>false</code>。</p><p class="pm"><b>产品</b> 判定用的是「一模一样才算」，差一个字母就落到「通过」那一档。这是最危险的一类：错得越离谱，看起来越合格。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 引入 <code>normalizeEnum(value, table)</code>：<code>trim</code> + 小写后查表，命中返回规范值，未命中返回 <code>{ ok:false, raw }</code>。<code>deriveAngleVerdict</code> 改为「认不出的 coverage 一律当 <code>uncovered</code> 并保留 <code>executionError</code>」——fail-closed，不是 fail-open。<code>findings</code> 非数组按 <code>assertFindingLimits</code> 的既有立场整份拒绝（与 <code>lib/findings.js:107-109</code>「非字符串一律丢弃」同一套态度）。<code>suggestUpgrade</code> 用严格布尔归一，并在界面上标出原值。</p><p class="pm"><b>产品</b> 写错不等于通过。认不出的「没覆盖」按「没覆盖」处理，原文留着给人看；报告的骨架写坏了就整份退回让 Agent 重填，不要悄悄当成「没问题」。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 大小写、空格、拼写错误的 coverage 全部落 <code>uncovered</code> 且保留 <code>executionError</code>；<code>findings</code> 传对象、字符串、null 三种都整份拒绝；<code>verdict</code> 非法值拒绝而非静默比对。</p><p class="pm"><b>产品</b> 故意把「没覆盖」写成各种错法，系统都仍然显示「没覆盖」并说明原因，不会变成绿色。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>REV-02</b> <code>angles[].coverage</code> 大小写写错即失效，原因一并被删（<code>lib/index.js:3717</code>、<code>lib/findings.js:250-253</code>）</li><li><b>REV-03</b> <code>angles[].verdict</code> 只比对不校验、不裁剪（<code>lib/index.js:3715</code>、<code>lib/findings.js:243-247</code>）</li><li><b>REV-04</b> <code>angles[].executionError</code> 在非 uncovered 时被静默丢弃（<code>lib/findings.js:252</code>）</li><li><b>REV-05</b> <code>angles[].findings</code> 非数组被清空成零发现（<code>lib/findings.js:226</code>）</li><li><b>REV-10</b> <code>angles[].suggestUpgrade</code> 非布尔值静默变 false（<code>lib/findings.js:246</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/findings.js#L226">角度归一 · lib/findings.js:226-253</a></li><li><a href="../lib/index.js#L3715">coverage 与 verdict 的 schema · lib/index.js:3715-3725</a></li><li><a href="../lib/findings.js#L107">既有的「非字符串一律丢弃」立场 · lib/findings.js:107-109</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-02-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-02">手动复制问题描述</label><textarea id="tpl-FD-02" readonly>FD-02 格式写错被当成「通过」，而不是被拒绝
+
+复现
+技术　deriveAngleVerdict([], [], 'Uncovered') 得 'pass'，写 ' uncovered ' 也是 'pass'；normalizeSubmittedAngles(flow, [{id:'a', coverage:'Uncovered', findings:[]}]) 得 {verdict:'pass', findings:[]}，coverage 与 executionError 一起消失；findings:'oops' 同样得 {verdict:'pass'}。
+产品　Agent 在报告里写「这个角度我没看完」，只是把首字母大写了，系统就把它当成「这个角度通过了」——而且连「为什么没看完」那句解释一起删掉了。
+
+解析
+技术　deriveAngleVerdict（lib/findings.js）用 === 精确比较 'uncovered'；normalizeSubmittedAngles 在 derived 不是 uncovered 时删掉 coverage 与 executionError 两个键。零发现即 pass，于是 findings 写成非数组也被清空成「没问题」。verdict 只与 derived 比对写进 verdictConflict，从不校验；suggestUpgrade === true 让字符串 'true' 变 false。
+产品　判定用的是「一模一样才算」，差一个字母就落到「通过」那一档。这是最危险的一类：错得越离谱，看起来越合格。
+
+施工方向
+技术　引入 normalizeEnum(value, table)：trim + 小写后查表，命中返回规范值，未命中返回 { ok:false, raw }。deriveAngleVerdict 改为「认不出的 coverage 一律当 uncovered 并保留 executionError」——fail-closed。findings 非数组整份拒绝。suggestUpgrade 用严格布尔归一并在界面标出原值。
+产品　写错不等于通过。认不出的「没覆盖」按「没覆盖」处理，原文留着给人看；报告骨架写坏了整份退回让 Agent 重填。
+
+验收
+技术　大小写、空格、拼写错误的 coverage 全部落 uncovered 且保留 executionError；findings 传对象、字符串、null 三种都整份拒绝；verdict 非法值拒绝而非静默比对。
+产品　故意把「没覆盖」写成各种错法，系统都仍然显示「没覆盖」并说明原因，不会变成绿色。
+
+覆盖条目　REV-02、REV-03、REV-04、REV-05、REV-10</textarea></div></article>
+<article class="card" id="FD-03"><div class="ch"><span class="rid">FD-03</span><h3 class="rt" tabindex="-1">同一条链路的两条路径，一条查一条不查</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2</span><span class="tag">6 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-03">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>testEvidenceRevisions(flow, [{ac:'AC-1', status:'excluded', method:'manual'}])</code> 返回 <code>[]</code>；补上 <code>excludeReason</code> 仍 <code>[]</code>；再补 <code>probe:{command:'x', exitCode:0, failure:'y'}</code> 仍 <code>[]</code>。三次都零拦截。另一侧，子代理路径 <code>runDirection</code>（<code>lib/subagents.js:727</code>）没传 <code>validateRaw</code>，而 <code>runAngle</code>（:587）传了。评审侧同理：<code>angles:[]</code> 或只报启用角度里的一个，S3 照样通过——角度下限检查只写在 <code>review_run</code>（<code>lib/index.js:4832</code>），<code>flowgate_review</code> 没有。探针 A5–A7。</p><p class="pm"><b>产品</b> 同一份测试报告，从 A 方式交会被逐条检查，从 B 方式交就直接收下；标成「环境受限」但没写原因的，提交时没人提醒，最后却和「没测」算成一类。评审也一样：只交一个角度的结论、甚至一个都不交，流程照开——「该查哪几个角度」这件事只有一条路在核。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 三条独立的不对称：① <code>runAngle</code> 有 <code>validateRaw</code>、<code>runDirection</code> 没有；② <code>evidenceGapOf</code>（<code>lib/acceptance.js:1254</code>）只有 <code>pass</code> 与 <code>uncovered</code> 两分支，<code>excluded</code> 直接 <code>return null</code>，真正的校验要等 <code>acceptance.js:1196</code> 的 <code>evaluate</code>；③ <code>acceptanceRejections</code> 的检查（<code>lib/flow.js:749-773</code>）只在 <code>stage !== 'S3'</code> 时执行，S3 交件静默丢证据。另有 <code>subagents.js:615</code> 直接构造 <code>{file:'', severity:'MINOR'}</code>，绕过 <code>checkFinding</code> 与 <code>assertFindingLimits</code>。</p><p class="pm"><b>产品</b> 检查写在了其中一条路上，另一条路没有。因为两条路通向同一个结果，用户看不出自己走的是哪条。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 把「一份报告必须过哪些关」抽成 <code>validateSubmission(kind, payload)</code>，两条子代理路径与两个手工入口都调它，不再各自决定。<code>evidenceGapOf</code> 补 <code>excluded</code> 分支（缺 <code>excludeReason</code>、缺 <code>probe</code>、<code>probe.exitCode</code> 为 0 都产出 gap）。S3 也计 blocking，不再留到 S4。<code>review_run</code> 的合成发现改走 <code>checkFinding</code>，与人工入口同一条路。</p><p class="pm"><b>产品</b> 不管报告从哪个口进来，都过同一道检查。查出来的问题当场说清楚缺哪一条、缺什么，交给 Agent 去补。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 同一份非法报告分别从 <code>runAngle</code> / <code>runDirection</code> / <code>flowgate_review</code> / <code>flowgate_test</code> 四条路提交，四条都得到同一个错误码与同一句点名。</p><p class="pm"><b>产品</b> 从任何一个入口交一份有问题的报告，看到的提示都一样。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>TST-01</b> <code>runDirection</code> 缺 <code>validateRaw</code>，与 <code>runAngle</code> 校验不对称（<code>lib/subagents.js:587</code> vs <code>:727</code>）</li><li><b>TST-02</b> <code>preserveUnmatchedLegacy</code> 直接 <code>return rows</code>，跳过枚举与 <code>excludeReason</code> 归一（<code>lib/subagents.js:675</code>、<code>lib/index.js:4043</code>）</li><li><b>TST-03</b> <code>evidenceGapOf</code> 对 <code>excluded</code> 直接返回 null（<code>lib/acceptance.js:1254</code>）</li><li><b>REV-01</b> <code>angles[]</code> 不与启用角度集合比对，空数组或只报一个都能过 S3（<code>lib/index.js:3845-3868</code>、<code>:4832</code>、<code>lib/findings.js:244</code>）</li><li><b>REV-09</b> S3 不拦 <code>acceptanceRejections</code>，非法验收证据静默丢失（<code>lib/flow.js:749-773</code>）</li><li><b>REV-11</b> <code>review_run</code> 合成发现绕过 <code>checkFinding</code>（<code>lib/subagents.js:608-621</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/subagents.js#L587">两条子代理路径的分叉点 · lib/subagents.js:587 / :727</a></li><li><a href="../lib/acceptance.js#L1254">excluded 的缺口判定 · lib/acceptance.js:1254</a></li><li><a href="../lib/flow.js#L749">S3 跳过的拒绝检查 · lib/flow.js:749-773</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-03-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-03">手动复制问题描述</label><textarea id="tpl-FD-03" readonly>FD-03 同一条链路的两条路径，一条查一条不查
+
+复现
+技术　testEvidenceRevisions(flow, [{ac:'AC-1', status:'excluded', method:'manual'}]) 返回 []；补上 excludeReason 仍 []；再补 probe:{command:'x', exitCode:0, failure:'y'} 仍 []。三次都零拦截。子代理路径 runDirection（lib/subagents.js:727）没传 validateRaw，而 runAngle（:587）传了。
+产品　同一份测试报告，从 A 方式交会被逐条检查，从 B 方式交就直接收下；标成「环境受限」但没写原因的，提交时没人提醒，最后却和「没测」算成一类。
+
+解析
+技术　三条不对称：runAngle 有 validateRaw、runDirection 没有；evidenceGapOf（lib/acceptance.js:1254）只有 pass 与 uncovered 两分支，excluded 直接 return null，真正校验要等 acceptance.js:1196 的 evaluate；acceptanceRejections 的检查（lib/flow.js:749-773）只在 stage !== 'S3' 时执行。另有 subagents.js:615 直接构造发现绕过 checkFinding。
+产品　检查写在了其中一条路上，另一条路没有。因为两条路通向同一个结果，用户看不出自己走的是哪条。
+
+施工方向
+技术　把「一份报告必须过哪些关」抽成 validateSubmission(kind, payload)，两条子代理路径与两个手工入口都调它。evidenceGapOf 补 excluded 分支（缺 excludeReason、缺 probe、exitCode 为 0 都产出 gap）。S3 也计 blocking。review_run 的合成发现改走 checkFinding。
+产品　不管报告从哪个口进来，都过同一道检查，查出来的问题当场说清缺哪一条。
+
+验收
+技术　同一份非法报告分别从 runAngle / runDirection / flowgate_review / flowgate_test 四条路提交，四条都得到同一个错误码与同一句点名。
+产品　从任何一个入口交一份有问题的报告，看到的提示都一样。
+
+覆盖条目　TST-01、TST-02、TST-03、REV-01、REV-09、REV-11</textarea></div></article>
+<article class="card" id="FD-04"><div class="ch"><span class="rid">FD-04</span><h3 class="rt" tabindex="-1">同一个状态有多张白名单，值在它们之间漂移</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 1</span><span class="tag">3 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-04">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>canEnter(flow, 'S9')</code> 返回 <code>true</code>（不存在的阶段被放行）。<code>applyGatePass</code>（<code>lib/decisions.js:853</code>）写出的 <code>accepted_with_gaps</code> 不在 <code>canEnter</code>（<code>flow.js:689</code>）、<code>progressOf</code>（<code>progress.js:105</code>）、<code>decideGate</code>（<code>decisions.js:2679</code>）三张白名单里。<code>cancelled</code> 在 <code>sqlite-store.js:173</code> 用 <code>=== true</code>、在 <code>flow.js:65</code> 用 truthy。<code>scope.frozen</code> 三处判法不同。评审发现的 <code>ac</code> 走 <code>decisions.js:1512</code> 大小写敏感的 <code>has()</code>，验收证据的 <code>ac</code> 走 <code>acceptance.js:24</code> 的 <code>toUpperCase()</code>。探针 A10。</p><p class="pm"><b>产品</b> 同一个状态，一个地方认为「已通过」，另一个地方认为「还没发生」。界面显示一个样，系统判定另一个样；而系统不认识的阶段，反而被当成「可以进」。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 每个消费点各自写一份数组或对象字面量，没有单一来源。<code>canEnter</code> 用 <code>indexOf</code> 时 <code>-1</code> 恰好落进 <code>index &lt;= 0</code> 的放行分支，未知阶段因此被当成「可以进」。<code>accepted_with_gaps</code> 是后加的值，三张白名单只改了一张。</p><p class="pm"><b>产品</b> 这类问题不会在正常流程里露头，只在你点了一个系统没预料到的状态时出现——而那时它偏偏是放行的。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在 <code>lib/stages.js</code> 建一张 <code>ENUMS</code> 表（<code>stage / stageStatus / gateState / gateDecision / rollbackTrigger / rollbackReason / artifactKind / preset / verdict / coverage / pointResult / acMethod / severity / priority</code>），每张是 <code>Object.freeze</code> 的集合加 <code>isX()</code> 判定函数。所有消费点改引用，禁止再写字面量数组。<code>canEnter</code> 对未知阶段返回 <code>false</code> 并抛可诊断错误。<code>normalizeAc</code> 与 <code>decisions.js:1512</code> 的比对合并到同一个规范化函数。</p><p class="pm"><b>产品</b> 把所有「状态名字」集中写在一处，任何地方要判断都去查同一张表。以后加一个状态，不会再出现「有的地方认识、有的地方不认识」。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 新增 <code>scripts/verify-enums.mjs</code>：<code>lib/</code> 下不得出现与 <code>ENUMS</code> 重复的 <code>=== 'S1'</code> / <code>=== 'passed'</code> 这类字面量比较（豁免 <code>ENUMS</code> 自身与测试）；<code>canEnter</code> 未知阶段用例断言抛错；<code>accepted_with_gaps</code> 在三处判定一致。</p><p class="pm"><b>产品</b> 状态只要在一处定义，就不会再出现两边说法不一致。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>FLW-18</b> <code>canEnter</code> 的 <code>index &lt;= 0</code> 把未知阶段兜成放行（<code>lib/flow.js:686</code>）</li><li><b>FLW-19</b> <code>accepted_with_gaps</code> 不在三张白名单内，同一枚举内部漂移（<code>lib/decisions.js:853</code>）</li><li><b>REV-06</b> 评审发现的 <code>ac</code> 大小写敏感、验收证据的 <code>ac</code> 自动大写，两个入口两套口径（<code>lib/decisions.js:1512-1513</code> vs <code>lib/acceptance.js:24</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L684">阶段入口判定 · lib/flow.js:684-692</a></li><li><a href="../lib/decisions.js#L853">写出的新状态 · lib/decisions.js:853</a></li><li><a href="../lib/decisions.js#L1512">评审发现的大小写比对 · lib/decisions.js:1512</a></li><li><a href="../lib/acceptance.js#L24">验收证据的规范化 · lib/acceptance.js:24</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-04-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-04">手动复制问题描述</label><textarea id="tpl-FD-04" readonly>FD-04 同一个状态有多张白名单，值在它们之间漂移
+
+复现
+技术　canEnter(flow, 'S9') 返回 true。applyGatePass（lib/decisions.js:853）写出的 accepted_with_gaps 不在 canEnter（flow.js:689）、progressOf（progress.js:105）、decideGate（decisions.js:2679）三张白名单里。cancelled 在 sqlite-store.js:173 用 === true、在 flow.js:65 用 truthy。scope.frozen 三处判法不同。评审发现的 ac 走 decisions.js:1512 大小写敏感比对，验收证据的 ac 走 acceptance.js:24 的 toUpperCase()。
+产品　同一个状态，一个地方认为「已通过」，另一个地方认为「还没发生」。界面显示一个样，系统判定另一个样；系统不认识的阶段反而被当成「可以进」。
+
+解析
+技术　每个消费点各自写一份数组或对象字面量，没有单一来源。canEnter 用 indexOf 时 -1 恰好落进 index &lt;= 0 的放行分支。accepted_with_gaps 是后加的值，三张白名单只改了一张。
+产品　这类问题只在你点了一个系统没预料到的状态时出现——而那时它偏偏是放行的。
+
+施工方向
+技术　在 lib/stages.js 建 ENUMS 表（stage / stageStatus / gateState / gateDecision / rollbackTrigger / rollbackReason / artifactKind / preset / verdict / coverage / pointResult / acMethod / severity / priority），每张是 Object.freeze 的集合加 isX() 判定函数。所有消费点改引用，禁止再写字面量数组。canEnter 对未知阶段返回 false 并抛可诊断错误。两处 ac 比对合并到同一个规范化函数。
+产品　把所有状态名字集中写在一处，任何地方要判断都查同一张表。
+
+验收
+技术　新增 scripts/verify-enums.mjs：lib/ 下不得出现与 ENUMS 重复的字面量比较（豁免 ENUMS 自身与测试）；canEnter 未知阶段断言抛错；accepted_with_gaps 三处判定一致。
+产品　状态只要在一处定义，就不会再出现两边说法不一致。
+
+覆盖条目　FLW-18、FLW-19、REV-06</textarea></div></article>
+<article class="card" id="FD-05"><div class="ch"><span class="rid">FD-05</span><h3 class="rt" tabindex="-1">填错的字段不在提交时拦，要等到结项才变成「未覆盖」</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">判据 4</span><span class="tag">7 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-05">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>acceptance[].probe.exitCode</code> 填 0、<code>measurements</code> 的 <code>right &lt; left</code>、<code>runtime.viewport</code> 填 0×0、<code>method</code> 与 AC 声明不符、<code>citations[].line</code> 填 0——交件全部通过，门禁照开；到 S4 账本才判 <code>uncovered</code>。探针 A5–A7 已证明交件期返回 <code>[]</code>。</p><p class="pm"><b>产品</b> 填错的东西提交时没人说，等你走到最后一步，它变成一条「未覆盖」，你已经想不起来当时到底测没测。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 这些字段在 <code>normalizeAcceptance</code>（<code>lib/findings.js:348-404</code>）里只做类型与白名单构造，真正的语义校验散在 <code>lib/acceptance.js</code> 的 <code>evaluate</code>（:966-1218）。交件期只跑 <code>testEvidenceRevisions</code> → <code>evidenceGapOf</code>，而它不看这些。另有两处漏得更彻底：<code>findings[].line</code> 在 design 分支完全不校验（<code>findings.js:74-78</code>），<code>citations[].line</code> 直接原样透传（:398）。</p><p class="pm"><b>产品</b> 「格式对不对」和「内容说得通吗」被拆到了两个阶段。第一阶段只管格式，第二阶段才发现内容不成立，中间隔着用户的一次批准。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 把 <code>evaluate</code> 里属于「格式是否自洽」的那部分（<code>exitCode</code> 非零、<code>measurements</code> 有限且 <code>right &gt; left</code>、<code>viewport</code> 正数、<code>method</code> 与 AC 一致、<code>line ≥ 1</code>）前移成 <code>assertEvidenceShape</code>，在交件时调用；<code>evaluate</code> 只保留需要外部事实的判定（命令是否真跑过、anchor 是否命中）。两处共用同一批判定函数，不复制逻辑。</p><p class="pm"><b>产品</b> 能在提交那一刻判断对错的，就在提交那一刻说。只有「这条命令到底跑没跑」这种要事后核对的，才留到结项。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 七种错误写法逐条提交，断言都在交件期被拒且错误里带字段路径（如 <code>acceptance[0].probe.exitCode</code>）；<code>evaluate</code> 的既有用例全部保持通过。</p><p class="pm"><b>产品</b> 填错当场退回，不用等到最后一步才发现。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>TST-04</b> <code>probe.exitCode</code> 无下限约束，填 0 交件无声通过（<code>lib/findings.js:393</code>、<code>lib/acceptance.js:1211</code>）</li><li><b>TST-05</b> <code>measurements</code> 四个坐标交件不校验，<code>right &lt; left</code> 才在账本判 uncovered（<code>lib/findings.js:385-388</code>、<code>acceptance.js:988-992</code>）</li><li><b>TST-06</b> <code>runtime</code> 的版本与视口交件原样透传，0×0 也能过（<code>lib/findings.js:400-402</code>、<code>acceptance.js:966-982</code>）</li><li><b>TST-07</b> <code>acceptance[].method</code> 只查枚举，不查与 AC 声明一致（<code>lib/findings.js:370</code>）</li><li><b>TST-10</b> <code>citations[].line</code> 原样落盘，0 / 负数 / 超行数交件不报（<code>lib/findings.js:402</code>、<code>acceptance.js:1042</code>）</li><li><b>REV-07</b> <code>findings[].line</code> 的 design 分支完全不看，脏值进快照并被界面当初行号（<code>lib/findings.js:64</code>、<code>:74-78</code>、<code>:117</code>）</li><li><b>REV-08</b> <code>acceptance[].citations[].line</code> 的 schema 有 integer，插件层却原样透传（<code>lib/findings.js:278</code>、<code>:398</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/findings.js#L348">验收证据归一 · lib/findings.js:348-404</a></li><li><a href="../lib/acceptance.js#L966">真正的语义校验 · lib/acceptance.js:966-1218</a></li><li><a href="../lib/acceptance.js#L1254">交件期实际只跑这一处 · lib/acceptance.js:1254</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-05-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-05-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-05">手动复制问题描述</label><textarea id="tpl-FD-05" readonly>FD-05 填错的字段不在提交时拦，要等到结项才变成「未覆盖」
+
+复现
+技术　acceptance[].probe.exitCode 填 0、measurements 的 right &lt; left、runtime.viewport 填 0×0、method 与 AC 声明不符、citations[].line 填 0——交件全部通过，门禁照开；到 S4 账本才判 uncovered。探针 A5–A7 已证明交件期返回 []。
+产品　填错的东西提交时没人说，等你走到最后一步，它变成一条「未覆盖」，你已经想不起来当时到底测没测。
+
+解析
+技术　这些字段在 normalizeAcceptance（lib/findings.js:348-404）里只做类型与白名单构造，真正的语义校验散在 lib/acceptance.js 的 evaluate（:966-1218）。交件期只跑 testEvidenceRevisions → evidenceGapOf，而它不看这些。findings[].line 在 design 分支完全不校验（findings.js:74-78），citations[].line 直接原样透传（:398）。
+产品　「格式对不对」和「内容说得通吗」被拆到了两个阶段，中间隔着用户的一次批准。
+
+施工方向
+技术　把 evaluate 里属于「格式是否自洽」的那部分（exitCode 非零、measurements 有限且 right > left、viewport 正数、method 与 AC 一致、line ≥ 1）前移成 assertEvidenceShape，在交件时调用；evaluate 只保留需要外部事实的判定。两处共用同一批判定函数。
+产品　能在提交那一刻判断对错的，就在提交那一刻说。
+
+验收
+技术　七种错误写法逐条提交，断言都在交件期被拒且错误里带字段路径（如 acceptance[0].probe.exitCode）；evaluate 的既有用例全部保持通过。
+产品　填错当场退回，不用等到最后一步才发现。
+
+覆盖条目　TST-04、TST-05、TST-06、TST-07、TST-10、REV-07、REV-08</textarea></div></article>
+<article class="card" id="FD-06"><div class="ch"><span class="rid">FD-06</span><h3 class="rt" tabindex="-1">读侧只检查「是不是字符串」，脏值一路流进界面与统计</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">判据 2</span><span class="tag">8 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-06">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>gateValidation</code>（<code>lib/flow.js:1063</code>）对白名单外的 <code>decision</code> 直接 <code>return null</code>（视为无需校验）；<code>isEntry</code>（<code>lib/rollback.js:212</code>）只 <code>typeof string</code>；<code>flow.doc.decision.kind</code>（<code>lib/decisions.js:2498</code>）只要 truthy 就返回 <code>repeated</code>；<code>gateRequested.endKind</code> / <code>kind</code> 无守卫；<code>closure.kind</code>（<code>lib/evidence.js:87</code>）原样成为结项证据；<code>lastRollback.at</code> 为字符串时 <code>Date.now() - 'x'</code> 得 <code>NaN</code>，<code>NaN &lt; 10000</code> 为 false，10 秒幂等失效。</p><p class="pm"><b>产品</b> 存档里有个看不懂的状态名，系统不报错，照原样显示在界面上、算进统计里；有的地方还会因此卡住不动——比如门禁再也等不上，或者同一件事被重复记成两次。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 写侧（<code>decideDoc</code> :2484、<code>decideGate</code> :2665、<code>makeOrder</code> :93）都有封闭枚举并抛错，读侧全部退化成类型检查。真正的风险在 <code>passGate</code>（<code>decisions.js:947</code>）：被直接调用时未知 <code>decision</code> 跳过全部校验，<code>applyGatePass</code>（:821）走 else 分支写 <code>gate='passed'</code>，阶段被推进甚至结项。</p><p class="pm"><b>产品</b> 「写进去的时候严，读出来的时候松」。真正会出问题的是后者，因为它面对的是别人写的数据。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 读侧统一走 FD-04 的 <code>isX()</code> 判定：认不出就<strong>不推进</strong>（<code>passGate</code> 抛 <code>unknown-decision</code>，<code>applyGatePass</code> 不写 <code>passed</code>），并把原值写进诊断。<code>lastRollback.at</code> 用 <code>Date.parse</code> 并检查 <code>Number.isFinite</code>。<code>closure.kind</code> 走 <code>ENUMS</code>，认不出记 <code>unknown</code> 而不是原样透传。</p><p class="pm"><b>产品</b> 读到一个不认识的状态时，宁可停下并说明，也不要按「最接近的意思」继续走。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 逐个字段注入脏值，断言不推进 + 诊断含字段名与原值；<code>lastRollback</code> 幂等用例补字符串时间；<code>gateValidation</code> 对未知 <code>decision</code> 不再返回 <code>null</code>。</p><p class="pm"><b>产品</b> 存档坏了，流程会停在原地并说清楚哪个字段不认识，而不是悄悄往下走。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>FLW-08</b> <code>gate.decision</code> 白名单外直接视为无需校验，<code>passGate</code> 可被绕过（<code>lib/flow.js:1063</code>、<code>lib/decisions.js:947</code>、<code>:821</code>）</li><li><b>FLW-09</b> <code>rollback.trigger</code> 读侧只查类型，脏值进日志并被念出来（<code>lib/rollback.js:221</code>、<code>:212</code>）</li><li><b>FLW-10</b> <code>rollback.reason</code> 同处，脏值被累加成新的统计分档键（<code>lib/rollback.js:222</code>、<code>:203</code>）</li><li><b>FLW-11</b> <code>gateRequested.endKind</code> 无写无读守卫，驱动文案分派（<code>lib/flow.js:482</code>、<code>lib/decisions.js:129</code>）</li><li><b>FLW-12</b> <code>gateRequested.kind</code> 只查类型，类型错配被当同一次等待复用（<code>lib/flow.js:130</code>、<code>decisions.js:497</code>）</li><li><b>FLW-13</b> <code>flow.doc.decision.kind</code> 只要 truthy 就返回 repeated，S1 永久卡死（<code>lib/decisions.js:2498</code>）</li><li><b>FLW-16</b> <code>summary.stage</code> / <code>summary.preset</code> 投影不校验，界面显示空标签（<code>lib/sqlite-store.js:322</code>）</li><li><b>FLW-17</b> <code>lastRollback.at</code> 为字符串时幂等判定失效（<code>lib/decisions.js:1713</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L1063">门禁校验的放行分支 · lib/flow.js:1063</a></li><li><a href="../lib/decisions.js#L947">可被绕过的入口 · lib/decisions.js:947</a></li><li><a href="../lib/rollback.js#L212">退回记录的读侧校验 · lib/rollback.js:212-222</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-06-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-06-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-06">手动复制问题描述</label><textarea id="tpl-FD-06" readonly>FD-06 读侧只检查「是不是字符串」，脏值一路流进界面与统计
+
+复现
+技术　gateValidation（lib/flow.js:1063）对白名单外的 decision 直接 return null；isEntry（lib/rollback.js:212）只 typeof string；flow.doc.decision.kind（lib/decisions.js:2498）只要 truthy 就返回 repeated；gateRequested.endKind / kind 无守卫；closure.kind（lib/evidence.js:87）原样成为结项证据；lastRollback.at 为字符串时 Date.now() - 'x' 得 NaN，10 秒幂等失效。
+产品　存档里有个看不懂的状态名，系统不报错，照原样显示在界面上、算进统计里；有的地方还会因此卡住不动。
+
+解析
+技术　写侧（decideDoc、decideGate、makeOrder）都有封闭枚举并抛错，读侧全部退化成类型检查。风险在 passGate（decisions.js:947）：被直接调用时未知 decision 跳过全部校验，applyGatePass 走 else 分支写 gate='passed'。
+产品　写进去的时候严，读出来的时候松。真正会出问题的是后者，因为它面对的是别人写的数据。
+
+施工方向
+技术　读侧统一走 isX() 判定：认不出就不推进（passGate 抛 unknown-decision，applyGatePass 不写 passed），并把原值写进诊断。lastRollback.at 用 Date.parse 并检查 Number.isFinite。closure.kind 走 ENUMS，认不出记 unknown。
+产品　读到一个不认识的状态时，宁可停下并说明，也不要按「最接近的意思」继续走。
+
+验收
+技术　逐个字段注入脏值，断言不推进 + 诊断含字段名与原值；lastRollback 幂等用例补字符串时间；gateValidation 对未知 decision 不再返回 null。
+产品　存档坏了，流程会停在原地并说清楚哪个字段不认识。
+
+覆盖条目　FLW-08、FLW-09、FLW-10、FLW-11、FLW-12、FLW-13、FLW-16、FLW-17</textarea></div></article>
+<article class="card" id="FD-07"><div class="ch"><span class="rid">FD-07</span><h3 class="rt" tabindex="-1">入口与体积：手填字段的收口还差三处</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">判据 3</span><span class="tag">2 条 + 3 处入口</span><button class="copybtn" hidden type="button" data-src="tpl-FD-07">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> <code>recommendedPreset</code> 在 schema 与描述里都有，全库零消费点；<code>lib/routes.js:548</code> 直接 <code>payload?.preset ?? 'fast'</code> 不校验（靠 <code>createFlow</code> 抛错兜底）；<code>flowgate_supplement</code> 的 <code>assignments</code> 只查是不是数组；<code>points[]</code> 用 <code>...point</code> 展开，多余字段原样落盘；<code>points[].detail</code> 在子代理路径不裁剪，超 8 MiB 快照上限时整份报告提交失败，报错只说「状态体积超过存储上限」。</p><p class="pm"><b>产品</b> 同一件事从界面点和从对话里说，被检查的程度不一样；报告里多写的字段会被原样存下来，撑爆存储时只说一句「太大了」，没人知道是哪一句太长。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 三处不对称：入口（routes 无校验、工具靠下游兜）、白名单（<code>acceptance</code> 逐字段构造、<code>points</code> 裸展开）、上限（<code>detail</code> 子代理路径无裁剪、<code>excludeReason</code> 两条路径 400 字 vs 不限）。<code>recommendedPreset</code> 是「界面上有、系统里没人看」的死字段。</p><p class="pm"><b>产品</b> 收口做了一半，剩下的那一半正好是最容易出问题的自由文本。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> <code>recommendedPreset</code> 二选一：要么接上（S1 时作为推荐档位显示并写明理由），要么删掉（schema、描述、视图三处一起）。<code>routes</code> 的 <code>preset</code> 走与工具相同的 <code>assertPreset</code>。<code>assignments</code> 逐条校验 <code>command</code> 非空、<code>acs</code> 非空且都在冻结 scope 内。<code>points</code> 改白名单构造（与 <code>acceptance</code> 一致），<code>detail</code> 两条路径统一 2000 字上限，超限时点名是哪个方向的哪个要点。</p><p class="pm"><b>产品</b> 要么这个字段真的有用，要么别留一个填了也没人看的东西。同一份报告，不管从哪条路进来，能写的长度都一样。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> <code>recommendedPreset</code> 要么有用例证明被消费、要么全库 grep 为零；<code>routes</code> 传 <code>preset:'bogus'</code> 得到与工具一致的中文错误；<code>points</code> 多余字段不落盘；超长 <code>detail</code> 被裁到上限且提交成功。</p><p class="pm"><b>产品</b> 界面上不会再出现一个填了也不生效的选项；报告再长也不会因为一句日志就整份交不上去。</p></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>TST-08</b> <code>points[].detail</code> 子代理路径不裁剪，超限时整份报告 storage-failed（<code>lib/subagents.js:702-711</code>、<code>lib/write.js:83-91</code>）</li><li><b>TST-09</b> <code>points[].excludeReason</code> 两条路径上限不同（400 字 vs 不限）（<code>lib/subagents.js:709</code> vs <code>lib/findings.js:432</code>）</li><li><b>入口与死字段</b>（3 处，不计入上面 41 条编号）<code>recommendedPreset</code> 零消费、<code>routes.js:548</code> 的 <code>preset</code> 不校验、<code>supplement.assignments</code> 只查数组、<code>points</code> 裸展开（<code>lib/index.js:2686</code>、<code>lib/routes.js:548</code>、<code>lib/index.js:4516</code>、<code>lib/findings.js:420-433</code>）</li></ul></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L2686">死字段的声明处 · lib/index.js:2686</a></li><li><a href="../lib/routes.js#L548">不校验的入口 · lib/routes.js:548</a></li><li><a href="../lib/findings.js#L420">裸展开的归一 · lib/findings.js:420-433</a></li><li><a href="../lib/subagents.js#L702">不裁剪的路径 · lib/subagents.js:702-711</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-07-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-07-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-07">手动复制问题描述</label><textarea id="tpl-FD-07" readonly>FD-07 入口与体积：手填字段的收口还差三处
+
+复现
+技术　recommendedPreset 在 schema 与描述里都有，全库零消费点；lib/routes.js:548 直接 payload?.preset ?? 'fast' 不校验（靠 createFlow 抛错兜底）；flowgate_supplement 的 assignments 只查是不是数组；points[] 用 ...point 展开，多余字段原样落盘；points[].detail 在子代理路径不裁剪，超 8 MiB 快照上限时整份报告提交失败，报错只说「状态体积超过存储上限」。
+产品　同一件事从界面点和从对话里说，被检查的程度不一样；报告里多写的字段会被原样存下来，撑爆存储时只说一句「太大了」。
+
+解析
+技术　三处不对称：入口（routes 无校验、工具靠下游兜）、白名单（acceptance 逐字段构造、points 裸展开）、上限（detail 子代理路径无裁剪、excludeReason 两条路径 400 字 vs 不限）。recommendedPreset 是界面上有、系统里没人看的死字段。
+产品　收口做了一半，剩下的那一半正好是最容易出问题的自由文本。
+
+施工方向
+技术　recommendedPreset 二选一：要么接上（S1 作为推荐档位显示并写明理由），要么删掉（schema、描述、视图三处一起）。routes 的 preset 走与工具相同的 assertPreset。assignments 逐条校验 command 非空、acs 非空且都在冻结 scope 内。points 改白名单构造，detail 两条路径统一 2000 字上限，超限时点名是哪个方向的哪个要点。
+产品　要么这个字段真的有用，要么别留一个填了也没人看的东西。同一份报告，不管从哪条路进来，能写的长度都一样。
+
+验收
+技术　recommendedPreset 要么有用例证明被消费、要么全库 grep 为零；routes 传 preset:'bogus' 得到与工具一致的中文错误；points 多余字段不落盘；超长 detail 被裁到上限且提交成功。
+产品　界面上不会再出现一个填了也不生效的选项；报告再长也不会因为一句日志就整份交不上去。
+
+覆盖条目　TST-08、TST-09，外加 3 处入口问题（recommendedPreset / routes preset / supplement assignments / points 裸展开，不计入 41 条编号）</textarea></div></article>
+</section>
+<footer class="foot">代码基线 0.3.78 · 3608917 · 2026-12-09</footer></main>
+<script>
+const cards = [...document.querySelectorAll('.card')].map(element => ({
+  element,
+  priority: element.querySelector('[data-priority]').textContent.trim(),
+  checks: [...element.querySelectorAll('input[data-k]')],
+  status: element.querySelector('[data-status]'),
+  searchText: element.querySelector('.ch').textContent.toLowerCase()
+    + ' ' + element.querySelector('.cb').textContent.toLowerCase(),
+}));
+const search = document.querySelector('#work-search');
+const priority = document.querySelector('#work-priority');
+const status = document.querySelector('#work-status');
+const progress = document.querySelector('#work-progress');
+const progressText = document.querySelector('#progress-text');
+const visibleText = document.querySelector('#visible-text');
+const empty = document.querySelector('#work-empty');
+const evidence = document.querySelector('.evidence');
+const storedKey = input => 'flowgate-work-orders-2026-12-09-fields:' + input.dataset.k;
+
+function storageUnavailable() {
+  document.querySelector('#storage-note').textContent = '浏览器无法保存勾选。刷新后会丢失当前进度。';
+}
+
+function refresh() {
+  const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let finished = 0;
+  let steps = 0;
+  let visible = 0;
+  for (const card of cards) {
+    const fixed = card.checks[0] ? card.checks[0].checked : false;
+    const verified = card.checks[1] ? card.checks[1].checked : false;
+    const partialFix = card.element.hasAttribute('data-partial-fix');
+    const state = fixed && verified ? 'done' : fixed || verified || partialFix ? 'partial' : 'open';
+    const label = state === 'done' ? '已验收'
+      : fixed ? '已修复 · 待复测'
+      : verified ? '已记录复测 · 待确认施工'
+      : partialFix ? '部分修复' : '待施工';
+    card.status.textContent = label;
+    card.status.classList.toggle('done', state === 'done');
+    card.element.hidden = (priority.value !== 'all' && priority.value !== card.priority)
+      || (status.value !== 'all' && status.value !== state)
+      || !words.every(word => card.searchText.includes(word));
+    steps += Number(fixed) + Number(verified);
+    finished += Number(state === 'done');
+    visible += Number(!card.element.hidden);
+  }
+  progress.max = cards.length;
+  progress.value = finished;
+  progressText.textContent = '已验收 ' + finished + ' / ' + cards.length + ' 项 · 勾选 ' + steps + ' / ' + cards.length * 2;
+  visibleText.textContent = '显示 ' + visible + ' / ' + cards.length + ' 项';
+  empty.hidden = visible !== 0;
+}
+
+function clearFilters() {
+  search.value = '';
+  priority.value = 'all';
+  status.value = 'all';
+  refresh();
+}
+
+for (const { element, checks } of cards) {
+  for (const input of checks) {
+    try {
+      const saved = localStorage.getItem(storedKey(input));
+      if (saved === '0' || saved === '1') input.checked = saved === '1';
+    }
+    catch { storageUnavailable(); }
+    input.addEventListener('change', () => {
+      try { localStorage.setItem(storedKey(input), input.checked ? '1' : '0'); }
+      catch { storageUnavailable(); }
+      refresh();
+      if (element.hidden) search.focus();
+    });
+  }
+}
+
+function revealCard(id) {
+  const card = cards.find(({ element }) => element.id === id);
+  if (!card) return;
+  if (card.element.hidden) clearFilters();
+  card.element.querySelector('h3').focus({ preventScroll: true });
+  card.element.scrollIntoView({ block: 'start' });
+}
+
+document.querySelector('.work-list').addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  revealCard(link.hash.slice(1));
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#evidence') evidence.open = true;
+  revealCard(location.hash.slice(1));
+});
+search.addEventListener('input', refresh);
+priority.addEventListener('change', refresh);
+status.addEventListener('change', refresh);
+document.querySelector('#clear-filters').addEventListener('click', clearFilters);
+document.querySelector('#open-evidence').addEventListener('click', () => { evidence.open = true; });
+refresh();
+document.querySelector('#work-tools').hidden = false;
+for (const button of document.querySelectorAll('[data-src]')) button.hidden = false;
+if (location.hash === '#evidence') evidence.open = true;
+if (location.hash) revealCard(location.hash.slice(1));
+
+function copySelection(source) {
+  source.focus({ preventScroll: true });
+  source.select();
+  try { return document.execCommand('copy'); }
+  catch { return false; }
+}
+
+async function copyPrompt(button, source) {
+  const area = source.closest('.copy-area');
+  const finish = () => {
+    if (document.activeElement === source) button.focus({ preventScroll: true });
+    area.hidden = true;
+    return true;
+  };
+  const localFile = location.protocol === 'file:';
+  if (localFile) {
+    area.hidden = false;
+    if (copySelection(source)) return finish();
+  }
+  try {
+    await navigator.clipboard.writeText(source.value);
+    return finish();
+  } catch {
+    area.hidden = false;
+    if (!localFile && copySelection(source)) return finish();
+    source.scrollIntoView({ block: 'nearest' });
+    return false;
+  }
+}
+
+for (const button of document.querySelectorAll('[data-src]')) {
+  button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.src);
+    const message = document.getElementById('copy-status');
+    const copied = await copyPrompt(button, source);
+    button.textContent = copied ? '已复制' : '重新复制';
+    message.textContent = copied
+      ? '已复制 ' + button.closest('.card').id + ' 的问题描述。'
+      : '浏览器限制了剪贴板写入。问题描述已选中，可按系统复制快捷键。';
+  });
+}
+let evidenceWasOpen = false;
+window.addEventListener('beforeprint', () => {
+  evidenceWasOpen = evidence.open;
+  evidence.open = true;
+});
+window.addEventListener('afterprint', () => { evidence.open = evidenceWasOpen; });
+</script>
+</body></html>
+
