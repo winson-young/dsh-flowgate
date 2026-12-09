@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 提交 8b6a620（FG-E01）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 1、待施工 6）</span>
+    <span><b>工单数</b>7 条（已修复 2、待施工 5）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -210,7 +210,7 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <div class="evidence-body">
 <p>实测任务：给 <code>lib/text.js</code> 增加 <code>slugify()</code>，在 <code>test/text.test.mjs</code> 增加边界测试，运行 <code>npm run test:text</code>。S1 交件一次通过（autoPassed）；S2 被拦一次（被拒命令未决补录）；S3 两次 needs-revision 后通过；S4 一次通过，流程结项。</p>
 <p>总判断：流程主干通，范围可证（拒绝命令给出补录通道）与证据可核（退回、citation 逐条核对）都在真实交互里生效。问题集中在<strong>状态文案的诚实度</strong>与<strong>退回诊断的定位精度</strong>上。</p>
-<p><strong>截至 0.3.86：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；其余 6 条仍待施工，按下方修复顺序推进即可。</p>
+<p><strong>截至 0.3.87：</strong>FG-E01 已修复并完成回归验证（提交 8b6a620），状态行不再把占位 doc 当成交件；FG-E02 已修复（提交 1a6fbbd），S3 退回回执逐条列出「角度 × 第几条 × 缺什么」，纯缺字段角度不再冒充「未核实」；其余 5 条仍待施工，按下方修复顺序推进即可。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -287,14 +287,19 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 技术　新建流程未交件不出现「已提交」；交件后出现且时间正确；放弃/结项后如实反映。新增单元测试覆盖三态。
 产品　状态行说没交就是真没交，说交了就是真交了。</textarea></div></article>
 <article class="card" id="FG-E02">
-<div class="ch"><span class="rid">FG-E02</span><h3 class="rt" tabindex="-1">S3 退回只说「未核实」，不定位哪条、缺什么</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><button class="copybtn" type="button" data-src="tpl-FG-E02">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E02</span><h3 class="rt" tabindex="-1">S3 退回只说「未核实」，不定位哪条、缺什么</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><span class="tag done">已修复 0.3.87 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E02">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> flowgate_review 提交两个角度：正确性有两条 finding（第二条 <code>evidence</code> 写成整行源码）；测试质量有 finding 但缺 <code>kind</code>。返回原文：<code>decision=needs-revision</code>，<code>revisions=["这些评审角度的发现全部未核实（位置与描述对不上）：正确性、测试质量，…"]</code>。把 evidence 改成文件里真实出现的标识符后重交，退回只剩「测试质量」；再补 <code>kind</code> 与 <code>basis.quote</code> 才通过。两轮往返才摸到校验规则。</p><p class="pm"><b>产品</b> 退回告诉 Agent「你错了」，但不说「错在哪条、缺哪个字段」。Agent 只能猜规则、反复重交，用户收到的是时间被消耗，而不是一条能照做的指令。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 字段校验（lib/findings.js:70–118）其实已经逐条收集了 <code>missing</code>（file/severity/summary/kind/evidence/line/repro.*/basis.*）与 <code>unverified</code>（evidence 不在文件里、quote 对不上、line 越界）。但汇总到角度结论（lib/flow.js:903–906）时只保留第一条 <code>unverifiedReason</code> 截 120 字，finding 编号与 missing 清单全部丢失。退回文案因此只剩「对不上」这个总括。</p><p class="pm"><b>产品</b> 诊断在源头就齐了，传输管道把它截短了：系统内部知道每一条哪里不对，交到 Agent 手上只剩一句「你错了」。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> revision 回执按角度→finding 分组输出：finding 编号、severity、缺字段清单、对不上的具体原因（与 missing/unverified 字段名一一对应）；把「手续缺失」与「证据对不上」分开陈述。复用现有校验结果，不新增事实源。改动在 lib/flow.js 的汇总处，注意不要让回执变长到不可读——只带可操作项。</p><p class="pm"><b>产品</b> 被退回时一眼看懂：正确性第 2 条发现缺 kind 字段；测试质量第 1 条发现 evidence 里那句话不在文件里。补齐就能通过，不需要读源码猜规则。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 缺字段与对不上的原因都逐条出现在回执里且可定位；重交前无需读源码即可修好；新增单元测试断言 missing 列表进入回执。</p><p class="pm"><b>产品</b> 退回一次就能改对，不再出现修复往返。</p></dd>
+<dt>修复记录</dt><dd class="fixlog">
+<p><b>技术</b> 已在 0.3.87（提交 <code>1a6fbbd</code>）修复：<code>normalizeSubmittedAngles</code>（lib/findings.js:273）给未核实发现记录 <code>submittedIndex</code>（提交顺序，排序不漂移）；<code>artifactSignals</code>（lib/flow.js:842）的退回明细改为逐条 details——未核实说「角度 第 N 条发现证据对不上：evidence 标识符 xxx 不在 …」，缺字段说「缺少字段：kind、counter.attempt」，汇总串去掉「（位置与描述对不上）」的混装病因；纯缺字段角度单独分类成 <code>rejectedOnly</code>（不再冒充「未核实」，vacuum 判定同步修正），pass 与 accept-risk 同样拦下（账本加 <code>overriddenRejected</code>）。新增 <code>test/fg-e02-review-feedback.test.mjs</code> 5 项（套件 <code>fg-e02</code>），适配 gatemode / host / runner 断言；stamp-revisions 重写 3 模块指纹，全量 <code>node scripts/run-tests.mjs</code>（62 套）与 <code>npm run check</code> 通过。</p>
+<p class="pm"><b>产品</b> 退回从「你错了」变成一张能照做的清单：哪个角度、第几条、缺哪个字段或哪句话对不上，一次补齐就能通过，不用再猜规则往返。</p>
+<p class="fixmeta">修复版本 0.3.87 · 提交 <code>1a6fbbd</code> · 回归测试 5 例 · 待实机复测后勾选「实机复测完成」。</p>
+</dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/findings.js#L70">字段校验与缺失清单 · lib/findings.js:70</a></li><li><a href="../lib/flow.js#L903">角度结论截断 · lib/flow.js:903</a></li><li><a href="../lib/decisions.js#L772">needs-revision 组装 · lib/decisions.js:772</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E02-check">实机复测完成</label></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E02-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E02-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E02">手动复制问题描述</label><textarea id="tpl-FG-E02" readonly>S3 退回只说「未核实」，不定位哪条、缺什么
 
 复现
