@@ -10,6 +10,8 @@
 
 ## 门禁决定的枚举口径：脏值不再冒充「无需校验」放行（2026-12-09）
 
+对应修复提交：`74789b1`（0.3.84）。
+
 **要证的问题。** `gateValidation` 对白名单外的决定 `return null`，`passGate` 拿到 null 走 else 分支把阶段写成 passed——一个拼错的按钮值等于万能钥匙（FLW-08）；退回单 `trigger` 只查「是不是字符串」，脏值被摘要念出来（FLW-09）；`doc.decision.kind` 脏值让 decideDoc 幂等分支把脏值原样带回，S1 卡死（FLW-13）；`lastRollback.at` 是字符串时 `Date.now() - 'x'` 得 NaN，10 秒防重复退回失效（FLW-17）。
 
 **怎么证。** 探针逐项喂脏值（`.dsh-flowgate/probe-fd06.mjs`，跑完即删）：
