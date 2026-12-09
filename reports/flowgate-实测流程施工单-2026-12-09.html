@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>flowgate 端到端实测施工单 · 2026-12-09</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #edf2f7; --card: #fff; --ink: #182436; --muted: #4d5e73;
+  --line: #cfdae7; --accent: #1454a3; --accent-soft: #e9f2ff;
+  --warn: #8b3f0c; --ok: #186444; --soft: #f4f7fb; --code: #edf2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101722; --card: #182232; --ink: #edf3fa; --muted: #b6c3d4;
+    --line: #3a4b60; --accent: #a1caff; --accent-soft: #223955;
+    --warn: #ffbb81; --ok: #8cdeb2; --soft: #1e2c3e; --code: #26364a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif; }
+.wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+h1, h2, h3 { line-height: 1.3; }
+h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
+h2 { margin: 0 0 14px; font-size: 1.24rem; }
+.hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
+.hero p, .lead, .meta, .foot { color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: .84rem; }
+.meta b { display: block; color: var(--ink); }
+.evidence { padding: 0 18px; margin-bottom: 24px; }
+.evidence summary { padding: 14px 0; cursor: pointer; font-weight: 650; }
+.evidence-body { padding-bottom: 12px; }
+.callout { border-left: 3px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; background: var(--soft); border-radius: 0 8px 8px 0; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 14px; margin-bottom: 14px; }
+.toolbar input[type="search"] { width: min(18rem, 50vw); }
+.toolbar label { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; color: var(--muted); }
+select, input[type="search"], button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+button { cursor: pointer; }
+progress { width: 12rem; }
+.card { margin-bottom: 14px; overflow: hidden; }
+.ch { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; padding: 14px 16px 0; }
+.rid { font: .82rem ui-monospace, Consolas, monospace; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 6px; }
+.rt { margin: 0; font-size: 1.02rem; }
+.rtags { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.tag { display: inline-flex; align-items: center; font-size: .76rem; line-height: 1.3; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+.tag.p1 { border-color: var(--warn); color: var(--warn); }
+.tag.p2 { border-color: var(--accent); color: var(--accent); }
+.tag.p3 { border-color: var(--line); color: var(--muted); }
+.tag.done { border-color: var(--ok); color: var(--ok); }
+.cb { padding: 10px 16px 16px; }
+.kv { margin: 0; }
+.kv dt { font-weight: 650; margin-top: 12px; font-size: .9rem; }
+.kv dd { margin: 4px 0 0; }
+.kv dd p { margin: 0 0 6px; }
+.kv dd p.pm { padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }
+.kv b { color: var(--ink); }
+.src { margin-top: 14px; font-size: .84rem; color: var(--muted); }
+.src ul { margin: 6px 0 0; padding-left: 18px; }
+.tracking { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: .85rem; }
+.chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.chk input { accent-color: var(--accent); }
+.copy-area { margin-top: 12px; padding: 0 16px 16px; }
+.copy-area textarea { width: 100%; min-height: 9rem; font: .8rem ui-monospace, Consolas, monospace; background: var(--soft); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.copy-area label { display: block; margin-bottom: 6px; font-size: .8rem; color: var(--muted); }
+.feedback { color: var(--ok); font-size: .85rem; min-height: 1.2em; }
+.foot { margin-top: 28px; font-size: .84rem; text-align: center; }
+#work-empty { padding: 18px; text-align: center; color: var(--muted); }
+</style></head>
+<body><div class="wrap">
+<header class="hero">
+  <h1>flowgate 端到端实测施工单</h1>
+  <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
+  <div class="meta">
+    <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
+    <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
+    <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
+    <span><b>实测日期</b>2026-12-09</span>
+    <span><b>工单数</b>7 条（P1 × 1、P2 × 5、P3 × 1）</span>
+  </div>
+</header>
+<details class="evidence" open><summary>本轮实测经过（点开查看）</summary>
+<div class="evidence-body">
+<p>实测任务：给 <code>lib/text.js</code> 增加 <code>slugify()</code>，在 <code>test/text.test.mjs</code> 增加边界测试，运行 <code>npm run test:text</code>。S1 交件一次通过（autoPassed）；S2 被拦一次（被拒命令未决补录）；S3 两次 needs-revision 后通过；S4 一次通过，流程结项。</p>
+<p>总判断：流程主干通，范围可证（拒绝命令给出补录通道）与证据可核（退回、citation 逐条核对）都在真实交互里生效。问题集中在<strong>状态文案的诚实度</strong>与<strong>退回诊断的定位精度</strong>上。</p>
+</div></details>
+<section id="work-orders"><h2>施工清单</h2>
+<div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
+<tr><td>P1</td><td><a href="#FG-E01">FG-E01 S1 未交件流程谎报「对齐确认已提交」</a></td><td>没交过也显示交过，用户会以为对齐确认已经完成。</td></tr>
+<tr><td>P2</td><td><a href="#FG-E02">FG-E02 S3 退回只说「未核实」，不定位哪条、缺什么</a></td><td>Agent 只能猜规则，同一问题两轮往返。</td></tr>
+<tr><td>P2</td><td><a href="#FG-E03">FG-E03 结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」</a></td><td>一边说结束一边说当前在测试，用户以为流程没走完。</td></tr>
+<tr><td>P2</td><td><a href="#FG-E04">FG-E04 S4 测试方向与 scope 验收标准脱节</a></td><td>测试页只显示内置冒烟要点，看不到自己提的验收标准怎么被证明。</td></tr>
+<tr><td>P2</td><td><a href="#FG-E05">FG-E05 追问规则写着「用用户的话问」，宿主提问没有执行</a></td><td>问题里出现用户不懂的技术词，用户反问「这是什么」甚至放弃流程。</td></tr>
+<tr><td>P2</td><td><a href="#FG-E06">FG-E06 被拦回执（halt）不给可执行的下一步</a></td><td>被拦后不知道先做什么决定，只能重交一次同样内容再被拦。</td></tr>
+<tr><td>P3</td><td><a href="#FG-E07">FG-E07 结项态 rollbacks 不统计 needs-revision</a></td><td>评审被拦两次，结项记录仍显示退回 0 次。</td></tr>
+</tbody></table></div>
+<p><strong>修复顺序建议</strong>：先做 FG-E01（状态诚实度直接影响用户判断流程是否发生过），再从 FG-E02 → FG-E06 修「诊断信息在传输中被截短」这一类（同源问题：源头有信息、回执没有），最后把 FG-E03、FG-E04、FG-E07 的展示层文案统一成一套判定（stageLabel + 状态行 + rollback 口径）。</p>
+<div class="toolbar" id="work-tools">
+  <div class="progress"><progress id="work-progress" aria-label="已完成施工的工单" max="7" value="0"></progress><span id="progress-text" role="status"></span></div>
+  <div class="filters">
+    <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
+    <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option></select></label>
+    <label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label>
+    <button id="clear-filters" type="button">清除筛选</button>
+  </div>
+  <p id="visible-text" role="status"></p>
+  <p id="storage-note">勾选「施工完成」和「实机复测完成」后，该工单显示为已验收；进度保存在本机浏览器。</p>
+</div>
+<p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
+<p id="copy-status" class="feedback" role="status"></p>
+<article class="card" id="FG-E01">
+<div class="ch"><span class="rid">FG-E01</span><h3 class="rt" tabindex="-1">S1 未交件流程谎报「对齐确认已提交」</h3><div class="rtags"><span class="tag p1">P1</span><span class="tag">判据 2</span><button class="copybtn" type="button" data-src="tpl-FG-E01">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 启动新流程后不做任何交件，直接 flowgate_status：summary 中出现「本阶段产物：对齐确认已提交（时间未知），scope 未冻结。」；调用 flowgate_cancel 放弃再查，同一句仍在。源码上 <code>stageArtifactLine</code>（lib/decisions.js:264）用 <code>if (!flow.doc) return ''</code> 判断「交了没有」，而 <code>flow.doc</code> 在创建流程时初始化为 <code>{html:null,recommendedPreset:null,reason:null,at:null}</code>（lib/flow.js:311）——永远非 null，于是 S1 的任何时刻都走「已提交」分支，<code>at</code> 为 null 就显示「时间未知」。</p><p class="pm"><b>产品</b> 流程还没交过任何东西，状态栏就说「对齐确认已提交」。用户会以为已经有一份对齐文档，可能直接放弃核对、或者在没交件的情况下去等门禁按钮。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 提交标记与初始占位共用同一个对象，存在性判断把「有字段」当成了「交过件」。真正的提交证据是 <code>doc.at</code>（交件时写入，lib/decisions.js:2148）或 <code>doc.submitted</code> 事件，不在判断式里。受影响的不只是放弃场景——任何 S1 中段查询都会看到这句假话，信息只流向 Agent 与用户两边。</p><p class="pm"><b>产品</b> 系统把「空壳」当成了「实交」：对象存在不等于事情发生过。这条直接影响用户对整个流程的信任——状态栏只要说过一次假话，后面每句话都要重新验证。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> <code>stageArtifactLine</code> 改判提交事实：<code>flow.doc?.at</code> 存在才输出「已提交（时间）」，否则输出「本阶段还没有交对齐确认」。顺手核对同函数的 S2–S4 分支（<code>hasDevSummary</code>、<code>flow.review</code>、<code>flow.test</code>）是否存在同类空壳误判。不升格式版本，旧快照回读兼容。改动在 lib/decisions.js，属共享契约，改后跑 <code>node scripts/stamp-revisions.mjs</code> 与对应套件。</p><p class="pm"><b>产品</b> 状态栏只说实话：没交过就写「还没交」，交了才写「什么时候交的」。用户任何时候看一眼就知道现在走到哪一步。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 新建流程后未交件查询：不出现「已提交」字样；交件后出现且时间与交件时刻一致；放弃或结项后状态行如实反映。补一条单元测试直接调 <code>stageArtifactLine</code> 覆盖三种状态。</p><p class="pm"><b>产品</b> 状态行说「没交」就是真没交，说「交了」就是真交了；用户不需要再猜。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L264">本阶段产物判断 · lib/decisions.js:264</a></li><li><a href="../lib/flow.js#L311">doc 初始化 · lib/flow.js:311</a></li><li><a href="../lib/decisions.js#L2148">交件写入 doc.at · lib/decisions.js:2148</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E01-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E01">手动复制问题描述</label><textarea id="tpl-FG-E01" readonly>S1 未交件流程谎报「对齐确认已提交」
+
+复现
+技术　启动新流程后不做任何交件，直接 flowgate_status：summary 中出现「本阶段产物：对齐确认已提交（时间未知），scope 未冻结。」；放弃后再查同一句仍在。stageArtifactLine（lib/decisions.js:264）用 if (!flow.doc) return '' 判断，而 flow.doc 初始化为 {html:null,recommendedPreset:null,reason:null,at:null}（lib/flow.js:311），永远非 null，S1 任意时刻都走「已提交」分支。
+产品　流程还没交过东西，状态栏就说「对齐确认已提交」。用户可能直接放弃核对，或在没交件的情况下等门禁按钮。
+
+解析
+技术　提交标记与初始占位共用同一对象，存在性被当成交过件。真正的提交证据是 doc.at（lib/decisions.js:2148）或事件 doc.submitted，不在判断式里。受影响的不止放弃场景：S1 中段任何查询都输出这句假话。
+产品　系统把「空壳」当成「实交」。状态栏说过一次假话，用户对后面每句话的信任都要重新建立。
+
+施工方向
+技术　stageArtifactLine 改判 flow.doc?.at；无提交事实时输出「本阶段还没有交对齐确认」。核对 S2–S4 分支是否有同类空壳误判。不升格式版本，旧快照回读兼容。
+产品　状态栏只说实话：没交过写「还没交」，交了写「什么时候交的」。
+
+验收
+技术　新建流程未交件不出现「已提交」；交件后出现且时间正确；放弃/结项后如实反映。新增单元测试覆盖三态。
+产品　状态行说没交就是真没交，说交了就是真交了。</textarea></div></article>
+<article class="card" id="FG-E02">
+<div class="ch"><span class="rid">FG-E02</span><h3 class="rt" tabindex="-1">S3 退回只说「未核实」，不定位哪条、缺什么</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><button class="copybtn" type="button" data-src="tpl-FG-E02">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> flowgate_review 提交两个角度：正确性有两条 finding（第二条 <code>evidence</code> 写成整行源码）；测试质量有 finding 但缺 <code>kind</code>。返回原文：<code>decision=needs-revision</code>，<code>revisions=["这些评审角度的发现全部未核实（位置与描述对不上）：正确性、测试质量，…"]</code>。把 evidence 改成文件里真实出现的标识符后重交，退回只剩「测试质量」；再补 <code>kind</code> 与 <code>basis.quote</code> 才通过。两轮往返才摸到校验规则。</p><p class="pm"><b>产品</b> 退回告诉 Agent「你错了」，但不说「错在哪条、缺哪个字段」。Agent 只能猜规则、反复重交，用户收到的是时间被消耗，而不是一条能照做的指令。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 字段校验（lib/findings.js:70–118）其实已经逐条收集了 <code>missing</code>（file/severity/summary/kind/evidence/line/repro.*/basis.*）与 <code>unverified</code>（evidence 不在文件里、quote 对不上、line 越界）。但汇总到角度结论（lib/flow.js:903–906）时只保留第一条 <code>unverifiedReason</code> 截 120 字，finding 编号与 missing 清单全部丢失。退回文案因此只剩「对不上」这个总括。</p><p class="pm"><b>产品</b> 诊断在源头就齐了，传输管道把它截短了：系统内部知道每一条哪里不对，交到 Agent 手上只剩一句「你错了」。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> revision 回执按角度→finding 分组输出：finding 编号、severity、缺字段清单、对不上的具体原因（与 missing/unverified 字段名一一对应）；把「手续缺失」与「证据对不上」分开陈述。复用现有校验结果，不新增事实源。改动在 lib/flow.js 的汇总处，注意不要让回执变长到不可读——只带可操作项。</p><p class="pm"><b>产品</b> 被退回时一眼看懂：正确性第 2 条发现缺 kind 字段；测试质量第 1 条发现 evidence 里那句话不在文件里。补齐就能通过，不需要读源码猜规则。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 缺字段与对不上的原因都逐条出现在回执里且可定位；重交前无需读源码即可修好；新增单元测试断言 missing 列表进入回执。</p><p class="pm"><b>产品</b> 退回一次就能改对，不再出现修复往返。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/findings.js#L70">字段校验与缺失清单 · lib/findings.js:70</a></li><li><a href="../lib/flow.js#L903">角度结论截断 · lib/flow.js:903</a></li><li><a href="../lib/decisions.js#L772">needs-revision 组装 · lib/decisions.js:772</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E02-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E02">手动复制问题描述</label><textarea id="tpl-FG-E02" readonly>S3 退回只说「未核实」，不定位哪条、缺什么
+
+复现
+技术　flowgate_review 提交两个角度：正确性两条 finding（第二条 evidence 写成整行源码）；测试质量有 finding 缺 kind。返回 decision=needs-revision，revisions=["这些评审角度的发现全部未核实（位置与描述对不上）：正确性、测试质量"]。改 evidence 后重交退回只剩「测试质量」；补 kind 与 basis.quote 才通过。两轮往返才摸到规则。
+产品　退回告诉 Agent 错了，但不说错在哪条、缺哪个字段，Agent 只能猜。
+
+解析
+技术　字段校验（lib/findings.js:70–118）已收集 missing 与 unverified；汇总到角度结论（lib/flow.js:903–906）时只保留第一条 unverifiedReason 截 120 字，finding 编号与 missing 清单全部丢失。
+产品　诊断在源头就齐了，传输管道把它截短了，交到 Agent 手上只剩「你错了」。
+
+施工方向
+技术　revision 回执按角度→finding 分组输出编号、severity、缺字段清单、对不上的原因（与 missing/unverified 一一对应）；手续缺失与证据对不上分开陈述。只带可操作项。
+
+验收
+技术　缺字段与原因逐条出现在回执里且可定位；新增单元测试断言 missing 进入回执。
+产品　退回一次就能改对，不再修复往返。</textarea></div></article>
+<article class="card" id="FG-E03">
+<div class="ch"><span class="rid">FG-E03</span><h3 class="rt" tabindex="-1">结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><button class="copybtn" type="button" data-src="tpl-FG-E03">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> flowgate_test 通过后的返回原文：<code>现在在 done（）。不要再调用 flowgate_wait——这里没有人在点按钮，直接开始当前阶段的工作。</code>；同一时刻 flowgate_status 顶部 <code>stageLabel=已结束</code>、<code>finished=true</code>，但 summary 中「当前阶段：S4（测试）」与档位、门禁模式、testPlan 照常渲染（lib/index.js:2144）。</p><p class="pm"><b>产品</b> 一边说流程已结束、全部验收通过，一边说「当前是 S4（测试）」。用户会以为测试还没做完，或者不知道流程到底有没有结束。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 自动放行消息（lib/decisions.js:765–766）直接拼 <code>'现在在 ' + receipt.next</code>；<code>next='done'</code> 没有对应的 STAGE_LABEL（lib/stages.js:19 只有 S1–S4），括号留空。stageLabel() 的映射已存在，只是这条消息没走它。summary 生成处（lib/index.js:2144）无条件输出「当前阶段」，结项时没有切换到状态行。</p><p class="pm"><b>产品</b> 两处文案各自说各话：消息说结束了，摘要说还在测试。界面上同一件事有两个说法时，用户只会相信其中一个（通常是错的那个）。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 收敛为一条映射：<code>labelOf(next)</code> 返回 done → 「流程已结束」；全部门禁消息、状态摘要、客户端门禁卡都从它派生。summary 在 <code>flow.finished || flow.cancelled</code> 时把「当前阶段：S4」换成「状态：已结束（全部验收通过）/ 状态：已放弃」并附时间与方式，同时隐藏 S4 专属展示（testPlan）。</p><p class="pm"><b>产品</b> 流程结束后所有地方用同一句话：「结束了，全部验收通过」（或「已放弃，原因是什么」），时间也一起给。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> done 回执、结项后 flowgate_status、门禁卡三处文案一致，不再出现「现在在 done」；结项/放弃后 summary 不含「当前阶段」行。客户端测试补断言。</p><p class="pm"><b>产品</b> 看任何一处都知道流程真的结束了。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L765">自动放行消息 · lib/decisions.js:765</a></li><li><a href="../lib/stages.js#L19">阶段标签表 · lib/stages.js:19</a></li><li><a href="../lib/index.js#L2144">summary 当前阶段行 · lib/index.js:2144</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E03-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E03">手动复制问题描述</label><textarea id="tpl-FG-E03" readonly>结项文案自相矛盾：「现在在 done（）」与「当前阶段：S4」
+
+复现
+技术　flowgate_test 通过后返回原文「现在在 done（）。不要再调用 flowgate_wait」；同一时刻 flowgate_status 顶部 stageLabel=已结束、finished=true，但 summary 仍写「当前阶段：S4（测试）」，档位、门禁模式、testPlan 照常渲染（lib/index.js:2144）。
+产品　一边说流程已结束，一边说当前是 S4（测试）。用户不知道流程到底有没有结束。
+
+解析
+技术　自动放行消息（lib/decisions.js:765–766）直接拼 '现在在 ' + receipt.next；next='done' 无对应 STAGE_LABEL（lib/stages.js:19），括号留空。stageLabel() 映射已存在，只是这条消息没走它。summary 生成处（lib/index.js:2144）无条件输出当前阶段，结项时没切状态行。
+产品　两处文案说各话。同一件事有两个说法时，用户只会信一个（通常是错的那个）。
+
+施工方向
+技术　收敛为一条映射 labelOf(next)：done → 「流程已结束」；门禁消息、状态摘要、客户端卡都从它派生。summary 在 finished/cancelled 时把当前阶段行换成状态行并隐藏 S4 专属展示。
+产品　流程结束后所有地方用同一句话：结束了、全部验收通过（或已放弃、原因），时间一起给。
+
+验收
+技术　三处文案一致，无「现在在 done」；结项后 summary 无「当前阶段」行。客户端测试补断言。
+产品　看任何一处都知道流程真的结束了。</textarea></div></article>
+
+<article class="card" id="FG-E04">
+<div class="ch"><span class="rid">FG-E04</span><h3 class="rt" tabindex="-1">S4 测试方向与 scope 验收标准脱节</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 3</span><button class="copybtn" type="button" data-src="tpl-FG-E04">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 本次 scope 只有 AC-1/AC-2（unit 方法，命令 <code>npm run test:text</code>）。<code>flowgate_status</code> 的 testPlan 只有内置 smoke 方向（来源：内置默认），要点为「主路径可运行 / 无启动期错误」——两条 AC 在 directions / points 中完全不出现。S4 报告里 AC 证据只能放进 acceptance 账本，与要点账本是两套数字（本流程巧合相等，但自古无关）。</p><p class="pm"><b>产品</b> 测试页告诉用户「冒烟过了、没有启动错误」，但用户真正关心的是「我提的那两条验收标准过了没有」——这两件事在界面里是分开的。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> <code>resolveDirections</code>（lib/flow.js:665–677）只读 <code>stageConfig('S4').items</code>（内置目录 + overrides），不读 <code>scope.acceptance_criteria</code>；AC 的 <code>verification</code>（method + commands）没有被转成方向与要点。S4 的「要点 × 结果」这层证据链因此对 scope 是空集。</p><p class="pm"><b>产品</b> 两本账：一本记内置冒烟，一本记验收标准，用户核对时要来回切视图。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> <code>resolveDirections</code> 从 AC 派生方向（方向 = AC 文本，要点 = <code>when/then</code> + 命令），与内置目录合并去重；S4 报告要求覆盖所有 AC 派生要点或显式标未覆盖，账本与要点共用同一 id。注意 fast 档位下目录可能为空——正是从 AC 派生最该生效的场景。</p><p class="pm"><b>产品</b> 测试报告与验收清单一一对应：每条验收标准都能在测试页看到它是怎么被证明的。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> AC 的 unit 方法必须出现在方向要点里；报告里每个 AC 至少一个要点证据；要点编号与账本可互相引用。新增单测覆盖「只有 AC、无内置目录」的输入。</p><p class="pm"><b>产品</b> 用户不用切视图就能确认自己提的要求全部测过。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L665">方向解析 · lib/flow.js:665</a></li><li><a href="../lib/index.js#L2252">status 测试方向渲染 · lib/index.js:2252</a></li><li><a href="../lib/stages.js#L46">S1 验收字段定义 · lib/stages.js:46</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E04-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E04">手动复制问题描述</label><textarea id="tpl-FG-E04" readonly>S4 测试方向与 scope 验收标准脱节
+
+复现
+技术　本次 scope 只有 AC-1/AC-2（unit，命令 npm run test:text）。flowgate_status 的 testPlan 只有内置 smoke 方向，要点「主路径可运行 / 无启动期错误」，两条 AC 在 directions/points 中不出现。S4 报告 AC 证据只能放 acceptance 账本，与要点账本数字相同时对不上。
+产品　测试页说「冒烟过了、没有启动错误」，用户真正关心的「我提的验收标准过了没有」在另一个视图。
+
+解析
+技术　resolveDirections（lib/flow.js:665–677）只读 stageConfig('S4').items，不读 scope.acceptance_criteria；AC 的 verification 没转成方向与要点。要点×结果这层证据链对 scope 是空集。
+产品　两本账：一本记内置冒烟，一本记验收标准。
+
+施工方向
+技术　resolveDirections 从 AC 派生方向（方向=AC，要点=when/then+命令），与内置目录合并去重；S4 报告要求覆盖所有 AC 派生要点或标未覆盖；要点与账本共用 id。
+产品　测试报告与验收清单一一对应。
+
+验收
+技术　AC 的 unit 方法必须出现在方向要点里；每个 AC 至少一个要点证据；要点编号与账本互相引用；单测覆盖「只有 AC、无内置目录」输入。
+产品　用户不用切视图就能确认自己提的要求全部测过。</textarea></div></article>
+<article class="card" id="FG-E05">
+<div class="ch"><span class="rid">FG-E05</span><h3 class="rt" tabindex="-1">追问规则写着「用用户的话问」，宿主提问没有执行</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 1、4</span><button class="copybtn" type="button" data-src="tpl-FG-E05">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 本次 S1 追问「slugify 遇到中文怎么办（丢弃还是折叠成短横线）」——用户 on_answer 回了一句 custom「slugify 是什么」，说明问题里出现了用户没见过的技术词（前提：这是我自己问的措辞，工具没义务阻止；但工具已声明用用户的话问，却没有执行通道）。修正方式只能是 Agent 自觉。</p><p class="pm"><b>产品</b> 追问是用户参与流程的唯一方式。问题里出现用户不懂的词，用户答不了、反问、甚至直接放弃——这套流程本来要靠追问把需求问清楚，结果第一步就卡住。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 「用用户的话问」只写在 S1 规则目录（lib/stages.js:46）与 flowgate_doc 的工具说明里，宿主的 ask_user_question 不受任何校验；guard.js:844 只对答案做归一化（是/否、选中项），不检查问句措辞。规则没有执行点。</p><p class="pm"><b>产品</b> 规则写了但没人执行，跟没写一样。用户不知道规则存在，只感受到一个不好回答的问题。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在宿主话境的会话里给 Agent 一个执行点：(1) S1 阶段把「问题里不许出现未定义技术词；出现即视作一次追问失败」并入 flowgate_doc 的交件前提示与 status 已知事项；(2) 答案归一化（guard.js:844）识别「这是什么/看不懂/啥意思」这类反问，把它记成「问题不懂」，在返回给 Agent 的文本里要求换成大白话重问一次——同一次追问最多重来一次，防死循环。产品——把追问设计成「用户答得上」，用户答不上时系统主动兜底。</p><p class="pm"><b>产品</b> 系统主动兜底：用户说「这是什么」，流程就把这句话翻成提示「刚才那个问题太技术了，用用户能懂的话重问」，而不是把一次失败静默掉。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> ask_user_question 答案里出现「这是什么/看不懂/啥意思」时，返回文本含重问要求且本轮追问计为失败一次；S1 status 在用户反问后可见一条提醒。新增单测覆盖归一化分支。</p><p class="pm"><b>产品</b> 追问失败不会静默：要么换个说法重问，要么 Agent 明白该自己定下来。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/stages.js#L46">追问规则 · lib/stages.js:46</a></li><li><a href="../lib/guard.js#L844">答案归一化 · lib/guard.js:844</a></li><li><a href="../lib/index.js#L2363">访谈措辞要求 · lib/index.js:2363</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E05-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E05-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E05">手动复制问题描述</label><textarea id="tpl-FG-E05" readonly>追问规则写着「用用户的话问」，宿主提问没有执行
+
+复现
+技术　本次 S1 追问「slugify 遇到中文怎么办」，用户回答 custom「slugify 是什么」——问题里出现用户没见过的技术词。工具声明了「用用户的话问」，但没有执行通道，只能靠 Agent 自觉。
+产品　追问是用户参与流程的唯一方式。问题里出现用户不懂的词，用户答不了、反问、甚至放弃流程——流程第一步就卡住。
+
+解析
+技术　「用用户的话问」只写在 S1 规则目录（lib/stages.js:46）与 flowgate_doc 工具说明里，宿主 ask_user_question 不受任何校验；guard.js:844 只对答案做归一化，不检查问句措辞。规则没有执行点。
+产品　规则写了但没人执行，跟没写一样。
+
+施工方向
+技术　(1) S1 阶段把「问题里不许出现未定义技术词」并入交件前提示与 status 已知事项；(2) 答案归一化识别「这是什么/看不懂/啥意思」反问，记为追问失败一次，要求用大白话重问——同一次追问最多重来一次。
+产品　系统主动兜底：用户说「这是什么」，就提示「刚才问题太技术了，换用户能懂的话重问」。
+
+验收
+技术　答案含反问时返回文本含重问要求且计失败一次；S1 status 可见提醒；新增单测覆盖归一化分支。
+产品　追问失败不会静默。</textarea></div></article>
+<article class="card" id="FG-E06">
+<div class="ch"><span class="rid">FG-E06</span><h3 class="rt" tabindex="-1">被拦回执（halt）不给可执行的下一步</h3><div class="rtags"><span class="tag p2">P2</span><span class="tag">判据 4</span><button class="copybtn" type="button" data-src="tpl-FG-E06">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> S2 有未决的被拒命令时 <code>flowgate_gate</code> 返回 <code>decision=halt</code>、<code>blockers=["有 1 条被拒的变更性命令还没决定补不补：node scripts/stamp-revisions.mjs --check…"]</code>，消息结尾只有「把每一条解决掉再重新交件」，没有指明先调用 <code>flowgate_commands({action:'decline'|'supplement'})</code> 做决定。Agent 只能读 blocker 原文、自己拼出动作；实测为此多耗一次完整交件往返。</p><p class="pm"><b>产品</b> 被拦了，但没人告诉你下一步点哪里。Agent 会重交一遍同样的内容再被拦，用户看到的是「又被拒了一次」。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> halt 分支（lib/decisions.js:772–781）只回 blockers 与 note，没有按 blocker 类型附 next action；被拒命令的处置渠道（flowgate_commands）只写在工具描述里。诊断与处置分离在两处。</p><p class="pm"><b>产品</b> 拦截本身是对的（拒绝必须被用户看见），问题在于拦截没有给出路。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> halt 回执按 blocker 类型附可执行的下一步指令（命令未决 → 先 flowgate_commands 决定，再交件；族键检查没过 → 先补 scope entry）。更彻底的做法是把待补决定并入交件事务，一次完整往返压成半步。改动在 lib/decisions.js，注意不要复制整套工具文档——只给一句可照做的动作。</p><p class="pm"><b>产品</b> 每个拦截都自带下一步：照着提示做一次就能过。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 被拦回执里含可全选执行的下一个工具调用建议；按它执行后重交不再被同一原因拦。补一条断言 halt 消息含动作建议。</p><p class="pm"><b>产品</b> 被拦时不用猜，照提示做就通。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L772">auto-blocked 回执组装 · lib/decisions.js:772</a></li><li><a href="../lib/decisions.js#L780">halt 消息拼接 · lib/decisions.js:780</a></li><li><a href="../lib/index.js#L4744">补录通道说明 · lib/index.js:4744</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E06-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E06-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E06">手动复制问题描述</label><textarea id="tpl-FG-E06" readonly>被拦回执（halt）不给可执行的下一步
+
+复现
+技术　S2 有未决被拒命令时 flowgate_gate 返回 decision=halt，blockers 列出命令，消息结尾只有「把每一条解决掉再重新交件」，没指明先调 flowgate_commands 做决定。Agent 只能读 blocker 原文自己拼动作；实测多耗一次完整交件往返。
+产品　被拦了但没人说下一步。Agent 重交同样内容再被拦。
+
+解析
+技术　halt 分支（lib/decisions.js:772–781）只回 blockers 与 note，没有按 blocker 类型附 next action；处置渠道只写在工具描述里。诊断与处置分离两处。
+产品　拦截本身对，问题在于拦截没有给出路。
+
+施工方向
+技术　halt 回执按 blocker 类型附可执行动作（命令未决→先 flowgate_commands 决定；族键没过→先补 scope entry）；或把待补决定并入交件事务。只给一句可照做的动作。
+产品　每个拦截自带下一步。
+
+验收
+技术　被拦回执含下一个工具调用建议；照做后重交不再被同一原因拦；断言 halt 消息含动作建议。
+产品　被拦不用猜，照提示做就通。</textarea></div></article>
+<article class="card" id="FG-E07">
+<div class="ch"><span class="rid">FG-E07</span><h3 class="rt" tabindex="-1">结项态 rollbacks 不统计 needs-revision</h3><div class="rtags"><span class="tag p3">P3</span><span class="tag">观察</span><button class="copybtn" type="button" data-src="tpl-FG-E07">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 本次 S3 两次 <code>needs-revision</code>；终态 <code>flowgate_status</code> 的 <code>rollbacks.total=0</code>，界面回看「本流程已退回 0 次」。<code>rollbackTo</code>（lib/decisions.js:1701）把「进退回阶段」与「交件被拒」分成两件事：rollbacks 只记前者。</p><p class="pm"><b>产品</b> 评审被拦两次，结项记录却说退回 0 次。用户事后复盘时看不到这条路上发生过什么。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 语义边界本身可能是有意设计（needs-revision 不换阶段），但没有任何视图把「本阶段交件被拦 N 次」呈现给用户；<code>rollbacks</code> 字段名会让人以为它覆盖全部退回。</p><p class="pm"><b>产品</b> 「被退回」和「被拦下重交」是用户感知里的同一件事，系统却只记了一半。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在 status 增加本阶段交件被拦计数（needs-revision / halt 各几次、最近一次原因），或把 rollbacks 的语义写进字段文档并在界面注明「不含交件被拒」；二者选一即可，关键是用户视角的计数与真实事件对得上。</p><p class="pm"><b>产品</b> 结项记录如实反映这条路上的拦截次数，复盘时看得见。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> needs-revision 次数在状态视图可见，或字段文档与界面文案明确 rollbacks 边界。产品——数字和经历一致。</p><p class="pm"><b>产品</b> 结项后能看到「评审被拦 2 次、最终通过」。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L1661">rollbacks 摘要 · lib/decisions.js:1661</a></li><li><a href="../lib/decisions.js#L1701">rollbackTo · lib/decisions.js:1701</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E07-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E07-check">实机复测完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-E07">手动复制问题描述</label><textarea id="tpl-FG-E07" readonly>结项态 rollbacks 不统计 needs-revision
+
+复现
+技术　本次 S3 两次 needs-revision；终态 flowgate_status 的 rollbacks.total=0，界面回看「本流程已退回 0 次」。rollbackTo（lib/decisions.js:1701）把进退回阶段与交件被拒分开，rollbacks 只记前者。
+产品　评审被拦两次，结项记录说退回 0 次。用户复盘时看不到这条路上发生过什么。
+
+解析
+技术　语义边界可能有意设计（needs-revision 不换阶段），但没有视图呈现「本阶段交件被拦 N 次」；rollbacks 字段名让人以为覆盖全部退回。
+产品　「被退回」和「被拦下重交」是同一件事，系统只记了一半。
+
+施工方向
+技术　在 status 增加本阶段交件被拦计数（needs-revision/halt 各几次、最近一次原因），或把 rollbacks 语义写进字段文档并在界面注明。二者选一，关键是计数与真实事件对得上。
+
+验收
+技术　needs-revision 次数在状态视图可见，或字段文档与界面文案明确边界。
+产品　结项后能看到「评审被拦 2 次、最终通过」。</textarea></div></article>
+</section>
+<footer class="foot" id="foot">详细说明：每个工单的技术段给出源码锚点，产品段可直接转述给非技术同事。勾选施工与复测完成后进度自动更新，保存在本机浏览器。</footer>
+</div>
+<script>
+(function () {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('#work-orders article.card'));
+  var search = document.getElementById('work-search');
+  var prio = document.getElementById('work-priority');
+  var pstat = document.getElementById('work-status');
+  var bar = document.getElementById('work-progress');
+  var txt = document.getElementById('progress-text');
+  var empty = document.getElementById('work-empty');
+  var note = document.getElementById('storage-note');
+  var status = document.getElementById('copy-status');
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.tracking input[type="checkbox"]'));
+  var KEY = 'flowgate-workorders-2026-12-09';
+
+  function load() {
+    try { var saved = JSON.parse(localStorage.getItem(KEY) || '{}'); boxes.forEach(function (b) { if (saved[b.getAttribute('data-k')]) b.checked = true; }); } catch (e) {}
+  }
+  function save() {
+    var out = {}; boxes.forEach(function (b) { out[b.getAttribute('data-k')] = !!b.checked; });
+    try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) {}
+  }
+  function tagOf(card) {
+    var t = card.querySelector('.rtags [data-status]');
+    if (!t) { t = document.createElement('span'); t.className = 'tag'; t.setAttribute('data-status', ''); card.querySelector('.rtags').appendChild(t); }
+    return t;
+  }
+  function syncCard(card) {
+    var id = card.id; var fix = document.getElementById(id + '-fix' ) || null;
+    var done = 0, total = 0;
+    card.querySelectorAll('.tracking input[type="checkbox"]').forEach(function (b) { total++; if (b.checked) done++; });
+    var t = tagOf(card);
+    t.textContent = done === 0 ? '待施工' : done === total ? '已验收' : '部分完成';
+    return { done: done, total: total };
+  }
+  function syncProgress() {
+    var doneCards = 0;
+    cards.forEach(function (c) { var s = syncCard(c); if (s.done === s.total && s.total > 0) doneCards++; });
+    if (bar) bar.value = doneCards;
+    if (txt) txt.textContent = doneCards + ' / ' + cards.length + ' 工单已验收';
+  }
+  function match(card) {
+    var q = (search.value || '').trim().toLowerCase();
+    if (q && (card.id + ' ' + card.textContent).toLowerCase().indexOf(q) < 0) return false;
+    if (prio.value !== 'all' && !card.querySelector('.rtags .tag.' + prio.value.toLowerCase())) return false;
+    if (pstat.value !== 'all') {
+      var t = tagOf(card).textContent;
+      if (pstat.value === 'open' && t !== '待施工') return false;
+      if (pstat.value === 'partial' && t !== '部分完成') return false;
+      if (pstat.value === 'done' && t !== '已验收') return false;
+    }
+    return true;
+  }
+  function filter() {
+    var shown = 0;
+    cards.forEach(function (c) { var ok = match(c); c.hidden = !ok; if (ok) shown++; });
+    empty.hidden = shown > 0;
+    document.getElementById('visible-text').textContent = '显示 ' + shown + ' / ' + cards.length + ' 条工单';
+  }
+  load(); syncProgress(); filter();
+  boxes.forEach(function (b) { b.addEventListener('change', function () { save(); syncProgress(); filter(); }); });
+  if (search) search.addEventListener('input', filter);
+  if (prio) prio.addEventListener('change', filter);
+  if (pstat) pstat.addEventListener('change', filter);
+  var clr = document.getElementById('clear-filters');
+  if (clr) clr.addEventListener('click', function () { search.value = ''; prio.value = 'all'; pstat.value = 'all'; filter(); });
+  document.querySelectorAll('.copybtn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var area = document.getElementById(btn.getAttribute('data-src'));
+      var text = area ? area.textContent : '';
+      navigator.clipboard && navigator.clipboard.writeText(text).then(function () { (status || {}).textContent = '已复制到剪贴板'; }).catch(function () {});
+    });
+  });
+  document.querySelectorAll('article.card .rt').forEach(function (h) { h.addEventListener('click', function () { h.scrollIntoView({ block: 'center' }); }); });
+})();
+</script>
+</body></html>
