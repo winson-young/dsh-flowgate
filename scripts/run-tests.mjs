@@ -157,6 +157,9 @@ const testSuites = [
   // FG-E06：自动模式被拦下时，回执不只说「为什么没放行」，还逐条给「接下来做什么」
   // （与 blockers 同序的 nextSteps）。纯函数套：只喂伪造 flow 看计划与回执拼装，不搭宿主。
   ...conditional('test/fg-e06-gate-next-step.test.mjs', ['fg-e06', 'node scripts/node-test.mjs test/fg-e06-gate-next-step.test.mjs', tap]),
+  // FG-E07：结项态只写「已退回 0 次」不再成立——交件被拦单独记一本账，落库可跨流程复盘。
+  // 集成套件：自己搭最小宿主，真跑 S1 硬阻塞与 S2 自动拦下，并核对库里那几行。
+  ...conditional('test/fg-e07-blocks.test.mjs', ['fg-e07', 'node scripts/node-test.mjs test/fg-e07-blocks.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

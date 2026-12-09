@@ -36,6 +36,9 @@ const ALLOWED_EDGES = {
   'shellchain.js': ['ecosystems', 'revisions'],
   'ledger.js': ['revisions'],
   'rollback.js': ['revisions'],
+  // 交件被拦账：纯账本，只登记修订号。它不认识流程判定，也不知道门禁怎么走——
+  // 记账与判定分开，账本才能被 status / 界面 / 跨流程复盘三处各读各的。
+  'blocks.js': ['revisions'],
   'provenance.js': ['revisions'],
   'acceptance.js': ['candidates', 'ecosystems', 'ledger', 'provenance', 'revisions', 'shellchain'],
   'scope.js': ['acceptance', 'revisions', 'shellchain'],

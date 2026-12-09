@@ -2,6 +2,19 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.92
+
+- 改：**交件被拦单独记一本账并落库：结项后不再只写「已退回 0 次」而看不出这条路被打回过几次（FG-E07）**。
+  - `lib/blocks.js`（新增）：纯账本模块，只有 `revisions.js` 一个依赖。一次「被打回来」记四个字段——`stage`（S1–S4）、`kind`（align / dev-summary / review / test，与 `lib/artifact.js` 同一口径）、`decision`（needs-revision / halt）、`reasons`（条数 + 第一条截 200 字）；账本记 `{ total, byStage, byKind, byDecision, last, log }`，明细只留最近 20 条，全量在库里。`repairBlocks` 把坏快照归一（认不出的条目剔除，total 取「声明值 / 最大编号 / 分档合计」三下界最大，避免念出「被拦 20 次（评审 50）」这种自相矛盾）。
+  - 为什么不塞进 `rollbacks`：退回是「换了阶段」，被拦是「没换阶段、原地补齐再交」。合成一个数之后「退回占比」与「同一批卡住改道 S1」都会跟着算错，界面也会把「评审没过」与「报告没交成」念成同一件事。`rollbacks` 的计数口径一个字节都没动。
+  - 三个记账入口覆盖所有被拦：`lib/decisions.js` 的 `revisionResult`（S2–S4 交件被拦的唯一出口）、`autoDecide`（自动模式 halt，同轮同关重判不重复记）、`lib/index.js` 的 `noteDocBlocked`（S1 对齐确认被拦）。交件成功不清账——「被拦过几次」是流程级事实，与当前那一轮的 `reviewDefects` / `docBlocked` 便签各管各的。
+  - 落库：`lib/sqlite-store.js` 新增 `blocks` 表（`flow_id + block_id` 唯一索引、`cwd_key` 与 `flow_id` 各一条），`saveFlow` 在同一条 `BEGIN IMMEDIATE` 里按 `flow.blocks.log` 投影（`INSERT OR IGNORE` 幂等），`deleteFlowRecords` 与 `audit` / `ward_history` 同一条回收路径一起删。**不迁移旧数据**：`flows` 表结构不动，只 `CREATE TABLE IF NOT EXISTS`；老流程读出来是空账，界面 0 次不占版面，也不按历史流水回溯补算（与 `lib/sqlite-store.js:131`「一次定全，不做迁移」、`lib/events.js:17`「本项目不考虑旧数据」同立场）。
+  - 三处界面 + 一处名单：流程工具栏 `已退回 N 次` 旁多一个 `交件被拦 M 次`；退回累计说明后接「交件被拦 2 次（评审报告 2 次）。最近一次（BL-2）：S3 的评审报告，要求补证据后重提，3 条原因。第一条：…」（一次没退过却被打回过时也会单独显示，不再直接返回 null）；`flowgate_status` 摘要与结项记录多一句「本流程交件被拦 N 次」；工作台流程名单每条后多「· 被拦 M 次」（`readStoredSummaries` 顺手 `json_extract`，不读整份 body）。
+  - `flowgate_status` 输出新增 `blocks`（`additionalProperties:false`，required 里同步加上），工作台视图与 hub 名单摘要各自投影一份。
+- 测试：新增 `test/fg-e07-blocks.test.mjs` 7 项（编号递增与三档分账、只留 20 条明细且 total 继续涨、坏快照归一并取三下界最大、摘要行按产物分档、S1 硬阻塞记一笔且落库一行且重复保存不长第二行、自动模式 S2 halt 记一笔且同轮重判不重复且交件成功不清账、删流程时被拦账一起删）；套件 `fg-e07` 接入 run-tests 清单与 `test:fg-e07` 单跑入口；`test/test-runner.test.mjs` 套数基数 64 → 65；契约基线更新（`flowgate_status` 输出多 `blocks`）。
+- 其他：`lib/blocks.js` 登记进 `HOST_MODULES` 与分层白名单（纯账本，只许依赖 `revisions`）——不登记会让 runtime 冷加载直接失败，也会被 `verify-layers` 判成 unlisted。
+- 验证：`npm test` 全量 66 套 PASS；`npm run check` 通过（41 模块 / 66 suites / 70 npm scripts / 分层 41 模块 188 条依赖）；`node scripts/stamp-revisions.mjs` 重写 5 模块指纹。
+
 ## 0.3.91
 
 - 改：**自动通过被拦下时不再只说「为什么没放行」，每条阻塞项都给出「接下来做什么」（FG-E06）**。

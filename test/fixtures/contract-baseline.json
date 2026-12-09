@@ -1424,6 +1424,7 @@
         "required": [
           "active",
           "auditFailures",
+          "blocks",
           "clientRevision",
           "clientStatus",
           "cwd",
@@ -1462,6 +1463,71 @@
               },
               "message": {
                 "type": "string"
+              }
+            }
+          },
+          "blocks": {
+            "type": "object",
+            "required": [
+              "byDecision",
+              "byKind",
+              "byStage",
+              "last",
+              "log",
+              "total"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "byDecision": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "byKind": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "byStage": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "last": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string"
+                  },
+                  "first": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "reasons": {
+                    "type": "number"
+                  },
+                  "round": {
+                    "type": "number"
+                  },
+                  "stage": {
+                    "type": "string"
+                  }
+                }
+              },
+              "log": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "total": {
+                "type": "number"
               }
             }
           },
