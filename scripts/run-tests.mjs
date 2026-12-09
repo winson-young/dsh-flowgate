@@ -148,6 +148,9 @@ const testSuites = [
   // FG-E02：S3 退回回执按「角度 × 第几条」逐条定位。纯函数套：只喂伪造 flow 看
   // rejectedOnly 分类与 details 明细，不搭宿主。
   ...conditional('test/fg-e02-review-feedback.test.mjs', ['fg-e02', 'node scripts/node-test.mjs test/fg-e02-review-feedback.test.mjs', tap]),
+  // FG-E04：S4 计划里出现「来自 scope 的验收标准」方向。纯函数套：只喂伪造 flow 看
+  // resolveDirections 的派生方向与归档层的漏交文案，不搭宿主。
+  ...conditional('test/fg-e04-ac-directions.test.mjs', ['fg-e04', 'node scripts/node-test.mjs test/fg-e04-ac-directions.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

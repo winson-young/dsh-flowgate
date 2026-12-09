@@ -169,7 +169,8 @@ await test('S4 子代理只看 scope 清单：清单内放行、清单外一律�
       await host.action('toggleDirection', { id: item.id, enabled: false })
     }
     const { before } = await host.complete('test', host.call('flowgate_test_run'))
-    assert.equal(host.activations.length, 1)
+    // 迁移回滚 + 从 AC-1 派生的验收方向：两条方向各跑一次子代理。
+    assert.equal(host.activations.length, before.test.directions.length)
     assert.equal(before.test.directions[0].id, direction.id)
   })
 })
@@ -284,7 +285,8 @@ for (const failure of ['startFails', 'cleanupFails']) {
       const pending = host.call('flowgate_test_run')
       await eventually(async () => Boolean((await host.state()).test), '失败方向报告')
       assert.equal((await host.state()).stage, 'S4')
-      assert.equal(host.activations.length, 1)
+      // 工作区方向 + 从 AC-1 派生的验收方向：两个都试过，失败也要留下现场。
+      assert.equal(host.activations.length, (await host.state()).directions.length)
       const activation = host.activations[0]
       assert.equal(activation.stopped, false)
       assert.equal((await host.check('ops_write_file', { path: 'x' }, activation.childId, true)).kind, 'deny')
@@ -360,6 +362,7 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       const workspaceId = added.body.member.id
       assert.equal((await host.hub('rules', { workspaceId, stages })).status, 200)
       await host.advance('S4', { commands: ['npm test'] })
+      const planned = (await host.state()).directions.length
       const frozen = (await host.call('flowgate_status')).testPlan[0].pointPlan[0]
       const running = observe(host.call('flowgate_test_run'))
       await eventually(() => host.activations.length === 1, '方向正在执行')
@@ -377,6 +380,12 @@ await test('测试子代理运行中改动方向配置，仍然只能跑 scope �
       assert.equal((await host.check('ops_bash', { command: 'touch fixture-output' }, activation.childId, true)).kind, 'deny')
       assert.equal((await host.check('ops_write_file', { path: 'src/auth/session.ts' }, activation.childId, true)).kind, 'deny')
       activation.result.resolve({ stopReason: 'completed', structured: { points: [{ id: frozen.id, result: 'pass' }] } })
+      // 派生自 AC-1 的那条方向也要跑完，不然报告等不齐。
+      for (let index = 1; index < planned; index += 1) {
+        await eventually(() => host.activations.length === index + 1, '后续方向正在执行')
+        const next = host.activations[index]
+        next.result.resolve({ stopReason: 'completed', structured: { points: next.points.map((point) => ({ id: point.id, result: 'pass' })) } })
+      }
       await eventually(async () => Boolean((await host.state()).test), '冻结计划报告落盘')
       const before = await host.state()
       assert.equal(before.test.directions[0].id, direction.id)

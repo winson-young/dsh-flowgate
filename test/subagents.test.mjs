@@ -56,6 +56,9 @@ await test('AC-8 子代理 shell 与主 Agent 同一套目录规则', async () =
     mkdirSync(join(host.cwd, 'packages', 'web'), { recursive: true })
     await host.advance('S4', { commands: ['npm test', 'node --test test/host.test.mjs [packages/web]'] })
     const running = observe(host.call('flowgate_test_run'))
+    // 方向计划里还有从 scope 验收标准派生的那一条（AC-1）：子代理是一个接一个跑的，
+    // 所以每份报告都要按顺序收，不能只等「至少一个」。
+    const planned = (await host.state()).directions.length
     await eventually(() => host.activations.length >= 1, '测试子代理启动')
     const activation = host.activations[0]
     const id = activation.childId
@@ -91,7 +94,10 @@ await test('AC-8 子代理 shell 与主 Agent 同一套目录规则', async () =
     // 主 Agent 侧同一个旁路同样堵上。
     assert.equal((await host.check('ops_bash', { command: 'npm test', workdir: 'packages/web' })).kind, 'deny')
     assert.equal((await host.check('ops_bash', { command: 'node --test test/host.test.mjs', workdir: 'packages/web' })).kind, 'allow')
-    activation.result.resolve(reportFor(activation.spec, activation.points))
+    for (let index = 0; index < planned; index += 1) {
+      await eventually(() => host.activations.length >= index + 1, '测试子代理启动')
+      host.activations[index].result.resolve(reportFor(host.activations[index].spec, host.activations[index].points))
+    }
     await host.complete('test', running.promise)
   })
 })
@@ -599,8 +605,9 @@ await test('工作区 S2/S3 内置编辑进入真实评审子代理，保留最�
 
 await test('工作区 S4 里的 needsWrite 字段被忽略：不落盘、不给权限', async () => {
   await fixture({ onStart: async (activation, host) => {
-    assert.equal(activation.spec.label, '测试：工作区冒烟')
-    assert.match(activation.spec.prompt[0].text, /工作区测试验证标记/)
+    assert.match(activation.spec.label, /^测试：/)
+    // 从 AC-1 派生的方向也会启动子代理；工作区定义的名称只该标在冒烟那一条上。
+    if (/冒烟/.test(activation.spec.label)) assert.match(activation.spec.prompt[0].text, /工作区测试验证标记/)
     assert.equal((await host.check('ops_bash', { command: 'touch fixture-output' }, activation.childId, true)).kind, 'deny')
     assert.equal((await host.check('ops_write_file', { path: 'src/auth/session.ts' }, activation.childId, true)).kind, 'deny')
   } }, async (host) => {
@@ -617,7 +624,8 @@ await test('工作区 S4 里的 needsWrite 字段被忽略：不落盘、不给�
     assert.equal('writeGranted' in inherited.directions[0], false)
     assert.equal('writeGrants' in inherited, false)
     const { before } = await host.complete('test', host.call('flowgate_test_run'))
-    assert.equal(host.activations.length, 1)
+    // 工作区的 smoke 方向 + 从 AC-1 派生的验收方向：两条都要跑。
+    assert.equal(host.activations.length, 2)
     assert.deepEqual(before.test.directions[0].points.map((item) => item.point), ['工作区测试验证标记'])
     assert.equal(before.test.directions[0].points[0].result, 'pass')
   })

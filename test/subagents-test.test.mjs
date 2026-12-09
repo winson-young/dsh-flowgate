@@ -148,6 +148,9 @@ await test('S4 执行状态等待 result 与 dispose，不把任务 ID 或报告
   await fixture({ manualResult: true, disposeGate }, async (host) => {
     await host.advance('S4')
     const running = observe(host.call('flowgate_test_run'))
+    // 计划里除了内置方向，还有从 scope 验收标准派生的那一条：子代理串行执行，
+    // 每份 receipt 都要先放行 result 与 dispose，才会轮到下一个方向。
+    const planned = (await host.state()).directions.length
     await eventually(() => host.activations.length === 1, '测试 receipt 已发布')
     const activation = host.activations[0]
     assert.equal((await host.state()).stageSummary.execution.status, 'running')
@@ -159,6 +162,10 @@ await test('S4 执行状态等待 result 与 dispose，不把任务 ID 或报告
     assert.equal((await host.state()).stageSummary.execution.status, 'running')
     assert.equal((await host.state()).test, null)
     disposeGate.resolve()
+    for (let index = 1; index < planned; index += 1) {
+      await eventually(() => host.activations.length === index + 1, '后续方向 receipt 发布')
+      host.activations[index].result.resolve(reportFor(host.activations[index].spec, host.activations[index].points))
+    }
     const { before } = await host.complete('test', running.promise)
     assert.equal(before.stageSummary.execution.status, 'completed')
     assert.ok(host.activations.every((child) => child.stopped))

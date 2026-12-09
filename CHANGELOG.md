@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.89
+
+- 改：**S4 的测试计划里必须出现 scope 的验收标准：每条 AC 是一个带编号的要点，和内置方向合成同一份计划（FG-E04）**。
+  - `lib/flow.js` 的 `resolveDirections`：scope 冻结且 `acceptance_criteria` 非空时，追加一个 `source: 'scope'` 的方向「验收标准（来自本次 scope）」；每条 AC 一个要点，编号直接用 AC 编号（大写规范化），正文 = 「when → then」+ 证明方式（unit/integration 附「（命令：…）」、manual「（人工核验）」、visual「（视觉对齐）」）。
+  - 派生方向刻意不过 `stageConfig`：验收标准是 scope 事实，不是可勾选的目录条目——内置方向全部关掉（`overrides.directions = []`）时 S4 不再报「没有启用的测试方向」，计划里仍有全部 AC；自定义方向占用 `acceptance` 时让位为 `acceptance-scope`。
+  - `lib/subagents.js` 的 `archiveDirectionPoints`：漏交的验收标准要点补记未覆盖时明确点名「这条验收标准没有提交测试要点结果」，不再只给一句通用的「没有唯一有效结果」。
+  - `lib/client.js`：验收账本每行新增「测试要点结果」列（按 AC 编号关联计划要点与已提交结果，交件前显示「待验证」）；阶段设置的方向计数与勾选集合过滤 `source === 'scope'` 的方向；两本账下方注明「每条验收标准至少对应一个测试要点；验收账本另按证据逐条核对」。
+  - `lib/routes.js`：派生方向不是目录条目，`toggleDirection` 收到它的 id 时静默忽略——它随 scope 存在，勾不掉也关不闭。
+- 测试：新增 `test/fg-e04-ac-directions.test.mjs` 8 项（方向全关仍出派生方向、内置在前追加在后、缺 when/then 回落 procedure、无 scope 不造方向、编号与账本互引、漏交补记点名 AC、pass 按编号归位、编号稳定）；套件 `fg-e04` 接入 run-tests 清单与 `test:fg-e04` 单跑入口；`test/test-runner.test.mjs` 套数基数 61 → 62；三套子代理夹具（subagents / subagents-guard / subagents-test）改为按方向计划逐条收报告——子代理串行执行，派生方向让计划多一条，只等一个 receipt 会卡死。
+- 验证：`npm test` 全量 63 套 PASS；`npm run check` 通过；`node scripts/stamp-revisions.mjs` 重写模块指纹。
+
 ## 0.3.88
 
 - 改：**结项文案统一：终态时回执与摘要都说「流程已结束（全部验收通过）」，不再出现「现在在 done（）」与「当前阶段：S4」并存的矛盾（FG-E03）**。
