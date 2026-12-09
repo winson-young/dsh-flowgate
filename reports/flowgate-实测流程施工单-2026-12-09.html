@@ -198,11 +198,11 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
   <p class="lead">本轮由 Agent 在真实会话里走完需求分析 → 开发 → 评审 → 测试四阶段（自动通过模式），把每一步的真实行为记录成工单。每个问题列复现、专业解析、施工方向与验收，每段都附一句产品经理能直接转述的翻译。</p>
   <div class="meta">
     <span><b>实测版本</b>0.3.85 · moduleRevision 6744a6aa</span>
-    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）／0.3.90 · cc81198（FG-E05）／0.3.91 · 1f9f972（FG-E06）</span>
+    <span><b>修复版本</b>0.3.86 · 8b6a620（FG-E01）／0.3.87 · 1a6fbbd（FG-E02）／0.3.88 · 10dbabd（FG-E03）／0.3.89 · 587895c（FG-E04）／0.3.90 · cc81198（FG-E05）／0.3.91 · 1f9f972（FG-E06）／0.3.92 · ad94dcb（FG-E07）</span>
     <span><b>实测流程</b>f_7cf664b1-80f（slugify 全流程）</span>
     <span><b>实测方式</b>子代理独立会话 + 自动通过门禁</span>
     <span><b>实测日期</b>2026-12-09</span>
-    <span><b>工单数</b>7 条（已修复 6、待施工 1）</span>
+    <span><b>工单数</b>7 条（已修复 7、待施工 0）</span>
     <span><b>优先级</b>P1 × 1、P2 × 5、P3 × 1</span>
   </div>
 </header>
@@ -215,6 +215,7 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 <p><strong>截至 0.3.89：</strong>FG-E04 已修复（提交 587895c）：S4 的测试计划现在由 scope 的验收标准派生——每条 AC 一个带编号的要点，测试页与验收账本一一对应；其余 3 条仍待施工（FG-E05 / FG-E06 / FG-E07）。</p>
 <p><strong>截至 0.3.90：</strong>FG-E05 已修复（提交 cc81198）：用户反问「这是什么」不再被静默——下一问换大白话重问（同一次追问最多重来一次），第 2 次仍不懂就改用推荐项让用户一句话定；S1 状态页、追问卡与交件回执读同一份失败计数。其余 2 条仍待施工（FG-E06 / FG-E07）。</p>
 <p><strong>截至 0.3.91：</strong>FG-E06 已修复：自动通过被拦下时，回执不只说「为什么没放行」，每条阻塞项都跟着一句「接下来做什么」——要表态的给出可照抄的 <code>flowgate_commands</code> 调用，要补件的点名补哪一份，要重跑的点名跑哪条命令；工作台自动拦截说明里同步显示这一行。其余 1 条仍待施工（FG-E07）。</p>
+<p><strong>截至 0.3.92：</strong>FG-E07 已修复：交件被拦单独记一本账并落库——「被退回」（换了阶段）与「被拦下重交」（原地补齐）不再合成一个数，结项后工具栏、退回说明、状态摘要与流程名单都能念出「交件被拦 N 次」以及最近一次卡在哪一份产物上。至此 7 条工单全部修复，等实机复测。</p>
 </div></details>
 <section id="work-orders"><h2>施工清单</h2>
 <div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
@@ -431,14 +432,17 @@ kbd { font: .78em var(--font-mono); border: 1px solid var(--line-strong); border
 技术　被拦回执含下一个工具调用建议；照做后重交不再被同一原因拦；断言 halt 消息含动作建议。
 产品　被拦不用猜，照提示做就通。</textarea></div></article>
 <article class="card" id="FG-E07">
-<div class="ch"><span class="rid">FG-E07</span><h3 class="rt" tabindex="-1">结项态 rollbacks 不统计 needs-revision</h3><div class="rtags"><span class="tag p3">P3</span><span class="tag">观察</span><button class="copybtn" type="button" data-src="tpl-FG-E07">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-E07</span><h3 class="rt" tabindex="-1">结项态 rollbacks 不统计 needs-revision</h3><div class="rtags"><span class="tag p3">P3</span><span class="tag">观察</span><span class="tag done">已修复 0.3.92 · 待实机复测</span><button class="copybtn" type="button" data-src="tpl-FG-E07">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 本次 S3 两次 <code>needs-revision</code>；终态 <code>flowgate_status</code> 的 <code>rollbacks.total=0</code>，界面回看「本流程已退回 0 次」。<code>rollbackTo</code>（lib/decisions.js:1701）把「进退回阶段」与「交件被拒」分成两件事：rollbacks 只记前者。</p><p class="pm"><b>产品</b> 评审被拦两次，结项记录却说退回 0 次。用户事后复盘时看不到这条路上发生过什么。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 语义边界本身可能是有意设计（needs-revision 不换阶段），但没有任何视图把「本阶段交件被拦 N 次」呈现给用户；<code>rollbacks</code> 字段名会让人以为它覆盖全部退回。</p><p class="pm"><b>产品</b> 「被退回」和「被拦下重交」是用户感知里的同一件事，系统却只记了一半。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 在 status 增加本阶段交件被拦计数（needs-revision / halt 各几次、最近一次原因），或把 rollbacks 的语义写进字段文档并在界面注明「不含交件被拒」；二者选一即可，关键是用户视角的计数与真实事件对得上。</p><p class="pm"><b>产品</b> 结项记录如实反映这条路上的拦截次数，复盘时看得见。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> needs-revision 次数在状态视图可见，或字段文档与界面文案明确 rollbacks 边界。产品——数字和经历一致。</p><p class="pm"><b>产品</b> 结项后能看到「评审被拦 2 次、最终通过」。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/decisions.js#L1661">rollbacks 摘要 · lib/decisions.js:1661</a></li><li><a href="../lib/decisions.js#L1701">rollbackTo · lib/decisions.js:1701</a></li></ul></div>
-<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E07-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E07-check">实机复测完成</label></div>
+<dt>修复记录</dt><dd class="fixlog"><p><b>技术</b> 被拦与退回分成两本账，各记各的。<code>lib/blocks.js</code>（新增，只依赖 <code>revisions.js</code> 的纯账本）把一次「被打回来」记成四个字段：<code>stage</code>（S1–S4）、<code>kind</code>（<code>align</code> / <code>dev-summary</code> / <code>review</code> / <code>test</code>，与 <code>lib/artifact.js</code> 的 <code>ARTIFACT_KIND_BY_STAGE</code> 同一口径，S1 是 <code>align</code> 不是 <code>doc</code>）、<code>decision</code>（<code>needs-revision</code> / <code>halt</code>）、<code>reasons</code>（条数 + 第一条截 200 字）；账本形状 <code>{ total, byStage, byKind, byDecision, last, log }</code>，明细只留最近 20 条，全量在库里。<code>repairBlocks</code> 把坏快照归一（认不出的条目剔除，<code>total</code> 取「声明值 / 最大 BL 编号 / 分档合计」三下界最大），避免界面念出「被拦 20 次（评审 50）」这种自相矛盾。
+三个记账入口覆盖所有被拦：<code>revisionResult</code>（<a href="../lib/decisions.js#L693">lib/decisions.js:693</a>，S2–S4 交件被拦的唯一出口）、<code>autoDecide</code>（<a href="../lib/decisions.js#L460">lib/decisions.js:460</a>，自动模式 halt，同轮同关重判不重复记）、<code>noteDocBlocked</code>（<a href="../lib/index.js#L2690">lib/index.js:2690</a>，S1 对齐确认被拦）。交件成功不清账——「被拦过几次」是流程级事实，与当前那一轮的 <code>reviewDefects</code> / <code>docBlocked</code> 便签各管各的。
+落库：<code>blocks</code> 表（<a href="../lib/sqlite-store.js#L167">lib/sqlite-store.js:167</a>，<code>flow_id + block_id</code> 唯一索引、<code>cwd_key</code> 与 <code>flow_id</code> 各一条），<code>saveFlow</code> 在同一条 <code>BEGIN IMMEDIATE</code> 里按 <code>flow.blocks.log</code> 投影（<code>INSERT OR IGNORE</code> 幂等，<a href="../lib/sqlite-store.js#L231">lib/sqlite-store.js:231</a>），<code>deleteFlowRecords</code> 与 <code>audit</code> / <code>ward_history</code> 同一条回收路径一起删（<a href="../lib/sqlite-store.js#L514">lib/sqlite-store.js:514</a>）。<strong>不迁移旧数据</strong>：<code>flows</code> 表结构不动，只 <code>CREATE TABLE IF NOT EXISTS</code>；老流程读出来是空账，界面 0 次不占版面，也不按历史流水回溯补算。
+三处界面 + 一处名单：工具栏「已退回 N 次」旁多一个「交件被拦 M 次」（<a href="../lib/client.js#L6150">lib/client.js:6150</a>）；退回累计说明后接「交件被拦 2 次（评审报告 2 次）。最近一次（BL-2）：…」（<a href="../lib/client.js#L2788">lib/client.js:2788</a>，一次没退过却被打回过时也单独显示，过去这里直接 <code>return null</code>）；<code>flowgate_status</code> 摘要与结项记录多一句「本流程交件被拦 N 次」（<a href="../lib/index.js#L2288">lib/index.js:2288</a>）；工作台流程名单每条后多「· 被拦 M 次」（<a href="../lib/client.js#L6262">lib/client.js:6262</a>，<code>readStoredSummaries</code> 顺手 <code>json_extract</code>，不读整份 body）。<code>flowgate_status</code> 输出新增 <code>blocks</code>（<code>additionalProperties:false</code>，required 里同步加上）。</p><p class="pm"><b>产品</b> 以前结项记录只会说「本流程已退回 0 次」——评审明明被打回两次，复盘时这条路像没走过。现在「换阶段」和「原地补齐再交」分开记两笔：被退回是流程退了一大步，被拦是同一关再交一次，两个数都摆出来，用户一眼看出卡在哪一份东西上。被打回的次数不因最后通过而清零，结项后照样能回看，跨流程也能按目录查「这个项目在评审上被打回过几次」。</p><p class="fixmeta">修复版本 0.3.92 · 提交 <code>ad94dcb</code> · 回归测试 7 例 + 契约基线更新（<code>flowgate_status</code> 输出多 <code>blocks</code>） · 待实机复测后勾选「实机复测完成」。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/blocks.js#L1">被拦账本 · lib/blocks.js:1</a></li><li><a href="../lib/sqlite-store.js#L167">blocks 表 · lib/sqlite-store.js:167</a></li><li><a href="../lib/decisions.js#L1661">rollbacks 摘要 · lib/decisions.js:1661</a></li><li><a href="../lib/decisions.js#L1701">rollbackTo · lib/decisions.js:1701</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-E07-fix" checked>施工完成</label><label class="chk"><input type="checkbox" data-k="FG-E07-check">实机复测完成</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-E07">手动复制问题描述</label><textarea id="tpl-FG-E07" readonly>结项态 rollbacks 不统计 needs-revision
 
 复现
