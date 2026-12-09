@@ -8,6 +8,26 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 门禁决定的枚举口径：脏值不再冒充「无需校验」放行（2026-12-09）
+
+**要证的问题。** `gateValidation` 对白名单外的决定 `return null`，`passGate` 拿到 null 走 else 分支把阶段写成 passed——一个拼错的按钮值等于万能钥匙（FLW-08）；退回单 `trigger` 只查「是不是字符串」，脏值被摘要念出来（FLW-09）；`doc.decision.kind` 脏值让 decideDoc 幂等分支把脏值原样带回，S1 卡死（FLW-13）；`lastRollback.at` 是字符串时 `Date.now() - 'x'` 得 NaN，10 秒防重复退回失效（FLW-17）。
+
+**怎么证。** 探针逐项喂脏值（`.dsh-flowgate/probe-fd06.mjs`，跑完即删）：
+
+| 喂进去的 | 期望 | 实测 |
+| --- | --- | --- |
+| `gateMode: 'yolo'` | repairFlow 落 `manual` | 一致 |
+| `doc.decision.kind: 'who-knows'` | 归一成 `null`（重新走批准） | 一致 |
+| `doc.decision.kind: 'approve'` | 保留 | 一致 |
+| `lastRollback.at: 'x'` | 整块置空 | 一致 |
+| `lastRollback` 合法条目 | 保留 | 一致 |
+| `gateValidation(S4, 'bogus')` | 抛「未知的门禁决定：bogus。只接受 pass / skip / accept-risk / accept-advisories。」 | 一致 |
+| `gateValidation(S4, 'back')` | 放行（退回单另有校验） | 一致 |
+| `gateValidation(S2, 'pass')` | 报「还没有提交开发摘要」 | 一致 |
+| 退回单 trigger 'who-knows' | 整条剔除；reason 'made-up' 落默认 'user'；摘要「已退回 2 次」 | 一致 |
+
+**结论与范围。** 门禁与退回的枚举全部收进 `lib/stages.js` 形状表（`GATE_DECISIONS` / `DOC_DECISIONS` / `GATE_REQUEST_KINDS` / `GATE_END_KINDS`）；读侧归一（`gateRequestOf` / `repairFlow` / `repairRollbacks` / `isEntry`），写侧不改；清单投影 `SUMMARY_READABLE` 加 stage 过滤。覆盖 FLW-08/09/10/11/12/13/16/17；FLW-14 与 FLW-19 已随 0.3.82 消失。
+
 ## 评审发现的 AC 归属：大小写漂移不再改变重做清单（2026-12-09）
 
 对应修复提交：`b3b6005`（0.3.83）。

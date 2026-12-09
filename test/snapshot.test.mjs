@@ -614,6 +614,16 @@ test('repairFlow 按字段类别归一：大小写规范、往严落、认不出
       assert.equal(f.scope.frozen, false)
       assert.equal(f.scopeReleaseReason, 'cancelled')
     }],
+    // ── FD-06：门禁决定的枚举口径 ──
+    ['doc.decision 脏 kind 清成 null（幂等分支只认合法决定）', { doc: { decision: { kind: 'who-knows' } } }, (f) => assert.equal(f.doc.decision, null)],
+    ['doc.decision 合法 kind 保留', { doc: { decision: { kind: 'approve' } } }, (f) => assert.equal(f.doc.decision?.kind, 'approve')],
+    ['lastRollback 脏 at 置空（防重复退回的幂等不能拿 NaN 比时间）', { lastRollback: { at: 'x', trigger: 'user', reason: 'user' } }, (f) => assert.equal(f.lastRollback, null)],
+    ['lastRollback 合法条目保留', { lastRollback: { at: 1700000000000, trigger: 'user', reason: 'user' } }, (f) => assert.equal(f.lastRollback?.trigger, 'user')],
+    ['gateRequested kind / endKind 认不出落 null', { finished: false, stages: { S2: { gateRequested: { kind: 'mystery', endKind: 'whatever', id: 'g1', at: '2026-12-09T00:00:00.000Z' } } } }, (f) => {
+      assert.equal(f.stages.S2.gateRequested.kind, null)
+      assert.equal(f.stages.S2.gateRequested.endKind, null)
+      assert.equal(f.stages.S2.gateRequested.id, 'g1')
+    }],
   ]
   for (const [label, patch, check] of rows) {
     const repairs = []

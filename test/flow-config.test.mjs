@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { awaitGate } from '../lib/decisions.js'
-import { activeRules, createFlow, repairFlow, stageRoundOf } from '../lib/flow.js'
+import { activeRules, createFlow, gateValidation, repairFlow, stageRoundOf } from '../lib/flow.js'
 import { WorkbenchService } from '../lib/index.js'
 import { readSnapshots } from '../lib/snapshot.js'
 import { STAGES } from '../lib/stages.js'
@@ -119,4 +119,14 @@ test('采用校验候选版本及流程阶段轮次，原子重开 S1 并唤醒�
   assert.equal(service.view('adopt').ruleConfig.adoption, null)
   for (const stage of STAGES) assert.equal(stageRoundOf(flow, stage), before[stage] + 1)
   assert.throws(() => service.adoptWorkspaceConfig(flow, expected), /阶段轮次已变化/)
+})
+
+// ── FD-06：门禁决定的枚举口径 ────────────────────────────────────────────────
+// 白名单外的决定不再按「无需校验」放行：以前 return null，passGate 拿到 null
+// 会走 else 分支把阶段写成 passed——一个拼错的按钮值等于万能钥匙。
+test('FD-06：gateValidation 对认不出的决定抛人话错误，back 按无需校验放行', () => {
+  const s4 = { stage: 'S4', test: { id: 'report-1' } }
+  assert.throws(() => gateValidation(s4, 'bogus'), /未知的门禁决定：bogus.*只接受 pass \/ skip \/ accept-risk \/ accept-advisories/)
+  assert.equal(gateValidation(s4, 'back'), null, 'back 是退回单，trigger / reason 由 decideGate 另行校验')
+  assert.throws(() => gateValidation({ stage: 'S2' }, 'pass'), /还没有提交开发摘要/)
 })

@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.84
+
+- 改：**门禁决定的枚举口径收进形状表，脏值不再冒充「无需校验」放行（FD-06）**。
+  - `lib/stages.js` 形状表补四张单：`GATE_DECISIONS`（pass / skip / accept-risk / accept-advisories）、`DOC_DECISIONS`（approve / revise）、`GATE_REQUEST_KINDS`（doc / gate）、`GATE_END_KINDS`（decided / blocked / timeout / aborted / superseded / unknown）。
+  - `lib/flow.js` 的 `gateValidation`：白名单外的决定从 `return null`（被 `passGate` 当成通过）改成人话报错；`back` 是退回单，trigger / reason 由 `decideGate` 另行校验，这里放行。FLW-08。
+  - `lib/flow.js` 的 `gateRequestOf` 与 `repairFlow`：`gateRequested.kind / endKind`、`doc.decision.kind`、`lastRollback.at` 全部归一——脏 kind 不再流进等待复用比对与中断文案分派（FLW-11/12/13），脏时间戳不再让 10 秒防重复退回的幂等判重算出 NaN（FLW-17）。
+  - `lib/rollback.js`：退回单的 `trigger` 认不出整条剔除、`reason` 认不出落该 trigger 的默认原因——摘要不再念出一串看不懂的词，「已退回 N 次」的分档不再多出无名分档（FLW-09/10）。
+  - `lib/sqlite-store.js`：清单投影 `SUMMARY_READABLE` 加 stage ∈ S1–S4 校验，手改过的脏 stage 不再多出一行名字空白的幽灵流程（FLW-16）。
+  - 已随 0.3.82 消失：`stages[*].skipped` 归一（FLW-14）、`accepted_with_gaps` 白名单漂移（FLW-19）。
+- 测试：`test/snapshot.test.mjs` 归一表补 5 行（doc.decision / lastRollback / gateRequested）；`test/rollback.test.mjs` 补脏单据剔除与默认原因用例；`test/flow-config.test.mjs` 补 `gateValidation` 抛错与 back 放行用例。
+- 验证：探针 9 项全过（gateMode 脏值、doc.decision 三态、lastRollback、gateValidation 三分支、repairRollbacks 摘要对账）；`npm test` 全量 PASS；`npm run check` 通过。
+
 ## 0.3.83
 
 - 改：**评审发现的 AC 归属与验收证据并成同一句判词（FD-04 / REV-06）**。

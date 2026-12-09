@@ -168,6 +168,20 @@ test('坏快照按「还没退过」处理，工作台不因为一条脏数据�
   assert.equal(noteRollback(truncated, makeOrder({ trigger: 'test' })).last.id, 'RB-8', '编号接着 last 往下走')
 })
 
+test('FD-06：trigger 认不出的单不是退回单，reason 认不出落该 trigger 的默认原因', () => {
+  const repaired = repairRollbacks({ log: [
+    { at: 1700000000000, trigger: 'who-knows', reason: 'user' },
+    { at: 1700000000001, trigger: 'user', reason: 'made-up', from: 'S2' },
+    { at: 1700000000002, trigger: 'review', reason: 'review-rejected' },
+  ] })
+  assert.deepEqual(repaired.log.map((item) => item.trigger), ['user', 'review'], '脏 trigger 整条剔除')
+  assert.equal(repaired.log[0].reason, 'user', '脏 reason 按 trigger 落默认，不洗成空串')
+  assert.equal(repaired.log[1].reason, 'review-rejected', '合法 reason 原样保留')
+  // 摘要念的是 reason 分档：脏 reason 洗成空串会让「已退回 N 次」多出一个无名分档。
+  const line = summaryLine(repaired)
+  assert.ok(line.includes('已退回 2 次'), '摘要与账对得上：' + line)
+})
+
 test('N01 空账契约：last 永远是对象，空记录就是 {}', () => {
   assert.deepEqual(emptyRollbacks().last, {})
   // 老快照里的 null 由读侧归一，已有单据原样保留。
