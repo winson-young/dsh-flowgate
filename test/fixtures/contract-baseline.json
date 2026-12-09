@@ -135,6 +135,12 @@
                 "question": {
                   "type": "string"
                 },
+                "reask": {
+                  "type": "string"
+                },
+                "reaskCount": {
+                  "type": "number"
+                },
                 "selected": {
                   "type": "array",
                   "items": {

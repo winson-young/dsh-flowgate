@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.90
+
+- 改：**追问失败不再静默：用户反问（「slugify 是什么」）时下一问换大白话重问，第 2 次仍反问就改用推荐项；回执、S1 status、工作台题面与交件提示读同一份事实（FG-E05）**。
+  - `lib/flow.js`：新增 `REASK_MARKERS` 反问词表与 `reaskMarkerOf(text)`——不枚举技术词，反问就是最准的检测器；`flow.grill.wording` 记 `{ round, count, question, at }`，同一轮累加、退回 S1 重新审批后从 1 重记（上一轮的失败不跟着压下一轮）；`grillReaskHint(marker, count)` 两档要求：第 1 次「换大白话重问」，第 2 次起「按推荐定 / 先不定」，同一次追问最多重来一次。
+  - `lib/index.js`：`flowgate_ask` 只在反问答里追加 `reask` / `reaskCount`（正常答案回执字段不变，原有契约断言不受影响），render 文字把这条要求带回给 Agent；`flowgate_status` 的 S1 必答面末尾念「本轮追问失败 N 次」与下一问口径；`view.grill.wording` 投影给工作台；`flowgate_doc` 交件回执带软提示（追问措辞失败不拦交件，但要在 decisions / assumptions / open_questions 里交代这一项怎么定的）。
+  - `lib/guard.js`：宿主原生提问的回执文字插件改不了，但反问就是一次追问失败——原生通道同样记进 `flow.grill.wording`，status 与工作台照样看得见。
+  - `lib/client.js`：追问卡题面下新增提示行（本轮失败次数、最近一次反问的是哪道题、下一步是重问还是按推荐定），Agent 看不到用户的感受，工作台替它显示。
+- 测试：新增 `test/fg-e05-reask-wording.test.mjs` 6 项（词表只认反问不误伤正常回答、同轮累加与换轮重置、回执与 render 带要求、第 2 次改推荐项、正常答案不计数不乱加字段、原生通道复用同一份判定）；套件 `fg-e05` 接入 run-tests 清单与 `test:fg-e05` 单跑入口；`test/test-runner.test.mjs` 套数基数 62 → 63；契约基线更新（`flowgate_ask` 输出多 `reask` / `reaskCount` 两个可选字段）。
+- 验证：`npm test` 全量 64 套 PASS；`npm run check` 通过（40 模块 / 64 suites / 68 npm scripts）；`node scripts/stamp-revisions.mjs` 重写 3 模块指纹。
+
 ## 0.3.89
 
 - 改：**S4 的测试计划里必须出现 scope 的验收标准：每条 AC 是一个带编号的要点，和内置方向合成同一份计划（FG-E04）**。
