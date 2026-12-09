@@ -142,6 +142,9 @@ const testSuites = [
   ...conditional('test/ward.test.mjs', ['ward', 'node scripts/node-test.mjs test/ward.test.mjs', tap]),
   // R12：门禁动作按阶段裁剪。纯函数套，只喂 flow 对象看这一屏有哪些决策，不搭宿主。
   ...conditional('test/stage-actions.test.mjs', ['stage-actions', 'node scripts/node-test.mjs test/stage-actions.test.mjs', tap]),
+  // FG-E01：S1 的「本阶段产物」行只认 doc.at 这个提交证据，占位 doc 不再冒充「已提交」。
+  // 纯函数套：只喂 flow 对象看状态行说什么，不搭宿主。
+  ...conditional('test/status-line.test.mjs', ['status-line', 'node scripts/node-test.mjs test/status-line.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

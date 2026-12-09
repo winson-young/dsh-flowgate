@@ -2,6 +2,14 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.86
+
+- 改：**S1 的「本阶段产物」行只认真实交件时间，占位对象不再冒充「对齐确认已提交」（FG-E01）**。
+  - `lib/decisions.js` 的 `stageArtifactLine`：`flow.doc` 在创建流程时就是 `{ at: null }` 的占位对象，旧判据 `if (!flow.doc)` 永远成立，从未交件的流程也会念出「对齐确认已提交（时间未知）」。改判 `flow.doc?.at`：未交件（新建，或被「修改需求」打回后 `at` 清空）如实说「本阶段还没有交对齐确认。」，交件后才输出真实时间与 scope 冻结状态。
+  - S2–S4 的产物判据已核过：S2 认 `devChanges && snapshot`，S3 / S4 初值为 `null`，无同类空壳。
+- 测试：新增 `test/status-line.test.mjs` 6 项（占位 doc、无 doc、已交件、被打回、已冻结、S2–S4 空行）；套件 `status-line` 接入 run-tests 清单与 `test:status-line` 单跑入口；`test/test-runner.test.mjs` 套数基数 59 → 60。
+- 验证：`npm test` 全量 61 套 PASS；`npm run check` 通过（40 模块 / 61 suites / 65 npm scripts）。
+
 ## 0.3.85
 
 - 改：**测试报告的归位路径与手工路径对同一字段用同一份裁剪上限（FD-07 / TST-08 / TST-09 收尾）**。
