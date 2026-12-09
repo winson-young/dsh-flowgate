@@ -3552,6 +3552,73 @@ await check('长评审与长测试随工作台宽度切换实际节点顺序', a
   })
 }
 
+// FG-01B：零验收项的豁免理由要出现在批准前与结项账本上，
+// 否则 S4 那个「共 0 条」没人能解释，用户只能猜是漏了还是故意。
+{
+  state.posted = []
+  state.view = baseView('S1', {
+    doc: {
+      html: '<html><body>对齐确认</body></html>',
+      pending: true,
+      pendingScope: {
+        files_expected_to_change: ['docs/usage.md'],
+        commands: [],
+        features: [],
+        out_of_scope_explicitly: ['本次不设验收项：只改文档'],
+        acceptance_criteria: [],
+      },
+      droppedScopeEntries: [],
+      pendingScopeRisks: [],
+      pendingScopeBlockers: [],
+    },
+    noAcceptance: { state: 'declared', entry: '本次不设验收项：只改文档', index: 0, reason: '只改文档' },
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('零验收项的流程在待冻结卡上写明理由，而不是整块消失', () => {
+    const text = flat(renderer.toJSON())
+    assert.ok(text.includes('本次不设验收项'), text)
+    assert.ok(text.includes('理由：只改文档'), text)
+    assert.ok(text.includes('S4 不会产出任何验收证据，结项时账本是 0 条。'), text)
+  })
+}
+
+{
+  // 只写标题：待冻结卡上要同时出现阻塞项与「标题不是理由」，
+  // 而且零验收的阻塞项没有 AC 号，徽标要用「验收方案」兜底。
+  state.view = baseView('S1', {
+    doc: {
+      html: '<html><body>对齐确认</body></html>',
+      pending: true,
+      pendingScope: {
+        files_expected_to_change: ['docs/usage.md'],
+        commands: [],
+        features: [],
+        out_of_scope_explicitly: ['本次不设验收项：'],
+        acceptance_criteria: [],
+      },
+      droppedScopeEntries: [],
+      pendingScopeRisks: [],
+      pendingScopeBlockers: [{
+        code: 'no-ac-without-reason',
+        state: 'blank',
+        fields: ['out_of_scope_explicitly[0]'],
+        acs: [],
+        message: '这份 scope 一条验收标准都没有，声明「不设验收项」的那一条只写了标题、没写理由（out_of_scope_explicitly[0]：本次不设验收项：）：标题本身不是理由。',
+      }],
+    },
+    noAcceptance: { state: 'blank', entry: '本次不设验收项：', index: 0, reason: '' },
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('只写标题的豁免声明在待冻结卡上被当成缺口，不显示成「已写理由」', () => {
+    const text = flat(renderer.toJSON())
+    assert.ok(text.includes('验收方案阻塞项（批准前必须补齐）'), text)
+    assert.ok(text.includes('验收方案'), '零验收阻塞项没有 AC 号时用「验收方案」兜底：' + text)
+    assert.ok(text.includes('只写了标题、没写理由'), text)
+    // 空白分支的文案里本来就有「没写理由：…」，所以只能查「有没有以理由：开头的一行」。
+    assert.equal(/^\s*理由：/mu.test(text), false, '标题不是理由，不能渲染成「理由：」开头的一行')
+  })
+}
+
 // ---------------------------------------------------------------------------
 // 收尾
 // ---------------------------------------------------------------------------

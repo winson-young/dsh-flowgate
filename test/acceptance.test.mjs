@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
@@ -1182,6 +1182,49 @@ test('写明不需要验收项并给出理由：放行，理由进确认文档',
   const html = acceptanceManifestHtml({ acceptance_criteria: [] }, reason)
   assert.match(html, /本次不设验收项/)
   assert.ok(html.includes(reason), '确认文档里应当原样出现这条理由：' + html)
+})
+
+test('「不设验收项」的三态：没写、只写标题、写了理由要分得开', () => {
+  const stateOf = (entries) => noAcceptanceDeclarationOf({ out_of_scope_explicitly: entries })
+  // 只写标题：以前标题自己会变成理由，一句空话就能换来 S4 零证据。
+  for (const entry of ['无需验收项', '无需验收项：', '不需要验收项：   ', '本次不设验收项：　', '不设验收项: ', '不用验收项：', '无需验收项（只改文档）']) {
+    assert.equal(stateOf([entry]).state, 'blank', entry + ' 应当算只写标题')
+    assert.equal(stateOf([entry]).reason, '', entry + ' 不该留下理由')
+  }
+  // 换个说法也要认得出来：以前这几种会被判成「也没写理由」，用户不知道该改成什么样。
+  for (const [entry, reason] of [
+    ['这次不需要验收项：只改文档', '只改文档'],
+    ['不需要验收：只改文档', '只改文档'],
+    ['无验收项：只改文档', '只改文档'],
+    ['本条不需要验收项：只改文档', '只改文档'],
+  ]) {
+    const declaration = stateOf([entry])
+    assert.equal(declaration.state, 'declared', entry)
+    assert.equal(declaration.reason, reason)
+  }
+  assert.equal(stateOf([]).state, 'absent')
+})
+
+test('只写标题的豁免声明在 S1 被拦下，并点名是哪一条', () => {
+  const blockerOf = (entries) => scopeReadiness([], [], [], declare({
+    noAcceptanceDeclaration: noAcceptanceDeclarationOf({ out_of_scope_explicitly: entries }),
+  })).blockers.find((entry) => entry.code === 'no-ac-without-reason')
+  const blank = blockerOf(['本次不设验收项：'])
+  assert.ok(blank, '只写标题必须拦下')
+  assert.equal(blank.state, 'blank')
+  assert.deepEqual(blank.fields, ['out_of_scope_explicitly[0]'])
+  assert.match(blank.message, /标题本身不是理由/)
+  assert.equal(blockerOf(['不需要验收项：这次只改文档，没有可执行行为']), undefined, '写了理由就放行')
+  // 多条声明里只要有一条写清了，就按写清的那条算：Agent 补一句更完整的说明不该被前面那条空话挡住。
+  assert.equal(blockerOf(['本次不设验收项：', '本次不设验收项：只改文档']), undefined)
+})
+
+test('S4 账本与确认文档都记得这次为什么不验', () => {
+  const flow = { scope: { data: { acceptance_criteria: [], out_of_scope_explicitly: ['不需要验收项：这次只改文档，没有可执行行为'] } } }
+  const ledger = acceptanceLedger(flow, null, {})
+  assert.deepEqual(ledger.exemption, { state: 'declared', reason: '这次只改文档，没有可执行行为' })
+  const html = acceptanceManifestHtml({ acceptance_criteria: [] }, '')
+  assert.match(html, /未填写理由/, '理由为空不能整节消失：' + html)
 })
 
 test('确认文档逐条列出本次生效的验收标准', () => {

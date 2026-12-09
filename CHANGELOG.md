@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.78
+
+- 改：**「本次不设验收项」只写标题，不再被当成写了理由**。此前识别出标题后整段剥掉、剥空了就回退到原句，于是「无需验收项」「不需要验收项：」这类标题自己成了理由，S1 体检、自动确认复核、确认文档都把它当「写清了为什么」放行，一路到 S4 一条证据都没有；反方向同样错——「这次不需要验收项：…」「无验收项：…」认不出来，明明写了理由却报「也没写理由」，用户不知道该怎么改。
+  - `lib/acceptance.js` 新增 `noAcceptanceDeclarationOf(scope)`：absent（没写）/ blank（只写标题）/ declared（写了理由）三态；无分隔符一律算 blank（标题不是理由），多条目取第一条写了理由的；`noAcceptanceReasonOf` 变薄封装，六处下游的 `if (!noAcceptanceReason)` 不动就自动开始拦。`no-ac-without-reason` 阻塞项带 `state` 与 `fields`，blank 时点名 `out_of_scope_explicitly[N]`。
+  - 消费点并到同一判定：S1 交件（`lib/index.js`）、自动确认复核与自动放行前检查（`lib/flow.js`）、补录后重算与冻结前重算（`lib/decisions.js`）。补录不阻断，但结论要写回，界面与冻结前看到的是同一份判定。
+  - 账本与结项证据：`acceptanceLedger` 在有豁免时返回 `exemption`，`buildTerminalEvidence` 写进 `acceptance.exemption`；不升 FORMAT_VERSION，旧证据照常验签。
+  - 界面：待冻结 scope 卡新增「本次不设验收项」区块（blank 明说「只写了标题、没写理由」，absent 说「没有写理由」）；修掉 FG-01A 的漏——待冻结卡此前没把 `pendingScopeBlockers` 传进 ScopeBlock，阻塞项只在门禁卡上显示；S4 账本 0 条时补「本次流程不设验收项：<理由>」；确认文档理由为空时显示「未填写理由」，不再整节消失。
+- 测试：`test/acceptance.test.mjs` 新增 3 条（三态表、S1 拦截并点名条目、账本与确认文档），`test/client.test.mjs` 新增 2 条（理由展示、只写标题按缺口处理）；验收 74 项、客户端 200 项通过。
+- 验证：`npm test` 全量 PASS；`npm run check` 通过（40 模块 / 119 文件 / 18 tools 10 routes）。真实桌面复测待执行。
+
 ## 0.3.77
 
 - 改：**验收标准缺「触发条件 / 预期结果」在 S1 就拦下，不再拖到收货才暴露**。此前 S1 体检只查 id 缺失或重复、验证方法、核验步骤，`when` / `then` 只在 S4 账本里被读；而 `normalizeCriteria` 又会拿 `when` / `then` 拼出 `procedure` 兜底，于是缺字段的条目连「没写步骤」都不报，一路批到开发，直到 S4 才被标未覆盖。
