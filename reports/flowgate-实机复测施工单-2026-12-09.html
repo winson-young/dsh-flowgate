@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>flowgate 实机实测施工单 · 2026-12-09</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #edf2f7;
+  --card: #fff;
+  --ink: #182436;
+  --muted: #4d5e73;
+  --line: #cfdae7;
+  --accent: #1454a3;
+  --accent-soft: #e9f2ff;
+  --warn: #8b3f0c;
+  --ok: #186444;
+  --soft: #f4f7fb;
+  --code: #edf2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101722;
+    --card: #182232;
+    --ink: #edf3fa;
+    --muted: #b6c3d4;
+    --line: #3a4b60;
+    --accent: #a1caff;
+    --accent-soft: #223955;
+    --warn: #ffbb81;
+    --ok: #8cdeb2;
+    --soft: #1e2c3e;
+    --code: #26364a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+}
+.wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+h1, h2, h3 { line-height: 1.3; }
+h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
+h2 { margin: 0 0 14px; font-size: 1.24rem; }
+.hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
+.hero p, .lead, .meta, .foot { color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: .84rem; }
+.meta b { display: block; color: var(--ink); }
+.hero nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.evidence { padding: 0 18px; margin-bottom: 24px; }
+.evidence summary { padding: 14px 0; cursor: pointer; font-weight: 650; }
+.evidence-body { padding-bottom: 12px; }
+.callout { border-left: 3px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; background: var(--soft); border-radius: 0 8px 8px 0; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; background: var(--soft); }
+tr:last-child td { border-bottom: none; }
+.work-list td:first-child { white-space: nowrap; }
+.toolbar { display: grid; gap: 12px; padding: 15px; margin: 16px 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 3px; font-size: .84rem; }
+.filters label:first-child { flex: 1 1 15rem; min-width: 0; }
+button, select, input[type="search"], textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button, select, input[type="search"] { min-height: 38px; padding: 5px 10px; }
+input[type="search"] { width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+.copybtn { color: var(--accent); font-size: .83rem; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: .85rem; }
+progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
+.toolbar p, .feedback { margin: 0; color: var(--muted); font-size: .82rem; }
+.card { margin-bottom: 16px; scroll-margin-top: 12px; }
+.card:target { border-color: var(--accent); }
+.card .ch { padding: 16px 20px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 15px 15px 0 0; }
+.rid { font: 700 .86rem ui-monospace, Consolas, monospace; color: var(--accent); }
+.ch h3 { margin: 0; font-size: clamp(1.02rem, 2.3vw, 1.23rem); }
+.rtags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: .77rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.tag.p1 { color: var(--warn); border-color: currentColor; }
+.tag.p2 { color: var(--accent); border-color: currentColor; }
+.tag.done { color: var(--ok); border-color: currentColor; }
+.cb { padding: 16px 20px; }
+.kv { margin: 0 0 16px; display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 13px 16px; }
+.kv dt { font-weight: 650; }
+.kv dd { margin: 0; min-width: 0; }
+.kv p { margin: 0 0 6px; }
+.kv p:last-child { margin-bottom: 0; }
+.pm { padding: 7px 10px; background: var(--accent-soft); border-radius: 7px; }
+.pm b { color: var(--accent); }
+.src { font-size: .86rem; overflow-wrap: anywhere; }
+.src ul { margin: 4px 0 14px; padding-left: 20px; }
+.tracking { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.copy-area { padding: 0 20px 16px; }
+.copy-area textarea { display: block; width: 100%; min-height: 7rem; padding: 8px; margin-top: 6px; resize: vertical; }
+.foot { padding: 14px 0; border-top: 1px solid var(--line); font-size: .8rem; }
+@media (max-width: 600px) {
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .kv dd:not(:last-child) { margin-bottom: 10px; }
+  .card .ch, .cb { padding-inline: 12px; }
+  .copy-area { padding-inline: 12px; }
+  th, td { padding: 8px; }
+}
+@media print {
+  :root { color-scheme: light; }
+  body { background: white; color: black; }
+  .wrap { max-width: none; padding: 0; }
+  .hero nav, .toolbar, .copybtn, .copy-area { display: none !important; }
+  .card[hidden] { display: block !important; }
+  .evidence::details-content { content-visibility: visible; }
+  .ch, .kv dt { break-after: avoid; }
+}
+</style></head><body><main class="wrap">
+<header class="hero"><h1>Flowgate 实机复测施工单</h1><p>四阶段复测 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.77 · 754f818</b></span><span>工单<b>4 项</b></span><span>桌面签收<b>待接入复测</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看复测证据</a></nav></header>
+<details class="evidence" id="evidence"><summary>复测过程和证据</summary><div class="evidence-body">
+<div class="callout"><p><b>真实宿主</b> 独立子会话通过 <code>flowgate_status</code> 确认插件为 0.3.76，已加载与磁盘宿主版本指纹均为 <code>d4d4cdcd64c30776d07d6349f26b89d787dc8e9de52ded5bb90f06d94594cb54</code>。客户端状态为 <code>absent</code>。更改会话工作目录和在指定目录新建子会话都未改变状态回报中的绑定目录，因此停在真实宿主状态检查。</p><p class="pm"><b>产品</b> 已确认真实插件在运行。桌面四阶段还缺一条能在测试目录里独立签收的会话。</p></div>
+<div class="callout"><p><b>桌面接入</b> 现有页面的匿名请求返回 HTTP 401，9222 和 9229 无调试连接。启动脚本预演找到了桌面程序和独立 Electron 用户目录。真实桌面配置、会话存储和流程库的隔离仍待验证，独立桌面实例未启动。本轮真实 GUI 的创建流程、追问、四阶段签收、暂停恢复和布局均未覆盖。<a href="http://127.0.0.1:55823/">现有 GUI</a> · <a href="../scripts/start-cdp.mjs#L126">独立桌面启动脚本</a></p><p class="pm"><b>产品</b> 桌面验收还需要一个已登录且绑到测试目录的顶层会话，以及能在页面上签收的人。</p></div>
+<div class="callout"><p><b>真实宿主独立顶层会话</b> 通过安装包自带的 CLI 0.2.2-rc.5，在隔离配置中载入 Flowgate 0.3.76，并在独立目录创建顶层会话 <code>session-56160037-5c18-4c00-bf91-a5b7e5e9115d</code>。宿主回执确认该会话绑定到测试目录。第一轮在调用插件工具之前收到 <code>MISSING_CREDENTIAL</code>，隔离配置没有默认模型的凭据。</p><p class="pm"><b>产品</b> 已经开出了绑到测试目录的独立会话。给这条会话选一个能用的模型后，才能开始执行需求、开发、评审和测试。</p></div>
+<div class="tablewrap"><table><thead><tr><th>验证方式</th><th>结果与范围</th></tr></thead><tbody>
+<tr><td>隔离的门禁回归</td><td><p><code>npm run test:gatemode</code> 共 32 项通过。真实插件在测试宿主中完成 S1 批准、S2 完成、S3 退回、S2 重交、S3 通过与 S4 验收。N06 对应门禁编号依次为 <code>gate_ecbdf3ec</code>、<code>gate_b8522788</code>、<code>gate_0a01a91e</code>、<code>gate_3a9d48c4</code>、<code>gate_90a2a38e</code>、<code>gate_a4946b77</code>，动作均返回 HTTP 200，交件与等待编号一致，最终 <code>next=done</code>、<code>closure.kind=passed</code>。缺少开发产物时两种模式均返回 HTTP 409，过期回执为 <code>stale</code>。<a href="../test/gatemode.test.mjs#L1015">N06 结项断言</a></p><p class="pm"><b>产品</b> 自动回归走完了批准、返工、重交和收货，缺材料或使用过期操作也会被拦住。</p></td></tr>
+<tr><td>集成、验收和组件回归</td><td><p>集成 54 项、验收 69 项、客户端组件 198 项、DOM 组件 8 项分别通过。另用当前源码的输入探针复核 S1 验收项和零验收理由，以及 S4 测试点归档。<a href="../test/integration.test.mjs#L9">集成测试宿主</a></p><p class="pm"><b>产品</b> 测试环境里的现有回归通过了。额外模拟漏填和填错的情况，能看到下列工单里的问题。</p></td></tr>
+</tbody></table></div>
+<p>施工单页面已通过 DOM 交互验证，覆盖四张工单、优先级筛选、搜索、进度勾选、进度存储、展开证据和复制说明。</p>
+<p>上一单的两项进展已核对。S1 会拦截未声明理由的零验收清单，且工具声明限制验收数组位于 <code>scope</code> 下。主门禁会展示结构化验收清单，自定义 HTML 附录默认省略有条目时的清单。顶层误传在真实宿主的报错质量、自定义 HTML 留痕要求，以及上一单的桌面交互修复仍待复测。<a href="../lib/index.js#L2555">HTML 清单生成</a> · <a href="../lib/index.js#L2811">交件字段声明</a> · <a href="../lib/client.js#L3321">门禁主清单</a></p>
+<div class="callout"><p><b>本轮施工</b> FG-01A 已修复并提交（0.3.77，<code>754f818</code>）：<code>criterionGaps</code> 成为「可核对」的唯一判定，S1 交件、自动确认复核、冻结前重算与 S4 账本共用；缺触发条件或预期结果的条目在批准前就被点名到字段，空字符串与纯空白不再算填了。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 这一条已经从「提工单」走到「改完并验证」，剩下桌面上确认提示位置和补齐后能否顺利批准。</p></div>
+<p class="lead">修复方案依据用户审批权、可核对的证据及可执行的下一步。<a href="../docs/principles.md#四条判据">插件设计理念</a></p></div></details>
+<section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
+<tr><td>P1</td><td><a href="#FG-01A">FG-01A 缺少触发条件或预期结果的验收项可越过需求体检</a><br><small>已修复 0.3.77 · 待实机复测</small></td><td>需求批准时看不出要如何判定完成，到结项才暴露。</td></tr>
+<tr><td>P1</td><td><a href="#FG-01B">FG-01B 空白的零验收理由被当成有效例外</a></td><td>用户可能在零条验收的情况下批准一项没有说明原因的例外。</td></tr>
+<tr><td>P1</td><td><a href="#FG-01C">FG-01C 测试点字段写错可能以未覆盖入账</a></td><td>测试报告的填写错误和确实没有测到会出现在同一类结果里。</td></tr>
+<tr><td>P2</td><td><a href="#FG-T01">FG-T01 单独运行门禁测试会使用日常流程库路径</a></td><td>单跑可能失败或写入日常工作台的数据。</td></tr>
+</tbody></table></div>
+<p>FG-01A 已施工并提交（0.3.77），剩余桌面复测；FG-01B 与 FG-01C 待施工。</p>
+<p>本轮沿用上一单 FG-01 的问题线索，拆成三个可独立施工和签收的条目。先对齐 S1 与 S4 的验收标准定义，再收紧零验收例外和测试报告交件校验。测试入口隔离可并行施工。<a href="flowgate-实机实测施工单-2026-12-08.html#FG-01">上一单 FG-01</a></p>
+<div class="toolbar" id="work-tools" hidden>
+  <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="4" value="0"></progress><span id="progress-text" role="status"></span></div>
+  <div class="filters">
+    <label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
+    <label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option></select></label>
+    <label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">部分完成</option><option value="done">已验收</option></select></label>
+    <button id="clear-filters" type="button">清除筛选</button>
+  </div>
+  <p id="visible-text" role="status"></p>
+  <p id="storage-note">首次打开按工单记录显示进度，已有的浏览器勾选会保留。施工和对应复测均完成时显示已验收。</p>
+</div>
+<p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
+<p id="copy-status" class="feedback" role="status"></p>
+<article class="card" id="FG-01A">
+<div class="ch"><span class="rid">FG-01A</span><h3 class="rt" tabindex="-1">缺少触发条件或预期结果的验收项可越过需求体检</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><span class="tag done">已修复 0.3.77 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01A">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>修复记录</dt><dd><p><b>技术</b> 已施工，0.3.77（提交 <code>754f818</code>）。新增 <code>criterionGaps</code> 作为「可核对」的唯一判定，读原始字段且发生在规范化之前，绕开 <code>normalizeCriteria</code> 用 when / then 拼 procedure 的兜底。<code>scopeReadiness</code> 新增 <code>ac-without-when</code> 与 <code>ac-without-then</code> 两个硬阻塞，阻塞项带 AC 编号与字段路径。S4 账本改调同一判定；补录命令后的重算写回阻塞项但不阻断补录，冻结前阻塞项非空则拒绝冻结。门禁卡片新增「验收方案阻塞项」区，未清时不提供接受按钮；预览清单、S4 验收表与确认文档把空字段显示成「未填写」。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 现在填漏一条验收要求，开工前就会被点名「哪一条、缺什么」，不再等到收货才发现。批准时看到的清单和最后验收用的是同一把尺子。桌面上的显示与补齐后能否正常批准仍待实机复测。</p></dd>
+<dt>复现</dt><dd><p><b>技术</b> 0.3.76 工作区直接调用 scopeReadiness。对照条目包含 AC-1、manual 方法和有效步骤。分别删除 when、删除 then，或把 when 填成纯空白，均得到 blockers=[] 与 risks=[]。上一单记录了该缺口延至 S4 暴露的真实桌面场景。</p><p class="pm"><b>产品</b> 验收项只写了要看什么，或只写了什么时候看，系统的需求检查仍显示没有缺口。用户可能到收货时才知道需要补定义。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> S1 的工具声明要求字段存在，但未约束字符串非空。统一体检检查条目身份、验证方法和步骤等，遗漏了 when 和 then 的非空语义。S4 账本会把缺条件或结果的条目标成未覆盖。工具说明、批准前体检和最终证据账本对可验收条目的定义需要统一。</p><p class="pm"><b>产品</b> 审批与结项使用了不同的合格标准。同一条验收要求可以通过需求体检，却无法在收货时核对。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 在验收域内抽出统一的条目完整性判定，并在规范化之前保留原始字段和 AC ID 用于诊断。S1 交件和批准共同消费其结果。S4 继续以同一判定标出历史快照的未覆盖项，并保留原始证据。预览与冻结清单展示同一份有效内容。</p><p class="pm"><b>产品</b> 在开工前让 Agent 补齐每条要求，并说清是哪条、缺了什么。用户批准的是最终能核对的清单。已有记录保留原样，交付时明确提醒未能验证的内容。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 真实会话在手动和自动模式分别提交缺 when、缺 then、纯空白及完整对照。缺项在 S1 返回 AC ID 和字段路径，不能推进或发布本轮无效门禁。有效条目批准后在预览、冻结范围和 S4 账本中保持同一 ID、触发条件及预期。历史缺项仍显示未覆盖。</p><p class="pm"><b>产品</b> 每条要求都能回答「做什么操作」和「看到什么算好」。填漏时当场补齐，批准看的内容和最后验的内容能对上。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/acceptance.js#L599">S1 体检 · lib/acceptance.js:599</a></li><li><a href="../lib/index.js#L2965">交件与体检入口 · lib/index.js:2965</a></li><li><a href="../lib/acceptance.js#L1242">S4 账本口径 · lib/acceptance.js:1242</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01A-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01A-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-01A">手动复制问题描述</label><textarea id="tpl-FG-01A" readonly>缺少触发条件或预期结果的验收项可越过需求体检
+
+复现
+技术　0.3.76 工作区直接调用 scopeReadiness。对照条目包含 AC-1、manual 方法和有效步骤。分别删除 when、删除 then，或把 when 填成纯空白，均得到 blockers=[] 与 risks=[]。上一单记录了该缺口延至 S4 暴露的真实桌面场景。
+产品　验收项只写了要看什么，或只写了什么时候看，系统的需求检查仍显示没有缺口。用户可能到收货时才知道需要补定义。
+
+解析
+技术　S1 的工具声明要求字段存在，但未约束字符串非空。统一体检检查条目身份、验证方法和步骤等，遗漏了 when 和 then 的非空语义。S4 账本会把缺条件或结果的条目标成未覆盖。工具说明、批准前体检和最终证据账本对可验收条目的定义需要统一。
+产品　审批与结项使用了不同的合格标准。同一条验收要求可以通过需求体检，却无法在收货时核对。
+
+施工方向
+技术　在验收域内抽出统一的条目完整性判定，并在规范化之前保留原始字段和 AC ID 用于诊断。S1 交件和批准共同消费其结果。S4 继续以同一判定标出历史快照的未覆盖项，并保留原始证据。预览与冻结清单展示同一份有效内容。
+产品　在开工前让 Agent 补齐每条要求，并说清是哪条、缺了什么。用户批准的是最终能核对的清单。已有记录保留原样，交付时明确提醒未能验证的内容。
+
+验收
+技术　真实会话在手动和自动模式分别提交缺 when、缺 then、纯空白及完整对照。缺项在 S1 返回 AC ID 和字段路径，不能推进或发布本轮无效门禁。有效条目批准后在预览、冻结范围和 S4 账本中保持同一 ID、触发条件及预期。历史缺项仍显示未覆盖。
+产品　每条要求都能回答「做什么操作」和「看到什么算好」。填漏时当场补齐，批准看的内容和最后验的内容能对上。
+
+修复记录
+技术　已施工，0.3.77（提交 754f818）。新增 criterionGaps 作为「可核对」的唯一判定，读原始字段且发生在规范化之前；scopeReadiness 新增 ac-without-when 与 ac-without-then 两个硬阻塞，阻塞项带 AC 编号与字段路径。S4 账本改调同一判定；补录后重算写回阻塞项但不阻断，冻结前阻塞项非空拒绝冻结。门禁卡片新增「验收方案阻塞项」区，未清时不提供接受按钮；预览清单、S4 验收表与确认文档把空字段显示成「未填写」。验收套件 71 项、全量 60 套、静态检查全部通过。
+产品　填漏一条验收要求，开工前就被点名「哪一条、缺什么」，不再等到收货才发现。批准时看到的清单和最后验收用的是同一把尺子。桌面显示与补齐后能否正常批准仍待实机复测。</textarea></div></article>
+<article class="card" id="FG-01B">
+<div class="ch"><span class="rid">FG-01B</span><h3 class="rt" tabindex="-1">空白的零验收理由被当成有效例外</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01B">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 以空验收数组调用当前源码。out_of_scope_explicitly 含单条「无需验收项：」时，noAcceptanceReasonOf 返回整句。将返回值传给 scopeReadiness 后，零验收项没有产生 no-ac-without-reason 阻断。</p><p class="pm"><b>产品</b> 清单上只有「无需验收项」这个标题，系统就认成已经解释了原因。用户没有依据判断该不该省略验收。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 理由提取对空后缀回退到原句。下游只检查是否有非空值，因而把声明标记本身当作原因。零验收例外跨 S1 交件、门禁确认、留痕预览和 S4 账本。</p><p class="pm"><b>产品</b> 系统只看到有字，没有检查字里面有没有原因。各阶段会沿用这条空解释。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 统一把零验收声明建模为可区分的缺失、缺理由和有效理由。保持现有报告兼容，由同一个解析器向交件和签收提供诊断，并向预览、冻结清单和账本投影有效理由。已有记录保留，仅在回读时准确展示缺口。</p><p class="pm"><b>产品</b> 把「我要走例外」和「为什么可以走例外」分开检查。批准前展示实际理由，用户自己决定是否接受。旧记录仍能查看，并且能看到当时漏了什么。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 覆盖无声明、无冒号、冒号后空白、全角与半角分隔符、合法说明，以及有 AC 却同时声明无需验收的输入。两种门禁模式中，零 AC 且理由为空不会进入开发。有效例外的预览、批准回执和结项证据文字一致。</p><p class="pm"><b>产品</b> 只写标题或空格都不能跳过验收。写出明确原因后，批准时和结项时看到的是同一个理由。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/acceptance.js#L589">理由提取 · lib/acceptance.js:589</a></li><li><a href="../lib/acceptance.js#L638">零验收阻断 · lib/acceptance.js:638</a></li><li><a href="../lib/index.js#L3040">留痕清单生成 · lib/index.js:3040</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01B-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01B-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-01B">手动复制问题描述</label><textarea id="tpl-FG-01B" readonly>空白的零验收理由被当成有效例外
+
+复现
+技术　以空验收数组调用当前源码。out_of_scope_explicitly 含单条「无需验收项：」时，noAcceptanceReasonOf 返回整句。将返回值传给 scopeReadiness 后，零验收项没有产生 no-ac-without-reason 阻断。
+产品　清单上只有「无需验收项」这个标题，系统就认成已经解释了原因。用户没有依据判断该不该省略验收。
+
+解析
+技术　理由提取对空后缀回退到原句。下游只检查是否有非空值，因而把声明标记本身当作原因。零验收例外跨 S1 交件、门禁确认、留痕预览和 S4 账本。
+产品　系统只看到有字，没有检查字里面有没有原因。各阶段会沿用这条空解释。
+
+施工方向
+技术　统一把零验收声明建模为可区分的缺失、缺理由和有效理由。保持现有报告兼容，由同一个解析器向交件和签收提供诊断，并向预览、冻结清单和账本投影有效理由。已有记录保留，仅在回读时准确展示缺口。
+产品　把「我要走例外」和「为什么可以走例外」分开检查。批准前展示实际理由，用户自己决定是否接受。旧记录仍能查看，并且能看到当时漏了什么。
+
+验收
+技术　覆盖无声明、无冒号、冒号后空白、全角与半角分隔符、合法说明，以及有 AC 却同时声明无需验收的输入。两种门禁模式中，零 AC 且理由为空不会进入开发。有效例外的预览、批准回执和结项证据文字一致。
+产品　只写标题或空格都不能跳过验收。写出明确原因后，批准时和结项时看到的是同一个理由。</textarea></div></article>
+<article class="card" id="FG-01C">
+<div class="ch"><span class="rid">FG-01C</span><h3 class="rt" tabindex="-1">测试点字段写错可能以未覆盖入账</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01C">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 0.3.71 的独立桌面已记录将测试点 result 写成 status 后归档为未覆盖。本轮在 0.3.76 的同一测试计划内输入误用 status、显式 result: uncovered 与合法 result: pass，归档结果依次为 uncovered、uncovered、pass。当前真实宿主是否在分发时拦截误传仍待验证。</p><p class="pm"><b>产品</b> 旧版实机中，报告把测试结果填错了地方，工作台告诉用户「没测」。本轮会把有没有测、报告有没有填对分别核对。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 手动交件工具描述必填 result 枚举，执行路径的 normalizeSubmittedDirections 只截断文本，archiveDirectionPoints 会把不合法的匹配行归为未覆盖。自动化代理报告也调用归档函数。归档可以为真实缺证据做保守降级，提交入口仍需要识别格式错误并交给提交者纠正。</p><p class="pm"><b>产品</b> 现在汇总表能保证不会把问题算成通过，但可能说不清是谁该处理。报告填错应由 Agent 改，确实没有做的测试才让用户看到缺口。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 手动交件与宿主代理汇总共用测试点结构校验，输出方向、要点 ID、字段路径和有效值。错误输入保留诊断，避免覆盖既有有效报告。代理未提供结果、明确声明未覆盖或环境受限各自保留真实状态和原因。</p><p class="pm"><b>产品</b> 谁填错谁改，用户无需猜是哪一个环节漏了。已经有效的报告留着，真正有环境或覆盖缺口时仍能看到原因。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 对同一计划分别提交 status 代替 result、非法枚举、合法结果、显式未覆盖、完全未上报和错误后重提。手动与宿主执行结果在阶段、回执和归档上口径一致。错误应定位到具体要点，校验前不得替换已有有效报告。</p><p class="pm"><b>产品</b> 填错时收到能照着改的提示。真的没测时，工作台能告诉用户哪一项没测以及原因。改对的报告能正常走到签收。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L3941">测试点声明 · lib/index.js:3941</a></li><li><a href="../lib/index.js#L4001">手动交件入口 · lib/index.js:4001</a></li><li><a href="../lib/findings.js#L420">报告规范化 · lib/findings.js:420</a></li><li><a href="../lib/subagents.js#L644">归档及代理结果 · lib/subagents.js:644</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01C-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01C-check">实机复测完成，已记录证据</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-01C">手动复制问题描述</label><textarea id="tpl-FG-01C" readonly>测试点字段写错可能以未覆盖入账
+
+复现
+技术　0.3.71 的独立桌面已记录将测试点 result 写成 status 后归档为未覆盖。本轮在 0.3.76 的同一测试计划内输入误用 status、显式 result: uncovered 与合法 result: pass，归档结果依次为 uncovered、uncovered、pass。当前真实宿主是否在分发时拦截误传仍待验证。
+产品　旧版实机中，报告把测试结果填错了地方，工作台告诉用户「没测」。本轮会把有没有测、报告有没有填对分别核对。
+
+解析
+技术　手动交件工具描述必填 result 枚举，执行路径的 normalizeSubmittedDirections 只截断文本，archiveDirectionPoints 会把不合法的匹配行归为未覆盖。自动化代理报告也调用归档函数。归档可以为真实缺证据做保守降级，提交入口仍需要识别格式错误并交给提交者纠正。
+产品　现在汇总表能保证不会把问题算成通过，但可能说不清是谁该处理。报告填错应由 Agent 改，确实没有做的测试才让用户看到缺口。
+
+施工方向
+技术　手动交件与宿主代理汇总共用测试点结构校验，输出方向、要点 ID、字段路径和有效值。错误输入保留诊断，避免覆盖既有有效报告。代理未提供结果、明确声明未覆盖或环境受限各自保留真实状态和原因。
+产品　谁填错谁改，用户无需猜是哪一个环节漏了。已经有效的报告留着，真正有环境或覆盖缺口时仍能看到原因。
+
+验收
+技术　对同一计划分别提交 status 代替 result、非法枚举、合法结果、显式未覆盖、完全未上报和错误后重提。手动与宿主执行结果在阶段、回执和归档上口径一致。错误应定位到具体要点，校验前不得替换已有有效报告。
+产品　填错时收到能照着改的提示。真的没测时，工作台能告诉用户哪一项没测以及原因。改对的报告能正常走到签收。</textarea></div></article>
+<article class="card" id="FG-T01">
+<div class="ch"><span class="rid">FG-T01</span><h3 class="rt" tabindex="-1">单独运行门禁测试会使用日常流程库路径</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">工作区与生命周期隔离</span><button class="copybtn" hidden type="button" data-src="tpl-FG-T01">复制问题描述</button></div></div>
+<div class="cb"><dl class="kv">
+<dt>复现</dt><dd><p><b>技术</b> 独立会话直接执行 <code>npm run test:gatemode</code>，默认库路径上报告 <code>启动流程没有保存：attempt to write a readonly database</code>。显式提供独立 <code>DSH_FLOWGATE_HOME</code> 后，同一套件 32 项通过。默认路径可写时可能产生测试记录，本轮观测到的是写入失败。</p><p class="pm"><b>产品</b> 单跑测试会尝试用平时的工作台数据。这个环境拦住了写入，给测试单独准备数据目录后才跑通。</p></dd>
+<dt>解析</dt><dd><p><b>技术</b> 全量运行器为每个套件注入独立流程库目录，并在结束时清理。单套件脚本入口绕过这段逻辑。测试工作目录隔离仅覆盖文件，持久化流程库仍由进程环境选择。</p><p class="pm"><b>产品</b> 全量测试自带一套临时数据，单跑却没有。即使文件放进测试目录，流程历史仍可能跑到日常工作台。</p></dd>
+<dt>施工方向</dt><dd><p><b>技术</b> 把测试存储的分配、注入和清理收敛到单套件与全量命令共享的启动层。默认每次独立分配。显式排障目录的归属与保留约定由启动层统一处理，清理只作用于本次运行创建的目录。</p><p class="pm"><b>产品</b> 无论跑一套还是跑全部，测试都该自动用自己的一份数据。需要留存排障材料时，应能明确指定存放位置。</p></dd>
+<dt>验收</dt><dd><p><b>技术</b> 覆盖未指定路径的单跑、全量、并发两套、失败退出和显式指定目录。验证各默认运行使用独立库，日常库不被触碰，退出时清理自己的临时库，显式目录按约定保留。</p><p class="pm"><b>产品</b> 任何一个测试入口都能直接运行，两个测试同时运行也各用各的数据。测试失败会清掉自己的临时材料，明确要求保留的排障材料能找到。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../package.json#L68">单套件入口 · package.json:68</a></li><li><a href="../scripts/run-tests.mjs#L247">套件隔离 · scripts/run-tests.mjs:247</a></li><li><a href="../docs/development.md#L537">流程库存储契约 · docs/development.md:537</a></li></ul></div>
+<div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-T01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-T01-check">单跑及并发回归完成</label></div>
+</div><div class="copy-area" hidden><label for="tpl-FG-T01">手动复制问题描述</label><textarea id="tpl-FG-T01" readonly>单独运行门禁测试会使用日常流程库路径
+
+复现
+技术　独立会话直接执行 npm run test:gatemode，默认库路径上报告 启动流程没有保存：attempt to write a readonly database。显式提供独立 DSH_FLOWGATE_HOME 后，同一套件 32 项通过。默认路径可写时可能产生测试记录，本轮观测到的是写入失败。
+产品　单跑测试会尝试用平时的工作台数据。这个环境拦住了写入，给测试单独准备数据目录后才跑通。
+
+解析
+技术　全量运行器为每个套件注入独立流程库目录，并在结束时清理。单套件脚本入口绕过这段逻辑。测试工作目录隔离仅覆盖文件，持久化流程库仍由进程环境选择。
+产品　全量测试自带一套临时数据，单跑却没有。即使文件放进测试目录，流程历史仍可能跑到日常工作台。
+
+施工方向
+技术　把测试存储的分配、注入和清理收敛到单套件与全量命令共享的启动层。默认每次独立分配。显式排障目录的归属与保留约定由启动层统一处理，清理只作用于本次运行创建的目录。
+产品　无论跑一套还是跑全部，测试都该自动用自己的一份数据。需要留存排障材料时，应能明确指定存放位置。
+
+验收
+技术　覆盖未指定路径的单跑、全量、并发两套、失败退出和显式指定目录。验证各默认运行使用独立库，日常库不被触碰，退出时清理自己的临时库，显式目录按约定保留。
+产品　任何一个测试入口都能直接运行，两个测试同时运行也各用各的数据。测试失败会清掉自己的临时材料，明确要求保留的排障材料能找到。</textarea></div></article>
+</section>
+<footer class="foot">代码基线 0.3.77 · 754f818 · 2026-12-09</footer></main>
+<script>
+const cards = [...document.querySelectorAll('.card')].map(element => ({
+  element,
+  priority: element.querySelector('[data-priority]').textContent.trim(),
+  checks: [...element.querySelectorAll('input[data-k]')],
+  status: element.querySelector('[data-status]'),
+  searchText: element.querySelector('.ch').textContent.toLowerCase()
+    + ' ' + element.querySelector('.cb').textContent.toLowerCase(),
+}));
+const search = document.querySelector('#work-search');
+const priority = document.querySelector('#work-priority');
+const status = document.querySelector('#work-status');
+const progress = document.querySelector('#work-progress');
+const progressText = document.querySelector('#progress-text');
+const visibleText = document.querySelector('#visible-text');
+const empty = document.querySelector('#work-empty');
+const evidence = document.querySelector('.evidence');
+const storedKey = input => 'flowgate-work-orders-2026-12-09:' + input.dataset.k;
+
+function storageUnavailable() {
+  document.querySelector('#storage-note').textContent = '浏览器无法保存勾选。刷新后会丢失当前进度。';
+}
+
+function refresh() {
+  const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let finished = 0;
+  let steps = 0;
+  let visible = 0;
+  for (const card of cards) {
+    const [fixed, verified] = card.checks.map(input => input.checked);
+    const partialFix = card.element.hasAttribute('data-partial-fix');
+    const state = fixed && verified ? 'done' : fixed || verified || partialFix ? 'partial' : 'open';
+    const label = state === 'done' ? '已验收'
+      : fixed ? '已修复 · 待复测'
+      : verified ? '已记录复测 · 待确认施工'
+      : partialFix ? '部分修复' : '待施工';
+    card.status.textContent = label;
+    card.status.classList.toggle('done', state === 'done');
+    card.element.hidden = (priority.value !== 'all' && priority.value !== card.priority)
+      || (status.value !== 'all' && status.value !== state)
+      || !words.every(word => card.searchText.includes(word));
+    steps += Number(fixed) + Number(verified);
+    finished += Number(state === 'done');
+    visible += Number(!card.element.hidden);
+  }
+  progress.max = cards.length;
+  progress.value = finished;
+  progressText.textContent = '已验收 ' + finished + ' / ' + cards.length + ' 项 · 勾选 ' + steps + ' / ' + cards.length * 2;
+  visibleText.textContent = '显示 ' + visible + ' / ' + cards.length + ' 项';
+  empty.hidden = visible !== 0;
+}
+
+function clearFilters() {
+  search.value = '';
+  priority.value = 'all';
+  status.value = 'all';
+  refresh();
+}
+
+for (const { element, checks } of cards) {
+  for (const input of checks) {
+    try {
+      const saved = localStorage.getItem(storedKey(input));
+      if (saved === '0' || saved === '1') input.checked = saved === '1';
+    }
+    catch { storageUnavailable(); }
+    input.addEventListener('change', () => {
+      try { localStorage.setItem(storedKey(input), input.checked ? '1' : '0'); }
+      catch { storageUnavailable(); }
+      refresh();
+      if (element.hidden) search.focus();
+    });
+  }
+}
+
+function revealCard(id) {
+  const card = cards.find(({ element }) => element.id === id);
+  if (!card) return;
+  if (card.element.hidden) clearFilters();
+  card.element.querySelector('h3').focus({ preventScroll: true });
+  card.element.scrollIntoView({ block: 'start' });
+}
+
+document.querySelector('.work-list').addEventListener('click', event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+  revealCard(link.hash.slice(1));
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#evidence') evidence.open = true;
+  revealCard(location.hash.slice(1));
+});
+search.addEventListener('input', refresh);
+priority.addEventListener('change', refresh);
+status.addEventListener('change', refresh);
+document.querySelector('#clear-filters').addEventListener('click', clearFilters);
+document.querySelector('#open-evidence').addEventListener('click', () => { evidence.open = true; });
+refresh();
+document.querySelector('#work-tools').hidden = false;
+for (const button of document.querySelectorAll('[data-src]')) button.hidden = false;
+if (location.hash === '#evidence') evidence.open = true;
+if (location.hash) revealCard(location.hash.slice(1));
+
+function copySelection(source) {
+  source.focus({ preventScroll: true });
+  source.select();
+  try { return document.execCommand('copy'); }
+  catch { return false; }
+}
+
+async function copyPrompt(button, source) {
+  const area = source.closest('.copy-area');
+  const finish = () => {
+    if (document.activeElement === source) button.focus({ preventScroll: true });
+    area.hidden = true;
+    return true;
+  };
+  const localFile = location.protocol === 'file:';
+  if (localFile) {
+    area.hidden = false;
+    // 本地文件优先同步复制，保留按钮点击带来的用户激活。
+    if (copySelection(source)) return finish();
+  }
+  try {
+    await navigator.clipboard.writeText(source.value);
+    return finish();
+  } catch {
+    area.hidden = false;
+    if (!localFile && copySelection(source)) return finish();
+    source.scrollIntoView({ block: 'nearest' });
+    return false;
+  }
+}
+
+for (const button of document.querySelectorAll('[data-src]')) {
+  button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.src);
+    const message = document.getElementById('copy-status');
+    const copied = await copyPrompt(button, source);
+    button.textContent = copied ? '已复制' : '重新复制';
+    message.textContent = copied
+      ? '已复制 ' + button.closest('.card').id + ' 的问题描述。'
+      : '浏览器限制了剪贴板写入。问题描述已选中，可按系统复制快捷键。';
+  });
+}
+let evidenceWasOpen = false;
+window.addEventListener('beforeprint', () => {
+  evidenceWasOpen = evidence.open;
+  evidence.open = true;
+});
+window.addEventListener('afterprint', () => { evidence.open = evidenceWasOpen; });
+</script></body></html>

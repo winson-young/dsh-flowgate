@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flowgate 架构优化施工单 · 2026-12-09</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #edf2f7;
+  --card: #fff;
+  --ink: #182436;
+  --muted: #4d5e73;
+  --line: #cfdae7;
+  --accent: #1454a3;
+  --accent-soft: #e9f2ff;
+  --warn: #8b3f0c;
+  --ok: #186444;
+  --soft: #f4f7fb;
+  --code: #edf2f7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101722;
+    --card: #182232;
+    --ink: #edf3fa;
+    --muted: #b6c3d4;
+    --line: #3a4b60;
+    --accent: #a1caff;
+    --accent-soft: #223955;
+    --warn: #ffbb81;
+    --ok: #8cdeb2;
+    --soft: #1e2c3e;
+    --code: #26364a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.65 system-ui, "Microsoft YaHei", sans-serif;
+}
+.wrap { max-width: 74rem; margin: 0 auto; padding: clamp(12px, 3vw, 32px) clamp(12px, 3vw, 32px) 40px; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:where(a, button, input, select, summary, textarea, h3):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+code { font: .88em ui-monospace, Consolas, monospace; background: var(--code); padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; }
+h1, h2, h3 { line-height: 1.3; }
+h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 4.2vw, 2.65rem); }
+h2 { margin: 0 0 14px; font-size: 1.24rem; }
+.hero, .evidence, .toolbar, .tablewrap, .card { border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.hero { padding: clamp(18px, 4vw, 38px); margin-bottom: 20px; border-top: 4px solid var(--accent); background: linear-gradient(130deg, var(--accent-soft), var(--card) 62%); }
+.hero p, .lead, .meta, .foot { color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 16px; font-size: .84rem; }
+.meta b { display: block; color: var(--ink); }
+.hero nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.evidence { padding: 0 18px; margin-bottom: 24px; }
+.evidence summary { padding: 14px 0; cursor: pointer; font-weight: 650; }
+.evidence-body { padding-bottom: 12px; }
+.callout { border-left: 3px solid var(--accent); padding: 10px 14px; margin-bottom: 12px; background: var(--soft); border-radius: 0 8px 8px 0; }
+.tablewrap { overflow-x: auto; margin-bottom: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; background: var(--soft); }
+tr:last-child td { border-bottom: none; }
+.work-list td:first-child { white-space: nowrap; }
+.toolbar { display: grid; gap: 12px; padding: 15px; margin: 16px 0; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.filters label { display: grid; gap: 3px; font-size: .84rem; }
+.filters label:first-child { flex: 1 1 15rem; min-width: 0; }
+button, select, input[type="search"], textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button, select, input[type="search"] { min-height: 38px; padding: 5px 10px; }
+input[type="search"] { width: 100%; min-width: 0; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+.copybtn { color: var(--accent); font-size: .83rem; }
+.progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: .85rem; }
+progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
+.toolbar p, .feedback { margin: 0; color: var(--muted); font-size: .82rem; }
+.card { margin-bottom: 16px; scroll-margin-top: 12px; }
+.card:target { border-color: var(--accent); }
+.card .ch { padding: 16px 20px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); background: var(--soft); border-radius: 15px 15px 0 0; }
+.rid { font: 700 .86rem ui-monospace, Consolas, monospace; color: var(--accent); }
+.ch h3 { margin: 0; font-size: clamp(1.02rem, 2.3vw, 1.23rem); }
+.rtags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: .77rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+.tag.p1 { color: var(--warn); border-color: currentColor; }
+.tag.p2 { color: var(--accent); border-color: currentColor; }
+.tag.done { color: var(--ok); border-color: currentColor; }
+.cb { padding: 16px 20px; }
+.kv { margin: 0 0 16px; display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 13px 16px; }
+.kv dt { font-weight: 650; }
+.kv dd { margin: 0; min-width: 0; }
+.kv p { margin: 0 0 6px; }
+.kv p:last-child { margin-bottom: 0; }
+.pm { padding: 7px 10px; background: var(--accent-soft); border-radius: 7px; }
+.pm b { color: var(--accent); }
+.src { font-size: .86rem; overflow-wrap: anywhere; }
+.src ul { margin: 4px 0 14px; padding-left: 20px; }
+.tracking { display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); padding-top: 8px; }
+.chk { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.copy-area { padding: 0 20px 16px; }
+.copy-area textarea { display: block; width: 100%; min-height: 7rem; padding: 8px; margin-top: 6px; resize: vertical; }
+.foot { padding: 14px 0; border-top: 1px solid var(--line); font-size: .8rem; }
+@media (max-width: 600px) {
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .kv dd:not(:last-child) { margin-bottom: 10px; }
+  .card .ch, .cb { padding-inline: 12px; }
+  .copy-area { padding-inline: 12px; }
+  th, td { padding: 8px; }
+}
+@media print {
+  :root { color-scheme: light; }
+  body { background: white; color: black; }
+  .wrap { max-width: none; padding: 0; }
+  .hero nav, .toolbar, .copybtn, .copy-area { display: none !important; }
+  .card[hidden] { display: block !important; }
+  .evidence::details-content { content-visibility: visible; }
+  .ch, .kv dt { break-after: avoid; }
+}
+</style></head><body><main class="wrap">
+<header class="hero"><h1>flowgate 架构优化施工单</h1><p>结构治理、反馈回路与可维护性 · 2026-12-09</p>
+<div class="meta"><span>代码基线<b>0.3.76 · 952db4f</b></span><span>工单<b>8 项</b></span><span>总工期<b>约 19 人日</b></span><span>性质<b>内部结构，不改产品形态</b></span></div>
+<nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看核查口径</a></nav></header>
+<details class="evidence" id="evidence"><summary>核查口径与量化依据</summary><div class="evidence-body">
+<div class="callout"><b>这一单不新增产品功能</b> 八项都落在代码内部：文件怎么分、依赖往哪指、检查由谁做。判据只有一条——改动之后，<b>下一次改动是否更容易、出错是否更早被发现</b>。任何一项如果要求用户多签一次字、或多看一个页面，就说明方向错了。</div>
+<div class="callout"><b>硬约束：界面文件不能拆</b> <code>lib/client.js</code> 头部 :14-30 声明它必须保持「单文件、自包含、单闭包」——宿主只取两条 flowgate-factory 标记之间的那一个函数源码算指纹，页面靠 <code>window.__ModuleLoader__.load</code> 直接执行，没有打包步骤。因此 AR-01 与 AR-06 的方案都是<b>文件内治理</b>（分区标记 + 分区指纹），不是拆文件。拆文件会让指纹计算返回空串，客户端可信状态直接失效。</div>
+<div class="callout"><b>不重复既有规划</b> <code>docs/refactor-plan.md</code> 已有五轮产品形态重构（提问通道、S1 对齐、门禁减半、出口可拿走）。本单不碰那五轮的方向，只处理它们<b>落地所需的地基</b>：分区、导出面、依赖方向、静态检查。AR-08 顺带把那份计划的状态标出来，避免读者照着过期计划动手。</div>
+<div class="tablewrap"><table><thead><tr><th>量化项</th><th>实测值</th></tr></thead><tbody>
+<tr><td>lib 体量</td><td>41 个文件 1,679,988 字节；最大单文件 <code>lib/client.js</code> 427KB（1 个工厂函数、61 个组件）</td></tr>
+<tr><td>入口面</td><td><code>lib/index.js</code> 288KB、68 个导出、16 个 <code>flowgate_*</code> 工具、30 条 import</td></tr>
+<tr><td>依赖扇出</td><td>decisions 21、flow 19、routes 18、hub 10、index 30；白名单只覆盖基础层与结构层</td></tr>
+<tr><td>静态检查</td><td>jsconfig / tsconfig / eslint / biome / prettier / editorconfig 全部不存在；JSDoc 标注 44 处 / 7 文件</td></tr>
+<tr><td>测试体量</td><td>57 个文件约 1.8MB（大于 lib）；host.test.mjs 476KB、client-hub 183KB、client 178KB、integration 118KB</td></tr>
+<tr><td>文档体量</td><td>26 个文件 809KB；verification.md 260KB / 62 节、development.md 195KB / 24 节</td></tr>
+</tbody></table></div>
+<p class="lead">核查方式：静态读码 + 既有测试基线（<code>npm run test:integration</code> 54 项、隔离 <code>test:gatemode</code> 32 项），不引入新的运行期假设。修复方向以<a href="../docs/principles.md">插件设计理念</a>为准：<b>判定要可核对、承诺要可校验、用户只做校验不做生产</b>。</p></div></details>
+<section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>工期</th><th>前置</th></tr></thead><tbody>
+<tr><td>P1</td><td><a href="#AR-01">AR-01 界面文件的分区承诺没有兑现</a></td><td>2 人日</td><td>无</td></tr>
+<tr><td>P1</td><td><a href="#AR-02">AR-02 装配层同时是唯一测试入口</a></td><td>3 人日</td><td>AR-01</td></tr>
+<tr><td>P1</td><td><a href="#AR-03">AR-03 分层守卫只守了下半身</a></td><td>2 人日</td><td>无</td></tr>
+<tr><td>P1</td><td><a href="#AR-04">AR-04 全库没有一行静态检查</a></td><td>3 人日</td><td>无</td></tr>
+<tr><td>P2</td><td><a href="#AR-05">AR-05 注释讲了为什么，没讲怎么用</a></td><td>2 人日</td><td>AR-02</td></tr>
+<tr><td>P2</td><td><a href="#AR-06">AR-06 界面指纹是全函数哈希，改一处全量失效</a></td><td>3 人日</td><td>AR-01</td></tr>
+<tr><td>P2</td><td><a href="#AR-07">AR-07 最大的测试文件已经装不下</a></td><td>2 人日</td><td>无</td></tr>
+<tr><td>P2</td><td><a href="#AR-08">AR-08 文档已经超过代码，却没有入口</a></td><td>2 人日</td><td>无</td></tr>
+</tbody></table></div>
+<p>建议顺序：先 <a href="#AR-01">AR-01</a> 与 <a href="#AR-03">AR-03</a>（无前置、互不干扰），再 <a href="#AR-04">AR-04</a>（可与前两项并行），随后 <a href="#AR-02">AR-02</a> 收窄导出面，最后按需做 <a href="#AR-06">AR-06</a>、<a href="#AR-05">AR-05</a>、<a href="#AR-07">AR-07</a>、<a href="#AR-08">AR-08</a>。AR-01 是 AR-02 与 AR-06 的前置：分区没定下来，导出面和分区指纹都会建在流沙上。</p>
+<p>P1 四项的共同点：它们都是<b>反馈回路</b>。AR-01 与 AR-03 让「结构坏了」有信号，AR-04 让「字段写错了」有信号，AR-02 让「接口变了」有信号。反馈回路缺失时，后面所有优化都只能靠人盯。</p>
+<div class="toolbar" id="work-tools" hidden>
+<div class="progress"><progress id="work-progress" aria-label="已验收的工单" max="8" value="0"></progress><span id="progress-text" role="status"></span></div>
+<div class="filters"><label>搜索工单<input id="work-search" type="search" placeholder="编号、标题或关键词"></label>
+<label>优先级<select id="work-priority"><option value="all">全部</option><option value="P1">P1</option><option value="P2">P2</option></select></label>
+<label>进度<select id="work-status"><option value="all">全部</option><option value="open">待施工</option><option value="partial">进行中</option><option value="done">已验收</option></select></label>
+<button id="clear-filters" type="button">清除筛选</button></div>
+<p id="visible-text" role="status"></p>
+<p id="storage-note">首次打开按工单记录显示进度，已有的浏览器勾选会保留。施工与验收脚本都完成时显示已验收。</p></div>
+<p id="work-empty" hidden>没有符合条件的工单。可清除筛选查看全部。</p>
+<p id="copy-status" class="feedback" role="status"></p>
+<article class="card" id="AR-01"><div class="ch"><span class="rid">AR-01</span><h3 class="rt" tabindex="-1">界面文件的分区承诺没有兑现</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">结构</span><span class="tag">可校验</span><button class="copybtn" hidden type="button" data-src="tpl-AR-01">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> <code>lib/client.js</code> 头部注释 :14-30 列出七个分区，并声明「每个分区前有一行横线标题」。按 <code>^// ={20,}</code> 扫全文只命中 :14 与 :30 两处，都在同一段注释里；文件内 61 个组件（<code>function</code> 大写开头）没有任何分区标题行。文件 427KB，顶层只有一个 <code>flowgateFactory(require)</code>。</p><p class="pm"><b>产品</b> 这个界面文件像一本 40 多万字的册子，扉页目录写得很清楚有七章，翻进去却没有章节页，找东西只能从头翻或者搜关键词。</p></dd><dt>解析</dt><dd><p><b>技术</b> 分区是写在注释里的承诺，没有任何检查核对它。check-syntax.mjs 只查语法，verify-layers.mjs 只查 lib 模块之间的依赖方向，都不进单文件内部。承诺与事实脱节之后，读代码的人以为有导航、实际靠 grep，新加组件时也不知道该放哪个区。</p><p class="pm"><b>产品</b> 目录和正文对不上，而且没人检查，久了就没人信这份目录。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 把分区从注释约定升级成可校验契约：每个分区以固定形态的标记行开头（横线 + 序号 + 名称），新增 <code>scripts/verify-client-zones.mjs</code> 守四件事——标记数量与顺序和头部清单一致、每个顶层组件都落在某个分区内、没有空分区、标记行不重复。标记行写在工厂函数体内，指纹仍按整段计算，判定语义不变。</p><p class="pm"><b>产品</b> 给册子加上真的章节页，再配一个检查器：目录和章节对不上就当场报错。</p></dd><dt>验收</dt><dd><p><b>技术</b> 标记缺失、顺序错、组件越界、分区为空四种情形各跑一次，脚本退出非零并指出行号；分区齐备时退出 0 并纳入 <code>npm test</code>。</p><p class="pm"><b>产品</b> 改坏了当场红，不用等到有人翻代码才发现。</p></dd><dt>工期</dt><dd><p>2 人日；前置 无。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/client.js#L14">分区清单注释 · lib/client.js:14-30</a></li><li><a href="../scripts/verify-layers.mjs#L29">现有依赖白名单 · scripts/verify-layers.mjs:29</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-01-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-01-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-01">手动复制问题描述</label><textarea id="tpl-AR-01" readonly>AR-01 界面文件的分区承诺没有兑现。现象：这个界面文件像一本 40 多万字的册子，扉页目录写得很清楚有七章，翻进去却没有章节页，找东西只能从头翻或者搜关键词。 原因：目录和正文对不上，而且没人检查，久了就没人信这份目录。 建议方向：给册子加上真的章节页，再配一个检查器：目录和章节对不上就当场报错。 验收：改坏了当场红，不用等到有人翻代码才发现。</textarea></div></article>
+<article class="card" id="AR-02"><div class="ch"><span class="rid">AR-02</span><h3 class="rt" tabindex="-1">装配层同时是唯一测试入口</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">结构</span><span class="tag">契约</span><button class="copybtn" hidden type="button" data-src="tpl-AR-02">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> <code>lib/index.js</code> 288KB、68 个导出、注册 16 个 <code>flowgate_*</code> 工具（:1542 <code>cleanup</code> 至 :4861 <code>test_run</code>）、30 条 import。test 里从 <code>../lib/index.js</code> 导入的语句几乎全是 <code>{ apply }</code> 或 <code>{ apply, currentService }</code>，另有 5 处直接取内部函数（<code>acceptanceManifestHtml</code>、<code>describeScopeCommand</code>、<code>scopeDenial</code>、<code>shellDenial</code>、<code>parseChanges</code>、<code>WorkbenchService</code>）。</p><p class="pm"><b>产品</b> 所有测试都得从大门进去，而大门后面什么都有，于是没人说得清哪些是给外面用的、哪些只是自家零件。</p></dd><dt>解析</dt><dd><p><b>技术</b> 导出面没有公开与内部的分级，测试顺手取内部函数，等于把实现细节固化成契约。想搬一个函数，要改的是测试而不是实现，重构成本被测试本身抬高。68 个导出里真正被外部消费的只有入口三件与少数几个。</p><p class="pm"><b>产品</b> 本来可以自由挪的零件，因为被当成对外接口在用，动一下就有人喊破坏兼容。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 导出分三层并登记：插件入口（<code>name</code> / <code>apply</code> / <code>currentService</code>）、宿主工具面（注册表）、其余标 <code>@internal</code>。测试改为直接从对应模块 import，index.js 只保留装配。新增 <code>scripts/verify-exports.mjs</code> 核对顶层导出必须在 <code>docs/exports.md</code> 白名单内，新增导出要写一行理由，未登记即失败。</p><p class="pm"><b>产品</b> 把大门分成对外窗口和内部后门：测试走后门，对外承诺只剩真正要承诺的那几样。</p></dd><dt>验收</dt><dd><p><b>技术</b> 测试从 index.js 导入的名字只剩入口三件；故意新增一个未登记导出，脚本失败；把某内部函数标 <code>@internal</code> 后仍有测试经 index.js 取用它时给出提示。</p><p class="pm"><b>产品</b> 以后再想加一条对外承诺，必须先说清楚为什么。</p></dd><dt>工期</dt><dd><p>3 人日；前置 AR-01。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L1542">工具注册起点 · lib/index.js:1542</a></li><li><a href="../lib/index.js#L4861">工具注册终点 · lib/index.js:4861</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-02-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-02-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-02">手动复制问题描述</label><textarea id="tpl-AR-02" readonly>AR-02 装配层同时是唯一测试入口。现象：所有测试都得从大门进去，而大门后面什么都有，于是没人说得清哪些是给外面用的、哪些只是自家零件。 原因：本来可以自由挪的零件，因为被当成对外接口在用，动一下就有人喊破坏兼容。 建议方向：把大门分成对外窗口和内部后门：测试走后门，对外承诺只剩真正要承诺的那几样。 验收：以后再想加一条对外承诺，必须先说清楚为什么。</textarea></div></article>
+<article class="card" id="AR-03"><div class="ch"><span class="rid">AR-03</span><h3 class="rt" tabindex="-1">分层守卫只守了下半身</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">结构</span><span class="tag">防腐坏</span><button class="copybtn" hidden type="button" data-src="tpl-AR-03">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> <code>scripts/verify-layers.mjs</code> 的 <code>ALLOWED_EDGES</code> 覆盖 revisions 到 write、tool-forwarding 这批基础层与结构层，注释明确写「上层（flow / decisions / routes / hub / index）不设白名单」。实测上层 import 条数：decisions.js 21、flow.js 19、routes.js 18、hub.js 10、index.js 30。</p><p class="pm"><b>产品</b> 地基的墙有图纸管着，楼上想怎么打通就怎么打通，打通了也没人知道。</p></dd><dt>解析</dt><dd><p><b>技术</b> 上层是编排层，横向调用多是合理的，但「横向」不等于「任意」：现状没有区分「编排调用下层」与「编排之间互相调用」，后者会形成隐式环。环检查只在模块粒度做、出现即硬失败，所以现在能过只说明环还没形成，不代表结构守得住。</p><p class="pm"><b>产品</b> 现在是靠运气没出事，不是靠规矩没出事。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 上层拆两档：编排档（flow / decisions / routes / hub）允许依赖下层与同档，装配档（index）允许依赖全部；同时禁止编排档依赖 index。另加扇出软检查——单模块 import 超过 12 条只警告不失败，在腐坏早期给信号，而不是等成环才报。</p><p class="pm"><b>产品</b> 给楼上也画一张图：允许打通的地方写明，越界的地方报警，先软后硬。</p></dd><dt>验收</dt><dd><p><b>技术</b> 给 flow.js 加一条 import index.js，脚本失败；把 routes.js 扇出提到 25，脚本给出警告且退出 0；现有 41 个模块全绿不受影响。</p><p class="pm"><b>产品</b> 故意越界一次能看到它红，正常改动不会被新规矩挡住。</p></dd><dt>工期</dt><dd><p>2 人日；前置 无。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../scripts/verify-layers.mjs#L29">ALLOWED_EDGES 白名单 · scripts/verify-layers.mjs:29-107</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-03-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-03-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-03">手动复制问题描述</label><textarea id="tpl-AR-03" readonly>AR-03 分层守卫只守了下半身。现象：地基的墙有图纸管着，楼上想怎么打通就怎么打通，打通了也没人知道。 原因：现在是靠运气没出事，不是靠规矩没出事。 建议方向：给楼上也画一张图：允许打通的地方写明，越界的地方报警，先软后硬。 验收：故意越界一次能看到它红，正常改动不会被新规矩挡住。</textarea></div></article>
+<article class="card" id="AR-04"><div class="ch"><span class="rid">AR-04</span><h3 class="rt" tabindex="-1">全库没有一行静态检查</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">类型</span><span class="tag">反馈回路</span><button class="copybtn" hidden type="button" data-src="tpl-AR-04">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> 仓库根没有 <code>jsconfig.json</code>、<code>tsconfig*.json</code>、<code>eslint.config.*</code>、<code>biome.json</code>、<code>.prettierrc*</code>、<code>.editorconfig</code>（glob 全部为空）。devDependencies 只有 happy-dom ^21.0.4、react ^18、react-dom ^18。类型信息只存在于 44 处 <code>@param</code> / <code>@returns</code>，分布在 7 个文件，而 lib 有 6150 行注释分布在 41 个文件。</p><p class="pm"><b>产品</b> 代码只靠人眼和测试守，工具一个字都不查。字段名写错，要跑到那一行才炸。</p></dd><dt>解析</dt><dd><p><b>技术</b> 零运行时依赖是刻意的克制，值得保留；但静态检查是开发期依赖，跟「插件装进宿主不能带包袱」并不冲突。缺它的代价本次实测里就出现过：测试点把 <code>result</code> 写成 <code>status</code>，工具照收，只在运行期被记成未覆盖。</p><p class="pm"><b>产品</b> 不装检查工具的初衷是对的（别让插件变重），但检查工具只在开发时装，跟用户那边没关系。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 不加打包器、不加运行时依赖，只加开发期两件。一是 <code>jsconfig.json</code> 开 <code>allowJs</code> + <code>checkJs</code>，范围只覆盖 lib/；二是把工具 schema 里的字段名从散落的字符串字面量提成共享常量，让字段名错拼在静态期就能被发现。分期落地：第一期把当前 0 报错的基线钉住（strict 关闭），第二期逐文件收紧。</p><p class="pm"><b>产品</b> 先装一个只在开发时用的校对员，第一遍不改任何代码，只把现在的错误数记成基线，之后只许降不许升。</p></dd><dt>验收</dt><dd><p><b>技术</b> <code>npm run typecheck</code> 存在且在当前代码上退出 0；故意把 <code>result</code> 写成 <code>status</code>，typecheck 报错并指到行；lib/ 之外的目录不参与检查。</p><p class="pm"><b>产品</b> 以后字段名写错，不用等到跑流程才发现。</p></dd><dt>工期</dt><dd><p>3 人日；前置 无。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../package.json#L124">devDependencies · package.json</a></li><li><a href="../lib/index.js#L3941">result 字段枚举 · lib/index.js:3941</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-04-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-04">手动复制问题描述</label><textarea id="tpl-AR-04" readonly>AR-04 全库没有一行静态检查。现象：代码只靠人眼和测试守，工具一个字都不查。字段名写错，要跑到那一行才炸。 原因：不装检查工具的初衷是对的（别让插件变重），但检查工具只在开发时装，跟用户那边没关系。 建议方向：先装一个只在开发时用的校对员，第一遍不改任何代码，只把现在的错误数记成基线，之后只许降不许升。 验收：以后字段名写错，不用等到跑流程才发现。</textarea></div></article>
+<article class="card" id="AR-05"><div class="ch"><span class="rid">AR-05</span><h3 class="rt" tabindex="-1">注释讲了为什么，没讲怎么用</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">文档</span><span class="tag">契约</span><button class="copybtn" hidden type="button" data-src="tpl-AR-05">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> 注释 6150 行 / 41 文件，JSDoc 的 <code>@param</code> 与 <code>@returns</code> 合计 44 处 / 7 文件。跨模块导出、被工具 schema 消费、参与判定的函数大多没有签名描述，参数含义靠读实现。</p><p class="pm"><b>产品</b> 说明书里写了很多「为什么这么做」，但几乎没写「这个零件怎么用、参数该传什么」。</p></dd><dt>解析</dt><dd><p><b>技术</b> 注释质量不低，问题在覆盖面的取舍：全量 JSDoc 成本高、易过期，而现在一处都没有的地方恰恰最需要——边界函数。这类函数被别的模块或宿主直接调用，签名一改，调用方只能靠运行期报错发现。</p><p class="pm"><b>产品</b> 最该写说明书的零件反而没有说明书。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 不追求全量，改为边界函数必须有：跨模块导出、被工具 schema 消费、参与门禁判定的函数，必须有 <code>@param</code> / <code>@returns</code> 与一句「什么时候不该调用它」。新增 <code>scripts/verify-docs-coverage.mjs</code>，只统计这一类函数，覆盖率从当前实测值起步、只许升不许降，阈值写死在脚本里。</p><p class="pm"><b>产品</b> 只给最重要的零件写说明书，先定一个及格线，之后只许往上走。</p></dd><dt>验收</dt><dd><p><b>技术</b> 脚本输出边界函数总数、已覆盖数与缺口清单；当前值作为阈值；故意删掉一个 <code>@param</code>，脚本失败并指名函数。</p><p class="pm"><b>产品</b> 说明书不会因为一次改动悄悄少一页。</p></dd><dt>工期</dt><dd><p>2 人日；前置 AR-02。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../docs/development.md#L1">开发约定 · docs/development.md</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-05-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-05-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-05">手动复制问题描述</label><textarea id="tpl-AR-05" readonly>AR-05 注释讲了为什么，没讲怎么用。现象：说明书里写了很多「为什么这么做」，但几乎没写「这个零件怎么用、参数该传什么」。 原因：最该写说明书的零件反而没有说明书。 建议方向：只给最重要的零件写说明书，先定一个及格线，之后只许往上走。 验收：说明书不会因为一次改动悄悄少一页。</textarea></div></article>
+<article class="card" id="AR-06"><div class="ch"><span class="rid">AR-06</span><h3 class="rt" tabindex="-1">界面指纹是全函数哈希，改一处全量失效</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">可观测</span><span class="tag">判定</span><button class="copybtn" hidden type="button" data-src="tpl-AR-06">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> <code>lib/runtime.js:48-53</code> 的 <code>clientFactoryRevision</code> 取两条 flowgate-factory 标记之间的整段源码算 digest，:61 与 :235 两次读磁盘文件比对。页面侧 <code>lib/client.js:1048-1054</code> 自算同一 digest，:1494 与 :1538 把它带进请求，:1565 判定 <code>runtime.clientRevision !== clientRevision</code> 即视为不可信，:1605 的布局证据回执同样校验 <code>clientRevision</code>。</p><p class="pm"><b>产品</b> 界面上改一个错别字，整页「版本对得上」的标记就失效，只能整页重载才算数，也说不清到底是哪一块变了。</p></dd><dt>解析</dt><dd><p><b>技术</b> 指纹的本意是「页面跑的代码就是磁盘上的代码」，这条判据必须保留、不能放宽。问题在粒度：整段哈希只能回答「完全一样吗」，回答不了「哪一块变了」，于是排查界面问题时无法区分缓存、分区还是整文件被替换。</p><p class="pm"><b>产品</b> 门锁是对的，但门上只有一个开与关，没有猫眼，出问题只能整扇门拆下来看。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 整段哈希继续作为唯一权威判据，在其上补一层分区指纹：按 AR-01 的分区标记切段，各段单独哈希，作为诊断信息随状态上报（<code>staleZones</code> 字段）。判定仍然只用整段哈希，分区指纹不参与放行。</p><p class="pm"><b>产品</b> 加一个猫眼，能看见是哪一块变了，但门锁的规矩一个字不改。</p></dd><dt>验收</dt><dd><p><b>技术</b> 状态回执出现分区指纹表；只改样式分区时整段指纹变、分区指纹只有样式区变；判定行为与现在完全一致，用 runtime.test.mjs 现有 17 处断言回归。</p><p class="pm"><b>产品</b> 新加的信息只用来解释问题、不用来放行，所以不会把原本该拦的改动放过去。</p></dd><dt>工期</dt><dd><p>3 人日；前置 AR-01。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/runtime.js#L48">整段指纹计算 · lib/runtime.js:48-53</a></li><li><a href="../lib/client.js#L1565">页面侧比对 · lib/client.js:1565</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-06-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-06-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-06">手动复制问题描述</label><textarea id="tpl-AR-06" readonly>AR-06 界面指纹是全函数哈希，改一处全量失效。现象：界面上改一个错别字，整页「版本对得上」的标记就失效，只能整页重载才算数，也说不清到底是哪一块变了。 原因：门锁是对的，但门上只有一个开与关，没有猫眼，出问题只能整扇门拆下来看。 建议方向：加一个猫眼，能看见是哪一块变了，但门锁的规矩一个字不改。 验收：新加的信息只用来解释问题、不用来放行，所以不会把原本该拦的改动放过去。</textarea></div></article>
+<article class="card" id="AR-07"><div class="ch"><span class="rid">AR-07</span><h3 class="rt" tabindex="-1">最大的测试文件已经装不下</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">测试</span><span class="tag">可维护</span><button class="copybtn" hidden type="button" data-src="tpl-AR-07">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> test 共 57 个文件、约 1.8MB，比 lib 的 1.68MB 还大。单文件：host.test.mjs 476KB、client-hub.test.mjs 183KB、client.test.mjs 178KB、integration.test.mjs 118KB。</p><p class="pm"><b>产品</b> 测试比被测代码还多，其中一个文件大到改一行要在里面翻半天。</p></dd><dt>解析</dt><dd><p><b>技术</b> 单文件过大会让「这组行为有没有人守」变成搜索题。项目对这件事本来就敏感——verify-checks.mjs 专门检查 <code>check()</code> 的回调里有没有一条可能失败的断言，说明团队清楚「名字说有人守、实际没人守」的风险；文件越大，这种漏检越容易发生。</p><p class="pm"><b>产品</b> 检查器能发现「名字说有人守、实际没守」，但文件太大时人自己也看不过来。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 按行为域切分 host.test.mjs（生命周期 / 证据 / 子代理 / 路由），切分只改文件归属、不改任何断言；run-tests.mjs 增加单文件行数软检查（超过 3000 行只警告），避免一次性大搬迁。</p><p class="pm"><b>产品</b> 把一本厚册子按主题拆成几本薄的，内容一个字不改，只是好找。</p></dd><dt>验收</dt><dd><p><b>技术</b> 切分前后套件数与用例数逐项对齐（以当前 host 套件断言总数为基线），<code>npm test</code> 全绿；软检查对现存最大文件给出警告而不是失败。</p><p class="pm"><b>产品</b> 拆完还是那些测试，只是以后找起来不用翻。</p></dd><dt>工期</dt><dd><p>2 人日；前置 无。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../scripts/verify-checks.mjs#L1">check 契约元验证 · scripts/verify-checks.mjs</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-07-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-07-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-07">手动复制问题描述</label><textarea id="tpl-AR-07" readonly>AR-07 最大的测试文件已经装不下。现象：测试比被测代码还多，其中一个文件大到改一行要在里面翻半天。 原因：检查器能发现「名字说有人守、实际没守」，但文件太大时人自己也看不过来。 建议方向：把一本厚册子按主题拆成几本薄的，内容一个字不改，只是好找。 验收：拆完还是那些测试，只是以后找起来不用翻。</textarea></div></article>
+<article class="card" id="AR-08"><div class="ch"><span class="rid">AR-08</span><h3 class="rt" tabindex="-1">文档已经超过代码，却没有入口</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">文档</span><span class="tag">可核对</span><button class="copybtn" hidden type="button" data-src="tpl-AR-08">复制问题描述</button></div></div><div class="cb"><dl class="kv"><dt>复现</dt><dd><p><b>技术</b> docs 26 个文件约 809KB。verification.md 260KB、62 个二级标题；development.md 195KB、24 个二级标题；另有 refactor-plan.md 214 行五轮计划、test-gaps.md、invariants.md、auto-approval-boundary.md。实测落地情况：第 1 轮提问通道与第 2 轮的 <code>restatement</code> 已落地（requirements.js 13 处），第 3 轮的 <code>gateKind</code> 开关全库 0 处、未落地，而五轮计划里没有任何一处状态标记。</p><p class="pm"><b>产品</b> 说明书比代码还厚，新人不知道该先看哪份，也不知道哪份已经过时。</p></dd><dt>解析</dt><dd><p><b>技术</b> 文档体量不是问题，问题是同一件事写在三处、状态不一致。refactor-plan 是规划，verification 是实测记录，invariants 是不变量，三者时效性不同，却没有一份说明谁管什么、哪一轮已经做完。读者只能靠猜，猜错就会照着一份过期计划动手。</p><p class="pm"><b>产品</b> 三本册子各说各的，没人标哪本已经作废。</p></dd><dt>施工方向</dt><dd><p><b>技术</b> 新增 <code>docs/index.md</code> 作为唯一入口，按稳定性分三层：稳定（principles / invariants / development）、过程（refactor-plan / test-gaps）、历史（verification 按日期归档）。给 refactor-plan 每一轮加状态标记（已落地 / 部分 / 未开始），并让 verify-references.mjs 核对：标为已落地的轮次，其声称的落点必须在代码里仍然存在。</p><p class="pm"><b>产品</b> 做一份总目录，每本册子标清楚是规矩、是计划还是旧记录，并让检查器盯着「说做完了」这句是不是真的。</p></dd><dt>验收</dt><dd><p><b>技术</b> <code>docs/index.md</code> 存在且每份文档都被归类；refactor-plan 五轮均有状态；把某一轮标为已落地但删掉对应实现时，verify-references 失败并指出缺的落点。</p><p class="pm"><b>产品</b> 以后说「这轮做完了」这句话是可以被核对的。</p></dd><dt>工期</dt><dd><p>2 人日；前置 无。</p></dd></dl><div class="src"><b>源码锚点</b><ul><li><a href="../docs/refactor-plan.md#L1">五轮重构计划 · docs/refactor-plan.md</a></li><li><a href="../lib/requirements.js#L78">restatement 落地处 · lib/requirements.js</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="AR-08-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="AR-08-check">验收脚本通过并记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-AR-08">手动复制问题描述</label><textarea id="tpl-AR-08" readonly>AR-08 文档已经超过代码，却没有入口。现象：说明书比代码还厚，新人不知道该先看哪份，也不知道哪份已经过时。 原因：三本册子各说各的，没人标哪本已经作废。 建议方向：做一份总目录，每本册子标清楚是规矩、是计划还是旧记录，并让检查器盯着「说做完了」这句是不是真的。 验收：以后说「这轮做完了」这句话是可以被核对的。</textarea></div></article>
+</section>
+<footer class="foot">代码基线 952db4f · 0.3.76 · 本单只记录内部结构治理项与验收条件，不含产品形态改动。</footer>
+</main>
+<script>
+const cards = [...document.querySelectorAll(".card")].map(element => ({
+  element,
+  priority: element.querySelector("[data-priority]").textContent.trim(),
+  checks: [...element.querySelectorAll("input[data-k]")],
+  status: element.querySelector("[data-status]"),
+  searchText: element.querySelector(".ch").textContent.toLowerCase() + " " + element.querySelector(".cb").textContent.toLowerCase(),
+}));
+const search = document.querySelector("#work-search");
+const priority = document.querySelector("#work-priority");
+const status = document.querySelector("#work-status");
+const progress = document.querySelector("#work-progress");
+const progressText = document.querySelector("#progress-text");
+const visibleText = document.querySelector("#visible-text");
+const empty = document.querySelector("#work-empty");
+const evidence = document.querySelector(".evidence");
+const storedKey = input => "flowgate-work-orders-2026-12-09-arch:" + input.dataset.k;
+function storageUnavailable() { document.querySelector("#storage-note").textContent = "浏览器无法保存勾选。刷新后会丢失当前进度。"; }
+function refresh() {
+  const words = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  let finished = 0, steps = 0, visible = 0;
+  for (const card of cards) {
+    const [fixed, verified] = card.checks.map(input => input.checked);
+    const state = fixed && verified ? "done" : fixed || verified ? "partial" : "open";
+    const label = state === "done" ? "已验收" : fixed ? "已施工 · 待验收" : verified ? "已记录验收 · 待施工" : "待施工";
+    card.status.textContent = label;
+    card.status.classList.toggle("done", state === "done");
+    card.element.hidden = (priority.value !== "all" && priority.value !== card.priority)
+      || (status.value !== "all" && status.value !== state)
+      || !words.every(word => card.searchText.includes(word));
+    steps += Number(fixed) + Number(verified);
+    finished += Number(state === "done");
+    visible += Number(!card.element.hidden);
+  }
+  progress.max = cards.length;
+  progress.value = finished;
+  progressText.textContent = "已验收 " + finished + " / " + cards.length + " 项 · 勾选 " + steps + " / " + cards.length * 2;
+  visibleText.textContent = "显示 " + visible + " / " + cards.length + " 项";
+  empty.hidden = visible !== 0;
+}
+function clearFilters() { search.value = ""; priority.value = "all"; status.value = "all"; refresh(); }
+for (const { element, checks } of cards) {
+  for (const input of checks) {
+    try { const saved = localStorage.getItem(storedKey(input)); if (saved === "0" || saved === "1") input.checked = saved === "1"; }
+    catch { storageUnavailable(); }
+    input.addEventListener("change", () => {
+      try { localStorage.setItem(storedKey(input), input.checked ? "1" : "0"); } catch { storageUnavailable(); }
+      refresh();
+      if (element.hidden) search.focus();
+    });
+  }
+}
+function revealCard(id) {
+  const card = cards.find(({ element }) => element.id === id);
+  if (!card) return;
+  if (card.element.hidden) clearFilters();
+  card.element.querySelector("h3").focus({ preventScroll: true });
+  card.element.scrollIntoView({ block: "start" });
+}
+document.querySelector(".work-list").addEventListener("click", event => {
+  const link = event.target.closest("a[href^=\"#\"]");
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+  revealCard(link.hash.slice(1));
+});
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#evidence") evidence.open = true;
+  revealCard(location.hash.slice(1));
+});
+search.addEventListener("input", refresh);
+priority.addEventListener("change", refresh);
+status.addEventListener("change", refresh);
+document.querySelector("#clear-filters").addEventListener("click", clearFilters);
+document.querySelector("#open-evidence").addEventListener("click", () => { evidence.open = true; });
+refresh();
+document.querySelector("#work-tools").hidden = false;
+for (const button of document.querySelectorAll("[data-src]")) button.hidden = false;
+if (location.hash === "#evidence") evidence.open = true;
+if (location.hash) revealCard(location.hash.slice(1));
+function copySelection(source) { source.focus({ preventScroll: true }); source.select(); try { return document.execCommand("copy"); } catch { return false; } }
+async function copyPrompt(button, source) {
+  const area = source.closest(".copy-area");
+  const finish = () => { if (document.activeElement === source) button.focus({ preventScroll: true }); area.hidden = true; return true; };
+  const localFile = location.protocol === "file:";
+  if (localFile) { area.hidden = false; if (copySelection(source)) return finish(); }
+  try { await navigator.clipboard.writeText(source.value); return finish(); }
+  catch { area.hidden = false; if (!localFile && copySelection(source)) return finish(); source.scrollIntoView({ block: "nearest" }); return false; }
+}
+for (const button of document.querySelectorAll("[data-src]")) {
+  button.addEventListener("click", async () => {
+    const source = document.getElementById(button.dataset.src);
+    const message = document.getElementById("copy-status");
+    const copied = await copyPrompt(button, source);
+    button.textContent = copied ? "已复制" : "重新复制";
+    message.textContent = copied ? "已复制 " + button.closest(".card").id + " 的问题描述。" : "浏览器限制了剪贴板写入。问题描述已选中，可按系统复制快捷键。";
+  });
+}
+let evidenceWasOpen = false;
+window.addEventListener("beforeprint", () => { evidenceWasOpen = evidence.open; evidence.open = true; });
+window.addEventListener("afterprint", () => { evidence.open = evidenceWasOpen; });
+</script></body></html>
