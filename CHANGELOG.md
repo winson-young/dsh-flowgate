@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.77
+
+- 改：**验收标准缺「触发条件 / 预期结果」在 S1 就拦下，不再拖到收货才暴露**。此前 S1 体检只查 id 缺失或重复、验证方法、核验步骤，`when` / `then` 只在 S4 账本里被读；而 `normalizeCriteria` 又会拿 `when` / `then` 拼出 `procedure` 兜底，于是缺字段的条目连「没写步骤」都不报，一路批到开发，直到 S4 才被标未覆盖。
+  - `lib/acceptance.js` 新增 `criterionGaps(entry, index)`：可核对性的唯一判定，只读原始字段（发生在规范化之前），逐项返回 code / AC / 字段路径。`scopeReadiness` 改用它，新增 `ac-without-when` 与 `ac-without-then` 两个硬阻塞，阻塞项带 `acs` 与 `fields`，能点名「哪条 AC、缺在哪个字段」。
+  - `acceptanceLedger` 改调同一个判定：S1 说合格、S4 说未覆盖的矛盾消失（G70）。历史快照不回填，S4 照旧标未覆盖并给出字段路径。
+  - `lib/decisions.js`：补录命令后的重算把 blockers 一并写回（不阻断补录本身），冻结前重算 blockers 非空则拒绝冻结并把缺口带回草稿，冻结成功时清空。
+  - `lib/index.js`：视图新增 `pendingScopeBlockers`；交件成功时清空上一轮的阻塞项。
+  - `lib/client.js`：门禁卡片新增「验收方案阻塞项」区，阻塞项未清时不提供接受按钮，批准按钮前置拦截并说明原因；预览清单与 S4 验收表把空字段显示成「未填写」而不是空白。
+  - `lib/requirements.js`：确认文档表格同样把空值写成「未填写」。
+- 测试：`test/acceptance.test.mjs` 新增 2 条（缺 when / then 或只填空白的条目在 S1 就是硬阻塞；S4 账本与 S1 体检用同一个判定），验收套件 71 项通过。
+- 验证：`npm test` 60 套全部 PASS；`npm run check` 通过（40 模块 / 119 文件 / 18 tools 10 routes）；不变量索引新增 G70。真实桌面复测待执行。
+
 ## 0.3.76
 
 - 窄屏工作台将评审和测试操作区移到报告前，键盘顺序随布局更新。宽屏继续在报告右侧显示操作区。

@@ -578,6 +578,37 @@ test('id 缺失或重复是硬阻塞，不是风险', () => {
   assert.match(readiness.blockers[1].message, /AC-1（2 条）/)
 })
 
+test('缺 when / then 或只填空白的验收项在 S1 就是硬阻塞，不再拖到 S4', () => {
+  const base = { verification: { method: 'unit', procedure: '运行断言', commands: ['npm test'] } }
+  const cases = [
+    ['ac-without-when', { id: 'AC-1', when: '   ', then: '返回成功' }],
+    ['ac-without-then', { id: 'AC-1', when: '提交请求', then: '' }],
+  ]
+  for (const [code, criterion] of cases) {
+    const readiness = scopeReadiness([{ ...base, ...criterion }], ['npm test'], ['test/a.test.mjs'])
+    assert.ok(readiness.blockers.some((item) => item.code === code), code + ' 应该是硬阻塞')
+    const hit = readiness.blockers.find((item) => item.code === code)
+    assert.deepEqual(hit.acs, ['AC-1'])
+    assert.equal(hit.fields[0], code === 'ac-without-when' ? 'acceptance_criteria[0].when' : 'acceptance_criteria[0].then')
+    assert.match(hit.message, /S4 账本会按「缺少触发条件或预期结果」/)
+  }
+  // 规范化会拿 when / then 拼出 procedure 兜底，所以判定必须读原始字段：
+  // 拼出来的步骤不能让「缺 when」变成「填全了」。
+  const patched = normalizeCriteria([{ id: 'AC-1', then: '返回成功', verification: { method: 'unit' } }])
+  assert.ok(patched[0].verification.procedure)
+  assert.ok(scopeReadiness(patched, ['npm test'], ['test/a.test.mjs']).blockers.some((item) => item.code === 'ac-without-when'))
+})
+
+test('S4 账本与 S1 体检用同一个判定：缺 when / then 时点名缺在原清单哪一位', () => {
+  const flow = flowOf([
+    { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行请求断言', commands: ['node test/ui.test.mjs'] } },
+    { id: 'AC-2', when: '  ', then: '表格对齐', verification: { method: 'unit', procedure: '运行断言', commands: ['node test/ui.test.mjs'] } },
+  ])
+  const item = acceptanceLedger(flow, snapshot, runtime).items[1]
+  assert.equal(item.status, 'uncovered')
+  assert.match(item.reason, /acceptance_criteria\[1\]\.when/)
+})
+
 test('提交测试之前为 pending，旧测试总数和方向通过不转为 AC 通过', () => {
   const flow = flowOf()
   assert.equal(statusOf(flow), 'pending')
