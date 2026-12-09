@@ -120,7 +120,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
   .ch, .kv dt { break-after: avoid; }
 }
 </style></head><body><main class="wrap">
-<header class="hero"><h1>Flowgate 字段校验施工单</h1><p>判定 · 交付 · 流转 的字段校验缺口 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.82 · bb8bfc4</b></span><span>工单<b>7 项</b></span><span>覆盖条目<b>41 条</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看排查证据</a></nav></header>
+<header class="hero"><h1>Flowgate 字段校验施工单</h1><p>判定 · 交付 · 流转 的字段校验缺口 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.83 · b3b6005</b></span><span>工单<b>7 项</b></span><span>覆盖条目<b>41 条</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看排查证据</a></nav></header>
 <details class="evidence" id="evidence"><summary>排查口径与实测证据</summary><div class="evidence-body">
 <div class="callout"><p><b>排查范围</b> 判定、交付、流转三条线上所有「需要认得出固定取值」的字段：流程阶段与状态、门禁决定、退回原因、产物类型、档位、评审结论与覆盖声明、测试结果、验收方法与证据形态。共统计隐式枚举比较点 <code>stage</code> 146 处、<code>status</code> 42 处、<code>kind</code> 26 处、<code>reason</code> 11 处、<code>decision</code> 6 处、<code>severity</code> 5 处、<code>trigger</code> 4 处，分布在 10 个文件。</p><p class="pm"><b>产品</b> 系统里有几十个「只能填固定几个词」的格子。我们查的是：这些格子里填了别的词，系统认不认得出来。</p></div>
 <div class="callout"><p><b>全库只有 7 个 assert 函数</b> <code>assertExclusions</code>（decisions.js:1620）、<code>assertEventName</code>（events.js:171）、<code>assertFindingLimits</code>（findings.js:143）、<code>assertDirectionLimits</code>（:166）、<code>assertAcceptanceLimits</code>（:191）、<code>assertAngleLimits</code>（:200）、<code>assertBriefSize</code>（limits.js:46）。它们只数条数、只查某一个字段非空，<strong>没有一处做枚举校验</strong>。全部工具里唯一自己对枚举做判断的是 <code>flowgate_commands</code>（index.js:4583）。</p><p class="pm"><b>产品</b> 现在整个插件只有 7 个「检查」，而且检查的都是「够不够多」，没有一个是「填得对不对」。</p></div>
@@ -150,7 +150,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 <tr><td>P1</td><td><a href="#FD-01">FD-01 冷恢复只归一了四个字段，脏存档能把活流程变成「已结束」</a><small>已修复 0.3.82 · 待实机复测</small><small>口径修订：FLW-20 已随旧数据兼容层删除</small></td><td>重启后流程可能被当成结束了、档位被悄悄降级、门禁不再停下来问你。</td></tr>
 <tr><td>P1</td><td><a href="#FD-02">FD-02 格式写错被当成「通过」，而不是被拒绝</a><small>已修复 0.3.79 · 待实机复测</small></td><td>Agent 写「我没看完」只是首字母大写，系统就显示这个角度通过了。</td></tr>
 <tr><td>P1</td><td><a href="#FD-03">FD-03 同一条链路的两条路径，一条查一条不查</a><small>已修复 0.3.79 · 待实机复测</small></td><td>同一份报告换个入口交，检查就没了；该查几个角度没人核，空着也能过；「环境受限」和「没测」被记成同一件事。</td></tr>
-<tr><td>P1</td><td><a href="#FD-04">FD-04 同一个状态有多张白名单，值在它们之间漂移</a></td><td>界面显示一个样、系统判定另一个样；不认识的阶段反而被放行。</td></tr>
+<tr><td>P1</td><td><a href="#FD-04">FD-04 同一个状态有多张白名单，值在它们之间漂移</a><small>已修复 0.3.83 · 待实机复测</small></td><td>界面显示一个样、系统判定另一个样；不认识的阶段反而被放行。</td></tr>
 <tr><td>P2</td><td><a href="#FD-05">FD-05 填错的字段不在提交时拦，要等到结项才变成「未覆盖」</a><small>已修复 0.3.79 · 待实机复测</small></td><td>提交时没人提醒，走到最后一步才发现有一条没测到。</td></tr>
 <tr><td>P2</td><td><a href="#FD-06">FD-06 读侧只检查「是不是字符串」，脏值一路流进界面与统计</a></td><td>存档里看不懂的状态照原样显示，有的地方还会因此卡住不动。</td></tr>
 <tr><td>P2</td><td><a href="#FD-07">FD-07 入口与体积：手填字段的收口还差三处</a><small>口径修订：points 白名单与 recommendedPreset 已补齐</small></td><td>界面点和对话里说，被检查的程度不一样；报告太长时只说一句「太大了」。</td></tr>
@@ -244,12 +244,13 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 
 修复记录
 技术　lib/findings.js 新增 pointResultProblems / assertPointResults（status 误用、漏 result、result 不在枚举三种整份拒绝并点名）；normalizeSubmittedDirections 改白名单构造；lib/subagents.js runDirection 补 validateRaw、legacy 分支逐行归一、归档层拆分「没测 / 填错」、不再合成假发现；lib/index.js 落盘缺失角度与未启用角度并写明字段分工；lib/flow.js 只在 S4 全废时交件侧说清，S3 预交证据不阻断；界面提示缺失角度与拒收条数。\n产品　同一份报告从哪个入口交都过同一套检查；只报一部分角度会明确写还缺哪些，不假装全覆盖；「没测」和「填错」分开说。</textarea></div></article>
-<article class="card" id="FD-04"><div class="ch"><span class="rid">FD-04</span><h3 class="rt" tabindex="-1">同一个状态有多张白名单，值在它们之间漂移</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 1</span><span class="tag">3 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-04">复制问题描述</button></div></div><div class="cb"><dl class="kv">
+<article class="card" id="FD-04"><div class="ch"><span class="rid">FD-04</span><h3 class="rt" tabindex="-1">同一个状态有多张白名单，值在它们之间漂移</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag done">已修复 0.3.83 · 待复测</span><span class="tag">判据 1</span><span class="tag">3 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-04">复制问题描述</button></div></div><div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> <code>canEnter(flow, 'S9')</code> 返回 <code>true</code>（不存在的阶段被放行）。<code>applyGatePass</code>（<code>lib/decisions.js:853</code>）写出的 <code>accepted_with_gaps</code> 不在 <code>canEnter</code>（<code>flow.js:689</code>）、<code>progressOf</code>（<code>progress.js:105</code>）、<code>decideGate</code>（<code>decisions.js:2679</code>）三张白名单里。<code>cancelled</code> 在 <code>sqlite-store.js:173</code> 用 <code>=== true</code>、在 <code>flow.js:65</code> 用 truthy。<code>scope.frozen</code> 三处判法不同。评审发现的 <code>ac</code> 走 <code>decisions.js:1512</code> 大小写敏感的 <code>has()</code>，验收证据的 <code>ac</code> 走 <code>acceptance.js:24</code> 的 <code>toUpperCase()</code>。探针 A10。</p><p class="pm"><b>产品</b> 同一个状态，一个地方认为「已通过」，另一个地方认为「还没发生」。界面显示一个样，系统判定另一个样；而系统不认识的阶段，反而被当成「可以进」。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 每个消费点各自写一份数组或对象字面量，没有单一来源。<code>canEnter</code> 用 <code>indexOf</code> 时 <code>-1</code> 恰好落进 <code>index &lt;= 0</code> 的放行分支，未知阶段因此被当成「可以进」。<code>accepted_with_gaps</code> 是后加的值，三张白名单只改了一张。</p><p class="pm"><b>产品</b> 这类问题不会在正常流程里露头，只在你点了一个系统没预料到的状态时出现——而那时它偏偏是放行的。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 在 <code>lib/stages.js</code> 建一张 <code>ENUMS</code> 表（<code>stage / stageStatus / gateState / gateDecision / rollbackTrigger / rollbackReason / artifactKind / preset / verdict / coverage / pointResult / acMethod / severity / priority</code>），每张是 <code>Object.freeze</code> 的集合加 <code>isX()</code> 判定函数。所有消费点改引用，禁止再写字面量数组。<code>canEnter</code> 对未知阶段返回 <code>false</code> 并抛可诊断错误。<code>normalizeAc</code> 与 <code>decisions.js:1512</code> 的比对合并到同一个规范化函数。</p><p class="pm"><b>产品</b> 把所有「状态名字」集中写在一处，任何地方要判断都去查同一张表。以后加一个状态，不会再出现「有的地方认识、有的地方不认识」。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 新增 <code>scripts/verify-enums.mjs</code>：<code>lib/</code> 下不得出现与 <code>ENUMS</code> 重复的 <code>=== 'S1'</code> / <code>=== 'passed'</code> 这类字面量比较（豁免 <code>ENUMS</code> 自身与测试）；<code>canEnter</code> 未知阶段用例断言抛错；<code>accepted_with_gaps</code> 在三处判定一致。</p><p class="pm"><b>产品</b> 状态只要在一处定义，就不会再出现两边说法不一致。</p></dd>
-<dt>覆盖条目</dt><dd><ul><li><b>FLW-18</b> <code>canEnter</code> 的 <code>index &lt;= 0</code> 把未知阶段兜成放行（<code>lib/flow.js:686</code>）</li><li><b>FLW-19</b> <code>accepted_with_gaps</code> 不在三张白名单内，同一枚举内部漂移（<code>lib/decisions.js:853</code>）</li><li><b>REV-06</b> 评审发现的 <code>ac</code> 大小写敏感、验收证据的 <code>ac</code> 自动大写，两个入口两套口径（<code>lib/decisions.js:1512-1513</code> vs <code>lib/acceptance.js:24</code>）</li></ul></dd>
+<dt>覆盖条目</dt><dd><ul><li><b>FLW-18</b> <code>canEnter</code> 的 <code>index &lt;= 0</code> 把未知阶段兜成放行（<code>lib/flow.js:686</code>）</li><li><b>FLW-19</b> <code>accepted_with_gaps</code> 不在三张白名单内，同一枚举内部漂移（<code>lib/decisions.js:853</code>）<em>（0.3.82 已随形状表消失：三张白名单收编成同一张派生表，该值本来就在表里）</em></li><li><b>REV-06</b> 评审发现的 <code>ac</code> 大小写敏感、验收证据的 <code>ac</code> 自动大写，两个入口两套口径（<code>lib/decisions.js:1512-1513</code> vs <code>lib/acceptance.js:24</code>）</li></ul></dd>
+<dt>修复记录</dt><dd><p><b>技术</b> 已修复（0.3.83 · b3b6005）：<code>acceptanceIds</code> / <code>classifyFinding</code> 改走与验收证据同一条 <code>normalizeAc</code> 口径，小写写法挂得上、归一后返回规范写法；<code>canEnter</code>（FLW-18，全库零调用点的死代码且 <code>index &lt;= 0</code> 分支把未知阶段放行）整个删除，注释注明带病版本勿从 git 捞回；FLW-19 已随 0.3.82 形状表消失。检查 <code>test/rev06-ac-ownership.test.mjs</code>。</p><p class="pm"><b>产品</b> 评审报告里编号大小写打错，该进重做清单的缺陷不再悄悄变成「仅供参考」；不存在的阶段永远进不去，死代码退休卸任。工单原设想的「建 ENUMS 表」已在 0.3.82 由形状表实现，本次只补剩下的归属口径。</p></dd>
 </dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/flow.js#L684">阶段入口判定 · lib/flow.js:684-692</a></li><li><a href="../lib/decisions.js#L853">写出的新状态 · lib/decisions.js:853</a></li><li><a href="../lib/decisions.js#L1512">评审发现的大小写比对 · lib/decisions.js:1512</a></li><li><a href="../lib/acceptance.js#L24">验收证据的规范化 · lib/acceptance.js:24</a></li></ul></div><div class="tracking"><label class="chk"><input type="checkbox" data-k="FD-04-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FD-04-check">实机复测完成，已记录证据</label></div></div><div class="copy-area" hidden><label for="tpl-FD-04">手动复制问题描述</label><textarea id="tpl-FD-04" readonly>FD-04 同一个状态有多张白名单，值在它们之间漂移
 
 复现
@@ -268,7 +269,12 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 技术　新增 scripts/verify-enums.mjs：lib/ 下不得出现与 ENUMS 重复的字面量比较（豁免 ENUMS 自身与测试）；canEnter 未知阶段断言抛错；accepted_with_gaps 三处判定一致。
 产品　状态只要在一处定义，就不会再出现两边说法不一致。
 
-覆盖条目　FLW-18、FLW-19、REV-06</textarea></div></article>
+覆盖条目　FLW-18、FLW-19、REV-06
+
+修复记录
+技术　已修复（0.3.83 · b3b6005）：acceptanceIds / classifyFinding 改走与验收证据同一条 normalizeAc 口径；canEnter（FLW-18 死代码）整个删除；FLW-19 已随 0.3.82 形状表消失。检查 test/rev06-ac-ownership.test.mjs。
+产品　编号大小写打错不再让缺陷溜出重做清单；不存在的阶段永远进不去。
+</textarea></div></article>
 <article class="card" id="FD-05"><div class="ch"><span class="rid">FD-05</span><h3 class="rt" tabindex="-1">填错的字段不在提交时拦，要等到结项才变成「未覆盖」</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag done">已修复 0.3.79 · 待复测</span><span class="tag" data-status>待施工</span><span class="tag">判据 4</span><span class="tag">7 条</span><button class="copybtn" hidden type="button" data-src="tpl-FD-05">复制问题描述</button></div></div><div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> <code>acceptance[].probe.exitCode</code> 填 0、<code>measurements</code> 的 <code>right &lt; left</code>、<code>runtime.viewport</code> 填 0×0、<code>method</code> 与 AC 声明不符、<code>citations[].line</code> 填 0——交件全部通过，门禁照开；到 S4 账本才判 <code>uncovered</code>。探针 A5–A7 已证明交件期返回 <code>[]</code>。</p><p class="pm"><b>产品</b> 填错的东西提交时没人说，等你走到最后一步，它变成一条「未覆盖」，你已经想不起来当时到底测没测。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 这些字段在 <code>normalizeAcceptance</code>（<code>lib/findings.js:348-404</code>）里只做类型与白名单构造，真正的语义校验散在 <code>lib/acceptance.js</code> 的 <code>evaluate</code>（:966-1218）。交件期只跑 <code>testEvidenceRevisions</code> → <code>evidenceGapOf</code>，而它不看这些。另有两处漏得更彻底：<code>findings[].line</code> 在 design 分支完全不校验（<code>findings.js:74-78</code>），<code>citations[].line</code> 直接原样透传（:398）。</p><p class="pm"><b>产品</b> 「格式对不对」和「内容说得通吗」被拆到了两个阶段。第一阶段只管格式，第二阶段才发现内容不成立，中间隔着用户的一次批准。</p></dd>
@@ -348,7 +354,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 
 覆盖条目　TST-08、TST-09（各剩子代理正常归位路径），外加 2 处入口问题（routes preset / supplement assignments，不计入 41 条编号）</textarea></div></article>
 </section>
-<footer class="foot">代码基线 0.3.82 · bb8bfc4 · 2026-12-09</footer></main>
+<footer class="foot">代码基线 0.3.83 · b3b6005 · 2026-12-09</footer></main>
 <script>
 const cards = [...document.querySelectorAll('.card')].map(element => ({
   element,
