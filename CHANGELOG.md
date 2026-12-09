@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.83
+
+- 改：**评审发现的 AC 归属与验收证据并成同一句判词（FD-04 / REV-06）**。
+  - `lib/decisions.js` 的 `acceptanceIds` / `classifyFinding` 改走 `normalizeAc`（与验收证据同一条口径）：评审报告里把 `AC-1` 写成 `ac-1` 不再被当成「没挂上任何标准」降级成建议，该进重做清单的一条不少；「对不上标准」的降级只留给真没挂上的。
+  - 归一后发现上的 `ac` 返回规范写法（`AC-1`）：写法漂移不改变归属，也不保留漂移本身。
+  - `lib/flow.js` 删除 `canEnter`：全库没有调用点（死代码），且它的 `index <= 0` 分支会把「查无此人」当成起点放行（FLW-18）。真要恢复阶段推进判定时从形状表重写，不从 git 历史捞回带病版本。
+  - FLW-19（`accepted_with_gaps` 在白名单间漂移）已随 0.3.82 的形状表消失，无需另修。
+- 测试：新增 `test/rev06-ac-ownership.test.mjs`（大小写写法同判、真没挂上仍降级、canEnter 不可再 import）；套件 `rev06` 接入 run-tests 清单与 `test:rev06` 单跑入口；`test/subagents.test.mjs` N04/N05 适配新口径（发现文件移出 scope 保住 skip 路径、ac 断言改归一后的值）。
+- 验证：`npm test` 全量 60 套 PASS；`npm run check` 通过（40 模块 / 58 个不变量编号 / 64 scripts / 60 suites）。
+
 ## 0.3.82
 
 - 改：**快照字段形状归一收进一处（FD-01）**。冷恢复不再对坏值睁一只眼闭一只眼：枚举全部收进 `lib/stages.js` 的形状表（`STAGE_STATUSES` / `GATE_STATES` / `CLOSURE_KINDS` / `GATE_MODES`），其他文件判枚举一律 import、不许再抄字面量数组；`repairFlow` 表驱动归一——大小写写错就地规范、真值类（finished / cancelled / scope.frozen）往严落、档位与结束方式认不出整份拒载（不替用户猜）、阶段认不出时产物整块作废回到 S1。
