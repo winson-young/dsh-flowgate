@@ -473,7 +473,8 @@ for (const [name, pointsFor, partial] of [
       const actual = before.test.directions[0].points
       assert.deepEqual(actual.map((point) => point.point), expected)
       assert.deepEqual(actual.map((point) => point.result), expected.map((_point, index) => partial && index > 0 ? 'pass' : 'uncovered'))
-      assert.match(actual[0].detail, /唯一有效结果/)
+      // 「填错字段」和「没测」要分开说：这条走的是前者（result 写了 'ok'）。
+      assert.match(actual[0].detail, /result 不可用|唯一有效结果/)
     })
   })
 }

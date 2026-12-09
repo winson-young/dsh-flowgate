@@ -2,6 +2,19 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.79
+
+- 改：**交件报告的字段形状在交件期就整份拒绝，不再在归档层悄悄降级**。此前测试要点把结果写在 `status` 字段（`result` 其实是 `acceptance` 的邻居字段名）、评审角度把 `coverage` 写成 `Uncovered`、`findings` 写成对象、验收证据的 `viewport` 写成 0×0，全都没有交件期校验：轻则被静默清空当成零发现通过，重则降级成「未覆盖」，用户看到的是「这条没测」，而不是「这条填错了」。
+  - `lib/text.js` 新增 `normalizeEnum(value, allowed)`：全库唯一的枚举归一（trim + 小写查表），同时返回原始写法，供判定层与提示层共用一份口径。
+  - `lib/findings.js` 新增 `pointResultProblems` / `assertPointResults`：结果写进 `status`、漏写 `result`、`result` 不在枚举，三种情况整份拒绝并点名写法；`normalizeSubmittedDirections` 改白名单构造（不再 `...point` 裸展开，快照有 8 MiB 上限）；`normalizeSubmittedAngles` 对 `findings` 非数组整份拒绝、`coverage` 判定改 fail-closed（非规范写法也认未覆盖并留原文 `coverageRaw`）、`suggestUpgrade` 只认真布尔、`verdict` 声明值与推导值不一致时记 `verdictConflict`；`clampFinding` 的 `line` 只保留正整数。
+  - `lib/acceptance.js` 新增 `evidenceShapeProblems` / `assertEvidenceShape`：`excluded` 的 `probe.exitCode` 必须是失败退出码、`citations[].line` 从 1 起、`measurements` 要 `right > left`、`runtime.viewport` 要正数，交件期一次报全（前 8 条 + 其余计数）；`evidenceGapOf` 补「证据方法与 AC 声明不一致」与 `excluded` 的必填项；`flowgate_test` 入口调用它。
+  - `lib/subagents.js`：归档层把「报告里没有这个要点的结果」与「提交了但 `result` 字段不可用」拆成两种说明；`preserveUnmatchedLegacy` 分支逐行归一，`'Pass'` 不再一路进账本被记成未覆盖；`runDirection` 补 `validateRaw`（此前只有评审子代理有）；子代理没产出报告时不再合成一条假发现。
+  - `lib/index.js`：`flowgate_test` 工具描述写明「要点用 `result`、验收标准用 `status`，两者不通用」；`flowgate_review` 把「本轮启用但没交结论的角度」与「交了但本轮没启用的角度」写进 `review`（不阻断，界面提示，防止把只报一部分当全覆盖）。
+  - `lib/flow.js`：S4 测试报告里若一条验收证据都没站住，交件侧直接说清并要求重交；S3 的 `acceptance[]` 是预交材料，不阻断评审签收。
+  - 界面：S3 角度区显示未覆盖声明的原文写法、缺失角度、未启用角度、被拒收的证据条数。
+- 测试：`test/acceptance.test.mjs` 新增 5 条（`status` 误用整份拒绝、原值点名、`coverage` 大小写留痕、`findings` 非数组拒绝、证据形状四条路径），验收 79 项；`test/subagents-test.test.mjs` 与 `test/subagents.test.mjs` 同步调整。
+- 验证：`npm test` 全量 PASS，`npm run check` 通过（40 模块 / 184 条本地依赖 / 56 个不变量编号 / 3104 处引用）。真实桌面复测待执行。
+
 ## 0.3.78
 
 - 改：**「本次不设验收项」只写标题，不再被当成写了理由**。此前识别出标题后整段剥掉、剥空了就回退到原句，于是「无需验收项」「不需要验收项：」这类标题自己成了理由，S1 体检、自动确认复核、确认文档都把它当「写清了为什么」放行，一路到 S4 一条证据都没有；反方向同样错——「这次不需要验收项：…」「无验收项：…」认不出来，明明写了理由却报「也没写理由」，用户不知道该怎么改。

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { acceptanceRejections, normalizeAcceptance, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { acceptanceRejections, assertPointResults, normalizeAcceptance, normalizeSubmittedAngles, normalizeSubmittedDirections, pointResultProblems, reportAcceptance } from '../lib/findings.js'
+import { normalizeCriteria, acceptanceLedger, assertEvidenceShape, evidenceShapeProblems, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
@@ -1292,4 +1292,54 @@ test('确实没有结果的要点记未覆盖，其余要点的结论不受影�
   ])
   assert.equal(resolved.find((item) => item.id === 'p1').result, 'pass')
   assert.equal(resolved.find((item) => item.id === 'p2').result, 'uncovered')
+})
+
+test('测试要点把结果写在 status 字段：整份拒绝，并说清该写 result', () => {
+  // 用户实测的正是这一种：同一份交件里 acceptance 用 status、points 用 result，写串之后
+  // 归档层只认 result，status:'fail' 被降成「未覆盖」——真实失败被记成没测。
+  const mislabeled = [{ id: 'T1', points: [{ id: 'p1', point: '导出值不变', status: 'fail' }] }]
+  const problems = pointResultProblems(mislabeled)
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /status 字段/u)
+  assert.match(problems[0], /result/u)
+  assert.throws(() => assertPointResults(mislabeled), (error) => error instanceof RangeError && /这份报告没有落盘/u.test(error.message))
+  const normalized = normalizeSubmittedDirections([{ id: 'T1', points: [{ id: 'p1', point: '导出值不变', result: ' FAIL ', extra: { deep: 'y' } }] }])
+  const point = normalized[0].points[0]
+  assert.equal(point.result, 'fail', '大小写与空格由归一收口，不再降级成未覆盖')
+  assert.equal(point.extra, undefined, '多余字段不再原样落盘')
+})
+
+test('认不出的结果值点名原值，漏写的也要各自说出来', () => {
+  const problems = pointResultProblems([{ id: 'T1', points: [{ id: 'p1', result: 'ok' }, { id: 'p2' }] }])
+  assert.equal(problems.length, 2)
+  assert.ok(problems[0].includes('ok'), problems[0])
+  assert.match(problems[1], /没有 result 字段/u)
+})
+
+test('评审角度声明未覆盖写错大小写：判定照旧，原文留痕不吞', () => {
+  const [angle] = normalizeSubmittedAngles({}, [{ id: 'security', name: '安全', verdict: 'pass', coverage: 'Uncovered', executionError: '目标文件读不了', findings: [] }])
+  assert.equal(angle.verdict, 'uncovered')
+  assert.equal(angle.coverage, 'uncovered')
+  assert.equal(angle.coverageRaw, 'Uncovered', '声明原文要留一份，界面才能说清「它写的是 Uncovered」')
+  assert.equal(angle.executionError, '目标文件读不了')
+})
+
+test('评审角度的 findings 不是数组：整份拒绝，不当成零发现', () => {
+  // 静默清空等于把一个「写错格式的角度」判成零发现 pass：错得越离谱看起来越合格。
+  assert.throws(() => normalizeSubmittedAngles({}, [{ id: 'a', name: '甲', verdict: 'pass', findings: 'nope' }]), /findings 必须是数组/u)
+})
+
+test('验收证据形状错在交件时就拦下，不等账本', () => {
+  const problems = evidenceShapeProblems([
+    { ac: 'AC-1', status: 'excluded', probe: { command: 'npm run x', exitCode: 0, failure: '' } },
+    { ac: 'AC-2', status: 'pass', citations: [{ file: 'src/ui.js', line: 0, anchor: 'x' }], measurements: [{ element: 'input', reference: 'table', left: 800, right: 24, referenceLeft: 24, referenceRight: 800 }], runtime: { viewport: { width: 0, height: 900 } } },
+  ])
+  assert.deepEqual(problems.map((item) => item.path), [
+    'acceptance[0].probe.exitCode',
+    'acceptance[1].citations[0].line',
+    'acceptance[1].measurements[0]',
+    'acceptance[1].runtime.viewport',
+  ])
+  assert.throws(() => assertEvidenceShape([{ ac: 'AC-1', status: 'excluded', probe: { exitCode: 0 } }]), /改好后重新提交整份报告/u)
+  assert.deepEqual(evidenceShapeProblems([{ ac: 'AC-1', status: 'pass' }]), [], '干净的证据不该被挑刺')
 })
