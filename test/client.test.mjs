@@ -3438,6 +3438,65 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
   })
 }
 
+await check('长评审与长测试随工作台宽度切换实际节点顺序', async () => {
+  const originalObserver = globalThis.ResizeObserver
+  const container = {}
+  let reportWidth
+  let disconnected = false
+  globalThis.ResizeObserver = class {
+    constructor(notify) { reportWidth = (width) => notify([{ contentRect: { width } }]) }
+    observe(target) { assert.equal(target, container) }
+    disconnect() { disconnected = true }
+  }
+  try {
+    for (const stage of ['S3', 'S4']) {
+      state.view = baseView(stage, { waiting: true })
+      let renderer
+      try {
+        await act(async () => {
+          renderer = TestRenderer.create(h(FlowDetail, { sessionId: 'gate-width-' + stage }), {
+            createNodeMock: ({ props }) => props.className === 'fg-hub-flow' ? { closest: (selector) => selector === '.fg-hub' ? container : null } : null,
+          })
+          await settle()
+        })
+        const order = () => nodeByClass(renderer.toJSON(), 'fg-hub-flow').children
+          .filter((node) => node.type === 'main' || node.type === 'aside').map((node) => node.type)
+        await act(async () => reportWidth(390))
+        assert.deepEqual(order(), ['aside', 'main'])
+        await act(async () => reportWidth(760))
+        assert.deepEqual(order(), ['main', 'aside'])
+        await act(async () => reportWidth(759.5))
+        assert.deepEqual(order(), ['aside', 'main'])
+      } finally {
+        if (renderer) await act(async () => renderer.unmount())
+      }
+      assert.equal(disconnected, true)
+      disconnected = false
+    }
+  } finally {
+    if (originalObserver === undefined) delete globalThis.ResizeObserver
+    else globalThis.ResizeObserver = originalObserver
+  }
+})
+
+{
+  state.view = baseView('S3', {
+    waiting: true,
+    progress: { percent: 75, stageIndex: 2, label: '评审' },
+    pause: { pausedAt: '2026-12-02T08:00:00Z', resumeHint: '核对评审报告' },
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('工作台暂停时，仍在等待的门禁让位给恢复提示', () => {
+    const tree = renderer.toJSON()
+    const text = flat(tree)
+    assert.ok(text.includes('S3 评审 · 已暂停'), text)
+    assert.ok(text.includes('核对评审报告'), text)
+    assert.ok(!text.includes('门禁等你确认'), text)
+    assert.equal(findTags(tree, 'aside').some((node) => node.props?.className === 'fg-hub-side'), false)
+    assert.equal(findTags(tree, 'span').some((node) => node.props?.className === 'fg-live-dot'), false)
+  })
+}
+
 {
   state.view = baseView('S4', {
     finished: true,

@@ -97,6 +97,7 @@ const inspectDetailGeometry = async (phase = 'initial') => {
       progress: measure(':scope > .fg-progress'), banner: measure(':scope > .fg-banner'),
       nav: measure(':scope > .fg-nav'), main: measure(':scope > .fg-main'),
       side: measure(':scope > .fg-hub-side'), gate: measure('.fg-gate'), settings: measure('.fg-settings'),
+      readOnly: !!flow.querySelector('.fg-hub-side[aria-label="历史说明"]'),
       stages: [...flow.querySelectorAll('.fg-stage-list > .fg-stage')].map(bounds),
     };
   })()`)
@@ -107,6 +108,7 @@ const inspectDetailGeometry = async (phase = 'initial') => {
   const inside = (el, box) => el.left >= box.left - 2 && el.right <= box.right + 2
   const fullWidth = (el, box) => close(el.left, box.left) && close(el.right, box.right)
   const { stage } = currentCase
+  const actionsFirst = info.readOnly || stage === 'S3' || stage === 'S4'
   const rail = side && side.bottom - side.top > 2 ? side : null
   const valid = toolbar && nav && main && stages.length === 4 && stages.every(el => el && inside(el, nav))
   const columns = !valid ? false : containerWidth >= 1100
@@ -116,7 +118,7 @@ const inspectDetailGeometry = async (phase = 'initial') => {
       stages.slice(1).every((el, index) => before(stages[index], el) && close(el.top, stages[0].top)) &&
       (containerWidth >= 760
         ? !rail || (before(main, rail) && close(main.top, rail.top))
-        : fullWidth(main, frame) && (!rail || (fullWidth(rail, frame) && above(main, rail))))
+        : fullWidth(main, frame) && (!rail || (fullWidth(rail, frame) && (actionsFirst ? above(nav, rail) && above(rail, main) : above(main, rail)))))
   check('detail columns and stage order at ' + phase, columns && (stage === 'paused' || !!rail) &&
     [nav, main, rail].filter(Boolean).every(el => inside(el, frame)), info)
   const controls = [toolbar, progress, banner].filter(Boolean)
@@ -152,6 +154,37 @@ const inspectDetailScroll = async () => {
   check('long detail scrolls to the final content via the workbench', targetAtStart > clipBottom + 2 &&
     scrolled > 0 && detailScroll === 0 && targetAtEnd <= clipBottom + 2 && targetAtEnd > clipTop, info.content)
   check('the same scroll area can reveal a gate action', info.actionVisible, info)
+}
+const inspectGateFirst = async stage => {
+  const label = stage === 'S3' ? '通过评审，进入测试' : '结束流程'
+  const primary = button(label, 'document.querySelector(".fg-hub-side")')
+  const ordered = sideFirst => '(()=>{const gate=document.querySelector(".fg-hub-side"), main=document.querySelector(".fg-hub-flow > .fg-main");return gate&&main&&Boolean(gate.compareDocumentPosition(main)&Node.DOCUMENT_POSITION_FOLLOWING)===' + sideFirst + '})()'
+  await ready(primary + ' && !(' + primary + ').disabled')
+  const info = await evaluate(`(() => {
+    const pane = document.querySelector('.fg-hub > .fg-main');
+    const materials = document.querySelector('.fg-hub-flow > .fg-main');
+    pane.scrollTop = 0;
+    const action = (${primary}).getBoundingClientRect();
+    const clip = pane.getBoundingClientRect();
+    return { action: action.toJSON(), clip: clip.toJSON(), materialHeight: materials.getBoundingClientRect().height };
+  })()`)
+  check('long report leaves its primary gate action visible in the first screen', info.action.top >= info.clip.top - 2 && info.action.bottom <= info.clip.bottom + 2 && info.materialHeight > info.clip.height, info)
+  await focus('.fg-hub-flow > .fg-toolbar button:last-child')
+  let focusArea = ''
+  for (let step = 0; step < 30; step += 1) {
+    await key('Tab')
+    focusArea = await evaluate('(() => { const el=document.activeElement; return el===(' + primary + ') ? "primary" : el?.closest(".fg-hub-flow > .fg-main") ? "materials" : "" })()')
+    if (focusArea) break
+  }
+  check('Tab reaches the primary action before report controls without a write', focusArea === 'primary' && await evaluate('window.fixtureActions.length === 0'), focusArea)
+  await evaluate('window.originalGate = document.querySelector(".fg-gate")')
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 844, deviceScaleFactor: 1, mobile: false })
+  await ready(ordered(false))
+  await inspectDetailGeometry('resized wide')
+  await evaluate('document.querySelector("#app").style.width = "390px"')
+  await ready(ordered(true))
+  await inspectDetailGeometry('narrow panel within a wide window')
+  check('resizing moves the existing gate without remounting it', await evaluate('window.originalGate === document.querySelector(".fg-gate")'))
 }
 const inspectTheme = async (selector, phase = 'initial') => {
   const info = await evaluate(`(() => {
@@ -433,14 +466,17 @@ try {
         check('multi-select sends both choices in one answer', answers.length === 1 && answers[0].questionId === 'question-development' && Array.isArray(answers[0].selected) && answers[0].selected.length === 2 && ['未提交的表单草稿', '当前页面的位置'].every(label => answers[0].selected.includes(label)), answers)
       }
       await inspectLayout('initial')
-      if (['S3', 'paused'].includes(scenario.stage)) {
+      if (['S3', 'S4', 'paused'].includes(scenario.stage)) {
         await inspectDetailGeometry()
         await inspectTheme('.fg-hub-flow .fg-flow-requirement > h2', 'session detail')
       }
       if (scenario.stage === 'quick') await inspectTheme('.fg-hint-stage', 'session dock')
       if (scenario.stage === 'home') await saveScreenshot('home')
       if (scenario.stage === 'S1') await saveScreenshot('decision')
-      if (scenario.stage === 'paused') await saveScreenshot('paused')
+      if (scenario.stage === 'paused') {
+        check('paused workbench shows recovery and no live gate prompt', await evaluate('document.querySelector(".fg-progress").innerText.includes("已暂停") && !document.querySelector(".fg-progress .fg-live-dot,.fg-hub-side") && !!(' + button('恢复流程') + ')'))
+        await saveScreenshot('paused')
+      }
       if (scenario.stage === 'S2') await saveScreenshot('gate-mode')
       if (scenario.stage === 'S4') await saveScreenshot('workbench')
       if (scenario.stage === 'closed') await saveScreenshot('closure')
@@ -479,6 +515,33 @@ try {
         await evaluate('document.querySelector(".fg-hub-flow > .fg-progress")?.remove()')
         await inspectDetailGeometry('review banner without progress')
       }
+    } catch (error) {
+      errors.push({ case: currentCase, error: error.message })
+    }
+  }
+  if (!questionsOnly) for (const stage of ['S3', 'S4']) {
+    const width = 390
+    const height = 844
+    const theme = 'light'
+    currentCase = { stage, width, theme, state: 'gate-layout' }
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await navigate(stage, 'gate-layout', theme)
+      await ready('document.querySelector(".fg-gate")')
+      await inspectGateFirst(stage)
+      currentCase = { stage, width, theme, state: 'gate-blocked' }
+      await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await navigate(stage, 'gate-blocked', theme)
+      await ready('document.querySelector(".fg-gate")')
+      const expected = stage === 'S3' ? '请先修复会话续期逻辑' : '验收证据缺失'
+      const reason = await evaluate(`(() => {
+        const clip = document.querySelector('.fg-hub > .fg-main').getBoundingClientRect();
+        const reason = [...document.querySelectorAll('.fg-gate > div')].find(el => el.innerText.includes(${JSON.stringify(expected)}));
+        const action = (${button(stage === 'S3' ? '通过评审，进入测试' : '结束流程')});
+        const rect = reason?.getBoundingClientRect();
+        return { visible: !!rect && rect.top >= clip.top - 2 && rect.bottom <= clip.bottom + 2, disabled: action?.disabled };
+      })()`)
+      check('blocked action stays disabled and its reason is visible on the first screen', reason.visible && reason.disabled, reason)
     } catch (error) {
       errors.push({ case: currentCase, error: error.message })
     }

@@ -51,6 +51,21 @@ if(mode==='quick-test'){
     view.acceptance={items:[{id:'AC-1',status:'pass'}]};
   }
 }
+if(workspaceState==='gate-layout'){
+  if(stage==='S3'){
+    view.review.blocking=0;
+    view.review.angles[0]={...view.review.angles[0],verdict:'pass',findings:Array.from({length:20},(_,i)=>({file:paths[0],line:i+1,severity:'MINOR',ac:'AC-1',summary:'核对会话过期后的提示与恢复路径，确认并发请求不会覆盖已经更新的状态。'}))};
+    view.actions.passReview={allowed:true};
+  }
+  if(stage==='S4'){
+    view.test.directions[0].points=Array.from({length:30},(_,i)=>({point:'检查会话恢复路径 '+(i+1),result:'pass',detail:'核对超时响应、重新认证和返回原页面后的草稿状态。'}));
+    view.actions.passTest={allowed:true};
+  }
+}
+if(workspaceState==='gate-blocked'){
+  view.actions.passReview={allowed:false,reason:'仍有一条阻塞发现，请先修复会话续期逻辑。'};
+  view.actions.passTest={allowed:false,reason:'验收证据缺失，请补齐后重新提交。'};
+}
 if(mode==='closed'){view.finished=true;view.waiting=false;view.closure={kind:'accepted_with_gaps',counts:{total:2,pass:1,fail:0,uncovered:1,pending:0},pointCounts:{total:2,pass:1,fail:0,uncovered:1,excluded:0},note:'示例：确认一条宿主手动验证缺口后结项'};}
 if(['S1','decision-multi'].includes(mode)) delete view.acceptance;
 if(stage==='S1') view.grill.pending={id:'question-1',stage:'S1',question:'会话过期后，用户应如何重新登录？',context:'选择将决定接口返回内容，以及前端如何引导用户恢复操作。',options:[{is_recommended:true,label:'保留当前页面并展示重新登录入口',tradeoff:'用户重新认证后可以继续原来的操作，体验更连贯。'},{label:'立即跳转到登录页',tradeoff:'实现直接，但用户可能丢失尚未提交的内容。'},{label:'交由调用方自行处理',tradeoff:'接口更通用，各客户端需要额外实现统一的错误提示。'}]};
