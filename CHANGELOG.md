@@ -2,6 +2,15 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.93
+
+- 改：**「当前会话还没有流程」时 `flowgate_status` 不再整条报错（0.3.92 的实机回归）**。
+  - 现象（实机复测第一句就撞上）：调 `flowgate_status` 直接失败，宿主原文 `tool "flowgate_status" returned invalid output: missing required property "value.blocks"`——工具确实返回了，但返回体缺 `blocks`，被 output.schema 判成非法输出，Agent 连「有没有流程」都问不到。
+  - 根因：0.3.92 把 `blocks` 列进 `flowgate_status` 输出 schema 的 required，有流程分支（`viewOf` / status 返回体）都投影了 `blocksView(flow.blocks)`，**只有 `if (!flow)` 的无流程分支漏了这一块**。而「刚接手任务、还没启动流程」正是最常见的一次调用。
+  - 修法：`lib/index.js` 的 import 补 `emptyBlocks`，无流程分支在 `rollbacks: emptyRollbacks()` 之后给 `blocks: emptyBlocks()`——与 `rollbacks` 同一个空账口径，界面 0 次不占版面。
+- 测试：`test/host.test.mjs` 在「mock 宿主拒收 last 为 null」之前新增一项——无流程时 `status0.blocks` 深等于 `{ total: 0, byStage: {}, byKind: {}, byDecision: {}, last: {}, log: [] }`，并把它再走一遍 `assertToolOutput` 的真实 schema 校验。只断言字段存在不够：这次就是「字段在 schema 里、返回里没有」才漏过去的，必须让 mock 宿主按同一份 schema 判一次。
+- 验证：`npm test` 全量 66 套 PASS（host 558 项）；`npm run check` 通过；`node scripts/stamp-revisions.mjs` 重写 1 模块指纹。
+
 ## 0.3.92
 
 - 改：**交件被拦单独记一本账并落库：结项后不再只写「已退回 0 次」而看不出这条路被打回过几次（FG-E07）**。

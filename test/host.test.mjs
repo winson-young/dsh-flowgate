@@ -398,6 +398,12 @@ check('N01 无流程时 rollbacks.last 是空对象', () => {
   assert.equal(typeof status0.rollbacks.last, 'object')
   assert.deepEqual(status0.rollbacks.last, {})
 })
+// FG-E07：没有流程时也必须给空账——blocks 在 schema 的 required 里，缺这一块整条 status 会被宿主判成非法输出，
+// 真实宿主上「还没启动流程」就变成一句报错（0.3.92 发出去后实机第一次调用就这样失败过）。
+check('FG-E07 无流程时 status 带齐空账并通过 output.schema 校验', () => {
+  assert.deepEqual(status0.blocks, { total: 0, byStage: {}, byKind: {}, byDecision: {}, last: {}, log: [] })
+  assertToolOutput('flowgate_status', host.tools.get('flowgate_status'), status0)
+})
 // N01：mock 宿主现在按 output.schema 校验返回值，坏值必须与真实宿主一样被拒。
 check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
   const definition = host.tools.get('flowgate_status')
