@@ -8,6 +8,35 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 快照字段形状归一：坏值不再悄悄进内存（2026-12-09）
+
+对应修复提交：见本条之后的提交记录（0.3.82）。
+
+**要证的问题。** 冷恢复（`repairFlow`）过去只归一四个字段，`cancelled`、阶段状态、门禁状态、`scope.frozen`、`closure.kind` 原样进内存：脏值能造出「已结束但仍占位」的死锁、让门禁判定失明；枚举判断散在五个文件里各写各的字面量。
+
+**怎么证。** 探针逐字段喂脏值，断言归一方向与拒载行为（`repairFlow(raw, repairs)` 第二参收集修复痕迹）：
+
+| 喂进去的脏值 | 期望行为 | 实测 |
+| --- | --- | --- |
+| `preset: 'Strict'` | 就地规范成 `strict`，记 normalized | 一致 |
+| `preset: 'turbo'` | 整份拒载（null），repairs 带 fatal | 一致 |
+| `preset` 缺失 | 落 `fast` | 一致 |
+| `gateMode: 'AUTO'` | 往严落 `manual` | 一致 |
+| `cancelled: 'true'` | 规范成 `true`，走结项路径释放 scope | 一致 |
+| `cancelled: 'yes'` / `finished: 1` | 整份拒载 | 一致 |
+| `stage: 's2'` | 就地规范成 `S2`，产物不动 | 一致 |
+| `stage: 'S9'` | 复位 S1，devChanges / snapshot / review / test / closure 全部作废 | 一致 |
+| 阶段 `status: 'PASSED'` | 规范成 `passed` | 一致 |
+| 阶段 `status: 'done'` / `gate: 'ok'` | 落 `pending`（往严：门禁重新确认） | 一致 |
+| `accepted_with_gaps` | 在形状表里，不被洗掉 | 一致 |
+| `scope.frozen: 1` | 落 `false` | 一致 |
+| `closure.kind: 'PASSED'` / `'somehow'` | 前者规范、后者拒载 | 一致 |
+| 干净快照 | 零修复痕迹 | 一致 |
+
+另两条：静态守门断言「枚举字面量数组只许出现在 stages.js」（`test/snapshot.test.mjs`）；`test/snapshot.test.mjs` 19 项全过、全量套件全 PASS、`npm run check` 通过。
+
+**结论与范围。** 存量已落库的坏值在下次冷恢复时被就地修正并留下 `snapshot.repaired` 审计痕迹；修不好的整份拒载并在载入问题里点名。FG-T01 教训的延续：单跑测试务必走 `npm run test:<名字>`——本轮直跑 \`node test/snapshot.test.mjs\` 曾把测试残留的 trigger 写进真实 home 的库（已清理）。
+
 ## 测试的单跑与全量走同一条入口：十七套套件曾往真实 home 写库（2026-12-09）
 
 对应修复提交：`88ad014`（0.3.81）。

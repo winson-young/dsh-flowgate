@@ -4335,7 +4335,9 @@ for (const [kind, reason, expected] of [
         // 代数必须是当前代：本项目不保留旧数据兼容层，没有版本号的快照一律不载入（G72）。
         schemaVersion: 2,
         id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
-        preset: 'turbo', stage: 'S9', finished: false,
+        // preset 写成 'Fast'（大小写错）：可归一的坏值要被修好；写成 'turbo' 这种认不出的
+        // 现在整份拒载（G74，档位不能替用户猜），不再落回 fast。
+        preset: 'Fast', stage: 'S9', finished: false,
         scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,
       }))
       insert.run('f_noid', ws, cwdKeyOf(ws), null, JSON.stringify({ sessionId: 'x' }))

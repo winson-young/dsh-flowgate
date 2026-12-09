@@ -2,6 +2,15 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.82
+
+- 改：**快照字段形状归一收进一处（FD-01）**。冷恢复不再对坏值睁一只眼闭一只眼：枚举全部收进 `lib/stages.js` 的形状表（`STAGE_STATUSES` / `GATE_STATES` / `CLOSURE_KINDS` / `GATE_MODES`），其他文件判枚举一律 import、不许再抄字面量数组；`repairFlow` 表驱动归一——大小写写错就地规范、真值类（finished / cancelled / scope.frozen）往严落、档位与结束方式认不出整份拒载（不替用户猜）、阶段认不出时产物整块作废回到 S1。
+  - 拒载的快照进载入问题列表（`recordLoadProblems`），不再悄悄消失；修复留痕进审计流水（新事件 `snapshot.repaired`）。
+  - 「流程是否已结束」统一走 `isClosed`（严格 true），`isLive` / `sqlite-store.liveOf` / 进度与门禁判定不再各写各的判法（FLW-01 的三处口径分叉收拢）。
+  - `canEnter` / 进度 settled / `decideGate` 改用形状表派生的 `SETTLED_STATUSES` / `GATE_DECIDED`；`client.js` 的阶段徽标补上 `accepted_with_gaps`（此前显示成空白）。
+- 测试：`test/snapshot.test.mjs` 新增 17 行表驱动归一用例与「枚举唯一字面量出处」静态守门；全量 ${'58'} 套 PASS。
+- 验证：`npm run check` 通过（40 模块 / 59 个不变量编号 / 66 个事件）。
+
 ## 0.3.81
 
 - 改：**测试的单跑与全量合并成同一条入口，隔离只剩一份实现**。此前 52 条 `test:*` 里 26 条直连套件（`node test/x.test.mjs`），这些入口不注入 `DSH_FLOWGATE_HOME`；把 HOME 指到空目录逐个单跑 22 套，有十七套在真实 home 里建出了 `flowgate.sqlite`——流程行被写进用户日常那台工作台，写进去不报错，只在某天表现为「启动流程没有保存：attempt to write a readonly database」。

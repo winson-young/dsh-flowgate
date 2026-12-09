@@ -563,3 +563,80 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   }
 })
 
+// ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────
+// 归一的方向写死在这里：哪类字段规范大小写、哪类往严落、哪类拒载、
+// 哪类连带作废。改归一规则必须先改这张表，让分歧在这里先红一次。
+test('repairFlow 按字段类别归一：大小写规范、往严落、认不出拒载、阶段作废连带复位', () => {
+  const base = () => ({
+    id: 'f_repairfd01a1', sessionId: 's-fd01', cwd: 'D:/Projects/fd01',
+    title: '探针', brief: '探针', preset: 'fast',
+  })
+  const rows = [
+    ['preset 大写就地规范', { preset: 'Strict' }, (f) => assert.equal(f.preset, 'strict')],
+    ['preset 认不出拒载：档位不能替用户猜', { preset: 'turbo' }, (f, repairs) => {
+      assert.equal(f, null)
+      assert.ok(repairs.some((e) => e.fatal && e.field === 'preset'))
+    }],
+    ['preset 没写落 fast', { preset: undefined }, (f) => assert.equal(f.preset, 'fast')],
+    ['gateMode 大写往严落 manual', { gateMode: 'AUTO' }, (f) => assert.equal(f.gateMode, 'manual')],
+    ['cancelled 字符串 true 规范化', { cancelled: 'true' }, (f) => assert.equal(f.cancelled, true)],
+    ['cancelled 认不出拒载', { cancelled: 'yes' }, (f, repairs) => {
+      assert.equal(f, null)
+      assert.ok(repairs.some((e) => e.fatal && e.field === 'cancelled'))
+    }],
+    ['finished 数字拒载', { finished: 1 }, (f, repairs) => {
+      assert.equal(f, null)
+      assert.ok(repairs.some((e) => e.fatal && e.field === 'finished'))
+    }],
+    ['stage 小写就地规范，产物不动', { stage: 's2', finished: false }, (f) => assert.equal(f.stage, 'S2')],
+    ['stage 认不出复位 S1 且产物作废', {
+      stage: 'S9', devChanges: { files: [] }, snapshot: { id: 'x' }, closure: { kind: 'passed' },
+    }, (f) => {
+      assert.equal(f.stage, 'S1')
+      assert.equal(f.devChanges, undefined)
+      assert.equal(f.snapshot, undefined)
+      assert.equal(f.closure, undefined)
+    }],
+    ['阶段状态大小写规范', { stage: 'S2', finished: false, stages: { S2: { status: 'PASSED' } } },
+      (f) => assert.equal(f.stages.S2.status, 'passed')],
+    ['阶段状态认不出落 pending', { stage: 'S2', finished: false, stages: { S2: { status: 'done' } } },
+      (f) => assert.equal(f.stages.S2.status, 'pending')],
+    ['accepted_with_gaps 在形状表里不被洗掉', { stage: 'S4', finished: false, stages: { S4: { status: 'accepted_with_gaps', gate: 'accepted_with_gaps' } } },
+      (f) => assert.equal(f.stages.S4.status, 'accepted_with_gaps')],
+    ['scope.frozen 真值往严落 false', { finished: false, scope: { frozen: 1 } }, (f) => assert.equal(f.scope.frozen, false)],
+    ['closure.kind 大写规范', { finished: true, closure: { kind: 'PASSED' } }, (f) => assert.equal(f.closure.kind, 'passed')],
+    ['closure.kind 认不出拒载', { finished: true, closure: { kind: 'somehow' } }, (f, repairs) => {
+      assert.equal(f, null)
+      assert.ok(repairs.some((e) => e.fatal && e.field === 'closure.kind'))
+    }],
+    ['干净快照零修复', {}, (f, repairs) => assert.deepEqual(repairs, [])],
+    ['cancelled true 走结项路径释放 scope', { cancelled: 'true' }, (f) => {
+      assert.equal(f.scope.frozen, false)
+      assert.equal(f.scopeReleaseReason, 'cancelled')
+    }],
+  ]
+  for (const [label, patch, check] of rows) {
+    const repairs = []
+    const flow = repairFlow({ ...base(), ...patch }, repairs)
+    check(flow, repairs)
+    assert.ok(Array.isArray(repairs), label + ' 的 repairs 必须是数组')
+  }
+})
+
+// 静态守门：这些枚举在 lib 里只许有一份字面量（stages.js 的形状表），
+// 其他文件要判枚举必须 import，不许再抄一份——抄了迟早漂移（FD-01 的病根）。
+test('形状表是枚举的唯一字面量出处', () => {
+  const stagesSrc = readFileSync(new URL('../lib/stages.js', import.meta.url), 'utf8')
+  for (const name of ['STAGE_STATUSES', 'GATE_STATES', 'CLOSURE_KINDS', 'GATE_MODES', 'SETTLED_STATUSES', 'GATE_DECIDED']) {
+    assert.ok(stagesSrc.includes('export const ' + name), 'stages.js 缺形状表 ' + name)
+  }
+  // 只禁「数组字面量 + includes」这种白名单判断：写侧赋值（record.status = '…'）
+  // 与单值比较（=== 'skipped_by_user'）是合法使用，不是抄表。
+  for (const file of ['flow.js', 'progress.js', 'decisions.js', 'sqlite-store.js', 'evidence.js']) {
+    const src = readFileSync(new URL('../lib/' + file, import.meta.url), 'utf8')
+    assert.ok(!/\[[^\]]*'(?:skipped_by_user|accepted_with_risk|accepted_with_gaps|advisories_accepted)'[^\]]*\]\.includes\(/.test(src),
+      file + ' 里又抄了一份状态白名单数组，请 import stages.js 的形状表')
+  }
+})
+
+

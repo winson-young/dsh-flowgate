@@ -472,6 +472,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flow.rollback.redirected` | 同一处问题反复出现，退回改道回 S1 重定范围 | `from`、`to`、`repeats`、`gaps?`、`findings?` |
 | `flow.rollback.skipped` | 收到退回请求但没有可退的阶段（流程已结束或阶段已变） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence` |
 | `flow.gate.recovered` | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
+| `snapshot.repaired` | 冷恢复发现快照里的坏值并按固定方向修正 | `repairs` |
 | `gate.passed` | 用户点了「通过」 | `stage` |
 | `gate.skipped` | 用户点了「跳过」 | `stage` |
 | `gate.risk_accepted` | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
