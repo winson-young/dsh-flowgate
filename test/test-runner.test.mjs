@@ -55,26 +55,30 @@ test('默认测试汇总过期指纹，继续运行其余十套且不改写模�
   const cwd = join(temp(t), 'test project')
   for (const dir of ['lib', 'scripts']) mkdirSync(join(cwd, dir), { recursive: true })
   // capture-child.mjs 是 run-tests.mjs 的直接依赖（受限沙箱里靠它捕获子进程输出），夹具必须一起复制。
-  for (const file of ['scripts/run-tests.mjs', 'scripts/stamp-revisions.mjs', 'scripts/capture-child.mjs', ...HOST_MODULES.map((name) => 'lib/' + name), 'lib/ledger.js', 'lib/rollback.js']) {
+  // test-env.mjs 是 run-tests.mjs 的直接依赖（隔离只有那一份实现），夹具必须一起复制。
+  for (const file of ['scripts/run-tests.mjs', 'scripts/stamp-revisions.mjs', 'scripts/capture-child.mjs', 'scripts/test-env.mjs', ...HOST_MODULES.map((name) => 'lib/' + name), 'lib/ledger.js', 'lib/rollback.js']) {
     copyFileSync(join(root, file), join(cwd, file))
   }
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const fixtureSuites = [
-    ['provenance', 'test:provenance', '# tests 1'],
-    ['acceptance', 'test:acceptance', '# tests 1'],
-    ['runtime', 'test:runtime', 'Runtime: 1 checks passed'],
-    ['host', 'test:host', '通过：1 项'],
-    ['gatemode', 'test:gatemode', '全部通过：1 项'],
+    ['provenance', '# tests 1'],
+    ['acceptance', '# tests 1'],
+    ['runtime', 'Runtime: 1 checks passed'],
+    ['host', '通过：1 项'],
+    ['gatemode', '全部通过：1 项'],
     // subagents 直跑（顶层 await test 与 --experimental-test-isolation=none 在 Node 26 下会挂死），
     // 这里用 spec 完成记录，TAP 完成记录由独立元测试覆盖。
-    ['subagents', 'test:subagents', 'ℹ tests 1'],
-    ['integration', 'test:integration', '全部通过：1 项'],
-    ['client', 'test:client', '全部通过：1 项'],
-    ['install', 'test:install:fixture', '全部通过：1 项'],
-    ['layout', 'test:layout', '{"checks": 25}'],
+    ['subagents', 'ℹ tests 1'],
+    ['integration', '全部通过：1 项'],
+    ['client', '全部通过：1 项'],
+    ['install', '全部通过：1 项'],
+    ['layout', '{"checks": 25}'],
   ]
-  for (const [name, alias, completion] of fixtureSuites) {
-    manifest.scripts[alias] = 'node ' + name + '.mjs'
+  // 套件命令写在 run-tests.mjs 里，假项目用 flowgateTestSuites 换掉：这些 test/*.test.mjs
+  // 在假项目里根本不存在，只能把命令指向本地的假脚本。npm 的 test:<名字> 不参与这件事——
+  // 它现在反过来调用 run-tests，改它只会绕成自己调自己。
+  for (const [name, completion] of fixtureSuites) {
+    manifest.flowgateTestSuites = { ...(manifest.flowgateTestSuites ?? {}), [name]: 'node ' + name + '.mjs' }
     writeFileSync(join(cwd, name + '.mjs'), 'console.log(' + JSON.stringify(completion) + ')')
   }
   writeFileSync(join(cwd, 'package.json'), JSON.stringify(manifest))
@@ -118,7 +122,7 @@ test('默认测试汇总过期指纹，继续运行其余十套且不改写模�
   const events = result.output.trim().split(/\r?\n/).filter(Boolean)
   assert.deepEqual(events.slice(0, 2), ['=== revisions ===', 'Stale module revisions: acceptance.js'])
   assert.deepEqual(events.slice(2, 2 + fixtureSuites.length * 2),
-    fixtureSuites.flatMap(([name, , completion]) => ['=== ' + name + ' ===', completion]))
+    fixtureSuites.flatMap(([name, completion]) => ['=== ' + name + ' ===', completion]))
   assertSummary('revisions=FAIL (退出码 1)', result.output)
   assert.deepEqual(readFileSync(target), stale)
   stamp()
@@ -227,8 +231,10 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const runner = suiteFor('runner')
   assert.ok(runner, '默认链路应当包含 runner 套件')
-  assert.equal(runner.command, manifest.scripts['test:runner'])
-  // 命令走 node-test.mjs 包装：受限沙箱里 `node --test` 自己派生隔离子进程会用管道，直接 EPERM。
+  // 单跑入口与套件命令是两条命令，各管一件事：前者负责隔离与判定（run-tests --only），
+  // 后者负责「受限沙箱里不派生隔离子进程」（node-test.mjs 包装）。让它们相等就等于
+  // 让 run-tests 调自己。
+  assert.equal(manifest.scripts['test:runner'], 'node scripts/run-tests.mjs --only runner')
   assert.equal(runner.command, 'node scripts/node-test.mjs test/test-runner.test.mjs')
   assert.equal(runner.completion, suiteFor('provenance').completion)
   assert.equal(suites[0].name, 'revisions')
@@ -251,9 +257,31 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   // 这几套都是「按文件存在与否接入」的，工作副本里都在，所以基数按它们存在时算。
   assert.ok(suiteFor('hub-registry'), '默认链路应当包含登记专项')
   assert.ok(suiteFor('flow-config'), '默认链路应当包含规则快照专项')
-  assert.equal(suiteFor('ask')?.command, manifest.scripts['test:ask'], '默认链路应当包含追问专项')
-  assert.equal(suiteFor('ask-native')?.command, manifest.scripts['test:ask-native'], '默认链路应当包含原生提问专项')
+  assert.ok(suiteFor('ask'), '默认链路应当包含追问专项')
+  assert.ok(suiteFor('ask-native'), '默认链路应当包含原生提问专项')
+  // 每个 test:* 都指向 run-tests --only：单跑与全量共用一条入口，隔离才只有一份实现。
+  assert.equal(manifest.scripts['test:ask'], 'node scripts/run-tests.mjs --only ask')
+  assert.equal(manifest.scripts['test:ask-native'], 'node scripts/run-tests.mjs --only ask-native')
   assert.equal(suites.length, 58 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+})
+
+test('--only 只跑点名的套件，拼错名字不静默通过', () => {
+  // 单跑以前是直连套件（node test/x.test.mjs），绕过了隔离，于是十七个套件在单跑时
+  // 往真实 home 里写流程行（G73）。现在单跑就是全量筛一下。这里验两件事：筛出来确实只有那一套；
+  // 名字拼错时不能跑零套还退出 0——那看起来和「通过了」一模一样。
+  const listed = run(['scripts/run-tests.mjs', '--list'])
+  assert.equal(listed.status, 0, listed.stderr)
+  assert.deepEqual(listed.stdout.trim().split(/\r?\n/), suites.map((suite) => suite.name))
+
+  const single = run(['scripts/run-tests.mjs', '--only', 'text'])
+  assert.equal(single.status, 0, single.stderr + single.stdout)
+  assert.match(single.stdout, /^=== text ===$/m)
+  assert.match(single.stdout, /text=PASS/)
+  assert.ok(!single.stdout.includes('acceptance=PASS'), single.stdout)
+
+  const typo = run(['scripts/run-tests.mjs', '--only', 'textt'])
+  assert.equal(typo.status, 2)
+  assert.match(typo.stderr, /未知套件：textt/)
 })
 
 test('接上输出通道时子进程输出不进汇总通道', async (t) => {

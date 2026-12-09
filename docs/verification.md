@@ -8,6 +8,43 @@
 
 历史记录中的 `by: 'subagents'` 仅表明调用了子代理聚合入口；聚合报告通过、`blocking: 0` 或流程走完，均不能证明真实子代理成功执行并返回有效报告。下文原有结论保留，其证据范围受此限定。
 
+## 测试的单跑与全量走同一条入口：十七套套件曾往真实 home 写库（2026-12-09）
+
+对应修复提交：见本条之后的提交记录（0.3.81）。
+
+### 要证的问题
+
+测试用的流程库整机只有一个（`lib/sqlite-store.js` 的 `storeRoot()` 只认 `DSH_FLOWGATE_HOME`），而入口有三条：全量 `npm test`、单跑 `npm run test:<名字>`、并发 `test:concurrency`。此前 52 条 `test:*` 里 26 条直连套件（`node test/x.test.mjs`），这些入口不注入隔离目录；隔离逻辑还在 `scripts/run-tests.mjs` 与 `scripts/node-test.mjs` 各写了一份，直跑这一条路一份都没有。
+
+要证三件事：单跑不再碰真实 home；隔离只剩一份实现；入口分裂被守门检查钉死，不再回潮。
+
+### 怎么证
+
+先把 HOME 与 USERPROFILE 指到一个空目录、清空 `DSH_FLOWGATE_HOME`，逐个单跑 22 个直连套件，看谁在那个空目录之外建出了 `flowgate.sqlite`；改完之后用同样的方法复跑，再逐套核对真实 home 有没有多出文件。
+
+### 实跑
+
+| 检查 | 结果 |
+| --- | --- |
+| 改之前逐个单跑 22 个直连套件 | 十七套在真实 home 里建出 `flowgate.sqlite`：gatemode / subagents / subagents-test / n08 / n11 / n12 / r1 / r16 / r17 / r18 / r19 / r20 / r21 / r24 / wait-setting / grill-wording 等 |
+| 自补隔离块的套件 | 7 个套件写了 5 种「没注入就自己造一个」的写法（host / output / snapshot / hub-registry / integration / subagents-guard / r23-soft-inject） |
+| `scripts/test-env.mjs` | 新增：`allocateSuiteHome` / `releaseSuiteHome` / `enterSuiteHome`，隔离的唯一实现，临时目录前缀 `flowgate-suite-` |
+| `scripts/run-tests.mjs` | 套件命令直接写在清单里；新增 `--only <名字>` 与 `--list`，`--only` 只筛清单，隔离与判定与全量共用同一份代码；名字拼错退出 2 |
+| `scripts/node-test.mjs` | 删掉自己那份分配与清理，改调 `test-env.mjs` |
+| `package.json` | 58 条 `test:*` 统一改成 `node scripts/run-tests.mjs --only <名字>` |
+| `scripts/verify-test-entry.mjs` | 新增并接进 `npm run check`：`test:*` 必须经 run-tests、`--only` 名字必须是真实套件、套件与单跑入口双向对齐、`test/*.test.mjs` 不许有自补隔离块；自检 4 种反例全部抓到 |
+| 改之后单跑 gatemode / text / acceptance / host / output / snapshot | 六套全部 exit 0，各自分配的目录跑完即删，真实 home 一个文件都没多 |
+| 显式指定 `DSH_FLOWGATE_HOME` 单跑 | exit 0，该目录保留（调用方显式给的目录归调用方所有，排障要留材料） |
+| `--only textt` | exit 2，stderr 为「未知套件：textt。用 --list 看有哪些。」 |
+| `npm test` | 59 套全部 PASS |
+| `npm run check` | 通过：40 模块 / 183 条本地依赖 / 58 个不变量编号 / 63 条 npm 脚本 / 59 个套件 |
+
+### 结论与范围
+
+- 结论：单跑、全量、并发三条路共用同一个入口与同一份隔离实现；「拼错名字」不再等于「零套通过」。测试不会再往用户日常那台工作台里写流程行。
+- 范围：只收口入口与隔离，不动套件内部的 cwd 隔离与 `judge()` 的判定口径；`docs/verification.md` 里历史条目的命令记录保持当时原样。
+- 新增不变量 G73 把这条口径钉住：`test:*` 必须走 run-tests，隔离目录只从 `test-env.mjs` 分配。
+
 ## 删掉旧数据兼容层：只认当前代，不留墓碑（2026-12-09）
 
 对应修复提交：`838c0ad`（0.3.80）。

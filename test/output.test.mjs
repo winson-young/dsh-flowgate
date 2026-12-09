@@ -13,14 +13,6 @@ import { deleteCleanupSnapshots, listCleanupSnapshots, readEvents, recordEvent }
 // 命令原始输出不进快照（一次 npm test 实测 168KB，必撞 8MB 快照上限），而是按段落在
 // audit_output 表里。这里核两件事：切段是无损的、删除流程时它跟着一起走。
 //
-// 流程库整机一个，这套用例要断言「库里还剩什么」，必须独占一个数据目录。
-// 单独跑这套时 runner 不会注入 DSH_FLOWGATE_HOME，这里补上，免得写进真实 home。
-if (!process.env.DSH_FLOWGATE_HOME) {
-  const home = mkdtempSync(join(tmpdir(), 'flowgate-output-store-'))
-  process.env.DSH_FLOWGATE_HOME = home
-  process.on('exit', () => rmSync(home, { recursive: true, force: true }))
-}
-
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-output-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

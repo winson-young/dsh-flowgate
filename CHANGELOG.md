@@ -2,6 +2,18 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.81
+
+- 改：**测试的单跑与全量合并成同一条入口，隔离只剩一份实现**。此前 52 条 `test:*` 里 26 条直连套件（`node test/x.test.mjs`），这些入口不注入 `DSH_FLOWGATE_HOME`；把 HOME 指到空目录逐个单跑 22 套，有十七套在真实 home 里建出了 `flowgate.sqlite`——流程行被写进用户日常那台工作台，写进去不报错，只在某天表现为「启动流程没有保存：attempt to write a readonly database」。
+  - `scripts/test-env.mjs`（新）：隔离的唯一实现，`allocateSuiteHome` / `releaseSuiteHome` / `enterSuiteHome`。临时目录前缀统一成 `flowgate-suite-`；显式给了 `DSH_FLOWGATE_HOME` 的调用方，目录归调用方所有，不分配也不清理（排障要留材料）。
+  - `scripts/run-tests.mjs`：套件命令直接写在清单里，不再从 `package.json` 的 `test:<名字>` 读（脚本现在反过来调用它，读那里会自己调自己）；新增 `--only <名字>[,<名字>]` 与 `--list`，`--only` 只是筛一下清单，隔离、判定、输出、退出码、并发全部与全量共用同一份代码；名字拼错退出 2 并打印「未知套件」，不跑零套然后退出 0。隔离改调 `test-env.mjs`，顺带清掉 `r22-migrate` 残留。
+  - `scripts/node-test.mjs`：删掉自己那份 `mkdtemp` 分配与清理，改调 `test-env.mjs`。
+  - `package.json`：58 条 `test:*` 统一改成 `node scripts/run-tests.mjs --only <名字>`。`test:layers` / `test:invariants` / `test:busy` / `test:ui` / `test:install` 留在豁免表里（前四条不碰流程库，最后一条验的正是真实入口怎么读覆盖路径，注入会抹掉被测行为）。
+  - `scripts/verify-test-entry.mjs`（新，接进 `npm run check`）：`test:*` 必须经 run-tests、`--only` 的名字必须是真实套件名、套件名与单跑入口双向对齐、`test/*.test.mjs` 里不许再有「没注入就自己造一个」的兜底块。
+  - `test/host.test.mjs` / `test/output.test.mjs` / `test/snapshot.test.mjs`：删掉三处自补隔离块，入口已保证注入。
+- 测试：`test/test-runner.test.mjs` 的夹具改用 `flowgateTestSuites` 注入套件命令（假项目里没有 `test/*.test.mjs`）、复制 `scripts/test-env.mjs` 进夹具、`runner` 与 `ask` 的断言改成「单跑入口走 run-tests、套件命令走 node-test 包装」两条各自独立；新增一条用例验 `--list` 与 `--only`（含拼错名字退出 2）。
+- 验证：`npm test` 全量 59 套 PASS；`npm run check` 通过（40 模块 / 58 个不变量编号 / 测试入口校验）；探针把 HOME 指到空目录逐个单跑 gatemode、text、acceptance、host、output、snapshot 六套，真实 home 一个文件都没多；显式指定的目录跑完仍在。
+
 ## 0.3.80
 
 - 改：**删掉全部「为旧数据保留」的兼容层**。本项目不要求向后兼容，而每一层兼容都要读取侧多回答一次「这是旧格式没有，还是写坏了」——猜错的方向永远是把坏值抹平成正常值。

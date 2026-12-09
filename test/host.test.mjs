@@ -209,14 +209,6 @@ function makeHost(cwd, sessionId, options = {}) {
   return { tools, routes, handlers, shell, tool, request, guard, delivered, activate }
 }
 
-// 流程库是整机一个（~/<DATA_DIR>/flowgate.sqlite）：这套用例要断言「盘上有什么」，
-// 必须独占一个数据目录，否则会写进真实 home。runner 已注入；单跑这套时这里补上。
-if (!process.env.DSH_FLOWGATE_HOME) {
-  const home = mkdtempSync(join(tmpdir(), 'flowgate-host-store-'))
-  process.env.DSH_FLOWGATE_HOME = home
-  process.on('exit', () => rmSync(home, { recursive: true, force: true }))
-}
-
 const cwd = mkdtempSync(join(tmpdir(), 'flowgate-'))
 // 目录闸跨目录生效之后，用例块之间不能再共享同一个祖先目录：
 // 上一块留下的活流程会挡住下一块在它的子目录里启动。每个块拿一个自己的临时目录，

@@ -13,14 +13,6 @@ import { cwdKeyOf, dataRoot, deleteCleanupSnapshots, listCleanupSnapshots, readE
 import { commitFlowChange } from '../lib/write.js'
 import { collectContract } from '../scripts/collect-contract.mjs'
 
-// 流程库整机一个：这套用例要断言「库里有什么」，必须独占一个数据目录。
-// 并发跑时 runner 已经注入；单独跑这套时这里补上，免得写进真实 home。
-if (!process.env.DSH_FLOWGATE_HOME) {
-  const home = mkdtempSync(join(tmpdir(), 'flowgate-snapshot-store-'))
-  process.env.DSH_FLOWGATE_HOME = home
-  process.on('exit', () => rmSync(home, { recursive: true, force: true }))
-}
-
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-snapshot-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

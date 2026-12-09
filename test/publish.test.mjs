@@ -508,10 +508,11 @@ test('bundles 不是数组时明说无法确认，不靠子串匹配蒙混', (t)
 
 // ---- 命令清单：新脚本必须挂在 package.json 上 ---------------------------
 
-test('package.json 暴露 test:publish 入口，指向本文件的 TAP 报告', () => {
+test('package.json 暴露 test:publish 入口，单跑与全量走同一条入口', () => {
   const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  // 包装脚本负责在受限沙箱里换成不派生子进程的隔离模式，命令串因此不是裸 node --test。
-  assert.equal(scripts['test:publish'], 'node scripts/node-test.mjs test/publish.test.mjs')
+  // 所有 test:* 都收敛到 run-tests 的 --only（G73）：单跑与全量必须共用同一份隔离与同一个判定。
+  // node-test.mjs 只负责在受限沙箱里换成不派生子进程的隔离模式，由 run-tests 调它。
+  assert.equal(scripts['test:publish'], 'node scripts/run-tests.mjs --only publish')
 })
 
 // ---- 汇总接入：publish 必须能被 npm test 跑到 ---------------------------
@@ -521,7 +522,8 @@ test('run-tests.mjs 把 publish 接进汇总，但只在测试文件真的存在
   // 它排在 runner 元测试之前：元测试自己接在最后，才能把前面所有套件的判定纳入回归保护。
   const live = suites.find((entry) => entry.name === 'publish')
   assert.ok(live, suites.map((entry) => entry.name).join(', '))
-  assert.equal(live.script, 'test:publish')
+  // script 是「命令去掉 node 之后的部分」，也就是入口文件；npm 脚本名不再是它的出处。
+  assert.equal(live.script, 'scripts/node-test.mjs test/publish.test.mjs')
   assert.equal(live.command, 'node scripts/node-test.mjs test/publish.test.mjs')
   assert.equal(suites.at(-2).name, 'publish')
   assert.equal(suites.at(-1).name, 'runner')
@@ -530,8 +532,9 @@ test('run-tests.mjs 把 publish 接进汇总，但只在测试文件真的存在
   // 那里必须仍是原来那十套，否则那个回归测试的汇总行数会错位。
   const project = temp(t, 'flowgate-runner-')
   mkdirSync(join(project, 'scripts'), { recursive: true })
-  // run-tests.mjs 现在直接 import capture-child.mjs（受限沙箱里靠它捕获子进程输出），夹具要一起复制。
-  for (const file of ['run-tests.mjs', 'capture-child.mjs']) {
+  // run-tests.mjs 现在直接 import capture-child.mjs（受限沙箱里靠它捕获子进程输出）
+  // 与 test-env.mjs（隔离目录的唯一出处），夹具要一起复制。
+  for (const file of ['run-tests.mjs', 'capture-child.mjs', 'test-env.mjs']) {
     copyFileSync(join(root, 'scripts', file), join(project, 'scripts', file))
   }
   writeFileSync(join(project, 'package.json'), JSON.stringify({ scripts: {} }, null, 2) + '\n')

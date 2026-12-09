@@ -904,7 +904,7 @@ README 的界面图来自真实插件组件与示例数据；[预览页](ui-prev
 
 ```bash
 pnpm install --frozen-lockfile
-npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 工具 schema 体检 + 分层校验 + 不变量索引
+npm run check             # 模块指纹核验 + 全量语法检查（lib/、docs/、scripts/、test/ 按目录展开）+ 布局脚本 25 项纯函数自检 + check 契约扫描 + 工具 schema 体检 + 分层校验 + 不变量索引 + 测试入口校验
 npm test                  # 并发执行默认链路（默认按核数取 2–4 路，FLOWGATE_TEST_CONCURRENCY 可调，设 1 回退串行；全量五十余套（准确套数以 `scripts/run-tests.mjs` 的 `testSuites` 为准）；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
@@ -930,11 +930,13 @@ npm run test:layers        # 分层校验：模块清单一致、无反向依赖
 npm run test:invariants    # 不变量索引：lib/ 与 test/ 里出现的 G 编号、docs/invariants.md 里登记的，双向对账
 npm run test:busy          # 写操作静态检查：act 必须在 runAction / runBusy 内，setBusy(true) 只有一个出口，放弃与退回只能走两个入口，且入口调用必须挂在确认按钮上
 npm run test:install       # 检查真实 profile 的安装就绪度
-npm run test:runner        # 聚合器元测试（经 scripts/node-test.mjs 入口）
-node test/test-runner.test.mjs # 同一套断言的直跑入口，结论与上一条一致
+npm run test:runner        # 聚合器元测试（单跑与全量同一条入口）
+node test/test-runner.test.mjs # 排障用：不经 run-tests 直跑，不注入隔离（这套自己不碰流程库）
 ```
 
 `npm test` 会在单套失败后继续执行，并汇总 `PASS`、`FAIL`、`SKIP` 和 `NOT_RUN`。子进程无法启动或在退出 0 时缺少完成记录会报 `NOT_RUN`。任何 `FAIL` 或 `NOT_RUN` 都使总退出码为 1。只有通过或显式跳过时返回 0，跳过会附上原因，例如宿主测试找不到 Git。
+
+**单跑与全量走同一条入口。** 每条 `test:<名字>` 都是 `node scripts/run-tests.mjs --only <名字>`：`--only` 只是把套件清单筛一下，隔离、判定、输出、退出码、并发全部与 `npm test` 共用同一份代码。这条规则是补出来的——在此之前 52 条 `test:*` 里 26 条直连套件（`node test/x.test.mjs`），而那些入口不注入 `DSH_FLOWGATE_HOME`；把 HOME 指到空目录逐个单跑 22 套，有十七套在真实 home 里建出了 `flowgate.sqlite`，也就是把流程行写进了用户日常那台工作台。库是整机一个，写进去不报错，只会在某天表现为「启动流程没有保存：attempt to write a readonly database」。现在隔离只有一份实现（`scripts/test-env.mjs` 的 `allocateSuiteHome` / `releaseSuiteHome` / `enterSuiteHome`），全量、单跑、并发三条路都从它拿目录，临时目录前缀统一成 `flowgate-suite-`。显式给了 `DSH_FLOWGATE_HOME` 的调用方，目录归调用方所有——不分配、不清理，排障要留材料。`--list` 列出套件名；`--only` 写错名字时退出码 2 并打印「未知套件：…」，不跑零套然后退出 0（那看起来和「通过了」一模一样）。这套约定由 `scripts/verify-test-entry.mjs` 守着，接在 `npm run check` 里：`test:*` 必须经 run-tests（豁免表只收不碰流程库的静态检查与必须裸跑的那一条）、`--only` 的名字必须是真实套件名、套件名与单跑入口双向对齐、`test/*.test.mjs` 里不许再有「没注入就自己造一个」的兜底块。
 
 聚合器的元测试自己也在链路里（`runner` 套件，排在最后）：`scripts/run-tests.mjs` 的 `suites` 按 `test/test-runner.test.mjs` 是否存在决定接入，与 `publish` 同款判断——元测试第一个用例的临时夹具只复制 `scripts/` 与 `lib/`，那里仍是 `revisions` 加十套，所以这条接入不会自己套自己。`npm run test:runner` 与 `node test/test-runner.test.mjs` 跑的是同一套断言、对同一缺陷给同一个结论；元测试自己建输出通道接子进程 stdout（`runSuites` 的 `options.write`，缺省仍是 `process.stdout.write`），并给所有子进程清洗 `NODE_TEST_CONTEXT`，因此在 `node --test` 下不会把子进程输出混进 TAP 流。这条套件内部会把约十一个子套件再跑一遍，`npm test` 的总耗时因此明显上升；首次接入后请人工跑一次确认 `runner=PASS`，它超时时原因会写成 `ETIMEDOUT`。
 
