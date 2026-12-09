@@ -457,7 +457,8 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
     assert.equal(schema.required.includes(key), false, '写盘告警应当只在真出过问题时出现：' + key)
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
-  const optional = new Set(['testPlan', ...pauseFields, ...warnFields, 'viaParent'])
+  // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
+  const optional = new Set(['testPlan', 'autoBlocked', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1752,7 +1753,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
+  const optional = new Set(['testPlan', 'autoBlocked', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
@@ -5905,7 +5906,13 @@ async function provenanceFixture(label, criteria) {
       const rejected = view.review.angles[0].rejectedFindings
       assert.equal(rejected.length, 7)
       assert.deepEqual(rejected.map((item) => item.index).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6])
-      assert.ok(rejected.every((item) => Object.keys(item).sort().join(',') === 'index,missing,severity'))
+      // 键集合仍是白名单：只允许多一个 invalid，且它只带字段名与固定说明——
+      // 提交者写的原文（整行源码、超长串）一律不进快照。
+      assert.ok(rejected.every((item) => ['index,missing,severity', 'index,invalid,missing,severity']
+        .includes(Object.keys(item).sort().join(','))))
+      const withInvalid = rejected.filter((item) => item.invalid)
+      assert.equal(withInvalid.length, 1, '只有 index 5 的 evidence 是「写了但不合格」，不是漏写')
+      assert.deepEqual(withInvalid[0].invalid, [{ field: 'evidence', why: '不是文件里真实出现的标识符：整行源码、一句话描述、超长串都不算' }])
       assert.ok(rejected.some((item) => item.index === 3 && item.missing.includes('repro.actual')))
       assert.ok(rejected.some((item) => item.index === 4 && item.missing.includes('counter.survived')))
     })

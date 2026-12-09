@@ -1466,6 +1466,35 @@
               }
             }
           },
+          "autoBlocked": {
+            "type": "object",
+            "required": [
+              "items",
+              "nextSteps",
+              "stage"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "nextSteps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "round": {
+                "type": "number"
+              },
+              "stage": {
+                "type": "string"
+              }
+            }
+          },
           "blocks": {
             "type": "object",
             "required": [
@@ -1779,6 +1808,9 @@
                       }
                     }
                   }
+                },
+                "source": {
+                  "type": "string"
                 }
               }
             }

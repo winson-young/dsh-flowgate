@@ -232,6 +232,15 @@ test('自动模式在 S2 被拦：halt 记一笔，同轮重判不重复，交�
   const again = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
   assert.equal(again.decision, 'halt')
   assert.equal(flow.blocks.total, 1, '同轮重判不重复记账')
+  // FG-E06 契约回归：halt 回执必须逐条带下一步动作，且与 blockers 同序同长。
+  // 只有这条夹具真的走到了 submitGate 的自动拦截分支——纯函数用例断言过 payload.nextSteps，
+  // 却没发现交件回执把它漏了，于是「声明了字段、返回里没有」一路绿灯到实机。
+  assert.equal(again.nextSteps.length, again.blockers.length, 'nextSteps 与 blockers 同序同长')
+  assert.ok(again.nextSteps.every((step) => typeof step === 'string' && step.length > 0), JSON.stringify(again.nextSteps))
+  // status 侧也要念出来：Agent 被中断后读的第一段就是 summary。
+  const blocked = await host.tool('flowgate_status', {})
+  assert.equal(blocked.autoBlocked.nextSteps.length, blocked.autoBlocked.items.length)
+  assert.match(blocked.summary, /→/u, '摘要里每条阻塞项后面要跟动作')
   // 补上真实改动再交：这一关过了，账本照样留着——被拦过几次是流程级事实。
   git = CLEAN_GIT
   const gate = await host.tool('flowgate_gate', { summary: '开发完成' })

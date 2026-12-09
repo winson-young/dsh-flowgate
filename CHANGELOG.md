@@ -2,6 +2,16 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.94
+
+- 改：**7 条工单逐条实机复测，把复测里撞出来的四处「事实有、话没说对」补齐（FG-E02 / FG-E03 / FG-E04 / FG-E06）**。四处的共同点：判定早就有了，Agent 与用户手上那一句没跟上。
+  - FG-E02（措辞把「没填」和「填了不合格」混成一件事）：`evidence` 写成整行源码时，退回回执念「缺少字段：evidence」——Agent 照着补「字段」补不出来，因为它其实填了。`checkFinding`（lib/findings.js:73）新增 `invalid` 清单，把「不是文件里真实出现的标识符」单独标出来；回执改念「evidence 不合格（不是文件里真实出现的标识符：整行源码、一句话描述、超长串都不算）」（lib/flow.js:963 的 `missingFieldParts` / `missingFieldText` / `findingFieldLine` 三个 helper 统一措辞）。`missing` 里的字段名仍是 `evidence`——改的是怎么说，不是判什么。
+  - FG-E03（结项一句话盖住四种结束方式）：带缺口结束、用户跳过验收、门禁超时、主动放弃以前都念「流程已结束（全部验收通过）」。状态行（lib/index.js:2213）改为按 `closure.kind` 分开念：放弃 → 「流程已放弃」、超时 → 「已超时」、跳过与带缺口 → 用 `closureSentence` 的原文（「用户跳过验收门禁」/ 缺口说明），只有真的全通过才是「全部验收通过」；门禁模式行（lib/index.js:2229）结项后补「（流程已结束，不再有门禁）」；删掉一条重复的状态行。
+  - FG-E04（测试计划里看不出要点从哪来）：`flowgate_status` 的 `testPlan` 每个方向多一个 `source`（`scope` = 由本次验收标准派生，缺省 = 内置或自定义），摘要里派生方向单独成段并写明「编号就是 scope 里的验收标准 id」（lib/index.js:2340 / 2350）。内置方向全部关掉时，读的人也能看出这些要点是从哪来的、该按哪套编号核对。
+  - FG-E06（动作只在散文里，回执里没有）：0.3.91 只给 `flowgate_wait` 通道补了 `nextSteps`，`flowgate_doc` / `flowgate_gate` 交件被拦时 schema 里声明了字段、返回体里没填——Agent 仍然得从 message 里拆句子找动作。交件入口（lib/decisions.js:825）补 `nextSteps: auto.nextSteps`；`flowgate_status` 输出新增 `autoBlocked`（`stage` / `round` / `items` / `nextSteps`，可选字段，不进 required），摘要念成「- 原因 → 动作」，与工作台显示同一份事实。
+- 测试：`test/fg-e02-review-feedback.test.mjs` 新增一例「evidence 写了但不是标识符：回执说『不合格』而不是『缺 evidence』」（断言 `missing` 仍是 `['evidence']`、`invalid[0].field === 'evidence'`、两条回执文案都带「不合格」且不再出现「缺少字段：evidence」）；`test/fg-e07-blocks.test.mjs` 的自动拦截用例补 FG-E06 契约回归（交件回执 `nextSteps` 与 `blockers` 同长、每项非空、`status.autoBlocked.nextSteps` 与 `items` 同长、摘要含「→」）；`test/host.test.mjs` 的 G38 可选键集合两处放行 `autoBlocked`，「缺字段逐条丢弃」用例改为允许 `invalid` 键并断言那条 why 文案。
+- 验证：`npm test` 全量 66 套 PASS（host 558 项）；`npm run check` 通过（41 模块 / 66 suites / 70 npm scripts / 979 calls in 63 files）；`node scripts/stamp-revisions.mjs` 重写模块指纹；契约基线更新（`flowgate_status` 输出多 `autoBlocked`、`testPlan` 多 `source`）。
+
 ## 0.3.93
 
 - 改：**「当前会话还没有流程」时 `flowgate_status` 不再整条报错（0.3.92 的实机回归）**。

@@ -85,6 +85,33 @@ test('FG-E02：details 顺序按角度数组顺序，missing-fields 在 unverifi
   assert.deepEqual(details.map((item) => item.code), ['unverified', 'missing-fields'])
 })
 
+test('FG-E02：evidence 写了但不是标识符，回执说「不合格」而不是「缺 evidence」', () => {
+  // 实机复现：Agent 把整行源码当成 evidence 贴进来。字段是有的，只是不合格；
+  // 回执如果说「缺 evidence」，它下一次只会原样再填一遍，然后撞同一堵墙。
+  const normalized = normalizeSubmittedAngles({ cwd }, [{
+    name: '正确性',
+    findings: [{
+      severity: 'MAJOR', file: 'lib/blocks.js', line: 1, kind: 'design', summary: 'x', ac: 'AC-1',
+      evidence: 'export function blockId(sequence) {',
+      basis: { quote: 'export function blockId(sequence) {', conflict: 'R1' },
+      counter: { attempt: 'a', survived: true },
+    }],
+  }])
+  const rejected = normalized[0].rejectedFindings
+  assert.equal(rejected.length, 1, '形状不合格的发现照样丢弃：拦截口径不变')
+  assert.deepEqual(rejected[0].missing, ['evidence'], 'missing 仍是 evidence：它确实没给出合格值')
+  assert.equal(rejected[0].invalid?.[0]?.field, 'evidence', '另记一份「写了但不合格」')
+  // 纯缺字段角度：走 rejectedOnly，措辞要说清是内容不合格。
+  const detail = s3Details([{ id: 'correctness', name: '正确性', findings: [], rejectedFindings: rejected }])
+    .find((item) => item.code === 'missing-fields')
+  assert.match(detail.message, /正确性 第 1 条（MAJOR） evidence 不合格（不是文件里真实出现的标识符/u)
+  assert.doesNotMatch(detail.message, /缺少字段：evidence|条缺 evidence/u, '字段在，不能说成缺')
+  // 有有效发现的角度走 dropped，同样不能念成「缺」。
+  const dropped = s3Details([{ id: 'c2', name: '正确性', findings: [{ severity: 'MINOR' }], rejectedFindings: rejected }])
+    .find((item) => item.code === 'dropped')
+  assert.match(dropped.message, /正确性 第 1 条 evidence 不合格/u)
+})
+
 test('FG-E02：normalizeSubmittedAngles 记录提交序号，排序不漂移', () => {
   const angles = [{ name: 'x', findings: [
     { severity: 'MINOR', file: 'nope/missing.js', line: 2, kind: 'design', summary: 'y', ac: 'AC-1', evidence: 'bar', basis: { quote: 'q', conflict: 'c' }, counter: { attempt: 'a', survived: true } },
