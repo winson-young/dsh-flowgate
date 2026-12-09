@@ -118,7 +118,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
   .ch, .kv dt { break-after: avoid; }
 }
 </style></head><body><main class="wrap">
-<header class="hero"><h1>Flowgate 实机复测施工单</h1><p>四阶段复测 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.77 · 754f818</b></span><span>工单<b>4 项</b></span><span>桌面签收<b>待接入复测</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看复测证据</a></nav></header>
+<header class="hero"><h1>Flowgate 实机复测施工单</h1><p>四阶段复测 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.78 · 3608917</b></span><span>工单<b>4 项</b></span><span>桌面签收<b>待接入复测</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看复测证据</a></nav></header>
 <details class="evidence" id="evidence"><summary>复测过程和证据</summary><div class="evidence-body">
 <div class="callout"><p><b>真实宿主</b> 独立子会话通过 <code>flowgate_status</code> 确认插件为 0.3.76，已加载与磁盘宿主版本指纹均为 <code>d4d4cdcd64c30776d07d6349f26b89d787dc8e9de52ded5bb90f06d94594cb54</code>。客户端状态为 <code>absent</code>。更改会话工作目录和在指定目录新建子会话都未改变状态回报中的绑定目录，因此停在真实宿主状态检查。</p><p class="pm"><b>产品</b> 已确认真实插件在运行。桌面四阶段还缺一条能在测试目录里独立签收的会话。</p></div>
 <div class="callout"><p><b>桌面接入</b> 现有页面的匿名请求返回 HTTP 401，9222 和 9229 无调试连接。启动脚本预演找到了桌面程序和独立 Electron 用户目录。真实桌面配置、会话存储和流程库的隔离仍待验证，独立桌面实例未启动。本轮真实 GUI 的创建流程、追问、四阶段签收、暂停恢复和布局均未覆盖。<a href="http://127.0.0.1:55823/">现有 GUI</a> · <a href="../scripts/start-cdp.mjs#L126">独立桌面启动脚本</a></p><p class="pm"><b>产品</b> 桌面验收还需要一个已登录且绑到测试目录的顶层会话，以及能在页面上签收的人。</p></div>
@@ -129,15 +129,15 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 </tbody></table></div>
 <p>施工单页面已通过 DOM 交互验证，覆盖四张工单、优先级筛选、搜索、进度勾选、进度存储、展开证据和复制说明。</p>
 <p>上一单的两项进展已核对。S1 会拦截未声明理由的零验收清单，且工具声明限制验收数组位于 <code>scope</code> 下。主门禁会展示结构化验收清单，自定义 HTML 附录默认省略有条目时的清单。顶层误传在真实宿主的报错质量、自定义 HTML 留痕要求，以及上一单的桌面交互修复仍待复测。<a href="../lib/index.js#L2555">HTML 清单生成</a> · <a href="../lib/index.js#L2811">交件字段声明</a> · <a href="../lib/client.js#L3321">门禁主清单</a></p>
-<div class="callout"><p><b>本轮施工</b> FG-01A 已修复并提交（0.3.77，<code>754f818</code>）：<code>criterionGaps</code> 成为「可核对」的唯一判定，S1 交件、自动确认复核、冻结前重算与 S4 账本共用；缺触发条件或预期结果的条目在批准前就被点名到字段，空字符串与纯空白不再算填了。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 这一条已经从「提工单」走到「改完并验证」，剩下桌面上确认提示位置和补齐后能否顺利批准。</p></div>
+<div class="callout"><p><b>本轮施工</b> FG-01A 已修复并提交（0.3.77，<code>754f818</code>）：<code>criterionGaps</code> 成为「可核对」的唯一判定，S1 交件、自动确认复核、冻结前重算与 S4 账本共用；缺触发条件或预期结果的条目在批准前就被点名到字段，空字符串与纯空白不再算填了。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 这一条已经从「提工单」走到「改完并验证」，剩下桌面上确认提示位置和补齐后能否顺利批准。</p><p><b>本轮施工</b> FG-01B 已修复并提交（0.3.78，<code>3608917</code>）：零验收声明分成「没写」「只写标题」「写了理由」三态，没有分隔符一律算只写标题；<code>noAcceptanceReasonOf</code> 收成薄封装，六处下游不改判断式也跟着变严。理由随账本进结项证据，展示层把空值显示成「未填写理由」。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L636">三态判定</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 「我要走例外」和「为什么可以走例外」现在是两件事：只写标题不算数，批准前会点名缺的是第几条的理由。这一条也已改完并验证，剩下桌面上看提示是否说人话。</p></div>
 <p class="lead">修复方案依据用户审批权、可核对的证据及可执行的下一步。<a href="../docs/principles.md#四条判据">插件设计理念</a></p></div></details>
 <section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
 <tr><td>P1</td><td><a href="#FG-01A">FG-01A 缺少触发条件或预期结果的验收项可越过需求体检</a><br><small>已修复 0.3.77 · 待实机复测</small></td><td>需求批准时看不出要如何判定完成，到结项才暴露。</td></tr>
-<tr><td>P1</td><td><a href="#FG-01B">FG-01B 空白的零验收理由被当成有效例外</a></td><td>用户可能在零条验收的情况下批准一项没有说明原因的例外。</td></tr>
+<tr><td>P1</td><td><a href="#FG-01B">FG-01B 空白的零验收理由被当成有效例外</a><br><small>已修复 0.3.78 · 待实机复测</small></td><td>用户可能在零条验收的情况下批准一项没有说明原因的例外。</td></tr>
 <tr><td>P1</td><td><a href="#FG-01C">FG-01C 测试点字段写错可能以未覆盖入账</a></td><td>测试报告的填写错误和确实没有测到会出现在同一类结果里。</td></tr>
 <tr><td>P2</td><td><a href="#FG-T01">FG-T01 单独运行门禁测试会使用日常流程库路径</a></td><td>单跑可能失败或写入日常工作台的数据。</td></tr>
 </tbody></table></div>
-<p>FG-01A 已施工并提交（0.3.77），剩余桌面复测；FG-01B 与 FG-01C 待施工。</p>
+<p>FG-01A（0.3.77）与 FG-01B（0.3.78）已施工并提交，剩余桌面复测；FG-01C 待施工。</p>
 <p>本轮沿用上一单 FG-01 的问题线索，拆成三个可独立施工和签收的条目。先对齐 S1 与 S4 的验收标准定义，再收紧零验收例外和测试报告交件校验。测试入口隔离可并行施工。<a href="flowgate-实机实测施工单-2026-12-08.html#FG-01">上一单 FG-01</a></p>
 <div class="toolbar" id="work-tools" hidden>
   <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="4" value="0"></progress><span id="progress-text" role="status"></span></div>
@@ -184,13 +184,14 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 技术　已施工，0.3.77（提交 754f818）。新增 criterionGaps 作为「可核对」的唯一判定，读原始字段且发生在规范化之前；scopeReadiness 新增 ac-without-when 与 ac-without-then 两个硬阻塞，阻塞项带 AC 编号与字段路径。S4 账本改调同一判定；补录后重算写回阻塞项但不阻断，冻结前阻塞项非空拒绝冻结。门禁卡片新增「验收方案阻塞项」区，未清时不提供接受按钮；预览清单、S4 验收表与确认文档把空字段显示成「未填写」。验收套件 71 项、全量 60 套、静态检查全部通过。
 产品　填漏一条验收要求，开工前就被点名「哪一条、缺什么」，不再等到收货才发现。批准时看到的清单和最后验收用的是同一把尺子。桌面显示与补齐后能否正常批准仍待实机复测。</textarea></div></article>
 <article class="card" id="FG-01B">
-<div class="ch"><span class="rid">FG-01B</span><h3 class="rt" tabindex="-1">空白的零验收理由被当成有效例外</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01B">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-01B</span><h3 class="rt" tabindex="-1">空白的零验收理由被当成有效例外</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><span class="tag done">已修复 0.3.78 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01B">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
 <dt>复现</dt><dd><p><b>技术</b> 以空验收数组调用当前源码。out_of_scope_explicitly 含单条「无需验收项：」时，noAcceptanceReasonOf 返回整句。将返回值传给 scopeReadiness 后，零验收项没有产生 no-ac-without-reason 阻断。</p><p class="pm"><b>产品</b> 清单上只有「无需验收项」这个标题，系统就认成已经解释了原因。用户没有依据判断该不该省略验收。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 理由提取对空后缀回退到原句。下游只检查是否有非空值，因而把声明标记本身当作原因。零验收例外跨 S1 交件、门禁确认、留痕预览和 S4 账本。</p><p class="pm"><b>产品</b> 系统只看到有字，没有检查字里面有没有原因。各阶段会沿用这条空解释。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 统一把零验收声明建模为可区分的缺失、缺理由和有效理由。保持现有报告兼容，由同一个解析器向交件和签收提供诊断，并向预览、冻结清单和账本投影有效理由。已有记录保留，仅在回读时准确展示缺口。</p><p class="pm"><b>产品</b> 把「我要走例外」和「为什么可以走例外」分开检查。批准前展示实际理由，用户自己决定是否接受。旧记录仍能查看，并且能看到当时漏了什么。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 覆盖无声明、无冒号、冒号后空白、全角与半角分隔符、合法说明，以及有 AC 却同时声明无需验收的输入。两种门禁模式中，零 AC 且理由为空不会进入开发。有效例外的预览、批准回执和结项证据文字一致。</p><p class="pm"><b>产品</b> 只写标题或空格都不能跳过验收。写出明确原因后，批准时和结项时看到的是同一个理由。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/acceptance.js#L589">理由提取 · lib/acceptance.js:589</a></li><li><a href="../lib/acceptance.js#L638">零验收阻断 · lib/acceptance.js:638</a></li><li><a href="../lib/index.js#L3040">留痕清单生成 · lib/index.js:3040</a></li></ul></div>
+<dt>修复记录</dt><dd><p><b>技术</b> 已施工，0.3.78（提交 <code>3608917</code>）。新增 <code>noAcceptanceDeclarationOf</code> 把零验收声明判成 absent / blank / declared 三态：没有分隔符一律算 blank（标题本身不是理由），多条声明取第一条写了理由的。<code>noAcceptanceReasonOf</code> 收成薄封装，六处下游不改判断式就跟着变严；<code>no-ac-without-reason</code> 阻塞项带 <code>state</code> 与 <code>fields</code>，blank 时点名 <code>out_of_scope_explicitly[N]</code>。S1 交件、自动确认复核与自动放行前检查、补录后重算、冻结前重算并到同一判定；账本有豁免时返回 <code>exemption</code>，结项证据写进 <code>acceptance.exemption</code>，不升 <code>FORMAT_VERSION</code>。界面新增「本次不设验收项」区块，理由为空显示「未填写理由」，S4 账本 0 条时补豁免理由。顺带修掉 FG-01A 的漏：待冻结 scope 卡此前没把 <code>pendingScopeBlockers</code> 传进组件，阻塞项只在门禁卡上出现。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。</p><p class="pm"><b>产品</b> 只写「无需验收项」这个标题已经不算理由了：系统会明确说「写了标题、没写内容」，并指出是第几条。要跳过验收必须写清为什么，而这句话在批准时、门禁复核时、结项证据里是同一句。以前批完就再也看不见的空白理由，现在会一直挂在清单上，直到补上为止。</p></dd>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/acceptance.js#L636">理由三态判定 · lib/acceptance.js:636</a></li><li><a href="../lib/acceptance.js#L659">零验收阻断 · lib/acceptance.js:659</a></li><li><a href="../lib/index.js#L2564">留痕清单生成 · lib/index.js:2564</a></li><li><a href="../lib/evidence.js#L156">结项证据豁免 · lib/evidence.js:156</a></li><li><a href="../lib/client.js#L3337">待冻结卡展示 · lib/client.js:3337</a></li></ul></div>
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01B-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01B-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-01B">手动复制问题描述</label><textarea id="tpl-FG-01B" readonly>空白的零验收理由被当成有效例外
 
@@ -208,7 +209,11 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 
 验收
 技术　覆盖无声明、无冒号、冒号后空白、全角与半角分隔符、合法说明，以及有 AC 却同时声明无需验收的输入。两种门禁模式中，零 AC 且理由为空不会进入开发。有效例外的预览、批准回执和结项证据文字一致。
-产品　只写标题或空格都不能跳过验收。写出明确原因后，批准时和结项时看到的是同一个理由。</textarea></div></article>
+产品　只写标题或空格都不能跳过验收。写出明确原因后，批准时和结项时看到的是同一个理由。
+
+修复记录
+技术　已施工，0.3.78（提交 3608917）。新增 noAcceptanceDeclarationOf 把零验收声明判成 absent / blank / declared 三态：没有分隔符一律算 blank（标题本身不是理由），多条声明取第一条写了理由的。noAcceptanceReasonOf 收成薄封装，六处下游不改判断式就跟着变严；no-ac-without-reason 阻塞项带 state 与 fields，blank 时点名 out_of_scope_explicitly[N]。S1 交件、自动确认复核与自动放行前检查、补录后重算、冻结前重算并到同一判定；账本有豁免时返回 exemption，结项证据写进 acceptance.exemption，不升 FORMAT_VERSION。界面新增「本次不设验收项」区块，理由为空显示「未填写理由」，S4 账本 0 条时补豁免理由。顺带修掉 FG-01A 的漏：待冻结 scope 卡此前没把 pendingScopeBlockers 传进组件，阻塞项只在门禁卡上出现。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。
+产品　只写「无需验收项」这个标题已经不算理由了：系统会明确说「写了标题、没写内容」，并指出是第几条。要跳过验收必须写清为什么，而这句话在批准时、门禁复核时、结项证据里是同一句。以前批完就再也看不见的空白理由，现在会一直挂在清单上，直到补上为止。</textarea></div></article>
 <article class="card" id="FG-01C">
 <div class="ch"><span class="rid">FG-01C</span><h3 class="rt" tabindex="-1">测试点字段写错可能以未覆盖入账</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01C">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
@@ -262,7 +267,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 技术　覆盖未指定路径的单跑、全量、并发两套、失败退出和显式指定目录。验证各默认运行使用独立库，日常库不被触碰，退出时清理自己的临时库，显式目录按约定保留。
 产品　任何一个测试入口都能直接运行，两个测试同时运行也各用各的数据。测试失败会清掉自己的临时材料，明确要求保留的排障材料能找到。</textarea></div></article>
 </section>
-<footer class="foot">代码基线 0.3.77 · 754f818 · 2026-12-09</footer></main>
+<footer class="foot">代码基线 0.3.78 · 3608917 · 2026-12-09</footer></main>
 <script>
 const cards = [...document.querySelectorAll('.card')].map(element => ({
   element,
