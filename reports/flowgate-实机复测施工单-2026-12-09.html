@@ -118,7 +118,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
   .ch, .kv dt { break-after: avoid; }
 }
 </style></head><body><main class="wrap">
-<header class="hero"><h1>Flowgate 实机复测施工单</h1><p>四阶段复测 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.78 · 3608917</b></span><span>工单<b>4 项</b></span><span>桌面签收<b>待接入复测</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看复测证据</a></nav></header>
+<header class="hero"><h1>Flowgate 实机复测施工单</h1><p>四阶段复测 · 2026-12-09</p><div class="meta"><span>代码基线<b>0.3.80 · 838c0ad</b></span><span>工单<b>4 项</b></span><span>桌面签收<b>待接入复测</b></span></div><nav aria-label="施工单导航"><a href="#work-orders">跳到施工清单</a><a id="open-evidence" href="#evidence">查看复测证据</a></nav></header>
 <details class="evidence" id="evidence"><summary>复测过程和证据</summary><div class="evidence-body">
 <div class="callout"><p><b>真实宿主</b> 独立子会话通过 <code>flowgate_status</code> 确认插件为 0.3.76，已加载与磁盘宿主版本指纹均为 <code>d4d4cdcd64c30776d07d6349f26b89d787dc8e9de52ded5bb90f06d94594cb54</code>。客户端状态为 <code>absent</code>。更改会话工作目录和在指定目录新建子会话都未改变状态回报中的绑定目录，因此停在真实宿主状态检查。</p><p class="pm"><b>产品</b> 已确认真实插件在运行。桌面四阶段还缺一条能在测试目录里独立签收的会话。</p></div>
 <div class="callout"><p><b>桌面接入</b> 现有页面的匿名请求返回 HTTP 401，9222 和 9229 无调试连接。启动脚本预演找到了桌面程序和独立 Electron 用户目录。真实桌面配置、会话存储和流程库的隔离仍待验证，独立桌面实例未启动。本轮真实 GUI 的创建流程、追问、四阶段签收、暂停恢复和布局均未覆盖。<a href="http://127.0.0.1:55823/">现有 GUI</a> · <a href="../scripts/start-cdp.mjs#L126">独立桌面启动脚本</a></p><p class="pm"><b>产品</b> 桌面验收还需要一个已登录且绑到测试目录的顶层会话，以及能在页面上签收的人。</p></div>
@@ -129,15 +129,15 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 </tbody></table></div>
 <p>施工单页面已通过 DOM 交互验证，覆盖四张工单、优先级筛选、搜索、进度勾选、进度存储、展开证据和复制说明。</p>
 <p>上一单的两项进展已核对。S1 会拦截未声明理由的零验收清单，且工具声明限制验收数组位于 <code>scope</code> 下。主门禁会展示结构化验收清单，自定义 HTML 附录默认省略有条目时的清单。顶层误传在真实宿主的报错质量、自定义 HTML 留痕要求，以及上一单的桌面交互修复仍待复测。<a href="../lib/index.js#L2555">HTML 清单生成</a> · <a href="../lib/index.js#L2811">交件字段声明</a> · <a href="../lib/client.js#L3321">门禁主清单</a></p>
-<div class="callout"><p><b>本轮施工</b> FG-01A 已修复并提交（0.3.77，<code>754f818</code>）：<code>criterionGaps</code> 成为「可核对」的唯一判定，S1 交件、自动确认复核、冻结前重算与 S4 账本共用；缺触发条件或预期结果的条目在批准前就被点名到字段，空字符串与纯空白不再算填了。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 这一条已经从「提工单」走到「改完并验证」，剩下桌面上确认提示位置和补齐后能否顺利批准。</p><p><b>本轮施工</b> FG-01B 已修复并提交（0.3.78，<code>3608917</code>）：零验收声明分成「没写」「只写标题」「写了理由」三态，没有分隔符一律算只写标题；<code>noAcceptanceReasonOf</code> 收成薄封装，六处下游不改判断式也跟着变严。理由随账本进结项证据，展示层把空值显示成「未填写理由」。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L636">三态判定</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 「我要走例外」和「为什么可以走例外」现在是两件事：只写标题不算数，批准前会点名缺的是第几条的理由。这一条也已改完并验证，剩下桌面上看提示是否说人话。</p></div>
+<div class="callout"><p><b>本轮施工</b> FG-01A 已修复并提交（0.3.77，<code>754f818</code>）：<code>criterionGaps</code> 成为「可核对」的唯一判定，S1 交件、自动确认复核、冻结前重算与 S4 账本共用；缺触发条件或预期结果的条目在批准前就被点名到字段，空字符串与纯空白不再算填了。验收套件 71 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L176">判定入口</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 这一条已经从「提工单」走到「改完并验证」，剩下桌面上确认提示位置和补齐后能否顺利批准。</p><p><b>本轮施工</b> FG-01B 已修复并提交（0.3.78，<code>3608917</code>）：零验收声明分成「没写」「只写标题」「写了理由」三态，没有分隔符一律算只写标题；<code>noAcceptanceReasonOf</code> 收成薄封装，六处下游不改判断式也跟着变严。理由随账本进结项证据，展示层把空值显示成「未填写理由」。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。<a href="../lib/acceptance.js#L636">三态判定</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 「我要走例外」和「为什么可以走例外」现在是两件事：只写标题不算数，批准前会点名缺的是第几条的理由。这一条也已改完并验证，剩下桌面上看提示是否说人话。</p><p><b>本轮施工</b> FG-01C 已修复并提交（0.3.79，<code>45fb14b</code>）：测试要点结果有了唯一判定，结果写进 <code>status</code>、缺 <code>result</code>、枚举认不出三种情况整份退回并点名方向与要点；验收证据的形状检查前移到交件期；归档降级把「填错字段」与「真的没测」拆成两种说明。验收套件 79 项、全量 60 套、静态检查全部通过。<a href="../lib/findings.js#L502">结果判定</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 报告填错地方不会再变成「没测」：交上去当场被退回，并告诉 Agent 该改哪个字段。这一条也已改完并验证，剩下桌面上看退回提示与改对后能否正常签收。</p></div>
 <p class="lead">修复方案依据用户审批权、可核对的证据及可执行的下一步。<a href="../docs/principles.md#四条判据">插件设计理念</a></p></div></details>
 <section id="work-orders"><h2>施工清单</h2><div class="tablewrap work-list"><table><thead><tr><th>优先级</th><th>工单</th><th>用户受到的影响</th></tr></thead><tbody>
 <tr><td>P1</td><td><a href="#FG-01A">FG-01A 缺少触发条件或预期结果的验收项可越过需求体检</a><br><small>已修复 0.3.77 · 待实机复测</small></td><td>需求批准时看不出要如何判定完成，到结项才暴露。</td></tr>
 <tr><td>P1</td><td><a href="#FG-01B">FG-01B 空白的零验收理由被当成有效例外</a><br><small>已修复 0.3.78 · 待实机复测</small></td><td>用户可能在零条验收的情况下批准一项没有说明原因的例外。</td></tr>
-<tr><td>P1</td><td><a href="#FG-01C">FG-01C 测试点字段写错可能以未覆盖入账</a></td><td>测试报告的填写错误和确实没有测到会出现在同一类结果里。</td></tr>
+<tr><td>P1</td><td><a href="#FG-01C">FG-01C 测试点字段写错可能以未覆盖入账</a><br><small>已修复 0.3.79 · 待实机复测</small></td><td>测试报告的填写错误和确实没有测到会出现在同一类结果里。</td></tr>
 <tr><td>P2</td><td><a href="#FG-T01">FG-T01 单独运行门禁测试会使用日常流程库路径</a></td><td>单跑可能失败或写入日常工作台的数据。</td></tr>
 </tbody></table></div>
-<p>FG-01A（0.3.77）与 FG-01B（0.3.78）已施工并提交，剩余桌面复测；FG-01C 待施工。</p>
+<p>FG-01A（0.3.77）、FG-01B（0.3.78）与 FG-01C（0.3.79）已施工并提交，剩余桌面复测；FG-T01 待施工。</p>
 <p>本轮沿用上一单 FG-01 的问题线索，拆成三个可独立施工和签收的条目。先对齐 S1 与 S4 的验收标准定义，再收紧零验收例外和测试报告交件校验。测试入口隔离可并行施工。<a href="flowgate-实机实测施工单-2026-12-08.html#FG-01">上一单 FG-01</a></p>
 <div class="toolbar" id="work-tools" hidden>
   <div class="progress"><progress id="work-progress" aria-label="已完成施工及复测的工单" max="4" value="0"></progress><span id="progress-text" role="status"></span></div>
@@ -215,13 +215,14 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 技术　已施工，0.3.78（提交 3608917）。新增 noAcceptanceDeclarationOf 把零验收声明判成 absent / blank / declared 三态：没有分隔符一律算 blank（标题本身不是理由），多条声明取第一条写了理由的。noAcceptanceReasonOf 收成薄封装，六处下游不改判断式就跟着变严；no-ac-without-reason 阻塞项带 state 与 fields，blank 时点名 out_of_scope_explicitly[N]。S1 交件、自动确认复核与自动放行前检查、补录后重算、冻结前重算并到同一判定；账本有豁免时返回 exemption，结项证据写进 acceptance.exemption，不升 FORMAT_VERSION。界面新增「本次不设验收项」区块，理由为空显示「未填写理由」，S4 账本 0 条时补豁免理由。顺带修掉 FG-01A 的漏：待冻结 scope 卡此前没把 pendingScopeBlockers 传进组件，阻塞项只在门禁卡上出现。验收套件 74 项、客户端 200 项、全量 60 套、静态检查全部通过。
 产品　只写「无需验收项」这个标题已经不算理由了：系统会明确说「写了标题、没写内容」，并指出是第几条。要跳过验收必须写清为什么，而这句话在批准时、门禁复核时、结项证据里是同一句。以前批完就再也看不见的空白理由，现在会一直挂在清单上，直到补上为止。</textarea></div></article>
 <article class="card" id="FG-01C">
-<div class="ch"><span class="rid">FG-01C</span><h3 class="rt" tabindex="-1">测试点字段写错可能以未覆盖入账</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01C">复制问题描述</button></div></div>
+<div class="ch"><span class="rid">FG-01C</span><h3 class="rt" tabindex="-1">测试点字段写错可能以未覆盖入账</h3><div class="rtags"><span class="tag p1" data-priority>P1</span><span class="tag" data-status>待施工</span><span class="tag">判据 2、3、4</span><span class="tag done">已修复 0.3.79 · 待复测</span><button class="copybtn" hidden type="button" data-src="tpl-FG-01C">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
+<dt>修复记录</dt><dd><p><b>技术</b> 已施工，0.3.79（提交 <code>45fb14b</code>）。新增 <code>normalizeEnum</code> 作为大小写与空白的统一归一，<code>lib/findings.js</code> 的 <code>pointResultProblems</code> / <code>assertPointResults</code> 成为测试要点结果的唯一判定：结果写进 <code>status</code>、缺 <code>result</code>、枚举认不出三种情况整份拒绝，报错点名方向、要点与字段路径。<code>normalizeSubmittedDirections</code> 改成白名单构造，多余字段不再落盘；<code>deriveAngleVerdict</code> 的未覆盖声明改为 fail-closed（写成任意非空值都算声明），原文留 <code>coverageRaw</code> 供界面显示；<code>findings</code> 非数组整份拒绝；<code>clampFinding</code> 的行号只留正整数。验收证据侧新增 <code>evidenceShapeProblems</code> / <code>assertEvidenceShape</code>，把环境受限的探测记录、引证行号、测量矩形与视口尺寸的形状检查前移到交件期。<code>lib/subagents.js</code> 的归档降级拆成「result 不可用」与「没有唯一有效结果」两种说明，<code>runDirection</code> 补上 <code>validateRaw</code>。验收套件 79 项、全量 60 套、静态检查全部通过。<a href="../lib/findings.js#L502">结果判定</a> · <a href="../docs/verification.md">核验记录</a></p><p class="pm"><b>产品</b> 测试报告把结果填错了字段，不再悄悄记成「没测」：提交时当场退回，并说清「结果写在了 status，要写 result」。真的没测的要点仍记为未覆盖，两种在界面上分开显示，用户不用猜是谁该改。桌面上的提示文案与改对后能否签收仍待实机复测。</p></dd>
 <dt>复现</dt><dd><p><b>技术</b> 0.3.71 的独立桌面已记录将测试点 result 写成 status 后归档为未覆盖。本轮在 0.3.76 的同一测试计划内输入误用 status、显式 result: uncovered 与合法 result: pass，归档结果依次为 uncovered、uncovered、pass。当前真实宿主是否在分发时拦截误传仍待验证。</p><p class="pm"><b>产品</b> 旧版实机中，报告把测试结果填错了地方，工作台告诉用户「没测」。本轮会把有没有测、报告有没有填对分别核对。</p></dd>
 <dt>解析</dt><dd><p><b>技术</b> 手动交件工具描述必填 result 枚举，执行路径的 normalizeSubmittedDirections 只截断文本，archiveDirectionPoints 会把不合法的匹配行归为未覆盖。自动化代理报告也调用归档函数。归档可以为真实缺证据做保守降级，提交入口仍需要识别格式错误并交给提交者纠正。</p><p class="pm"><b>产品</b> 现在汇总表能保证不会把问题算成通过，但可能说不清是谁该处理。报告填错应由 Agent 改，确实没有做的测试才让用户看到缺口。</p></dd>
 <dt>施工方向</dt><dd><p><b>技术</b> 手动交件与宿主代理汇总共用测试点结构校验，输出方向、要点 ID、字段路径和有效值。错误输入保留诊断，避免覆盖既有有效报告。代理未提供结果、明确声明未覆盖或环境受限各自保留真实状态和原因。</p><p class="pm"><b>产品</b> 谁填错谁改，用户无需猜是哪一个环节漏了。已经有效的报告留着，真正有环境或覆盖缺口时仍能看到原因。</p></dd>
 <dt>验收</dt><dd><p><b>技术</b> 对同一计划分别提交 status 代替 result、非法枚举、合法结果、显式未覆盖、完全未上报和错误后重提。手动与宿主执行结果在阶段、回执和归档上口径一致。错误应定位到具体要点，校验前不得替换已有有效报告。</p><p class="pm"><b>产品</b> 填错时收到能照着改的提示。真的没测时，工作台能告诉用户哪一项没测以及原因。改对的报告能正常走到签收。</p></dd>
-</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L3941">测试点声明 · lib/index.js:3941</a></li><li><a href="../lib/index.js#L4001">手动交件入口 · lib/index.js:4001</a></li><li><a href="../lib/findings.js#L420">报告规范化 · lib/findings.js:420</a></li><li><a href="../lib/subagents.js#L644">归档及代理结果 · lib/subagents.js:644</a></li></ul></div>
+</dl><div class="src"><b>源码锚点</b><ul><li><a href="../lib/index.js#L3968">测试点声明 · lib/index.js:3968</a></li><li><a href="../lib/index.js#L4040">手动交件入口 · lib/index.js:4040</a></li><li><a href="../lib/findings.js#L502">结果判定 · lib/findings.js:502</a></li><li><a href="../lib/subagents.js#L650">归档及代理结果 · lib/subagents.js:650</a></li></ul></div>
 <div class="tracking"><label class="chk"><input type="checkbox" data-k="FG-01C-fix">施工完成</label><label class="chk"><input type="checkbox" data-k="FG-01C-check">实机复测完成，已记录证据</label></div>
 </div><div class="copy-area" hidden><label for="tpl-FG-01C">手动复制问题描述</label><textarea id="tpl-FG-01C" readonly>测试点字段写错可能以未覆盖入账
 
@@ -239,7 +240,11 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 
 验收
 技术　对同一计划分别提交 status 代替 result、非法枚举、合法结果、显式未覆盖、完全未上报和错误后重提。手动与宿主执行结果在阶段、回执和归档上口径一致。错误应定位到具体要点，校验前不得替换已有有效报告。
-产品　填错时收到能照着改的提示。真的没测时，工作台能告诉用户哪一项没测以及原因。改对的报告能正常走到签收。</textarea></div></article>
+产品　填错时收到能照着改的提示。真的没测时，工作台能告诉用户哪一项没测以及原因。改对的报告能正常走到签收。
+
+修复记录
+技术　已施工，0.3.79（提交 45fb14b）。新增 normalizeEnum 作为大小写与空白的统一归一，lib/findings.js 的 pointResultProblems / assertPointResults 成为测试要点结果的唯一判定：结果写进 status、缺 result、枚举认不出三种情况整份拒绝，报错点名方向、要点与字段路径。normalizeSubmittedDirections 改成白名单构造，多余字段不再落盘；deriveAngleVerdict 的未覆盖声明改为 fail-closed，原文留 coverageRaw 供界面显示；findings 非数组整份拒绝；clampFinding 的行号只留正整数。验收证据侧新增 evidenceShapeProblems / assertEvidenceShape，把环境受限的探测记录、引证行号、测量矩形与视口尺寸的形状检查前移到交件期。lib/subagents.js 的归档降级拆成「result 不可用」与「没有唯一有效结果」两种说明，runDirection 补上 validateRaw。验收套件 79 项、全量 60 套、静态检查全部通过。
+产品　测试报告把结果填错了字段，不再悄悄记成「没测」：提交时当场退回，并说清「结果写在了 status，要写 result」。真的没测的要点仍记为未覆盖，两种在界面上分开显示，用户不用猜是谁该改。桌面上的提示文案与改对后能否签收仍待实机复测。</textarea></div></article>
 <article class="card" id="FG-T01">
 <div class="ch"><span class="rid">FG-T01</span><h3 class="rt" tabindex="-1">单独运行门禁测试会使用日常流程库路径</h3><div class="rtags"><span class="tag p2" data-priority>P2</span><span class="tag" data-status>待施工</span><span class="tag">工作区与生命周期隔离</span><button class="copybtn" hidden type="button" data-src="tpl-FG-T01">复制问题描述</button></div></div>
 <div class="cb"><dl class="kv">
@@ -267,7 +272,7 @@ progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--accent); }
 技术　覆盖未指定路径的单跑、全量、并发两套、失败退出和显式指定目录。验证各默认运行使用独立库，日常库不被触碰，退出时清理自己的临时库，显式目录按约定保留。
 产品　任何一个测试入口都能直接运行，两个测试同时运行也各用各的数据。测试失败会清掉自己的临时材料，明确要求保留的排障材料能找到。</textarea></div></article>
 </section>
-<footer class="foot">代码基线 0.3.78 · 3608917 · 2026-12-09</footer></main>
+<footer class="foot">代码基线 0.3.80 · 838c0ad · 2026-12-09</footer></main>
 <script>
 const cards = [...document.querySelectorAll('.card')].map(element => ({
   element,
