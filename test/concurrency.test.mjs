@@ -59,6 +59,8 @@ function fence(label) {
 function makeFlow(cwd, id, overrides = {}) {
   const now = new Date().toISOString()
   return {
+    // 代数必须是当前代：读侧只认当前代，写一条没有版本号的行等于写出一条谁都读不回来的数据（G72）。
+    schemaVersion: 2,
     id, cwd, sessionId: 'sess-' + id, title: '并发 ' + id, brief: '两个进程同时写同一个库',
     preset: 'fast', stage: 'S4',
     stages: {

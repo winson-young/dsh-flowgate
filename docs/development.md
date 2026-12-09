@@ -97,7 +97,7 @@ S2 的 shell 默认只允许只读命令（`pwd`、`ls`、`cat`、`git status/di
 
 这条规则也管住自动模式：`scopeReadiness` 在补录当场就把「还没人作证」报成缺口，于是没人作证的补录命令不会因为 auto 档位而自动冻结——自动通过放行的是「用户已经看过、并且每条命令都有出处」的 scope，不是「用户点过一次补」的 scope。
 
-权限不落在流程里：`shellGrant`、`writeGrants`、`needsWrite`、`directionWriteDeclared` 这些字段已从数据模型删除。旧快照里的残留字段在读盘时被 `repairFlow` 清洗，`hydrate` 再把清洗结果写回磁盘，避免文件里留着 `shellGrant: true` 让人分不清它还算不算数。因此冷恢复不涉及任何「重新授权」：能跑什么，始终只由那份已批准的清单决定。
+权限不落在流程里：`shellGrant`、`writeGrants`、`needsWrite`、`directionWriteDeclared` 这些字段已从数据模型删除。快照里若残留这些字段，读盘时由 `repairFlow` 清洗，`hydrate` 再把清洗结果写回磁盘，避免文件里留着 `shellGrant: true` 让人分不清它还算不算数。因此冷恢复不涉及任何「重新授权」：能跑什么，始终只由那份已批准的清单决定。
 
 测试子代理受同一套约束：它按预留的 `childId` 登记到父流程，`childDenial` 用当前流程的 `scope.commands` 判定 shell，写工具与未知变更工具一律拒绝。方向配置被改动、子代理执行失败、无法确认已停止时，一律回到只读隔离，不会因为某个方向「声明过需要写权限」而放宽。
 
@@ -449,87 +449,84 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 ## 事件登记表
 
-审计流水里的 `type` 以前只是写侧散落的字符串：功能删掉之后写侧没了，读侧还留着查不到出处的记录（`shell.granted` 五条、`write.declared` 七条、`scope.reopened` 一条）。现在 `lib/events.js` 的 `EVENT_TABLE` 是唯一登记处，每条事件记四列：名字、状态（`active` / `retired`）、什么时候写、`detail` 有哪些字段。
+审计流水里的 `type` 以前只是写侧散落的字符串：功能删掉之后写侧没了，读侧还留着查不到出处的记录。现在 `lib/events.js` 的 `EVENT_TABLE` 是唯一登记处，每条事件记三列：名字、什么时候写、`detail` 有哪些字段。表里只放现在还会写的事件——本项目不考虑旧数据，写侧删掉的名字直接出表，不留「已下线」的墓碑。
 
 三道闸门保证表与代码不脱节：
 
-- **写侧**：`appendEvent()` 只认登记过的名字，写未登记或已下线的名字当场抛错（`assertEventName`）。源码里一律用 `EVENT.shell_allowed` 这类常量，不再手写字符串。
+- **写侧**：`appendEvent()` 只认登记过的名字，写未登记的名字当场抛错（`assertEventName`）。源码里一律用 `EVENT.shell_allowed` 这类常量，不再手写字符串。
 - **静态自检**：`scripts/verify-events.mjs` 正向查「代码里的事件名都在表里」，反向查「表里每个 active 事件都有写入点」，挂在 `npm run check` 上。
-- **读取侧**：`summarizeEventLines(lines)` 给每条历史记录补 `status`，`retired` 的标成「已下线（旧版本）」，不再和现行事件混在一起。行从哪来由调用方决定——`lib/store.js` 从库的审计表读出来，一行一条喂进去。
+- **读取侧**：`summarizeEventLines(lines)` 给每条记录补 `status`（`active` / `unknown`），表里没有的名字如实报成未登记，不当成正常事件。行从哪来由调用方决定——`lib/store.js` 从库的审计表读出来，一行一条喂进去。
 
 下面这张表由 `npm run docs:events` 从 `EVENT_TABLE` 生成，`npm run check` 会核对它有没有过期——手改会被 `--check` 拦下：
 
 <!-- BEGIN EVENT TABLE（由 npm run docs:events 生成，勿手改） -->
-| 事件名 | 状态 | 什么时候写 | detail 字段 |
-| --- | --- | --- | --- |
-| `flow.start_blocked` | active | 同一片目录上已经有一条进行中的流程，这次启动被拒 | `cwd`、`blockedBy`、`relation` |
-| `flow.started` | active | 一条流程被创建，进入 S1 | `preset`、`title` |
-| `flow.paused` | active | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
-| `flow.resumed` | active | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
-| `flow.finished` | active | 最后一个阶段通过，流程结束 | `skipped`、`closure`、`counts?`、`pointCounts?` |
-| `flow.cancelled` | active | 用户取消流程 | `stage`、`reason` |
-| `flow.rollback` | active | 阶段被退回（正常退回，带完整退回单） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence`、`redirected` |
-| `flow.rollback.redirected` | active | 同一处问题反复出现，退回改道回 S1 重定范围 | `from`、`to`、`repeats`、`gaps?`、`findings?` |
-| `flow.rollback.skipped` | active | 收到退回请求但没有可退的阶段（流程已结束或阶段已变） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence` |
-| `flow.gate.recovered` | active | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
-| `gate.passed` | active | 用户点了「通过」 | `stage` |
-| `gate.skipped` | active | 用户点了「跳过」 | `stage` |
-| `gate.risk_accepted` | active | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
-| `gate.advisories_accepted` | active | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
-| `gate.accepted_with_gaps` | active | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
-| `gate.auto_passed` | active | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage`、`checks` |
-| `gate.auto_blocked` | active | 自动模式下这一关有阻塞项，没有自动通过，也没有进入等待 | `stage`、`items`、`pending` |
-| `gate.timeout` | active | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |
-| `gate.interrupted` | active | 门禁等待被中断（不是超时） | `gateId`、`kind`、`stage`、`endKind` |
-| `gate.mode.changed` | active | 用户切换门禁模式 auto / manual | `mode`、`stage` |
-| `gate.wait.changed` | active | 用户改门禁等待上限（分钟） | `minutes`、`rejected` |
-| `gate.artifact_blocked` | active | 交件被产物自身的缺陷拦下，门禁没有打开 | `stage`、`kind`、`items`、`auto` |
-| `gate.revision.requested` | active | 用户点「请评审补证据后重提」（S4 是「请补齐测试证据后重提」），要求 Agent 补齐证据重新交件 | `stage`、`attempts`、`items`、`repeat`、`delivered`、`reason` |
-| `gate.rejected` | active | 用户点了门禁但校验没过，这次点击没有生效 | `stage`、`decision`、`reason`、`kind` |
-| `scope.frozen` | active | 对齐确认被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
-| `scope.supplemented` | active | 用户在 S2 追加条目并就地重新冻结 scope | `files`、`commands` |
-| `scope.risks_accepted` | active | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
-| `scope.command_supplemented` | active | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto`、`by` |
-| `scope.command_assigned` | active | 补录命令被挂到验收标准上，S4 才有证据可产出 | `commands`、`acs`、`remaining` |
-| `scope.command_trimmed` | active | 用户收回了一条没人依赖的命令授权，scope 就地重新冻结 | `commands`、`by`、`remaining` |
-| `scope.command_gap_decided` | active | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
-| `scope.file_gap_decided` | active | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
-| `flow.tool_denied` | active | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
-| `flow.tool_allow_requested` | active | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
-| `flow.tool_denial_decided` | active | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |
-| `doc.submitted` | active | S1 对齐确认交件 | `decisions`、`assumptions`、`recommendedPreset`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks` |
-| `doc.revised` | active | 用户打回对齐确认要求改 | `note?`、`truncated?`、`noteLength?`、`targets?` |
-| `dev.summary` | active | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |
-| `review.submitted` | active | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
-| `test.submitted` | active | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
-| `acceptance.decided` | active | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at` |
-| `grill.asked` | active | 追问卡片发出 | `questionId`、`question`、`stage`、`round`、`multiSelect`、`source?`、`deferred?`、`topic?` |
-| `grill.answered` | active | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?`、`deferred?`、`by?` |
-| `shell.allowed` | active | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
-| `shell.denied` | active | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
-| `shell.result` | active | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?`、`output?`、`assertions?`、`failedLines?` |
-| `sandbox.escalated` | active | 工具申请提权（申请本身，不管批没批） | `tool`、`command?`、`truncated?`、`from`、`to`、`justification` |
-| `sandbox.approved` | active | 提权申请实际生效 | `tool`、`from`、`to`、`effective` |
-| `sandbox.denied` | active | 提权申请没有生效 | `tool`、`from`、`to`、`effective`、`reason?` |
-| `preset.set` | active | 用户切换流程预设 | `preset` |
-| `preset.upgraded` | active | 流程预设被升档 | `from`、`to`、`stage` |
-| `stage.defaults.followed` | active | 阶段条目跟回默认清单 | `stage` |
-| `tools.allowlist` | active | 用户改了只读工具豁免清单 | `added`、`removed` |
-| `analysis.rules.changed` | active | S1 需求分析条目开关（注意与 S3 的 rules.changed 分属两个阶段） | `id`、`enabled` |
-| `analysis.rule.added` | active | S1 新增自定义需求分析条目 | `name` |
-| `rules.changed` | active | S3 评审规则开关（注意与 S1 的 analysis.rules.changed 分属两个阶段） | `id`、`enabled` |
-| `rule.added` | active | S3 新增自定义评审规则 | `name` |
-| `rules.saved` | active | S3 评审规则整份保存 | `count`、`custom` |
-| `rules.cleared` | active | S3 评审规则清空，回到默认 | （无字段） |
-| `angles.changed` | active | S3 评审角度开关 | `id`、`enabled` |
-| `directions.changed` | active | S4 测试方向开关 | `id`、`enabled` |
-| `angle.added` | active | 新增自定义评审角度 | `name` |
-| `direction.added` | active | 新增自定义测试方向 | `name` |
-| `audit.degraded` | active | 审计流水写库失败，已降级记进状态快照 | `count`、`message` |
-| `ward.degraded` | active | 托管凭据的归档或盖章失败，已降级记进状态快照 | `count`、`message`、`action` |
-| `shell.granted` | retired（已下线） | 早期版本的「命令被授权」，已由 scope.command_supplemented 取代（历史记录 detail 为空对象） | （无字段） |
-| `write.declared` | retired（已下线） | 早期版本的「写入声明」，声明通道已删除 | （无字段） |
-| `scope.reopened` | retired（已下线） | 改名后叫 scope.command_supplemented | （无字段） |
+| 事件名 | 什么时候写 | detail 字段 |
+| --- | --- | --- |
+| `flow.start_blocked` | 同一片目录上已经有一条进行中的流程，这次启动被拒 | `cwd`、`blockedBy`、`relation` |
+| `flow.started` | 一条流程被创建，进入 S1 | `preset`、`title` |
+| `flow.paused` | 暂停当前流程，记录继续提示 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
+| `flow.resumed` | 恢复暂停的流程，记录恢复前的暂停信息 | `stage`、`round`、`pausedAt`、`resumeHint`、`reason` |
+| `flow.finished` | 最后一个阶段通过，流程结束 | `skipped`、`closure`、`counts?`、`pointCounts?` |
+| `flow.cancelled` | 用户取消流程 | `stage`、`reason` |
+| `flow.rollback` | 阶段被退回（正常退回，带完整退回单） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence`、`redirected` |
+| `flow.rollback.redirected` | 同一处问题反复出现，退回改道回 S1 重定范围 | `from`、`to`、`repeats`、`gaps?`、`findings?` |
+| `flow.rollback.skipped` | 收到退回请求但没有可退的阶段（流程已结束或阶段已变） | `from`、`requestedTo`、`to`、`trigger`、`reason`、`note`、`evidence` |
+| `flow.gate.recovered` | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
+| `gate.passed` | 用户点了「通过」 | `stage` |
+| `gate.skipped` | 用户点了「跳过」 | `stage` |
+| `gate.risk_accepted` | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
+| `gate.advisories_accepted` | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
+| `gate.accepted_with_gaps` | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
+| `gate.auto_passed` | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage`、`checks` |
+| `gate.auto_blocked` | 自动模式下这一关有阻塞项，没有自动通过，也没有进入等待 | `stage`、`items`、`pending` |
+| `gate.timeout` | 门禁等待超时，始终没人来点 | `gateId`、`kind`、`stage`、`endKind` |
+| `gate.interrupted` | 门禁等待被中断（不是超时） | `gateId`、`kind`、`stage`、`endKind` |
+| `gate.mode.changed` | 用户切换门禁模式 auto / manual | `mode`、`stage` |
+| `gate.wait.changed` | 用户改门禁等待上限（分钟） | `minutes`、`rejected` |
+| `gate.artifact_blocked` | 交件被产物自身的缺陷拦下，门禁没有打开 | `stage`、`kind`、`items`、`auto` |
+| `gate.revision.requested` | 用户点「请评审补证据后重提」（S4 是「请补齐测试证据后重提」），要求 Agent 补齐证据重新交件 | `stage`、`attempts`、`items`、`repeat`、`delivered`、`reason` |
+| `gate.rejected` | 用户点了门禁但校验没过，这次点击没有生效 | `stage`、`decision`、`reason`、`kind` |
+| `scope.frozen` | 对齐确认被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
+| `scope.supplemented` | 用户在 S2 追加条目并就地重新冻结 scope | `files`、`commands` |
+| `scope.risks_accepted` | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
+| `scope.command_supplemented` | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto`、`by` |
+| `scope.command_assigned` | 补录命令被挂到验收标准上，S4 才有证据可产出 | `commands`、`acs`、`remaining` |
+| `scope.command_trimmed` | 用户收回了一条没人依赖的命令授权，scope 就地重新冻结 | `commands`、`by`、`remaining` |
+| `scope.command_gap_decided` | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
+| `scope.file_gap_decided` | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
+| `flow.tool_denied` | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
+| `flow.tool_allow_requested` | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
+| `flow.tool_denial_decided` | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |
+| `doc.submitted` | S1 对齐确认交件 | `decisions`、`assumptions`、`recommendedPreset`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks` |
+| `doc.revised` | 用户打回对齐确认要求改 | `note?`、`truncated?`、`noteLength?`、`targets?` |
+| `dev.summary` | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |
+| `review.submitted` | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
+| `test.submitted` | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
+| `acceptance.decided` | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at` |
+| `grill.asked` | 追问卡片发出 | `questionId`、`question`、`stage`、`round`、`multiSelect`、`source?`、`deferred?`、`topic?` |
+| `grill.answered` | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?`、`deferred?`、`by?` |
+| `shell.allowed` | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
+| `shell.denied` | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
+| `shell.result` | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?`、`output?`、`assertions?`、`failedLines?` |
+| `sandbox.escalated` | 工具申请提权（申请本身，不管批没批） | `tool`、`command?`、`truncated?`、`from`、`to`、`justification` |
+| `sandbox.approved` | 提权申请实际生效 | `tool`、`from`、`to`、`effective` |
+| `sandbox.denied` | 提权申请没有生效 | `tool`、`from`、`to`、`effective`、`reason?` |
+| `preset.set` | 用户切换流程预设 | `preset` |
+| `preset.upgraded` | 流程预设被升档 | `from`、`to`、`stage` |
+| `stage.defaults.followed` | 阶段条目跟回默认清单 | `stage` |
+| `tools.allowlist` | 用户改了只读工具豁免清单 | `added`、`removed` |
+| `analysis.rules.changed` | S1 需求分析条目开关（注意与 S3 的 rules.changed 分属两个阶段） | `id`、`enabled` |
+| `analysis.rule.added` | S1 新增自定义需求分析条目 | `name` |
+| `rules.changed` | S3 评审规则开关（注意与 S1 的 analysis.rules.changed 分属两个阶段） | `id`、`enabled` |
+| `rule.added` | S3 新增自定义评审规则 | `name` |
+| `rules.saved` | S3 评审规则整份保存 | `count`、`custom` |
+| `rules.cleared` | S3 评审规则清空，回到默认 | （无字段） |
+| `angles.changed` | S3 评审角度开关 | `id`、`enabled` |
+| `directions.changed` | S4 测试方向开关 | `id`、`enabled` |
+| `angle.added` | 新增自定义评审角度 | `name` |
+| `direction.added` | 新增自定义测试方向 | `name` |
+| `audit.degraded` | 审计流水写库失败，已降级记进状态快照 | `count`、`message` |
+| `ward.degraded` | 托管凭据的归档或盖章失败，已降级记进状态快照 | `count`、`message`、`action` |
 <!-- END EVENT TABLE -->
 
 ## 落盘与审计的收尾：草稿箱、降级记账、按字素截断
@@ -911,7 +908,7 @@ npm run check             # 模块指纹核验 + 全量语法检查（lib/、doc
 npm test                  # 并发执行默认链路（默认按核数取 2–4 路，FLOWGATE_TEST_CONCURRENCY 可调，设 1 回退串行；全量五十余套（准确套数以 `scripts/run-tests.mjs` 的 `testSuites` 为准）；contract、checks、schema、identity、ledger、rollback、events、snapshot、guard、shellchain、text、publish 与 runner 按测试文件是否存在接入）
 npm run test:provenance    # 取证范围、链接处理与夹具清理
 npm run test:rollback      # 退回单：四字段校验、截断、累计账与坏快照修复（纯函数）
-npm run test:snapshot      # 快照代数与迁移链：旧快照怎么升、未来版本为什么不能读
+npm run test:snapshot      # 快照代数：只认当前代，低代与未来版本为什么都不读
 npm run test:guard         # scope 守卫的纯函数面：三条通道（shell、run_code 的 Node IO、只读子代理）必须给出同一个答案
 npm run test:shellchain    # 命令行语义矩阵：node --check 尾参、解释器隔离选项、清单覆盖
 npm run test:acceptance    # 验收标准与证据判定

@@ -2,6 +2,17 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.80
+
+- 改：**删掉全部「为旧数据保留」的兼容层**。本项目不要求向后兼容，而每一层兼容都要读取侧多回答一次「这是旧格式没有，还是写坏了」——猜错的方向永远是把坏值抹平成正常值。
+  - `lib/snapshot.js`：删 `STEPS` 迁移链（`v0ToV1` / `v1ToV2`）。`migrateSnapshot` 只认当前代：低代报 `stale-version`、高代报 `future-version`，文案直说「本项目不兼容旧数据；需要留档请先备份该文件」。
+  - `lib/events.js`：删事件表的 retired 三态。表里只有现在还会写的事件，三条下线事件（`shell.granted` / `write.declared` / `scope.reopened`）出表；`assertEventName` 只回答「有没有登记」；读取侧把表里没有的名字统一标 `unknown`。`scripts/verify-events.mjs` 与 `scripts/gen-events-doc.mjs` 同步改三列。
+  - `lib/guard.js`：删 `readRuleVersion` 读取规则版本。评审读取入口只剩一套判据（单文件读取 / 批量读取 / 只读 shell 打印），`readRuleVersionOf` 随之删除，`decisions.js` 的 S3 入口与 rollback 不再按版本分叉。
+  - `lib/evidence.js`：`FORMAT_VERSION` 1 → 2。旧结项证据不再通过验签，`verifyTerminalEvidence` 直接回「证据格式版本不匹配」。
+  - `lib/flow.js` / `lib/client.js` / `lib/rollback.js` / `lib/findings.js`：冷恢复与门禁里「旧快照」「旧版本放行」的兜底分支与措辞一并清掉。
+  - `lib/sqlite-store.js`：`saveFlow` 落库前要求已带 `schemaVersion`，否则抛 `storage-invalid`。读侧只认当前代之后，漏盖代数的调用方会写出一行自己都读不回来的数据——流程凭空消失且没有报错，这一条把它变成当场失败。
+- 测试：删 `test/r22-migrate.test.mjs` 与 `npm run test:r22`；`test/snapshot.test.mjs` 冷恢复用例改为「只认当前代」；`test/events.test.mjs` 改三态为两态（`active` / `unknown`）；`test/review-read-entry.test.mjs` 与 `test/review-plan.test.mjs` 去掉规则版本夹具；`test/test-runner.test.mjs` 套数基数 59 → 58。
+- 验证：`npm test` 全量 59 套 PASS，`npm run check` 通过（40 模块 / 56 个不变量编号）。
 ## 0.3.79
 
 - 改：**交件报告的字段形状在交件期就整份拒绝，不再在归档层悄悄降级**。此前测试要点把结果写在 `status` 字段（`result` 其实是 `acceptance` 的邻居字段名）、评审角度把 `coverage` 写成 `Uncovered`、`findings` 写成对象、验收证据的 `viewport` 写成 0×0，全都没有交件期校验：轻则被静默清空当成零发现通过，重则降级成「未覆盖」，用户看到的是「这条没测」，而不是「这条填错了」。

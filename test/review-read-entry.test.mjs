@@ -27,7 +27,6 @@ function makeFlow(t, declared, hunks = [{ file: declared[0], added: 1, removed: 
   return {
     cwd,
     stage: 'S3',
-    readRuleVersion: 2,
     reviewReads: [],
     reviewReadMisses: [],
     reviewReadsPrev: [],
@@ -73,16 +72,6 @@ test('G68：单文件查看、批量读取、单文件读取三种入口都算�
   assert.deepEqual(unreadAngleGaps(flow, [pass()], forwarded).gaps, [])
 })
 
-test('G68：没有规则版本的老流程仍按旧判据，升级不改它的结论', (t) => {
-  const flow = makeFlow(t, ['result.txt'])
-  delete flow.readRuleVersion
-  const reads = readInto(flow, 'ops_inspect_local_file', { path: 'result.txt' })
-  assert.deepEqual(reads, [])
-  assert.deepEqual(unreadAngleGaps(flow, [pass()], reads), {
-    gaps: [{ id: 'correctness', name: '正确性', targets: ['result.txt'] }],
-    partial: [],
-  })
-})
 
 test('G68：调用失败时撤掉刚才的痕迹，并说明这个文件打不开', (t) => {
   const flow = makeFlow(t, ['result.txt'])

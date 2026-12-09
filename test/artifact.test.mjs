@@ -5,11 +5,10 @@
  * reviewDefects.kind 都从这里取。0.3.62 之前两处各写一份枚举，没有任何测试钉
  * 「必须同源」——漂一处，界面就会把 S1 的产物当成测试报告，说「请补齐测试证据」。
  *
- * 本文件钉四件事：
+ * 本文件钉三件事：
  *   1. 表本身：四个阶段的 kind / label，以及不认识的阶段返回 null / ''；
  *   2. 业务侧同源：gateSubmissionOf 的 kind / label 直接等于表里的值；
- *   3. 迁移侧同源：lib/snapshot.js 与 lib/decisions.js 源码里不再自带枚举；
- *   4. 迁移行为：第 1 代快照里 reviewDefects.kind === 'gate' 换成产物种类。
+ *   3. 源码里不再自带第二份枚举：业务侧与快照侧都只从 lib/artifact.js 取。
  *
  * kind 与「等待器种类」是两回事：等待器仍叫 doc / gate / answer（内部通道名），
  * test/host.test.mjs 里 waiting.kind 与 gateRequested.kind 那两处仍是 'doc'。
@@ -24,7 +23,6 @@ import {
   artifactLabelOfStage,
 } from '../lib/artifact.js'
 import { gateSubmissionOf } from '../lib/decisions.js'
-import { migrateSnapshot } from '../lib/snapshot.js'
 
 const sourceOf = (name) => readFileSync(new URL('../lib/' + name, import.meta.url), 'utf8')
 
@@ -116,13 +114,6 @@ test('不认识的阶段没有产物描述：返回 undefined，不猜一个 kin
   assert.equal(gateSubmissionOf({ stage: 'S9' }), undefined)
 })
 
-test('迁移侧不再自带枚举：snapshot.js 从 artifact.js 取产物种类', () => {
-  const snapshot = sourceOf('snapshot.js')
-  assert.equal(snapshot.includes("S1: 'doc'"), false, 'snapshot.js 不该再有 S1 的旧 kind')
-  assert.equal(snapshot.includes('const ARTIFACT_KIND_BY_STAGE'), false, 'snapshot.js 不该再自带枚举')
-  assert.equal(snapshot.includes("from './artifact.js'"), true, 'snapshot.js 必须从 artifact.js 取')
-  assert.equal(snapshot.includes('artifactKindOfStage'), true)
-})
 
 test('业务侧不再硬编码产物 kind：decisions.js 用 artifactKindOfStage', () => {
   const decisions = sourceOf('decisions.js')
@@ -130,33 +121,9 @@ test('业务侧不再硬编码产物 kind：decisions.js 用 artifactKindOfStage
   assert.equal(decisions.includes('artifactKindOfStage'), true)
 })
 
-test('第 1 代快照迁移：reviewDefects.kind === gate 换成产物种类', () => {
-  const result = migrateSnapshot({
-    schemaVersion: 1,
-    stage: 'S1',
-    reviewDefects: { kind: 'gate', stage: 'S1', items: [] },
-  })
-  assert.equal(result.from, 1)
-  assert.equal(result.flow.reviewDefects.kind, 'align')
-})
-
-test('迁移按阶段分派：S2 / S3 / S4 分别换成各自的产物种类', () => {
-  for (const [stage, kind] of [['S2', 'dev-summary'], ['S3', 'review'], ['S4', 'test']]) {
-    const result = migrateSnapshot({
-      schemaVersion: 1,
-      stage,
-      reviewDefects: { kind: 'gate', stage, items: [] },
-    })
-    assert.equal(result.flow.reviewDefects.kind, kind, stage + ' 的缺陷账应记成 ' + kind)
-  }
-})
-
-test('迁移不碰等待器通道名：gateRequested.kind 仍是 doc', () => {
-  // 迁移只改 reviewDefects.kind 这一个字段；等待器种类是内部通道名，与产物无关。
-  const result = migrateSnapshot({
-    schemaVersion: 1,
-    stage: 'S1',
-    stages: { S1: { gateRequested: { id: 'g1', at: '2026-12-07T00:00:00.000Z', kind: 'doc', endedAt: null, endKind: null } } },
-  })
-  assert.equal(result.flow.stages.S1.gateRequested.kind, 'doc')
+test('快照侧不再自带第二份产物种类枚举', () => {
+  // 本项目不迁移旧数据：快照读侧只比代数，不看 reviewDefects.kind。
+  const snapshot = sourceOf('snapshot.js')
+  assert.equal(snapshot.includes("kind === 'gate'"), false, '迁移里的 kind 改名已经删掉')
+  assert.equal(snapshot.includes('artifactKindOfStage'), false, '快照侧不该再依赖产物种类表')
 })

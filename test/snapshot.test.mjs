@@ -90,8 +90,9 @@ test('版本号缺失、非整数、负数一律按第 0 代处理', () => {
   assert.equal(snapshotVersionOf({ schemaVersion: FLOW_SNAPSHOT_VERSION }), FLOW_SNAPSHOT_VERSION)
 })
 
-test('旧快照迁移只打版本号，不改任何业务字段', () => {
-  // 这一步刻意不修数据：修坏值是 repairFlow 的职责，混在一起会造出第二套兼容规则。
+test('低代快照不载入：本项目不兼容旧数据', () => {
+  // 旧数据不需要保留：读进来只能靠猜「这是旧格式没有，还是写坏了」，
+  // 猜错的方向永远是「把坏值当成正常旧值抹平」。
   const old = {
     id: 'f_legacy', sessionId: 'sess_legacy', cwd: '/tmp/x',
     title: '旧标题。', stage: 'S2', finished: false,
@@ -99,18 +100,14 @@ test('旧快照迁移只打版本号，不改任何业务字段', () => {
     shellGrant: true, writeGrants: ['a.js'], unknownField: { keep: 1 },
   }
   const result = migrateSnapshot(old)
-  assert.equal(result.from, 0)
-  const { schemaVersion, ...rest } = result.flow
-  assert.equal(schemaVersion, FLOW_SNAPSHOT_VERSION)
-  // 除版本号外逐字段相同：迁移不替 repairFlow 做判断。
-  assert.deepEqual(rest, old)
-  assert.equal('shellGrant' in rest, true, '授权字段由 repairFlow 丢掉，不是迁移')
-  // 不改入参：迁移步骤必须是纯函数，同一条快照反复迁移结果一致。
-  assert.equal('schemaVersion' in old, false)
-  assert.deepEqual(migrateSnapshot(old).flow, result.flow)
+  assert.equal(result.flow, undefined, '没有版本号的快照不载入')
+  assert.equal(result.problem.reason, 'stale-version')
+  assert.equal(result.problem.from, 0)
+  assert.match(result.problem.message, /没有版本号/)
+  assert.match(result.problem.message, /不兼容旧数据/)
 })
 
-test('已是当前代数的快照原样返回，不再走迁移', () => {
+test('已是当前代数的快照原样返回', () => {
   const current = { id: 'f_now', sessionId: 'sess_now', cwd: '/tmp/y', schemaVersion: FLOW_SNAPSHOT_VERSION }
   const result = migrateSnapshot(current)
   assert.equal(result.from, FLOW_SNAPSHOT_VERSION)
@@ -133,21 +130,21 @@ test('非对象输入返回 null，坏数据不影响其他快照恢复', () => 
   for (const raw of [null, undefined, 1, 'x', true, []]) assert.equal(migrateSnapshot(raw), null)
 })
 
-test('冷恢复把旧快照升到当前代，未来版本的单独登记且不载入', (t) => {
+test('冷恢复只认当前代：没有版本号的旧快照与未来版本都不载入', (t) => {
   const cwd = temp(t)
   seedStored(cwd, 'f_legacy', JSON.stringify({ id: 'f_legacy', sessionId: 'sess_a', cwd, title: '旧' }))
+  seedStored(cwd, 'f_now', JSON.stringify({ id: 'f_now', sessionId: 'sess_now', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION, title: '当前' }))
   seedStored(cwd, 'f_future', JSON.stringify({ id: 'f_future', sessionId: 'sess_b', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 5 }))
   seedStored(cwd, 'f_broken', '{not json')
   const problems = []
   const out = readSnapshots(cwd, problems)
   assert.equal(out.length, 1)
-  assert.equal(out[0].id, 'f_legacy')
-  assert.equal(out[0].schemaVersion, FLOW_SNAPSHOT_VERSION)
+  assert.equal(out[0].id, 'f_now')
   const repaired = repairFlow(out[0])
   assert.equal(repaired.pausedAt, null)
   assert.equal(repaired.resumeHint, null)
   const reasons = problems.map((item) => item.reason).sort()
-  assert.deepEqual(reasons, ['bad-json', 'future-version'])
+  assert.deepEqual(reasons, ['bad-json', 'future-version', 'stale-version'])
   // 每一条跳过都要能说清「哪个文件、为什么」——悄悄少一个流程比报错更糟。
   for (const item of problems) assert.ok(item.file && item.message)
 })

@@ -125,8 +125,9 @@ test('G63：零发现的角度，本轮一个必读文件都没读过就判缺�
   assert.deepEqual(unreadAngleGaps(flow, [pass], []), {
     gaps: [{ id: 'correctness', name: '正确性', targets: ['src/a.ts'] }],
     partial: [],
+    unknownEntries: [],
   })
-  assert.deepEqual(unreadAngleGaps(flow, [pass], ['src/a.ts']), { gaps: [], partial: [] })
+  assert.deepEqual(unreadAngleGaps(flow, [pass], ['src/a.ts']), { gaps: [], partial: [], unknownEntries: [] })
   // 读了一半只给提示不阻塞：读得够不够是下一个问题，先认「确实看过代码」。
   const two = makeFlow(t, ['src/a.ts', 'src/b.ts'], [{ file: 'src/a.ts', added: 1, removed: 0 }, { file: 'src/b.ts', added: 1, removed: 0 }])
   assert.deepEqual(unreadAngleGaps(two, [pass], ['src/a.ts']).partial, [
@@ -139,20 +140,19 @@ test('G63：有发现的角度与已声明未覆盖的角度都不追读取痕�
   // blocking / advisory 的 file:line 与标识符原文已经过宿主核对，是更强的外部事实，不需要读痕迹。
   for (const verdict of ['blocking', 'advisory']) {
     const angleWithFinding = { id: 'correctness', name: '正确性', verdict, findings: [{ file: 'src/a.ts', line: 1 }] }
-    assert.deepEqual(unreadAngleGaps(flow, [angleWithFinding], []), { gaps: [], partial: [] }, verdict)
+    assert.deepEqual(unreadAngleGaps(flow, [angleWithFinding], []), { gaps: [], partial: [], unknownEntries: [] }, verdict)
   }
   // coverage=uncovered 说的正是「我没读完」，再拦一次等于把诚实上报判成不合格（G55 那条边界）。
   const declared = { id: 'correctness', name: '正确性', verdict: 'pass', coverage: 'uncovered', executionError: '只读了前半段' }
-  assert.deepEqual(unreadAngleGaps(flow, [declared], []), { gaps: [], partial: [] })
+  assert.deepEqual(unreadAngleGaps(flow, [declared], []), { gaps: [], partial: [], unknownEntries: [] })
   // 采集不到改动行时退回整份 scope：那时没有具体目标可核，不能凭空判缺口。
   const noTargets = makeFlow(t, [], [])
-  assert.deepEqual(unreadAngleGaps(noTargets, [{ id: 'x', name: 'x', verdict: 'pass' }], []), { gaps: [], partial: [] })
+  assert.deepEqual(unreadAngleGaps(noTargets, [{ id: 'x', name: 'x', verdict: 'pass' }], []), { gaps: [], partial: [], unknownEntries: [] })
 })
 
-test('G68：规则版本 2 的流程在缺口里带原因，老流程形状不变', (t) => {
+test('G68：缺口里带上「只看了属性」的原因', (t) => {
   const flow = makeFlow(t, ['src/a.ts'], [{ file: 'src/a.ts', added: 1, removed: 0 }])
   const pass = { id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }
-  flow.readRuleVersion = 2
   flow.reviewReadMisses = [{ file: 'src/a.ts', reason: 'stat-only', tool: 'ops_stat', at: '2026-01-01T00:00:00.000Z' }]
   // 同一个缺口，新流程要多说一句：不是没读，是只看了属性。
   assert.deepEqual(unreadAngleGaps(flow, [pass], []).gaps[0].reasons, [{ file: 'src/a.ts', reason: 'stat-only' }])

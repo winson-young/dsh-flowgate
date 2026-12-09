@@ -3694,6 +3694,7 @@ for (const [kind, reason, expected] of [
   const flowsDir = join(ws, '.dsh-flowgate', 'flows')
   mkdirSync(flowsDir, { recursive: true })
   const fixture = (n) => ({
+    schemaVersion: 2,
     id: 'f_' + String(n).padStart(2, '0'), sessionId: 'archived-' + n, cwd: ws,
     title: '历史流程 ' + n, brief: '需求'.repeat(300), stage: 'S4', preset: 'fast', finished: true,
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
@@ -4339,6 +4340,8 @@ for (const [kind, reason, expected] of [
         'ON CONFLICT(id) DO UPDATE SET body=excluded.body',
       )
       insert.run(brokenId, ws, cwdKeyOf(ws), 'broken-session', JSON.stringify({
+        // 代数必须是当前代：本项目不保留旧数据兼容层，没有版本号的快照一律不载入（G72）。
+        schemaVersion: 2,
         id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
         preset: 'turbo', stage: 'S9', finished: false,
         scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,

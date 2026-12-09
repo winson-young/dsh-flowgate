@@ -6,14 +6,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   EVENT,
-  EVENT_ACTIVE,
-  EVENT_RETIRED,
   EVENT_TABLE,
-  activeEventNames,
+  eventNames,
   assertEventName,
   eventEntry,
   summarizeEventLines,
-  retiredEventNames,
 } from '../lib/events.js'
 import { main as verifyEvents } from '../scripts/verify-events.mjs'
 import { main as genEventsDoc } from '../scripts/gen-events-doc.mjs'
@@ -48,13 +45,12 @@ test('登记表每条都有名字、时机、字段与状态，名字不重复',
     // detail 允许是空数组：确实没有字段的事件（比如 rules.cleared 写的是 {}）要如实登记成空，
     // 不能为了凑一个字段名编造内容。
     assert.ok(Array.isArray(entry.detail), entry.name + ' 的 detail 必须是字段名数组')
-    assert.ok([EVENT_ACTIVE, EVENT_RETIRED].includes(entry.status), entry.name + ' 状态非法')
   }
-  assert.equal(activeEventNames().length + retiredEventNames().length, EVENT_TABLE.length)
+  assert.equal(eventNames().length, EVENT_TABLE.length)
 })
 
 test('EVENT 常量与登记表一一对应，写侧从常量取名字', () => {
-  const fromTable = new Set(activeEventNames())
+  const fromTable = new Set(eventNames())
   const fromConst = new Set(Object.values(EVENT))
   assert.deepEqual([...fromConst].sort(), [...fromTable].sort())
   for (const [key, name] of Object.entries(EVENT)) {
@@ -62,19 +58,18 @@ test('EVENT 常量与登记表一一对应，写侧从常量取名字', () => {
   }
 })
 
-test('assertEventName 放行现役事件，拒绝下线与未登记事件', () => {
-  const active = activeEventNames()[0]
-  assert.equal(assertEventName(active).name, active)
-  assert.equal(eventEntry(active).status, EVENT_ACTIVE)
+test('assertEventName 放行现役事件，拒绝未登记事件', () => {
+  const sample = eventNames()[0]
+  assert.equal(assertEventName(sample).name, sample)
 
-  const retired = retiredEventNames()[0]
-  assert.throws(() => assertEventName(retired), /已经下线/, '下线事件必须拒绝写入')
+  // 表里只留现役事件：写侧删掉的名字直接出表，再写它就是「没有登记」。
+  assert.throws(() => assertEventName('shell.granted'), /没有登记/, '出表的事件名必须拒绝写入')
   assert.throws(() => assertEventName('no.such.event'), /没有登记/, '未登记事件必须拒绝写入')
   // 守卫的报错要告诉人下一步怎么做，否则只会变成「改完不知道为什么红」。
   assert.throws(() => assertEventName('no.such.event'), /EVENT_TABLE/)
 })
 
-test('读取侧给每条记录标状态：现役、已下线、未登记分开', () => {
+test('读取侧给每条记录标状态：现役、未登记分开', () => {
   const lines = [
     { at: '2026-01-01T00:00:00.000Z', flowId: 'f_1', stage: 'S1', type: EVENT.gate_passed, detail: { stage: 'S1' } },
     { at: '2026-01-02T00:00:00.000Z', flowId: 'f_2', stage: 'S2', type: 'shell.granted', detail: {} },
@@ -87,17 +82,15 @@ test('读取侧给每条记录标状态：现役、已下线、未登记分开',
   ])
   assert.equal(summary.events.length, 3, '坏行不能当成事件')
   assert.equal(summary.malformed, 1)
-  assert.equal(summary.retired, 1)
-  assert.deepEqual(summary.unknown, ['mystery.event'])
-  assert.deepEqual(summary.events.map((entry) => entry.status), [EVENT_ACTIVE, EVENT_RETIRED, 'unknown'])
-  // 已下线的记录要带一句人话，读者才知道那是旧版本留下的。
-  assert.match(summary.events[1].label, /下线/)
+  // 出表的旧名字与拼错的名字在读取侧是同一件事：表里没有，就要说出来。
+  assert.deepEqual(summary.unknown, ['shell.granted', 'mystery.event'])
+  assert.deepEqual(summary.events.map((entry) => entry.status), ['active', 'unknown', 'unknown'])
+  assert.match(summary.events[1].label, /未登记/)
 })
 
 test('没有流水行时返回空摘要而不是抛错', () => {
   const summary = summarizeEventLines([])
   assert.deepEqual(summary.events, [])
-  assert.equal(summary.retired, 0)
   assert.equal(summary.malformed, 0)
   assert.deepEqual(summary.unknown, [])
 })

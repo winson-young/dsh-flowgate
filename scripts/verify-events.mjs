@@ -6,8 +6,8 @@
  * 查不到出处的历史记录（shell.granted / write.declared / scope.reopened）。
  * lib/events.js 的 EVENT_TABLE 是唯一登记处，本脚本把两边的偏差变成退出码：
  *
- *   正向：appendEvent(...) 的第三参数是字符串字面量时，名字必须已登记且仍是 active。
- *   反向：登记为 active 的名字必须至少有一个写入点；登记为 retired 的名字不得再被写。
+ *   正向：appendEvent(...) 的第三参数是字符串字面量时，名字必须已登记。
+ *   反向：登记表里的每个名字都必须至少有一个写入点。
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -137,15 +137,13 @@ export async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--self-test')) return selfTest()
   const root = valueOf(argv, '--root') ?? DEFAULT_ROOT
   const table = await import(pathToFileURL(join(root, LIB_DIR, TABLE_FILE)).href)
-  const { EVENT_TABLE, EVENT_ACTIVE, EVENT_RETIRED, EVENT } = table
+  const { EVENT_TABLE, EVENT } = table
   const registered = new Map(EVENT_TABLE.map((entry) => [entry.name, entry]))
   const nameOfKey = new Map(Object.entries(EVENT))
-  const active = EVENT_TABLE.filter((entry) => entry.status === EVENT_ACTIVE).map((entry) => entry.name)
-  const retired = EVENT_TABLE.filter((entry) => entry.status === EVENT_RETIRED).map((entry) => entry.name)
+  const names = EVENT_TABLE.map((entry) => entry.name)
   const problems = []
   if (registered.size !== EVENT_TABLE.length) problems.push('EVENT_TABLE 里有重复的事件名。')
   for (const entry of EVENT_TABLE) {
-    if (entry.status !== EVENT_ACTIVE && entry.status !== EVENT_RETIRED) problems.push('事件「' + entry.name + '」的 status 只能是 active 或 retired。')
     if (!Array.isArray(entry.detail)) problems.push('事件「' + entry.name + '」的 detail 必须是字段名数组。')
     if (!entry.when) problems.push('事件「' + entry.name + '」缺 when：写清什么时候写这条事件。')
   }
@@ -162,15 +160,11 @@ export async function main(argv = process.argv.slice(2)) {
       written.add(literal.name)
       const entry = registered.get(literal.name)
       if (!entry) problems.push(LIB_DIR + '/' + name + ':' + literal.at + ' 写了未登记的事件名「' + literal.name + '」。先在 lib/events.js 的 EVENT_TABLE 里加一条，再用 EVENT.<键> 引用。')
-      else if (entry.status !== EVENT_ACTIVE) problems.push(LIB_DIR + '/' + name + ':' + literal.at + ' 还在写已经下线的事件名「' + literal.name + '」。')
     }
   }
 
-  for (const name of active) {
-    if (!written.has(name)) problems.push('登记为 active 的「' + name + '」在 lib 里找不到写入点：删功能时把写侧一起删了。改成 retired 并写清 when，或把写入点补回来。')
-  }
-  for (const name of retired) {
-    if (written.has(name)) problems.push('登记为 retired 的「' + name + '」仍被写入：要恢复它就改回 active，否则删掉写入点。')
+  for (const name of names) {
+    if (!written.has(name)) problems.push('登记表里的「' + name + '」在 lib 里找不到写入点：删功能时把写侧一起删了。要么把写入点补回来，要么把这一条从表里删掉。')
   }
 
   if (problems.length) {
@@ -178,7 +172,7 @@ export async function main(argv = process.argv.slice(2)) {
     console.error('事件名自检失败：' + problems.length + ' 处。')
     return 1
   }
-  console.log('事件名自检通过：' + active.length + ' 个 active 事件全部有写入点，' + literalCount + ' 处字面量写入点已登记。')
+  console.log('事件名自检通过：' + names.length + ' 个事件全部有写入点，' + literalCount + ' 处字面量写入点已登记。')
   return 0
 }
 

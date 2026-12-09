@@ -17,15 +17,14 @@ export const BEGIN_MARK = '<!-- BEGIN EVENT TABLE（由 npm run docs:events 生�
 export const END_MARK = '<!-- END EVENT TABLE -->'
 
 /** 表格正文；调用方负责把它塞进标记块。 */
-export function renderTable(EVENT_TABLE, EVENT_ACTIVE) {
+export function renderTable(EVENT_TABLE) {
   const rows = EVENT_TABLE.map((entry) => {
-    const status = entry.status === EVENT_ACTIVE ? 'active' : 'retired（已下线）'
     const detail = entry.detail.length ? entry.detail.map((field) => '`' + field + '`').join('、') : '（无字段）'
-    return '| `' + entry.name + '` | ' + status + ' | ' + entry.when + ' | ' + detail + ' |'
+    return '| `' + entry.name + '` | ' + entry.when + ' | ' + detail + ' |'
   })
   return [
-    '| 事件名 | 状态 | 什么时候写 | detail 字段 |',
-    '| --- | --- | --- | --- |',
+    '| 事件名 | 什么时候写 | detail 字段 |',
+    '| --- | --- | --- |',
     ...rows,
   ].join('\n')
 }
@@ -51,7 +50,7 @@ export async function main(argv = process.argv.slice(2)) {
   const root = valueOf(argv, '--root') ?? DEFAULT_ROOT
   const check = argv.includes('--check')
   const table = await import(pathToFileURL(join(root, 'lib', 'events.js')).href)
-  const rendered = renderTable(table.EVENT_TABLE, table.EVENT_ACTIVE)
+  const rendered = renderTable(table.EVENT_TABLE)
   const file = join(root, DOC_FILE)
   const source = readFileSync(file, 'utf8')
   const newline = source.includes('\r\n') ? '\r\n' : '\n'
@@ -71,7 +70,7 @@ export async function main(argv = process.argv.slice(2)) {
     return 1
   }
   if (next !== source) writeFileSync(file, next, 'utf8')
-  console.log('事件表已生成：' + table.EVENT_TABLE.length + ' 个事件（active ' + table.activeEventNames().length + ' 个）。')
+  console.log('事件表已生成：' + table.EVENT_TABLE.length + ' 个事件。')
   return 0
 }
 
