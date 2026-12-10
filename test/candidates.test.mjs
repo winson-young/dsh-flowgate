@@ -20,6 +20,58 @@ test('候选表：根 scripts 变成可抄的命令，生命周期钩子不进�
   assert.equal(items[1].kind, 'script')
 })
 
+test('候选表：长 && 链只预览完整段，根命令、子包命令和出处保持原样', () => {
+  const longChain = 'npm run lint&&  npm run check && node ' + 'long'.repeat(35) + ' && npm test'
+  const profile = {
+    scripts: { test: longChain },
+    workspaceDirs: ['packages/web'],
+    readScripts: () => ({ scripts: { build: longChain } }),
+  }
+  const { items } = commandCandidates(profile)
+  const body = 'npm run lint&&  npm run check …（其余脚本省略，见出处）'
+  assert.deepEqual(items, [
+    { command: 'npm test', from: 'package.json:scripts.test', kind: 'script', dir: '.', body },
+    { command: 'npm run build [packages/web]', from: 'packages/web/package.json:scripts.build', kind: 'script', dir: 'packages/web', body },
+  ])
+  const sources = items.map(({ command, from }) => ({ command, from }))
+  assert.deepEqual(sourceVerdicts(items.map(({ command }) => command), sources, profile).verified, sources)
+})
+
+test('候选表：长脚本的引号、替换、转义、管道和控制结构均省略', () => {
+  const long = 'x'.repeat(130)
+  const scripts = {
+    quoted: 'npm run lint && echo "one && two ' + long + '" && npm test',
+    substitution: 'npm run lint && echo $(one && two ' + long + ') && npm test',
+    escaped: 'npm run lint && echo one \\&& two ' + long + ' && npm test',
+    piped: 'npm run lint | node ' + long + ' && npm test',
+    control: 'if npm run lint && npm run check ' + long + '; then npm test; fi',
+    keyword: 'rem text && npm run check ' + long,
+    tooLongFirst: 'node ' + long + ' && npm test',
+  }
+  const { items } = commandCandidates({ scripts })
+  for (const item of items) assert.equal(item.body, '…（脚本省略，见出处）', item.command)
+})
+
+test('候选表：短单行逐字保留，多行明确省略', () => {
+  const scripts = {
+    single: '  echo "a && b | c"  ',
+    exactlyAtLimit: 'echo ' + 'x'.repeat(115),
+    overLimit: 'echo ' + 'x'.repeat(116),
+    multi: 'echo a\necho b',
+    continued: 'echo a\\\r\n b',
+    quotedLine: 'echo "a\nb"',
+  }
+  const { items } = commandCandidates({ scripts })
+  assert.deepEqual(items.map((item) => item.body), [
+    scripts.single,
+    scripts.exactlyAtLimit,
+    '…（脚本省略，见出处）',
+    '…（多行脚本省略，见出处）',
+    '…（多行脚本省略，见出处）',
+    '…（多行脚本省略，见出处）',
+  ])
+})
+
 test('候选表：测试框架的配置在，就给跑全量的直跑形态，出处是那个配置文件', () => {
   const { items } = commandCandidates({
     scripts: {},

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, assertPointResults, normalizeAcceptance, normalizeSubmittedAngles, normalizeSubmittedDirections, pointResultProblems, reportAcceptance } from '../lib/findings.js'
 import { normalizeCriteria, acceptanceLedger, assertEvidenceShape, evidenceShapeProblems, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { assertExclusions } from '../lib/decisions.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
 import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
@@ -1302,7 +1303,10 @@ test('测试要点把结果写在 status 字段：整份拒绝，并说清该写
   assert.equal(problems.length, 1)
   assert.match(problems[0], /status 字段/u)
   assert.match(problems[0], /result/u)
-  assert.throws(() => assertPointResults(mislabeled), (error) => error instanceof RangeError && /这份报告没有落盘/u.test(error.message))
+  assert.throws(() => assertPointResults(mislabeled), {
+    name: 'RangeError',
+    message: '第 1 个测试方向的第 1 个要点「p1」把结果写在了 status 字段（现在是「fail」）。测试要点用 result，acceptance 里的验收标准才用 status，两个字段不通用。 这份报告没有落盘，改好后重新提交整份。',
+  })
   const normalized = normalizeSubmittedDirections([{ id: 'T1', points: [{ id: 'p1', point: '导出值不变', result: ' FAIL ', extra: { deep: 'y' } }] }])
   const point = normalized[0].points[0]
   assert.equal(point.result, 'fail', '大小写与空格由归一收口，不再降级成未覆盖')
@@ -1314,6 +1318,47 @@ test('认不出的结果值点名原值，漏写的也要各自说出来', () =>
   assert.equal(problems.length, 2)
   assert.ok(problems[0].includes('ok'), problems[0])
   assert.match(problems[1], /没有 result 字段/u)
+})
+
+function pointErrorLines(assertResults) {
+  let lines
+  assert.throws(assertResults, (error) => {
+    assert.ok(error instanceof RangeError)
+    assert.ok(error.message.length <= 2000, '整份回执包含尾注，最多 2000 字符')
+    lines = error.message.split('\n')
+    assert.equal(lines.pop(), '这份报告没有落盘，改好后重新提交整份。')
+    return true
+  })
+  return lines
+}
+
+test('FG-14 手工交件逐条定位写串、缺失和非法结果', () => {
+  const rawDirections = [
+    { id: 'T1', points: [{ id: 'p1', status: 'fail' }, { id: 'p2', result: ' PASS ' }] },
+    { id: 'T2', points: [{ id: 'p3' }, { id: 'p4', result: 'no\nvalue' }] },
+  ]
+  const directions = normalizeSubmittedDirections(rawDirections)
+  assert.equal(Object.hasOwn(directions[0].points[0], 'status'), false)
+  assert.deepEqual(pointErrorLines(() => assertExclusions(directions, rawDirections)), [
+    '- 测试方向「T1」：第 1 个测试方向的第 1 个要点「p1」把结果写在了 status 字段（现在是「fail」）。测试要点用 result，acceptance 里的验收标准才用 status，两个字段不通用。',
+    '- 测试方向「T2」：第 2 个测试方向的第 1 个要点「p3」没有 result 字段。每个要点都要写 result：pass / fail / uncovered / excluded。',
+    '- 测试方向「T2」：第 2 个测试方向的第 2 个要点「p4」的 result 写成了「no\\nvalue」，只认 pass / fail / uncovered / excluded。',
+  ])
+})
+
+test('FG-14 最多列十处错误，并统计未列出的数量', () => {
+  const points = Array.from({ length: 13 }, (_, index) => ({ id: 'p' + (index + 1) }))
+  const firstTen = pointResultProblems([{ points }]).slice(0, 10).map((message) => '- ' + message)
+  assert.deepEqual(pointErrorLines(() => assertPointResults([{ points: points.slice(0, 10) }])), firstTen)
+  assert.deepEqual(pointErrorLines(() => assertPointResults([{ points }])), [...firstTen, '另有 3 处问题未列出。'])
+})
+
+test('FG-14 字符预算只保留完整诊断，并计入超出条数及预算的错误', () => {
+  const id = 'D'.repeat(64)
+  const points = Array.from({ length: 13 }, (_, index) => ({ id: 'P'.repeat(78) + String(index).padStart(2, '0'), status: '错'.repeat(40) }))
+  const directions = [{ id, points }]
+  const fullLines = pointResultProblems(directions).map((message) => '- 测试方向「' + id + '」：' + message)
+  assert.deepEqual(pointErrorLines(() => assertPointResults(directions)), [...fullLines.slice(0, 6), '另有 7 处问题未列出。'])
 })
 
 test('评审角度声明未覆盖写错大小写：判定照旧，原文留痕不吞', () => {

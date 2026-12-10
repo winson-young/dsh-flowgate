@@ -8724,4 +8724,20 @@ for (const { label, action, signal, stage, resultField, queueField } of [
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
+await checkAsync('FG-16 启动回执与状态摘要显示同一条完整候选命令', async () => {
+  const ws = workspace('fg16-candidates')
+  const sid = 'sess-fg16-candidates'
+  const fixture = makeHost(ws, sid)
+  const body = 'npm run lint && node ' + 'long'.repeat(35) + ' && npm test'
+  writeFileSync(join(ws, 'package.json'), JSON.stringify({ scripts: { check: body } }))
+  const startArgs = { title: '核对候选命令' }
+  const exec = (name, args) => ({ name, arguments: args, agent: { session: { header: { id: sid, cwd: ws } } } })
+  const start = await fixture.tools.get('flowgate_start').execute(startArgs, exec('flowgate_start', startArgs))
+  const status = await fixture.tools.get('flowgate_status').execute({}, exec('flowgate_status', {}))
+  const lineOf = (text) => text.split('\n').find((line) => line.startsWith('- npm run check（'))
+  const candidate = lineOf(start.message)
+  assert.equal(candidate, '- npm run check（出处：package.json:scripts.check；脚本：npm run lint …（其余脚本省略，见出处））')
+  assert.equal(lineOf(status.summary), candidate)
+})
+
 console.log('\n全部通过：' + passed.length + ' 项')
