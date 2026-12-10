@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptanceRejections, assertPointResults, normalizeAcceptance, normalizeSubmittedAngles, normalizeSubmittedDirections, pointResultProblems, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, assertEvidenceShape, evidenceShapeProblems, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { normalizeCriteria, acceptanceLedger, annotateEvidenceRejections, assertEvidenceShape, evidenceShapeProblems, evidenceSignalOf, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { assertExclusions } from '../lib/decisions.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
@@ -1022,6 +1022,84 @@ test('G44：能执行不等于能证明，清单里授权过的别的命令与�
   const probeFlow = excludedFlow({ probe: { command: 'git status', exitCode: 1, failure: 'not a git repository' } })
   assert.equal(statusOf(probeFlow), 'uncovered')
   assert.match(acceptanceLedger(probeFlow, snapshot, runtime).items[0].reason, /探测命令不是这条验收标准声明的命令/)
+})
+
+test('FG-11 保守区分纯准备、只读查询及包含验证的命令链', () => {
+  const preparation = [
+    'mkdir x', 'MD x', 'touch x', 'rmdir x', 'rm x', 'del x', 'cp x y', 'mv x y', 'chmod +x x', 'chown user x',
+    'git init', 'git add x', 'git commit -m init', 'git checkout main', 'git reset HEAD', 'git stash', 'git stash push',
+    'git config user.name Example', 'git config --global --unset user.name', 'git config set user.name Example',
+    'export MODE=test', 'set MODE=test', 'unset MODE', 'cd x', 'source setup.sh',
+    'echo "生成 && 夹具" >> "临时 目录/fixture.txt"', 'echo > fixture.txt',
+    'echo input > fixture.txt && mkdir x && touch file [packages/web]',
+    'mkdir x && git config user.name "长 名称" [packages/web]',
+    '"mkdir" x',
+  ]
+  for (const command of preparation) {
+    const signal = evidenceSignalOf(command)
+    assert.equal(signal.ok, false, command)
+    assert.equal(signal.code, 'no-evidence-signal', command)
+    assert.ok(signal.reason.includes(command), command)
+  }
+  const other = [
+    'node --test test/ui.test.mjs', 'git status', 'git diff --exit-code', 'git config --get user.name',
+    "git config 'submodule.example dir.url'", 'git config --get "config user.name query"',
+    'git config user.name', 'git config user.name # comment', 'git stash list', 'git stash show',
+    'echo hello', 'echo "text > fixture.txt"', 'echo hello > $target', 'echo hello > file | test -s file',
+    'echo hello > file && npm test', 'cd dir && mkdir x && npm test [packages/web]',
+    './mkdir --verify', '"mkdir"-check x', 'touch-next x', 'custom-verifier check',
+  ]
+  for (const command of other) assert.deepEqual(evidenceSignalOf(command), { ok: true }, command)
+})
+
+test('FG-11 S1 拦截把准备动作挂到 AC，G41 只豁免保留在原目录中的纯准备补录', () => {
+  const verification = 'node test/ui.test.mjs'
+  const preparation = 'mkdir -p fixture [packages/web]'
+  const redirect = 'echo ready > fixture.txt [packages/web]'
+  const mixed = 'mkdir -p fixture && npm test [packages/web]'
+  const criterion = (...commands) => ({ ...unit, verification: { ...unit.verification, commands } })
+  const blockers = (declared, scope, supplements = []) => scopeReadiness([criterion(...declared)], scope, ['src/ui.js'], {
+    supplementedCommands: supplements,
+  }).blockers
+
+  const bad = blockers([verification, preparation], [verification, preparation], [preparation])
+  assert.deepEqual(bad.map(({ code, acs, commands }) => ({ code, acs, commands })), [
+    { code: 'no-evidence-signal', acs: ['AC-1'], commands: [preparation] },
+  ])
+  assert.deepEqual(blockers([verification], [verification, preparation, redirect], [preparation, redirect]), [])
+  const dropped = blockers([verification], [verification, 'mkdir -p fixture [packages/other]'], [preparation, redirect])
+  assert.deepEqual(dropped.map(({ code, commands }) => [code, commands]), [['supplemented-command-dropped', [preparation, redirect]]])
+  assert.deepEqual(blockers([verification], [verification, mixed], [mixed]).map(({ code }) => code), ['supplemented-command-without-ac'])
+  assert.deepEqual(blockers([mixed], [mixed], [mixed]), [])
+  assert.deepEqual(blockers([mixed], []).map(({ code }) => code), ['ac-command-not-authorized'])
+})
+
+test('FG-11 S4 pass 和 excluded 都拒绝纯准备命令，混合整链仍可用', () => {
+  const preparation = 'mkdir -p fixture'
+  const mixed = preparation + ' && node test/ui.test.mjs'
+  const probe = (command) => evidence('AC-1', { status: 'excluded', excludeReason: '缺少依赖',
+    probe: { command, exitCode: 1, failure: 'ENOENT' } })
+  const flow = flowOf([{ ...unit, verification: { ...unit.verification, commands: [preparation, mixed] } }])
+  flow.scope.data.in_scope.commands = [preparation, mixed]
+  for (const entry of [evidence('AC-1', { command: preparation }), probe(preparation)]) {
+    const [annotated] = annotateEvidenceRejections(flow, [entry], runtime)
+    assert.equal(annotated.rejection.code, 'no-evidence-signal')
+    flow.test = report([entry])
+    assert.equal(statusOf(flow), 'uncovered')
+    assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /仅包含准备步骤/)
+  }
+  // 只引用混合链、却单独交准备动作，即使命令自己另获授权也无法拿到证据。
+  flow.scope.data.acceptance_criteria[0].verification.commands = [mixed]
+  flow.test = report([evidence('AC-1', { command: preparation })])
+  assert.equal(statusOf(flow), 'uncovered')
+  for (const entry of [evidence('AC-1', { command: mixed }), probe(mixed)]) {
+    assert.equal(annotateEvidenceRejections(flow, [entry], runtime)[0].rejection, undefined)
+    flow.test = report([entry])
+    assert.equal(statusOf(flow), entry.status)
+  }
+  flow.scope.data.in_scope.commands = ['node test/ui.test.mjs']
+  flow.test = report([evidence('AC-1', { command: mixed })])
+  assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /不在授权命令清单内/)
 })
 
 test('任务 ID 不代表完成，开发提交与流程取消也不能变成执行成功', () => {

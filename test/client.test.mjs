@@ -1957,6 +1957,18 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
 }
 
+{
+  state.view = baseView('S1', {
+    scopeRequests: [{ command: 'mkdir -p out', by: 'agent', setup: true, attestedBy: [] }],
+  })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  await check('FG-11 前置命令显示审批状态，不计入待作证命令', () => {
+    const all = flat(tree)
+    assert.ok(all.includes('前置命令，随清单审批'))
+    assert.doesNotMatch(all, /还没有验收标准为它作证|这份 scope 冻结不了/)
+  })
+}
+
 // 「不补」要把缺口记进结项账本，点一下就落定太轻：先二次确认。
 {
   state.posted = []

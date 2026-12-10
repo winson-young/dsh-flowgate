@@ -41,7 +41,7 @@ S1 批准或跳过文档批准后，宿主冻结 scope。S2 对写入 / 编辑 /
 
 S2 工作台的「补录 scope」只接受被拒的待补文件。Agent 通过 `flowgate_files` 为每个文件点名已冻结的验收标准。每步确认模式登记申请，用户选中并批准后才更新 `scope.json`，期间可继续已有授权内的工作。自动模式核对举证后直接使用同一条应用路径。切换门禁模式保留已登记的申请及当前授权。用户可以明确选择「不补」，文件依旧不可写。两种模式的 S2 交件都在待补文件处理完后开门禁。成功补录会写入 `scope.supplemented` 并保留阶段、轮次和开发摘要。
 
-**命令补录退回 S1 之后是「增补轮」，不重写对齐确认。** 授权边界必须由用户重新批准，这一点不能让——但重走一遍完整 S1 是另一回事：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令的代价成了重写需求。现在补录时把这一批写进 `flow.scopeCycle.supplement = { commands, from, by, at, assigned }`，S1 这一轮只等两件事：Agent 用 `flowgate_supplement` 把每条命令挂到对应验收标准上（`assignSupplementCommands` 核对 AC id 真实存在、方法不是 `manual`、每条 AC 的 `verification.commands` 不超 20 条、命令确实在这批补录单里），用户核对完点「批准并冻结 scope」。`supplement` 与 `requests` 同寿命，冻结时一起作废；重交对齐确认时 `assigned` 清空（指认挂在旧 AC 上，留着会让界面说「已认领」而新文档根本没引用它）。
+**命令补录退回 S1 之后是「增补轮」，不重写对齐确认。** 授权边界必须由用户重新批准，这一点不能让——但重走一遍完整 S1 是另一回事：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令的代价成了重写需求。现在补录时把这一批写进 `flow.scopeCycle.supplement = { commands, from, by, at, assigned }`，S1 这一轮只等两件事：Agent 用 `flowgate_supplement` 把验收命令挂到对应验收标准上，纯前置命令直接随清单核对（`assignSupplementCommands` 核对 AC id 真实存在、方法为 `unit` 或 `integration`、每条 AC 的 `verification.commands` 不超 20 条、命令确实在这批补录单里），用户核对完点「批准并冻结 scope」。`supplement` 与 `requests` 同寿命，冻结时一起作废；重交对齐确认时 `assigned` 清空（指认挂在旧 AC 上，留着会让界面说「已认领」而新文档根本没引用它）。
 
 **有效性层必须在补录当场判，不能等批准。** 增补轮没有「重新提交文档」这一趟，等到批准时才在 risks 里报「这条命令在这个仓库里跑不起来」，用户又只剩「接受缺口」或「重写文档」两条路——那正是增补轮要消掉的坑。所以 `scopeReadiness` 里那三层检查（脚本键不存在 / 脚本本体路径不存在 / 可执行体不在 PATH）抽成了 `commandFeasibility(commands, project)`，批准体检与补录当场共用同一份判定，只在严重级别上不同：体检记 risks，补录当场直接拒绝并说清为什么。它**不并进** `assessCommandSupplement`——那个函数同时是「被拒命令入队」的门槛，而入队只是记账：一条被拒过的命令不该因为此刻 PATH 里没有 npm 就整条丢掉，否则用户再也看不到它、也没有「补进清单」按钮可点。记账要全，拦住只发生在真的往清单里写的那一刻。
 
@@ -89,7 +89,7 @@ S2 的 shell 默认只允许只读命令（`pwd`、`ls`、`cat`、`git status/di
 
 **补进来只是拿到入场券，还得有人为它作证。** 用户点「补进清单」时，宿主把这批命令记成一份申请单（`flow.scopeRequests`）：命令原文、哪一阶段被拒、当时在做什么、被拒原因、时间都留在上面，工作台在 S1 的文档卡之前摆出这张单子。申请单不是「已批准」，它说明的是「用户同意让这条命令进入待议范围」，而不是「这条命令已经可以跑」。
 
-举证要求只有一条：**每条补录命令都要有验收标准在 `verification.commands` 里引用它**。这里不另造 Agent 自报字段——AC 的 `verification.commands` 本来就是「这条命令证明哪条验收标准」的唯一出处，补录命令要么写进去、要么这条命令就没有存在的理由。于是 Agent 重新走 S1 时会遇到三种拒绝：补进来却没有任何 unit / integration 验收标准引用它（`没有任何 unit / integration 验收标准在 verification.commands 里引用它们`）；重新提交时把它从清单里静默删掉（`补进清单的命令在新提交里不见了`）；把整份 scope 原样交回来（清单没变，申请单还在，同样批不了）。
+**验收命令须由 unit / integration 验收标准在 `verification.commands` 中认领。** 只执行已识别的准备动作的命令（如 `mkdir`、`cp` 或 `rm`）随 `scope.commands` 重新审批，S4 会拒收仅由这些命令提供的证据。含验证步骤的命令链仍按原规则核对，适用同样的命令授权和退出码检查。重新提交时，纯前置命令与验收命令都受补录清单对账约束。
 
 **「能跑」与「能证明」是两个判定。** 上面这条规则只保证命令有出处；真正判定一条证据算不算数时，还要看它是不是**这一条**验收标准声明过的。两者不能合并成一个检查：清单回答「这条命令被批准执行了吗」，`verification.commands` 回答「这条命令能证明哪条验收标准」。尤其注意只读命令——它们不进清单也永远被授权，如果拿权限当证明，一条 `git status` 就能给任意验收标准背书。所以 `lib/acceptance.js` 里分成两个函数：`commandAuthorized` 管权限、`commandProves` 管归属，验收证据与 `excluded` 的探测命令都必须过后者（G44）。
 

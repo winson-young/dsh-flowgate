@@ -1977,7 +1977,7 @@
     },
     {
       "name": "flowgate_supplement",
-      "descriptionHead": "把刚补进 scope 清单、还没批准的命令挂到具体验收标准上（assignments: [{ command, acs }]）。",
+      "descriptionHead": "把刚补进 scope 清单、还没批准的证据命令挂到具体验收标准上（assignments: [{ command, acs }]）。",
       "parameters": {
         "type": "object",
         "required": [

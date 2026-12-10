@@ -57,7 +57,7 @@
 | G35 | 「交件」与「等签收」是两种失败语义，不能承诺一条永远不会来的唤醒消息 | decisions.js | test/gatemode.test.mjs、test/host.test.mjs |
 | G38 | status 在任何分支（包括没有流程时）都要念出运行版本——接手任务第一件事就是确认验的是哪一版 | runtime.js、index.js | test/runtime.test.mjs、test/host.test.mjs |
 | G40 | 等待器随进程消失后要如实说明，并区分「等满超时」「被中断」「没有等待器」三种来路 | stages.js、gate-hub.js、flow.js、client.js | test/gatemode.test.mjs、test/client.test.mjs |
-| G41 | 用户补进清单的命令必须由 Agent 用 AC 说明「它证明哪一条」——补录不是点头就完事 | decisions.js、acceptance.js、guard.js、client.js | test/host.test.mjs、test/acceptance.test.mjs |
+| G41 | 补录的验收命令必须用 AC 指认。纯前置命令随清单审批，S4 拒收以其提供的验收证据 | decisions.js、acceptance.js、guard.js、client.js | test/host.test.mjs、test/acceptance.test.mjs |
 | G42 | 增量枚举只报 hunk 触及的函数，且单轮有硬上限，不整仓重采样 | subagents.js | test/subagents.test.mjs |
 | G44 | 「这条命令被授权执行」与「这条命令能证明这条 AC」是两件事：验收证据与探测命令都必须由该 AC 的 verification.commands 声明，只读白名单不算授权 | acceptance.js、shellchain.js | test/acceptance.test.mjs、test/command-identity.test.mjs |
 | G45 | 同一轮评审里「该读哪些文件」只产生一次：提示列出的必读集合必须恒等于校验要求的集合；轮转审计文件的最低条件（读到过即可）也必须与提示一致 | subagents.js、index.js | test/review-plan.test.mjs |
