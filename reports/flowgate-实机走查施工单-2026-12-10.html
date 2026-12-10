@@ -413,6 +413,33 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
   </tbody>
 </table>
 
+<h3 id="live-retest-107">0.3.107 子智能体实机复测</h3>
+<div class="callout">三组子智能体在同一仓库根目录接力执行，核对 18 项。14 项达到卡片预期，4 项部分覆盖。宿主指纹 <code>f336531c</code> 与安装磁盘一致。当前 GUI 匿名访问返回 HTTP 401，默认调试端口无法连接。工作台手动签收和客户端交互仍待验证。原有 0.3.105 记录保留。</div>
+<table>
+  <thead><tr><th scope="col">工单</th><th scope="col">本轮结果</th><th scope="col">实机证据</th></tr></thead>
+  <tbody>
+    <tr><td><a href="#FG-01">FG-01</a></td><td>通过</td><td><code>f_719630fd-121</code>。错误锚点及原样重交均直接返回 <code>needs-revision / citation-mismatch</code>，复用同一报告 ID，分别记 BL-2、BL-3，门禁保持关闭。</td></tr>
+    <tr><td><a href="#FG-02">FG-02</a></td><td>部分覆盖</td><td><code>f_7506f7a2-c33</code>。补录回执指向先指认再判定。<code>gate_497fcfae</code> 在零指认、部分指认时立即阻塞，全部指认后重新冻结并回 S2。工作台手动签收待测。</td></tr>
+    <tr><td><a href="#FG-03">FG-03</a></td><td>通过</td><td><code>f_7506f7a2-c33</code> 的 <code>gate_ed25a243</code> 拦下由另一会话实际新增的范围外文件，排除开工前的未跟踪文件。<code>f_f6d06af4-6ad</code> 的 <code>gate_e6f67e2d</code> 同次区分实际改动、存在未改、采集时不存在。</td></tr>
+    <tr><td><a href="#FG-04">FG-04</a></td><td>部分覆盖</td><td><code>f_7506f7a2-c33</code> 验证拒写入队、待补期间交件被拦、按冻结验收项原地自动补录及补录后写入。<code>f_f6d06af4-6ad</code> 验证明确不补后仍拒写，目标文件仍不存在。工作台手动签收待测。</td></tr>
+    <tr><td><a href="#FG-05">FG-05</a></td><td>通过</td><td><code>f_7506f7a2-c33</code>。同次交件返回 2 项硬缺口和 3 项验收方案风险，BL-2 只记一笔，原因数为 5。门禁保持关闭，文案无空括号。</td></tr>
+    <tr><td><a href="#FG-06">FG-06</a></td><td>通过</td><td><code>f_7df8ef76-08a</code>。六项未记录时合法交件由 <code>gate_8ec7680b</code> 自动冻结并进入 S2，显式未决问题仍退回。</td></tr>
+    <tr><td><a href="#FG-07">FG-07</a></td><td>通过</td><td><code>f_7506f7a2-c33</code>。新 Node 脚本在 S1 获批，S2 的等价 <code>./</code> 写法退出 0，<code>--test</code> 变体和错误执行目录被拒。S4 实跑授权原命令并记录一条通过断言，输出 ID <code>out_18a7852cf7f04f92</code>。</td></tr>
+    <tr><td><a href="#FG-08">FG-08</a></td><td>通过</td><td><code>f_b3caca2d-54a</code>。纯人工验收零命令自动冻结，S4 缺引用返回 <code>evidence-incomplete</code>，补真实引用后自动结项，结项账本记 <code>manual/pass</code>。</td></tr>
+    <tr><td><a href="#FG-09">FG-09</a></td><td>部分覆盖</td><td><code>f_d2973d45-055</code>。S3 自动阻塞后通过工具放弃，终态解冻、无等待、保留被拦记录，结项证据已核验。工作台退回修复、放弃动作、跟进通知和历史卡待测。</td></tr>
+    <tr><td><a href="#FG-10">FG-10</a></td><td>通过</td><td><code>f_719630fd-121</code> 零读取退回，部分读取放行并另列未读的本轮改动，注明缺读说明不构成放行依据。<code>f_c57d75ee-f84</code> 全读放行且无缺读提示。</td></tr>
+    <tr><td><a href="#FG-11">FG-11</a></td><td>通过</td><td><code>f_7506f7a2-c33</code>。准备命令和验收命令混绑整批拒绝。<code>mkdir</code> 获批后可执行，但未进入 S4 验收计划，作为通过证据被标为 <code>no-evidence-signal</code>。本轮未复跑 <code>excluded</code> 扩展分支。</td></tr>
+    <tr><td><a href="#FG-12">FG-12</a></td><td>部分覆盖</td><td><code>f_719630fd-121</code>。实拒的命令选择不补后，回执写明用于 S4 通过举证会被拒收。实交后自动阻塞，账本汇总显示 1 条未覆盖。随后改用授权命令通过并结项，未保留这次负例的逐 AC 结项明细。</td></tr>
+    <tr><td><a href="#FG-13">FG-13</a></td><td>通过</td><td><code>f_7506f7a2-c33</code>。自动批准回执点名未认领文件。原门禁读回的 <code>scopeRisks</code> 是空数组，工具字段说明区分文件归属提示和验收方案缺口。待人工签收时的 S1 草稿状态本轮未复测。</td></tr>
+    <tr><td><a href="#FG-14">FG-14</a></td><td>通过</td><td><code>f_719630fd-121</code>。两方向三要点误用 <code>status</code> 时一次列出方向和全部要点 ID，报告未落盘。修正为 <code>result</code> 并补合规证据后结项。</td></tr>
+    <tr><td><a href="#FG-15">FG-15</a></td><td>通过</td><td><code>f_7df8ef76-08a</code> 状态给出三份清单格式，并一次定位三处错误条目。<code>f_7506f7a2-c33</code> 以非空 <code>question / answer</code> 决策样例交件，自动进入 S2。</td></tr>
+    <tr><td><a href="#FG-16">FG-16</a></td><td>通过</td><td><code>f_7df8ef76-08a</code>。启动和状态都显示 12 条完整命令及出处，注明另有 67 条。<code>npm run check</code> 的长脚本明确标为省略。</td></tr>
+    <tr><td><a href="#FG-17">FG-17</a></td><td>通过</td><td>S3 <code>f_d2973d45-055 / gate_ec387a98</code> 与 S4 <code>f_719630fd-121 / gate_ffe39463</code> 均直接返回 <code>halt / auto-blocked</code>、保存凭据、门禁 ID、<code>willWake=false</code> 及逐条对应的拦截原因和下一步，与后续读回一致。</td></tr>
+    <tr><td><a href="#FG-18">FG-18</a></td><td>通过</td><td><code>f_7df8ef76-08a</code>。1 条及 3 条未决问题均退回 S1 且门禁未打开。主回执和状态标题各只报一次真实数量，明细逐条保留问题，BL-3 和 BL-4 分别记 1 个和 3 个原因。</td></tr>
+  </tbody>
+</table>
+<p>结项证据已用 <code>flowgate_evidence</code> 独立读回核验，包含范围及命令补录 <code>f_7506f7a2-c33</code>、纯人工验收 <code>f_b3caca2d-54a</code>、S4 交件 <code>f_719630fd-121</code>、放弃终态 <code>f_d2973d45-055</code>。</p>
+
 <h2 id="work">7 · 工单</h2>
 <div id="work-tools" class="toolbar" hidden>
   <input id="search" type="search" placeholder="搜索：文件、命令、错误原文、关键字…" aria-label="搜索工单">
@@ -547,7 +574,7 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_3d9f5562-8a1</code>、<code>f_b4c051bd-fb4</code>。冻结 3 项，本轮只采到 1 个授权改动。回执正确区分存在未改、采集时不存在和开工前已有的未跟踪文件。守卫拦下范围外新建，实际新增后的 S2 阻塞分支待测。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-03-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-03-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-03-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -1053,7 +1080,7 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <div class="callout ok"><b>0.3.106 修复记录。</b>S3 / S4 的直接交件被自动门禁拦下时，回执里本来就有 <code>nextSteps</code> 与 <code>blockers</code> 一一对应，问题出在输出 schema 没声明它，宿主的 <code>additionalProperties:false</code> 把整份回执拒掉。修复把七个工具的 halt 字段（<code>blockers / nextSteps / waitReason / willWake / gateId</code>）收成同一份声明片段，<code>flowgate_review</code>、<code>flowgate_test</code> 以及 <code>flowgate_review_run</code> / <code>flowgate_test_run</code> 一起补齐。新增回归套件 <code>test/fg-e08-receipt-schema.test.mjs</code>：静态断言「声明了 halt 字段就必须五个齐全」，再用真实 S3 / S4 自动拦截核对回执能过宿主输出校验——拿掉 <code>nextSteps</code> 时它必红。复测时直接交件应看到 <code>halt / auto-blocked</code> 回执、门禁 ID 和逐条 nextSteps，不再报 invalid output。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-17-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-17-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-17-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -1089,7 +1116,7 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     </ul>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-18-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-18-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-18-check" checked> 已复测</label>
     </div>
   </div>
 </article>
