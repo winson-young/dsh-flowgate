@@ -1587,6 +1587,24 @@ await check('S2展示自动修复清单与建议数量', async () => {
   for (const wanted of ['本轮修复清单', '验收未覆盖', '补真实测量', '修正对齐边界', '另有 1 条建议']) assert.ok(text.includes(wanted), text)
 })
 
+await check('FG-09 终态将退回清单显示为历史并保留原记录', async () => {
+  for (const cancelled of [true, false]) {
+    state.view = baseView('S2', {
+      active: false, finished: true, cancelled, stage: null, endedStage: 'S2',
+      remediation: { items: [
+        { ac: 'AC-1', summary: '当时缺少执行记录', status: 'pending' },
+        { ac: 'AC-2', summary: '当时结果不符', status: 'fail' },
+        { ac: 'AC-3', summary: '旧记录缺状态' },
+      ], advisories: [{}] },
+    })
+    const text = flat((await render(FlowDetail, {})).toJSON())
+    for (const wanted of ['退回记录（历史）', '当时未验证', '当时缺少执行记录', '未通过', '状态未记录', '当时不计入修复要求']) {
+      assert.ok(text.includes(wanted), text)
+    }
+    assert.doesNotMatch(text, /本轮修复清单|待修复/)
+  }
+})
+
 await check('零阻塞仍显示完整严重度与未覆盖AC，fast只折叠余项', async () => {
   const findings = Array.from({ length: 5 }, (_, index) => ({ severity: 'MINOR', summary: 'minor-' + index, file: 'src/auth/session.ts', ac: 'AC-1', acMatched: true, fileInScope: true }))
   state.view = baseView('S3', { acceptance: acceptanceOf(['uncovered']), review: { counts: { total: 5, critical: 0, major: 0, minor: 5, blocking: 0, advisories: 5, unscoped: 0 }, angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings }] } })

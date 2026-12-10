@@ -5448,6 +5448,28 @@ for (const [kind, reason, expected] of [
       assert.ok(returned.body.remediation.items.every((item) => item.ac === 'AC-1'))
       assert.equal(returned.body.remediation.advisories.length, 8)
     })
+    const priorDeliveries = px.delivered.length
+    const cancelled = await act('cancel', { reason: '停止本次修复' })
+    check('FG-09：工作台放弃后实际跟进消息只把修复记录作为历史', () => {
+      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body))
+      assert.equal(px.delivered.length, priorDeliveries + 1)
+      const { sessionId, message } = px.delivered.at(-1)
+      assert.equal(sessionId, 'sess-finding-gate')
+      const text = message.content.map((block) => block.text).join('\n')
+      assert.match(text, /已放弃/)
+      assert.doesNotMatch(text, /退回修复清单（按 AC）|待修复/)
+      assert.match(text, /历史/)
+    })
+    const history = await px.request('/api/flowgate/state?sessionId=sess-finding-gate&flowId=' + encodeURIComponent(returned.body.id))
+    check('FG-09：放弃流程的历史详情保留终态和修复记录', () => {
+      assert.equal(history.status, 200, JSON.stringify(history.body))
+      assert.equal(history.body.id, returned.body.id)
+      assert.equal(history.body.finished, true)
+      assert.equal(history.body.cancelled, true)
+      assert.equal(history.body.cancelReason, '停止本次修复')
+      assert.ok(history.body.cancelledAt)
+      assert.deepEqual(history.body.remediation, returned.body.remediation)
+    })
     // 提示词住在 lib/subagents.js（anglePrompt）：断言指向定义处，否则搬一次家就得再改一次测试。
     const indexSource = readFileSync(new URL('../lib/subagents.js', import.meta.url), 'utf8')
     check('评审子代理的提示里带上冻结 scope 的影响面与验收标准', () => {
