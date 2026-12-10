@@ -912,6 +912,69 @@ await check('评审证据门禁：多角度只拦未核实的那个并只记它�
   await review
 })
 
+for (const [scenario, filesRead] of [
+  ['零读取', []],
+  ['部分读取', ['src/app.js']],
+  ['全部读取', ['src/app.js', 'test/app.test.mjs']],
+]) {
+  await check('FG-10 自动评审门禁：' + scenario, async () => {
+    const cwd = freshCwd()
+    try {
+      const host = makeHost(cwd, 'sess-review-read-' + filesRead.length, undefined,
+        () => ' M src/app.js\n M test/app.test.mjs\n---numstat---\n1\t0\tsrc/app.js\n1\t0\ttest/app.test.mjs\n')
+      await host.tool('flowgate_start', { brief: '核对评审读取回执', preset: 'fast' })
+      assert.equal((await host.tool('flowgate_doc', { html: '<p>读取回执</p>', scope: cleanScope() }, { wait: false })).decision, 'approve')
+      assert.equal((await host.tool('flowgate_gate', {}, { wait: false })).next, 'S3')
+
+      const angles = [
+        { id: 'correctness', name: '正确性', verdict: 'pass', findings: [] },
+        { id: 'tests', name: '测试', verdict: 'pass', findings: [] },
+      ]
+      for (const file of filesRead) host.read(file)
+      const receipt = await host.tool('flowgate_review', { angles }, { wait: false })
+      const state = await host.state()
+      const stored = readSnapshots(cwd).find((flow) => flow.review)
+      const noteHeading = '读取覆盖说明（不构成放行依据）'
+
+      if (!filesRead.length) {
+        assert.equal(receipt.decision, 'needs-revision')
+        const revisions = receipt.revisions.join('\n')
+        assert.match(revisions, /本轮 S3 里没有任何一次读取它们的必读文件/)
+        assert.match(revisions, /正确性.*src\/app\.js.*test\/app\.test\.mjs/)
+        assert.match(revisions, /coverage: "uncovered"/)
+        assert.equal(state.stage, 'S3')
+        assert.equal(state.autoPassed?.S3, undefined)
+        assert.equal(stored, undefined, '零读取退回时不应留下评审账本')
+        return
+      }
+
+      assert.equal(receipt.decision, 'pass')
+      assert.equal(receipt.autoPassed, true)
+      assert.equal(receipt.next, 'S4')
+      assert.equal(state.stage, 'S4')
+      const checks = state.autoPassed.S3.checks
+      assert.ok(checks.includes('评审报告列出 2 个角度，阻塞发现 0 条'))
+      assert.deepEqual(checks.filter((text) => /读|覆盖 \d+ 个角度/.test(text)), [
+        '评审期间记录 ' + filesRead.length + ' 次文件读取',
+      ])
+      assert.equal(stored.review.readTrace.reads, filesRead.length)
+
+      if (filesRead.length === 1) {
+        const [decision, note] = receipt.message.split('\n' + noteHeading)
+        assert.ok(decision)
+        assert.match(note, /正确性.*test\/app\.test\.mjs/)
+        assert.doesNotMatch(note, /src\/app\.js/)
+        assert.deepEqual(stored.review.readTrace.partial, angles.map(({ id, name }) => ({ id, name, unread: ['test/app.test.mjs'] })))
+      } else {
+        assert.doesNotMatch(receipt.message, /读取覆盖说明|缺少本轮读取记录/)
+        assert.deepEqual(stored.review.readTrace.partial, [])
+      }
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+}
+
 // AC-3 从子代理文本报告入口走到状态与确认 API，覆盖超限角度与有效角度共存。
 for (const count of [201, 200]) {
   await check('AC-3 子代理评审门禁：单角度 ' + count + ' 条发现', async () => {

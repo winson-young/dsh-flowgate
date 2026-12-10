@@ -245,7 +245,7 @@ await check('R19：四关自动放行后每关都带逐条判据', async () => {
   assert.ok(autoPassed.S1.checks.some((line) => line.includes('src/app.js')), JSON.stringify(autoPassed.S1.checks))
   assert.ok(autoPassed.S2.checks.some((line) => line.includes('开发快照完整')), JSON.stringify(autoPassed.S2.checks))
   assert.ok(autoPassed.S3.checks.some((line) => line.includes('正确性') || line.includes('角度')), JSON.stringify(autoPassed.S3.checks))
-  assert.ok(autoPassed.S3.checks.some((line) => line.includes('读取痕迹')), JSON.stringify(autoPassed.S3.checks))
+  assert.ok(autoPassed.S3.checks.some((line) => line === '评审期间记录 0 次文件读取'), JSON.stringify(autoPassed.S3.checks))
   assert.ok(autoPassed.S4.checks.some((line) => line.includes('AC-1') && line.includes('src/app.js:1') && line.includes('export const value = 1')), JSON.stringify(autoPassed.S4.checks))
   assert.ok(autoPassed.S4.checks.some((line) => line.includes('退出码 0')), JSON.stringify(autoPassed.S4.checks))
   // 交件那一刻就把判据念给 Agent，不必等它事后翻记录。
