@@ -165,6 +165,7 @@ const testSuites = [
   // 产物已落盘、门禁已登记，Agent 却只看到 invalid output（FG-17）。静态扫七处 halt 声明，
   // 再真跑 S3/S4 的自动拦截，核对回执与 schema 对得上。
   ...conditional('test/fg-e08-receipt-schema.test.mjs', ['fg-e08', 'node scripts/node-test.mjs test/fg-e08-receipt-schema.test.mjs', tap]),
+  ...conditional('test/fg-e09-deferred-receipt.test.mjs', ['fg-e09', 'node scripts/node-test.mjs test/fg-e09-deferred-receipt.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

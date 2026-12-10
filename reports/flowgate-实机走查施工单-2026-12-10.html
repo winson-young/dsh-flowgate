@@ -1085,9 +1085,10 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/acceptance.js:514</code> — 未决问题数量及明细</li>
       <li><code>lib/index.js:3179、3187</code> — 被拦标题与主回执组装</li>
+      <div class="callout ok"><b>0.3.107 修复记录。</b>数量前缀原本有两处来源：追问体检的退回明细自带「还有 N 项用户先不定」，交件层又在外层拼一遍，外层取的还是诊断组数量（多条未决问题通常仍只有一组）。修复后交件层按提交的 <code>open_questions</code> 真实条数只报一次；退回明细改成每条问题一行，只讲问题本身；状态面板的退回标题也用同一个真实条数，明细与回执逐项一致。新增回归套件 <code>test/fg-e09-deferred-receipt.test.mjs</code>：分别提交 1 条和 2 条未决问题，断言数量前缀在主回执恰好一次、在明细里一次都没有，并核对回执可 JSON 往返、状态侧标题与明细同步——旧文案会把主回执数量报成两次而变红。复测时应看到「还有 1 项用户先不定：「问题原文」」，不再重复。</div>
     </ul>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-18-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-18-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-18-check"> 已复测</label>
     </div>
   </div>
