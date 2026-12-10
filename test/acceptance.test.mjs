@@ -568,6 +568,37 @@ test('追问体检：先不定的项退回要求再问，决策缺半边与什�
   assert.deepEqual(grillReadiness([], [], [], { requireClarification: false }).blockers, [])
 })
 
+test('FG-15 决策诊断按原始序号列出前三条缺口和标准示例', () => {
+  const readiness = grillReadiness([
+    { q: '要重试吗？', a: '不重试' },
+    { question: '使用哪份数据？', answer: '使用新数据' },
+    { question: '只写问题' },
+    { answer: '只写结论' },
+    { question: 42, answer: [] },
+  ], [], [])
+
+  assert.deepEqual(readiness.blockers.map((item) => item.code), ['incomplete-decision'])
+  const [{ message }] = readiness.blockers
+  assert.deepEqual([...message.matchAll(/第\s*(\d+)\s*条/g)].map((match) => Number(match[1])), [1, 3, 4])
+  assert.match(message, /第 1 条[^；]*question、answer[^；]*额外字段/)
+  assert.match(message, /第 3 条缺 answer/)
+  assert.match(message, /第 4 条缺 question/)
+  assert.match(message, /另有 1 条/)
+  assert.ok(message.includes("{question: '…', answer: '…'}"))
+})
+
+test('FG-15 对象形式的假设和未决问题报类型错误，无空清单误报', () => {
+  for (const [field, assumptions, openQuestions] of [
+    ['assumptions', [{ assumption: '只改本地' }], []],
+    ['open_questions', [], [{ question: '要重试吗？' }]],
+  ]) {
+    const { blockers, deferred } = grillReadiness([], assumptions, openQuestions)
+    assert.deepEqual(blockers.map((item) => item.code), ['non-string-clarification'], field)
+    assert.deepEqual(deferred, [], field)
+    assert.match(blockers[0].message, new RegExp(field))
+  }
+})
+
 test('id 缺失或重复是硬阻塞，不是风险', () => {
   const readiness = scopeReadiness([
     { when: '没有 id', then: '无法关联证据', verification: { method: 'unit', procedure: '跑单测', commands: ['npm test'] } },

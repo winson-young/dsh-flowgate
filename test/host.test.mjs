@@ -10,7 +10,7 @@ import { appendEvent, cwdKeyOf, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
 import { commitFlowChange } from '../lib/write.js'
 import { DatabaseSync } from 'node:sqlite'
-import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
+import { checkToolOutput, checkValue } from '../scripts/verify-tool-schema.mjs'
 
 // 库是整机一个：位置只由 storeRoot() 决定，不再跟着工作目录走。
 const databasePath = () => join(storeRoot(), 'flowgate.sqlite')
@@ -887,10 +887,10 @@ check('命令授权开关已退场，S1 也开不了', () => {
   // 三种形态都是 grill-unresolved：拦截原因必须落进流程状态，否则用户在工作台只看到
   // 「等待 Agent 提交对齐确认」，和「Agent 还没干活」分不开。
   const grillView = (await host.request('/api/flowgate/state?sessionId=' + sessionId)).body
-  check('追问没问到共识的原因落进流程状态，并按次数累计', () => {
+  check('追问清单校验原因落进流程状态，并按次数累计', () => {
     assert.equal(grillView.doc?.docBlocked?.reason, 'grill-unresolved')
     assert.equal(grillView.doc.docBlocked.round, 3, '三次被拦都要计数：' + JSON.stringify(grillView.doc.docBlocked))
-    assert.match(grillView.doc.docBlocked.title, /没问到共识/)
+    assert.match(grillView.doc.docBlocked.title, /对齐确认.*校验/)
     assert.ok(grillView.doc.docBlocked.detail.length >= 1, JSON.stringify(grillView.doc.docBlocked))
   })
 }
@@ -926,6 +926,77 @@ check('命令授权开关已退场，S1 也开不了', () => {
     }
   })
 }
+// FG-15：宿主夹具只校验输出，输入 schema 与直接 execute 分别验证。
+await checkAsync('FG-15 严格输入 schema、宿主直调诊断和修正后的交件', async () => {
+  const sid = 'sess-fg15'
+  const cwd = workspace(sid)
+  const cx = makeHost(cwd, sid)
+  try {
+    await cx.tool('flowgate_start', { title: '验证追问清单格式', preset: 'fast' })
+    const name = 'flowgate_doc'
+    const definition = cx.tools.get(name)
+    const valid = {
+      html: '<h1>追问清单格式</h1>',
+      decisions: [{ question: '是否保留旧入口？', answer: '保留' }],
+      assumptions: ['沿用现有的交件入口'],
+      open_questions: [],
+      scope: {
+        commands: [],
+        files_expected_to_change: ['src/auth/session.ts'],
+        features: [{ id: 'F-1', what: '按标准格式交件', done_when: '进入待签收状态', acs: ['AC-1'] }],
+        acceptance_criteria: [{
+          id: 'AC-1', when: '使用标准格式', then: '交件成功',
+          verification: { method: 'manual', procedure: '检查交件回执', files: ['src/auth/session.ts'] },
+        }],
+      },
+    }
+    const formatExample = JSON.stringify(valid.decisions)
+    const status = await cx.tool('flowgate_status', {})
+    for (const hint of [definition.description, status.summary]) {
+      assert.ok(hint.includes(formatExample), hint)
+      assert.match(hint, /assumptions 和 open_questions 都是字符串数组/)
+    }
+
+    assert.deepEqual(checkValue(definition.parameters, valid), [])
+    const invalidCases = [
+      [{ decisions: [{ q: '是否保留旧入口？', a: '保留' }] }, [
+        '"value.decisions[0].question" is required', '"value.decisions[0].answer" is required',
+        '"value.decisions[0].q" is not allowed', '"value.decisions[0].a" is not allowed',
+      ], /第 1 条缺 question、answer[^\n]*\{question: '…', answer: '…'\}/],
+      [{ decisions: [], assumptions: [{ assumption: '沿用现有的交件入口' }] }, [
+        '"value.assumptions[0]" must be a string',
+      ], /assumptions 只接受字符串数组[^。]*第 1 条不是字符串/],
+      [{ decisions: [], assumptions: [], open_questions: [{ question: '是否保留旧入口？' }] }, [
+        '"value.open_questions[0]" must be a string',
+      ], /open_questions 只接受字符串数组[^。]*第 1 条不是字符串/],
+    ]
+    const submit = (args) => definition.execute(args, {
+      name, arguments: args, agent: { session: { header: { id: sid, cwd } } },
+    })
+    for (const [override, violations, diagnostic] of invalidCases) {
+      const invalid = { ...valid, ...override }
+      assert.deepEqual(checkValue(definition.parameters, invalid), violations)
+      await assert.rejects(() => submit(invalid), (error) => {
+        assert.match(error.message, /^对齐确认未通过校验/)
+        assert.match(error.message, diagnostic)
+        assert.doesNotMatch(error.message, /没有澄清任何东西/)
+        return true
+      })
+      const view = await cx.request('/api/flowgate/state?sessionId=' + sid)
+      assert.equal(view.status, 200)
+      assert.equal(view.body.doc?.docBlocked?.reason, 'grill-unresolved')
+      assert.match(view.body.doc.docBlocked.detail.join('\n'), diagnostic)
+    }
+
+    const submitted = await submit(valid)
+    assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
+    assert.ok(submitted.gateId)
+    const view = await cx.request('/api/flowgate/state?sessionId=' + sid)
+    assert.equal(view.body.doc?.docBlocked, null)
+  } finally {
+    host.activate()
+  }
+})
 // AC-5：追问纪律要出现在 Agent 真正读得到的地方，不能只写进一条提示词。
 {
   const root = mkdtempSync(join(tmpdir(), 'flowgate-grill-'))
