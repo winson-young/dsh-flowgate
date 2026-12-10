@@ -454,8 +454,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/index.js:3811-3819</code> — acceptanceDiagnostics 的 acceptanceRejections 输出路径</li>
       <li><code>lib/findings.js:396-419</code> — 拒绝条目形状 {ac,index,origin,rejection}</li>
     </ul>
+    <div class="callout ok"><b>0.3.95 修复记录。</b>共享验收诊断在返回回执时省略未填的可选字段，保留验收标准、证据定位和拒收理由。红测确认错误引用回执含有 <code>origin</code>、<code>probe</code> 和 <code>runtime</code> 的 <code>undefined</code> 值。修复后，宿主夹具在 S4 返回 <code>needs-revision</code>、报告凭据和 <code>citation-mismatch</code>，与被拦账及工作台状态一致。相同报告重交及 S3 拒收也通过无损 JSON 回归。<code>npm test</code> 66 套通过，<code>npm run check</code> 通过。桌面实机复测待确认。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-01-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-01-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-01-check"> 已复测</label>
     </div>
   </div>

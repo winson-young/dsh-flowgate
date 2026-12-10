@@ -244,10 +244,30 @@ const acceptanceOf = (citation, over = {}) => ([{
 await check('S4 引用片段对不上：交件当场退回，缺陷码是 citation-mismatch', async () => {
   const host = makeHost(freshCwd(), 'sess-r16-anchor')
   const view = await reachS4(host)
-  const submitted = await host.tool('flowgate_test', {
+  const report = {
     directions: passDirections(view),
     acceptance: acceptanceOf({ ...GOOD_CITATION, anchor: 'NOPE-ANCHOR' }),
-  }, { wait: false })
+  }
+  const submitted = await host.tool('flowgate_test', report, { wait: false })
+  assert.deepEqual(submitted, JSON.parse(JSON.stringify(submitted)), '交件回执必须能无损传给工具调用方')
+  assert.ok(submitted.submitted?.id)
+  assert.match(submitted.message, /找不到 anchor/)
+  const diagnostic = submitted.acceptanceRejections?.[0]
+  assert.equal(diagnostic?.ac, 'AC-1')
+  assert.equal(diagnostic?.index, 0)
+  assert.equal(diagnostic?.rejection?.code, 'citation-mismatch')
+  assert.match(diagnostic.rejection.reason, /NOPE-ANCHOR/)
+  assert.equal(diagnostic.rejection.anchor, 'NOPE-ANCHOR')
+  const status = await host.tool('flowgate_status', {})
+  assert.equal(status.stage, 'S4')
+  assert.equal(status.blocks.last.kind, 'test')
+  assert.equal(status.blocks.last.decision, submitted.decision)
+  assert.match(status.blocks.last.first, /NOPE-ANCHOR/)
+  const repeated = await host.tool('flowgate_test', report, { wait: false })
+  assert.deepEqual(repeated, JSON.parse(JSON.stringify(repeated)))
+  assert.equal(repeated.submitted?.id, submitted.submitted.id)
+  assert.deepEqual(repeated.acceptanceRejections, submitted.acceptanceRejections)
+  assert.deepEqual(repeated.revisions, submitted.revisions)
   assert.equal(submitted.decision, 'needs-revision', '假引用必须在交件那一刻被退回：' + JSON.stringify(submitted))
   assert.match(String(submitted.revisions?.[0] ?? ''), /证据引用对不上/, '退回原因要点明是引用对不上：' + JSON.stringify(submitted.revisions))
   assert.match(String(submitted.revisions?.[0] ?? ''), /找不到 anchor/, '退回原因要说明是片段找不到：' + JSON.stringify(submitted.revisions))
@@ -260,6 +280,18 @@ await check('S4 引用片段对不上：交件当场退回，缺陷码是 citati
   assert.equal(rejection?.file, 'src/app.js', JSON.stringify(rejection))
   assert.equal(rejection?.line, 1, JSON.stringify(rejection))
   assert.equal(rejection?.anchor, 'NOPE-ANCHOR', JSON.stringify(rejection))
+})
+
+await check('S3 直传的验收证据被拒收时，共享诊断仍能无损返回', async () => {
+  const host = makeHost(freshCwd(), 'sess-r16-review-diagnostic')
+  await reachS3(host)
+  const receipt = await host.tool('flowgate_review', {
+    angles: [cleanAngle()],
+    acceptance: acceptanceOf(GOOD_CITATION, { ac: 'AC-404' }),
+  }, { wait: false })
+  assert.deepEqual(receipt, JSON.parse(JSON.stringify(receipt)))
+  assert.equal(receipt.acceptanceRejections?.[0]?.ac, 'AC-404')
+  assert.equal(receipt.acceptanceRejections[0].rejection.code, 'unknown-ac')
 })
 
 await check('view.artifactDefects.details 给出可核对的定位，与 items 一一对齐', async () => {
