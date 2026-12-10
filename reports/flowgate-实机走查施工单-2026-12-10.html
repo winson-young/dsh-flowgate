@@ -1,0 +1,1381 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowgate 实机走查施工单 · 2026-12-10</title>
+<style>
+:root {
+  --bg: #edf2f7; --card: #ffffff; --ink: #182436; --muted: #4d5e73; --line: #cfdae7;
+  --accent: #1454a3; --accent-soft: #e9f2ff; --warn: #8b3f0c; --warn-soft: #fdf1e6;
+  --ok: #186444; --ok-soft: #e9f6ef; --soft: #f4f7fb; --code: #eef3f9;
+  --p1: #a4233d; --p1-soft: #fdecef; --p3: #55637a; --p3-soft: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1621; --card: #161f2c; --ink: #e6edf6; --muted: #9fb0c4; --line: #2a3a4d;
+    --accent: #6aa7f2; --accent-soft: #17263a; --warn: #f0b27a; --warn-soft: #2b2018;
+    --ok: #7cd0a7; --ok-soft: #14251d; --soft: #121a26; --code: #0d141d;
+    --p1: #f08aa0; --p1-soft: #2e1a20; --p3: #a9b6c6; --p3-soft: #18202b;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+code, pre, kbd {
+  font-family: "SFMono-Regular", ui-monospace, Consolas, "Liberation Mono", Menlo, monospace;
+}
+.wrap { max-width: 76rem; margin: 0 auto; padding: 2.4rem 1.3rem 4.5rem; }
+.hero {
+  background: linear-gradient(180deg, var(--card), var(--soft));
+  border-top: 4px solid var(--accent); border-radius: 14px;
+  padding: 1.7rem 1.9rem 1.5rem;
+  box-shadow: 0 1px 2px rgba(15, 30, 50, .06), 0 14px 36px rgba(15, 30, 50, .08);
+}
+.eyebrow { margin: 0 0 .35rem; font-size: .74rem; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.hero h1 { margin: 0 0 .6rem; font-size: clamp(1.32rem, 2.7vw, 1.82rem); line-height: 1.32; letter-spacing: -.01em; }
+.lede { margin: 0 0 1rem; color: var(--muted); max-width: 60rem; }
+.meta { display: flex; flex-wrap: wrap; gap: .4rem .55rem; margin-bottom: 1.05rem; }
+.chip {
+  display: inline-flex; align-items: center; gap: .38rem; padding: .18rem .55rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--card);
+  font-size: .76rem; color: var(--muted); white-space: nowrap;
+}
+.chip b { color: var(--ink); font-weight: 600; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.kpi { display: flex; flex-wrap: wrap; gap: .55rem; }
+.kpi div {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: .45rem .7rem; font-size: .8rem; color: var(--muted); min-width: 7.4rem;
+}
+.kpi div b { display: block; font-size: 1.18rem; color: var(--ink); line-height: 1.25; }
+h2 { font-size: 1.06rem; margin: 2.4rem 0 .85rem; padding-left: .65rem; border-left: 4px solid var(--accent); line-height: 1.4; }
+h2 small { font-weight: 400; color: var(--muted); font-size: .82rem; margin-left: .5rem; }
+p { margin: .45rem 0; }
+.callout {
+  margin: 1.1rem 0; padding: .85rem 1.05rem; border-left: 3px solid var(--warn);
+  border-radius: 0 8px 8px 0; background: var(--warn-soft); color: var(--ink); font-size: .88rem;
+}
+.callout.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+table { width: 100%; border-collapse: collapse; margin: .6rem 0 1rem; font-size: .86rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; letter-spacing: .04em; background: var(--soft); }
+tbody tr:hover { background: var(--soft); }
+table.kv2 td:first-child { width: 9.5rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+table.work-list a { color: var(--accent); text-decoration: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+table.work-list a:hover { text-decoration: underline; }
+.tag {
+  display: inline-block; padding: .1rem .45rem; border-radius: 6px; font-size: .72rem;
+  border: 1px solid var(--line); color: var(--muted); background: var(--card); white-space: nowrap;
+}
+.tag.p1 { color: var(--p1); border-color: var(--p1); background: var(--p1-soft); font-weight: 600; }
+.tag.p2 { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); font-weight: 600; }
+.tag.p3 { color: var(--p3); border-color: var(--line); background: var(--p3-soft); }
+.tag.stage { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-variant-numeric: tabular-nums; }
+.tag.src { font-family: ui-monospace, Consolas, monospace; }
+details.evidence { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: .7rem 1rem; margin: .8rem 0; }
+details.evidence summary { cursor: pointer; font-weight: 600; }
+details.evidence summary span { font-weight: 400; color: var(--muted); font-size: .82rem; margin-left: .4rem; }
+pre.q {
+  background: var(--code); border: 1px solid var(--line); border-radius: 8px;
+  padding: .7rem .85rem; margin: .55rem 0 .2rem; font-size: .8rem; line-height: 1.55;
+  white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto;
+}
+ul.src { list-style: none; padding: 0; margin: .5rem 0 .2rem; font-size: .82rem; }
+ul.src li { padding: .16rem 0; color: var(--muted); }
+ul.src code { color: var(--ink); font-size: .8rem; }
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: .7rem .85rem; margin: .2rem 0 .35rem; position: sticky; top: 0; z-index: 5;
+}
+.toolbar input[type=search] {
+  flex: 1 1 14rem; min-width: 8rem; padding: .42rem .6rem; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--soft); color: var(--ink); font-size: .86rem;
+}
+.toolbar select {
+  padding: .42rem .5rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--soft); color: var(--ink); font-size: .84rem;
+}
+.toolbar button {
+  padding: .42rem .7rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); color: var(--ink); font-size: .84rem; cursor: pointer;
+}
+.toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+.toolbar .pstat { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+progress { width: 9rem; height: .6rem; }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--line);
+  border-radius: 12px; padding: 1.05rem 1.2rem 1.2rem; margin: .85rem 0;
+  box-shadow: 0 1px 2px rgba(15, 30, 50, .04); scroll-margin-top: 5rem;
+}
+.card[data-priority="p1"] { border-left-color: var(--p1); }
+.card[data-priority="p2"] { border-left-color: var(--warn); }
+.card[data-priority="p3"] { border-left-color: var(--p3); }
+.card:target { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .ch { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.rid { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; font-weight: 700; color: var(--muted); letter-spacing: .02em; }
+.card h3 { flex: 1 1 auto; margin: .35rem 0 .5rem; font-size: 1.02rem; line-height: 1.42; }
+.status { font-size: .76rem; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: .12rem .55rem; white-space: nowrap; }
+.status.done { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.copybtn { margin-left: auto; font-size: .74rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); color: var(--muted); cursor: pointer; }
+.copybtn:hover { color: var(--accent); border-color: var(--accent); }
+.card .body { margin-top: .2rem; }
+.card .lbl { display: inline-block; min-width: 3.1rem; font-weight: 600; font-size: .78rem; color: var(--accent); }
+.card p.fixmeta { margin: 0; }
+.card .obs { font-size: .92rem; }
+.card .repro { margin: .3rem 0 .5rem; padding-left: 1.2rem; font-size: .88rem; color: var(--muted); }
+.card .repro li { margin: .15rem 0; }
+dl.kv { margin: .55rem 0 .2rem; }
+dl.kv dt { font-weight: 600; font-size: .78rem; color: var(--accent); margin-top: .45rem; }
+dl.kv dd { margin: .16rem 0 0; font-size: .9rem; }
+dl.kv dd p { margin: .1rem 0; }
+dl.kv dd p.pm { color: var(--muted); }
+.tracking { display: flex; flex-wrap: wrap; gap: 1.1rem; margin-top: .8rem; padding-top: .65rem; border-top: 1px dashed var(--line); font-size: .82rem; color: var(--muted); }
+.tracking label { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+#empty { padding: 2rem 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
+.foot { margin-top: 3.2rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
+.foot code { font-size: .76rem; }
+@media print {
+  .toolbar, .copybtn, .tracking, #storage-note { display: none !important; }
+  body { background: #fff; }
+  .card, .hero, details.evidence { box-shadow: none; border-color: #bbb; break-inside: avoid; }
+  .card { break-inside: avoid; }
+  details.evidence { display: block; }
+  details.evidence > summary { display: none; }
+}
+/* —— 主题切换（auto / light / dark，覆盖系统偏好） —— */
+[data-theme="dark"] {
+  --bg: #0f1621; --card: #161f2c; --ink: #e6edf6; --muted: #9fb0c4; --line: #2a3a4d;
+  --accent: #6aa7f2; --accent-soft: #17263a; --warn: #f0b27a; --warn-soft: #2b2018;
+  --ok: #7cd0a7; --ok-soft: #14251d; --soft: #121a26; --code: #0d141d;
+  --p1: #f08aa0; --p1-soft: #2e1a20; --p3: #a9b6c6; --p3-soft: #18202b;
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg: #edf2f7; --card: #ffffff; --ink: #182436; --muted: #4d5e73; --line: #cfdae7;
+  --accent: #1454a3; --accent-soft: #e9f2ff; --warn: #8b3f0c; --warn-soft: #fdf1e6;
+  --ok: #186444; --ok-soft: #e9f6ef; --soft: #f4f7fb; --code: #eef3f9;
+  --p1: #a4233d; --p1-soft: #fdecef; --p3: #55637a; --p3-soft: #eef1f5;
+  color-scheme: light;
+}
+
+/* —— 阅读体验：字体、字号、行距、数字对齐 —— */
+::selection { background: var(--accent-soft); }
+html { scroll-behavior: smooth; }
+body {
+  font-size: 15.5px;
+  line-height: 1.74;
+  letter-spacing: .012em;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3 { text-wrap: balance; }
+.hero h1 { font-weight: 700; letter-spacing: .012em; }
+h2 { font-weight: 700; }
+.card h3 { font-weight: 650; }
+.card code, table code, .callout code, .foot code, p code {
+  background: var(--code);
+  border-radius: 4px;
+  padding: .05em .3em;
+  font-size: .85em;
+}
+pre.q code, .src code { background: none; padding: 0; font-size: 1em; }
+table { font-size: .875rem; }
+a { color: var(--accent); }
+
+/* —— 顶栏阅读进度与回顶按钮 —— */
+#scrollbar { position: fixed; top: 0; left: 0; width: 0; height: 3px; background: var(--accent); z-index: 60; }
+#totop {
+  position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 40;
+  width: 2.4rem; height: 2.4rem; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  font-size: .95rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 8px 24px rgba(15, 30, 50, .22);
+  display: none;
+}
+#totop.show { display: block; }
+#totop:hover { color: var(--accent); border-color: var(--accent); }
+
+/* —— 工具条扩展 —— */
+.toolbar button:focus-visible, .copybtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toolbar button.active { border-color: var(--accent); color: var(--accent); }
+.toolbar .hint { font-family: ui-monospace, Consolas, monospace; font-size: .74rem; color: var(--muted); opacity: .85; white-space: nowrap; }
+progress { accent-color: var(--accent); height: .55rem; }
+
+/* —— 状态徽章按状态着色 —— */
+.status[data-status="open"] { color: var(--muted); border-style: dashed; }
+.status[data-status="partial"] { color: var(--warn); border: 1px solid var(--warn); background: var(--warn-soft); }
+.status[data-status="done"] { color: var(--ok); border: 1px solid var(--ok); background: var(--ok-soft); }
+
+/* —— 卡片可折叠：点标题收起正文 —— */
+.card h3 { cursor: pointer; position: relative; padding-right: 1.5rem; }
+.card h3::after {
+  content: "\25BE";
+  position: absolute; right: 0; top: .1em;
+  color: var(--muted); font-size: .72rem; transition: transform .16s ease;
+}
+.card.collapsed h3::after { transform: rotate(-90deg); }
+.card.collapsed .body { display: none; }
+.card.collapsed h3 { margin-bottom: .15rem; }
+.card h3:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.card.is-done { border-left-style: dashed; background: linear-gradient(180deg, var(--ok-soft), var(--card) 2.6rem); }
+
+/* —— 证据折叠悬停提示 —— */
+details.evidence summary:hover { color: var(--accent); }
+details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
+
+@media print {
+  .card.collapsed .body { display: block; }
+  #scrollbar, #totop { display: none !important; }
+  .card.is-done { background: none; }
+  .status { border: 1px solid #999; background: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <p class="eyebrow">实测复盘 · 施工单</p>
+  <h1>Flowgate 实机走查汇总：16 条待施工问题</h1>
+  <p class="lede">两轮真实四阶段流程——一条完整走到结项，一条中途被放弃——的全部回执归因。每条工单含现场原文、预期行为、根因线索、复现步骤与两向（技术 / 产品）建议，可直接派给修复方。</p>
+  <div class="meta">
+    <span class="chip"><span class="dot"></span>生成 <b>2026-12-10</b></span>
+    <span class="chip">插件 <b>0.3.94</b></span>
+    <span class="chip">host <b>adfeeec9</b></span>
+    <span class="chip">client <b>5257cf44</b></span>
+    <span class="chip">门禁 <b>自动通过</b></span>
+    <span class="chip">preset <b>fast</b></span>
+    <span class="chip">走查 flowId <b>f_c18f825b-60d</b></span>
+    <span class="chip">根会话 flowId <b>f_0b3b61b4-304</b>（已放弃）</span>
+  </div>
+  <div class="kpi">
+    <div><b>16</b>条工单 · 全流程覆盖</div>
+    <div><b>2 / 7 / 7</b>P1 / P2 / P3</div>
+    <div><b>2 轮</b>实测流程</div>
+    <div><b>14 份</b>真实回执进入证据</div>
+  </div>
+</header>
+
+<div class="callout">
+  <b>证据口径。</b>本页所有「现象」均为真实调用回执原文（完整原文见 <code>.tmp/exp-run/raw-log.md</code>，结构化清单见 <code>.tmp/exp-run/issues.json</code>）。「根因线索」来自回执与源码位置的走查定位，<b>尚未逐条独立复现核对</b>——施工前请先按「复现」一栏跑一次。走查期间遗留的临时现场 <code>.tmp/exp-run/</code> 保留在本机并已加入 <code>.gitignore</code>；两条流程的演示副产品 <code>docs/experience-checklist.md</code>、<code>scripts/verify-experience-checklist.mjs</code> 已删除，不属于本次修复范围。
+</div>
+
+<h2>1 · 走查基线<small>两轮流程的真实形态</small></h2>
+<table class="kv2">
+  <tbody>
+    <tr><td>主走查</td><td>子智能体独立会话执行，flowId <code>f_c18f825b-60d</code>，需求为“给 Flowgate 写一份使用体验检查清单 + 校验脚本”，S1–S4 完整走完并结项（finished=true）。</td></tr>
+    <tr><td>补充观察</td><td>根会话 flowId <code>f_0b3b61b4-304</code>，同一需求在人工批准模式下走到一半被用户放弃（工作台点“放弃这次流程”），用于验证放弃后的终态行为。</td></tr>
+    <tr><td>走查方式</td><td>严格按工具描述调用，不读实现源码抄答案；每次只提交一个待验证变体（故意带缺口），记录回执原文后修正重交。源码位置线索在事后定位。</td></tr>
+    <tr><td>产物</td><td><code>.tmp/exp-run/raw-log.md</code>（全部回执原文，196 行）、<code>.tmp/exp-run/issues.json</code>（W1–W12 结构化条目）。</td></tr>
+  </tbody>
+</table>
+
+<h2>2 · 决策序列<small>流程实际怎么走的</small></h2>
+<table>
+  <thead><tr><th style="width:4.6rem">阶段</th><th>子智能体走查 f_c18f825b-60d</th><th>根会话 f_0b3b61b4-304（已放弃）</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag stage">S1</span></td><td>抛错（缺 open_questions）→ 抛错（命令不存在，第 1/3 次）→ halt（全 manual）→ <b>approve</b> → 补录命令后 wait=<b>approve</b></td><td>抛错（decisions 用 q/a）→ needs-revision → halt（全 manual）→ approve</td></tr>
+    <tr><td><span class="tag stage">S2</span></td><td>halt（待补命令未表态）→ decline → <b>pass</b></td><td>自验被拒 → 补录 → 流程被放弃</td></tr>
+    <tr><td><span class="tag stage">S3</span></td><td>needs-revision（声明 uncovered）→ needs-revision（缺 evidence）→ <b>pass</b></td><td>未到达</td></tr>
+    <tr><td><span class="tag stage">S4</span></td><td>抛错（result 字段缺失）→ invalid output（实际已落盘 BL-6）→ <b>pass</b> → done</td><td>未到达</td></tr>
+  </tbody>
+</table>
+
+<h2>3 · 关键回执摘录<small>施工时对照的原文（点开）</small></h2>
+
+<details class="evidence"><summary>E1 · S2 未授权变更命令被拒<span>mkdir -p .tmp/exp-run</span></summary>
+<pre class="q">当前处于 S2（开发）阶段，可以执行只读命令和已批准的 scope.commands。此命令未获授权：
+mkdir -p .tmp/exp-run
+变更性命令只有一条通道：在对齐确认的 scope.commands 里列出它，由用户在批准 scope 时一并过目。执行目录：.（D:\Projects\dsh-flowgate）。这条命令已记进待补清单。用户下次到门禁时会看到它并决定补不补。请停止重试，等待用户处理。</pre>
+</details>
+
+<details class="evidence"><summary>E2 · flowgate_commands action=supplement 回执<span>自动模式下实际立即放行</span></summary>
+<pre class="q">{"action":"supplement","changed":true,"commands":["mkdir -p .tmp/exp-run"],"remaining":0,"rolledBack":true,"pending":[],"message":"已把 1 条命令补进 scope 清单：mkdir -p .tmp/exp-run。流程退回 S1，这份清单要用户重新批准；批准前这些命令仍然不能用。接下来调用 flowgate_wait 等 S1 门禁，不要重复提交对齐确认。待补清单已清空。"}</pre>
+<p style="color:var(--muted);font-size:.84rem">随后 <code>flowgate_wait</code> 在自动模式立即返回 <code>decision=approve</code>：回执里“要用户重新批准 / 等 S1 门禁”与实际判定不一致。</p>
+</details>
+
+<details class="evidence"><summary>E3 · S4 交件被拦但调用方拿不到回执<span>invalid output: value is not lossless JSON</span></summary>
+<pre class="q">Error: code run failed (exception): ToolCallError: tool "flowgate_test" returned invalid output: value is not lossless JSON
+    at bindingFailure (.../dsh-ptc-runtime-node/lib/process.js:1074:22)
+    at Object.value [as flowgate_test] (.../dsh-ptc-runtime-node/lib/process.js:1102:12)</pre>
+<p style="color:var(--muted);font-size:.84rem">随后 <code>flowgate_status</code> 证明副作用已发生：blocks 新增 BL-6 <code>needs-revision</code>：「AC-1 证据引用对不上：.tmp/exp-run/verify-note.test.mjs 第 15–21 行里找不到 anchor「THIS ANCHOR DOES NOT EXIST」」，产物快照已保存。</p>
+</details>
+
+<details class="evidence"><summary>E4 · S2 门禁 halt（待补命令未表态）+ 同回执里的改动归属<span>三件事混在一个回执里</span></summary>
+<pre class="q">decision: halt, waitReason: auto-blocked
+blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/exp-run/verify-note.test.mjs。补会退回 S1 让你重新批准 scope；不补则继续推进，这些命令之后仍然会被拒。"]
+
+冻结清单点了 3 个文件，实际动了 4 个，其中 1 个一个字节没动：.tmp/exp-run/unclaimed-backup.md。
+另有 2 个改动不在冻结清单里：docs/experience-checklist.md、scripts/verify-experience-checklist.mjs。这些不在本次授权范围内，评审会按范围外处理。</pre>
+<p style="color:var(--muted);font-size:.84rem">现场核对：两个“改动文件”在流程开始前就是未跟踪状态（git status 显示 <code>??</code>）；<code>unclaimed-backup.md</code> 的 ops_stat 为 <code>{"exists":false,"revision":"absent"}</code>。</p>
+</details>
+
+<details class="evidence"><summary>E5 · S1 抛错“第 1/3 次”只报一条原因，文案带空括号<span>其余缺口未列、未计数</span></summary>
+<pre class="q">这份 scope 有 1 条验收方案缺口，提交被退回（第 1/3 次）：
+- 这些命令在这个仓库里跑不起来：npm run test:walkthrough（package.json 的 scripts 里没有对应的脚本）。S2 跑构建、S4 跑测试时会直接失败。（）
+请自己补 scope 后重新提交。</pre>
+<p style="color:var(--muted);font-size:.84rem">同一次提交还同时缺 open_questions、全 manual 验收、procedure 点名 scope 外文件；回执只给第一条。之后 blocks.total 记 2（实际被拦 3 次），BL-1 reasons=2 但原文只有一条。</p>
+</details>
+
+<details class="evidence"><summary>E6 · S3 pass 回执自相矛盾<span>“覆盖 2 个角度”与“有目标文件没读到”并列</span></summary>
+<pre class="q">评审覆盖 2 个角度，阻塞发现 0 条
+评审期间留下 2 次读取痕迹（有目标文件没读到）
+另：这些角度读到了部分必读文件，其余没读到——correctness（正确性）→ docs/experience-checklist.md、scripts/verify-experience-checklist.mjs；tests（测试质量）→ 同上。本次不拦，但判断某个文件「没问题」之前先打开它。</pre>
+</details>
+
+<details class="evidence"><summary>E7 · flowgate_commands decline 之后账本无未覆盖<span>“S3/S4 按未覆盖记账”的空承诺</span></summary>
+<pre class="q">已明确不补 1 条命令（理由：正式验证命令 node --test .tmp/exp-run/verify-note.test.mjs 已在 scope 内且通过，这个变体不需要补授权。）：node .tmp/exp-run/verify-note.test.mjs。它们之后仍然会被拒绝，相关验收标准在 S3/S4 按未覆盖记账——不要再重试这些命令，也不要为了绕过它去改命令写法。待补清单已清空。</pre>
+<p style="color:var(--muted);font-size:.84rem">最终 S4 回执：「验收账本 1 条：1 通过、0 失败、0 未覆盖」；S3 也没有该 AC 的未覆盖记录。</p>
+</details>
+
+<details class="evidence"><summary>E8 · 自动模式下六项必答面恒显示“没问”<span>却从不参与判定</span></summary>
+<pre class="q">S1 必答面：这六项每一项都要问过用户，用 flowgate_ask 的 topic 标出问的是哪一项。
+- 没问：目标与成功标准 …（六项全部没问）
+还没问到的 6 项先问掉再交件：没问过的清单就是自己编的。</pre>
+<p style="color:var(--muted);font-size:.84rem">全程未调用 flowgate_ask，flowgate_doc 在自动模式直接 approve；提示语与判定路径完全脱节。</p>
+</details>
+
+<details class="evidence"><summary>E9 · 根会话：纯 manual 验收在自动模式被硬拦<span>唯一出路是“声明可执行方法 + 命令”</span></summary>
+<pre class="q">这份 scope 的验收标准全部声明为人工核验：S4 不会有任何执行证据，自动通过等于替你认下这个范围。
+→ 至少给一条验收标准声明可执行的方法（unit / integration）与命令，再重新 flowgate_doc。</pre>
+</details>
+
+<details class="evidence"><summary>E10 · 根会话：decisions 字段名靠报错才认识<span>q/a 被拒，question/answer 才过</span></summary>
+<pre class="q">有 2 条已确认决策缺 question 或 answer：每条决策都要能看出…（needs-revision）</pre>
+<p style="color:var(--muted);font-size:.84rem">flowgate_doc 的工具描述只说“decisions 是已经问定的事项（每条写清问了什么、定了什么）”，未公开条目字段名与可选别名。</p>
+</details>
+
+<h2>4 · 工作清单<small>16 条工单一览，点编号跳转</small></h2>
+<table class="work-list">
+  <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td>S4 交件被拦时回执不可序列化，副作用已发生而调用方什么也拿不到</td><td><span class="tag stage">S4</span></td><td><span class="tag src">W2</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td>自动模式下“补录命令”回执一律让人等一个不存在的人，且漏掉“先挂 AC”这一步</td><td><span class="tag stage">S2</span></td><td><span class="tag src">W1 + R5</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td>改动归属把流程前的未跟踪文件算成本次改动，把不存在的文件说成“一个字节没动”</td><td><span class="tag stage">S2</span></td><td><span class="tag src">W3</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td>scope 外文件写入被拒后没有 Agent 侧出口，自动模式只能原地不动</td><td><span class="tag stage">S2</span></td><td><span class="tag src">W4</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td>同类缺口被前置抛错吞掉只报一条、不计入被拦账，文案拼出空括号</td><td><span class="tag stage">S1</span></td><td><span class="tag src">W5</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td>自动模式下六项必答面恒显示“没问”，却从不参与任何判定</td><td><span class="tag stage">S1</span></td><td><span class="tag src">W8</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td>命令白名单字面精确匹配：等价写法与新脚本在 S1/S2 两套口径下都跑不通</td><td><span class="tag stage">S2</span></td><td><span class="tag src">W12 + R3 + R4</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-08">FG-08</a></td><td>纯 manual 验收在自动模式被硬拦，唯一出路是让 Agent 造可执行测试</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R2</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-09">FG-09</a></td><td>流程被放弃后仍推送“退回修复清单（按 AC）”，AC 挂着待办</td><td><span class="tag stage">终态</span></td><td><span class="tag src">R6</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td>S3 pass 回执自相矛盾：“覆盖 2 个角度”与“有目标文件没读到”并列</td><td><span class="tag stage">S3</span></td><td><span class="tag src">W6</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-11">FG-11</a></td><td>supplement 允许把 mkdir 这类前置命令写进 AC 证据，污染 S4 验收要点</td><td><span class="tag stage">S4</span></td><td><span class="tag src">W7</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-12">FG-12</a></td><td>decline 回执承诺“S3/S4 按未覆盖记账”，账本里一条未覆盖也没有</td><td><span class="tag stage">S2</span></td><td><span class="tag src">W9</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-13">FG-13</a></td><td>schema 说无人认领文件会列成风险，实际只是 message 里一句，scopeRisks 恒为空</td><td><span class="tag stage">S1</span></td><td><span class="tag src">W10</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-14">FG-14</a></td><td>S4 points 的 result 字段靠抛错教，“另有 2 处”不给 id</td><td><span class="tag stage">S4</span></td><td><span class="tag src">W11</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-15">FG-15</a></td><td>decisions 字段名不可发现：描述只说“问了什么”，用 q/a 提交被退回</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R1</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-16">FG-16</a></td><td>flowgate_start 候选命令表被截断，回显「npm run check … &amp;&amp; ）」断尾片段</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R7</span></td></tr>
+  </tbody>
+</table>
+
+<h2>5 · 建议修复顺序<small>按“伤害面 × 出现频率 × 依赖关系”排</small></h2>
+<table>
+  <thead><tr><th style="width:3rem">批次</th><th style="width:11rem">工单</th><th>理由</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>FG-01 · FG-02</td><td>一处在“副作用发生、回执丢失”时彻底失去可观测性；一处每次都把 Agent 引向等人。两者都在最关键的交接点上，且修复面小（回执组装）。</td></tr>
+    <tr><td>2</td><td>FG-07 · FG-05</td><td>白名单/识别口径直接决定日常卡点频率；FG-05 决定一次被拦要往返几次。先做“让正常动作能跑通”，再做“让错误一次说全”。</td></tr>
+    <tr><td>3</td><td>FG-03 → FG-10</td><td>FG-10 的必读清单错误是 FG-03 的下游症状；先修归属，评审回执自会恢复一致。</td></tr>
+    <tr><td>4</td><td>FG-04 · FG-06 · FG-08</td><td>三条都是“自动模式的提示语与判定路径脱节”的不同切面：文件待补要有出口、必答面提示要与判定一致、manual 证据要有一条合法路径。建议一起定一条总原则。<b>自动模式下，能显示的要求必须是真会拦的要求；放行的理由必须写清“没人替你签字”。</b></td></tr>
+    <tr><td>5</td><td>FG-09</td><td>终态清理，独立小改，但影响用户对“放弃”这件事的信任。</td></tr>
+    <tr><td>6</td><td>FG-10 · FG-11 · FG-12 · FG-13 · FG-14 · FG-15 · FG-16</td><td>文案与结构化字段的一致性批处理：空承诺、空风险、字段靠试错、断尾字符串。可一次性清。</td></tr>
+  </tbody>
+</table>
+
+<h2>6 · 复测口径<small>怎么算这条修好了</small></h2>
+<table>
+  <thead><tr><th style="width:9rem">门槛</th><th>要求</th></tr></thead>
+  <tbody>
+    <tr><td>可复现</td><td>每张卡片的「复现」步骤跑一遍，行为与「预期」一致；回执原文与对照结果入库（附在修复提交说明里）。</td></tr>
+    <tr><td>单测</td><td>lib 层对三件事加单测：回执组装、命令归一化、风险汇总。回执对象断言可序列化（JSON round-trip 深比较）。</td></tr>
+    <tr><td>全流程回放</td><td>按 <code>.tmp/exp-run/raw-log.md</code> 的调用序列重放一遍：S1 抛错 → halt → approve → S2 halt → decline → pass → S3 ×2 → S4 → done。全程不得出现回执丢失、文案自相矛盾、账本与承诺不符。</td></tr>
+    <tr><td>文案 lint</td><td>“等用户 / 用户在工作台”类文案必须按 gateMode 分支；禁止拼接空值产生「（）」或「… &amp;&amp; ）」；结构化字段与 message 不得互相矛盾。</td></tr>
+    <tr><td>跟踪勾选</td><td>每张卡片的「已修复 / 已复测」两个勾选存在浏览器本地（localStorage）。两个都勾才算完成；顶部进度条与筛选器据此统计。</td></tr>
+  </tbody>
+</table>
+
+<h2 id="work">7 · 工单</h2>
+<div id="work-tools" class="toolbar" hidden>
+  <input id="search" type="search" placeholder="搜索：文件、命令、错误原文、关键字…" aria-label="搜索工单">
+  <select id="filter-priority" aria-label="按优先级筛选">
+    <option value="all">全部优先级</option>
+    <option value="p1">P1 阻断</option>
+    <option value="p2">P2 重要</option>
+    <option value="p3">P3 文案/一致性</option>
+  </select>
+  <select id="filter-status" aria-label="按状态筛选">
+    <option value="all">全部状态</option>
+    <option value="open">待施工</option>
+    <option value="partial">进行中</option>
+    <option value="done">已验收</option>
+  </select>
+  <progress id="progress" max="16" value="0">0 / 16</progress>
+  <span id="progress-text" class="pstat">已验收 0 / 16</span>
+  <span id="visible-text" class="pstat">显示 16 / 16</span>
+  <button id="clear-filters" type="button">清除筛选</button>
+  <span class="hint" title="快捷键：/ 搜索，Esc 复位">/ 搜索 · Esc 复位</span>
+  <button id="toggle-collapse" type="button" title="折叠或展开全部工单正文">折叠全部</button>
+  <button id="toggle-evidence" type="button" title="打开或收起全部证据原文">展开证据</button>
+  <button id="copy-progress" type="button" title="复制当前进度摘要（可贴给修复方）">复制进度</button>
+  <button id="print-page" type="button" title="打印或另存为 PDF">打印</button>
+  <button id="theme-toggle" type="button" title="主题：自动 / 浅色 / 深色">主题：自动</button>
+</div>
+<p id="storage-note" class="pstat" style="color:var(--muted);font-size:.78rem" hidden>浏览器无法保存勾选状态，刷新后会丢失进度。</p>
+
+<article class="card" id="FG-01" data-id="FG-01" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-01</span>
+    <span class="tag p1">P1 · 阻断</span>
+    <span class="tag stage">S4</span>
+    <span class="tag src">来源 W2</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S4 交件被拦时回执不可序列化：副作用已发生，调用方什么都拿不到</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>在 S4 提交测试报告，<code>acceptance.citations.anchor</code> 写了一个文件里不存在的串。调用方只得到运行时错误 <code>ToolCallError: tool "flowgate_test" returned invalid output: value is not lossless JSON</code>（栈顶 <code>bindingFailure @ dsh-ptc-runtime-node/lib/process.js:1074</code>）。随后 <code>flowgate_status</code> 显示产物<b>已经落盘</b>（快照 7d883ecc…），blocks 新增 BL-6（needs-revision）：「AC-1 证据引用对不上：.tmp/exp-run/verify-note.test.mjs 第 15–21 行里找不到 anchor「THIS ANCHOR DOES NOT EXIST」」。</p>
+    <p><b class="lbl">预期</b>二选一，不能是现状：交件要么整体不落盘、抛一条可读错误（指明哪条 AC、哪一对不上）；要么落盘并返回完整回执（decision / revisions / message）。「副作用发生 + 回执丢失」会让 Agent 既不知道该修什么，也判断不出流程是否前进。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>自动通过模式走到 S4；</li>
+      <li>提交 <code>flowgate_test</code>，把 <code>acceptance.citations.anchor</code> 写成一个不存在的串；</li>
+      <li>观察工具调用本身报 invalid output，随后的 <code>flowgate_status</code> 却已记录 BL-6。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>lib/index.js:3811-3819</code>：acceptanceDiagnostics 只在 rejections 非空时输出 acceptanceRejections，条目形状见 <code>lib/findings.js:396-419</code>（<code>{ac,index,origin,rejection:{code,reason}}</code>）；任一字段缺失即 undefined，导致 lossless JSON 校验失败。与“只在 anchor 对不上时出现”的现象一致。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>回执组装处统一过 sanitize（剔除 undefined，或在 acceptanceRejections 组装时补全 ac/index）；对外对象返回前做一次 JSON round-trip 断言，开发期 fail fast 而不是等运行时校验失败。补单测：anchor 不匹配时工具必须返回 revisions 且可序列化。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">无人值守下这一关等于黑箱：Agent 只能用 status 反推发生了什么。这类“改动性回执丢失”值得定为回归门禁项（有灰度/报警的话单独上报）。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/index.js:3811-3819</code> — acceptanceDiagnostics 的 acceptanceRejections 输出路径</li>
+      <li><code>lib/findings.js:396-419</code> — 拒绝条目形状 {ac,index,origin,rejection}</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-01-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-01-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-02" data-id="FG-02" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-02</span>
+    <span class="tag p1">P1 · 阻断</span>
+    <span class="tag stage">S2</span>
+    <span class="tag src">来源 W1 + R5</span>
+  </div>
+  <h3 class="rt" tabindex="-1">自动模式下“补录命令”的回执一律让人等一个不存在的人，且都漏掉“先挂 AC”这一步</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b><b>W1：</b><code>flowgate_commands action=supplement</code> 回执：「已把 1 条命令补进 scope 清单：mkdir -p .tmp/exp-run。流程退回 S1，这份清单要用户重新批准；批准前这些命令仍然不能用。接下来调用 flowgate_wait 等 S1 门禁，不要重复提交对齐确认。待补清单已清空。」status 附加：「S1 增补轮：命令清单刚补了 1 条，等用户重新批准」；<code>flowgate_supplement</code> 回执也写「接下来调用 flowgate_wait 等 S1 门禁」。实际 <code>flowgate_wait</code> 在自动模式<b>立即</b>返回 <code>decision=approve</code>。<b>R5：</b>这两份回执都没有提“命令必须先用 flowgate_supplement 挂到 AC，否则批准时会被拦”——这个前置步骤只在事后的 status summary 里出现一次；顺序 <code>commands → supplement → wait</code> 只能靠猜。</p>
+    <p><b class="lbl">预期</b>补录回执按门禁模式分支：手动模式写“用户会重新批准，调用 flowgate_wait 等门禁”；自动模式写“这条门禁会当场判定——若还有待认领命令，先调 flowgate_supplement 再 flowgate_wait”。无论哪种模式，都要把“下一步真正的动作”写全。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>建一条 fast 流程（分别用手动批准与自动通过两种门禁模式）；</li>
+      <li>S2 跑一条未授权变更命令，然后 <code>flowgate_commands({action:'supplement'})</code>，读回执；</li>
+      <li>直接 <code>flowgate_wait</code>，观察自动模式是否立即 approve。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>lib/decisions.js:2240-2249</code>：supplement 后 <code>saveGateReceipt(next, gateContext, 'reopened')</code> 与 reopenedWake 文案写死“等用户重新批准”；而 <code>lib/decisions.js:520</code> 的 awaitGate 里有 <code>if (flow.gateMode === 'auto') return autoDecide(...)</code>。文案没有随 gateMode 分支。commands 回执的组装在同一模块。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>reopenedWake / commands 回执按 <code>gateMode</code> 分支；把“待认领命令 → flowgate_supplement”写进回执的下一步（status 里已有现成文案，直接复用）。检查所有包含“等用户 / 用户在工作台 / 用户重新批准”的文案，逐个确认是否有 auto 分支。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">自动模式存在的意义就是无人签字；回执却把 Agent 引向等人，这是“模式落差”提示语没跟上。用户开了自动通过，期望的是“系统当场判”，而不是每条回执都提醒他去点按钮。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/decisions.js:2240-2249</code> — supplement 后的 gate receipt 与 reopenedWake 文案</li>
+      <li><code>lib/decisions.js:520</code> — awaitGate 的 autoDecide 分支</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-02-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-02-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-03" data-id="FG-03" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-03</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S2</span>
+    <span class="tag src">来源 W3</span>
+  </div>
+  <h3 class="rt" tabindex="-1">改动归属把流程开始前的未跟踪文件算成本次改动，把不存在的文件说成“一个字节没动”</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>S2 门禁回执：「冻结清单点了 3 个文件，实际动了 4 个，其中 1 个一个字节没动：.tmp/exp-run/unclaimed-backup.md」「另有 2 个改动不在冻结清单里：docs/experience-checklist.md、scripts/verify-experience-checklist.mjs」。现场核对：这两个文件在流程开始前就是未跟踪状态（<code>git status --porcelain</code> 显示 <code>??</code>）；<code>unclaimed-backup.md</code> 从未存在（ops_stat 返回 <code>{"exists":false,"revision":"absent"}</code>）。</p>
+    <p><b class="lbl">预期</b>只统计本轮流程实际写入的文件；scope 清单里“文件不存在”与“存在但没动”分开说；流程开始前就存在的未跟踪文件不归为本次改动，更不应在 S3 变成“必读目标文件”（见 FG-10）。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>在工作区留下流程前就存在的未跟踪文件；</li>
+      <li>建一条冻结清单里含“不存在的文件”的 scope；</li>
+      <li>交 S2 <code>flowgate_gate</code>，读回执里的 untouched / unlisted 列表。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>lib/scope.js:632-635</code>：<code>untouched</code> = approved 中未被 touched 的条目（不检查文件是否存在）；<code>unlisted</code> = rows 里没有对应 entry 的路径，未跟踪文件天然落进 rows。<code>lib/index.js:3780-3795</code> 的 reconcileLines 原样转述这些数字。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>touched 判定改为基于“本轮快照基线”的 diff（S2 开始时的 git baseline 或文件快照），而不是状态表；untouched 区分 exists / absent；unlisted 只比较流程期间新增或修改的文件（按基线过滤）。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">回执同时指控“一个没动”和“越界改了”，而两件事都没发生；用户的第一反应是“它冤枉我”。这种两段话本身会让人不信任后续所有核对。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/scope.js:632-635</code> — untouched / unlisted 计算</li>
+      <li><code>lib/index.js:3780-3795</code> — reconcileLines 原样转述</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-03-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-03-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-04" data-id="FG-04" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-04</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S2</span>
+    <span class="tag src">来源 W4</span>
+  </div>
+  <h3 class="rt" tabindex="-1">scope 外文件写入被拒后没有任何 Agent 侧出口，自动模式只能原地不动</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>写 <code>.tmp/exp-run/out-of-scope.txt</code> 被拒：「要修改它，请由用户在 S2 工作台的冻结 scope 卡上处理「待补文件」…这次请求已经记进文件待补清单（.tmp/exp-run/out-of-scope.txt）：用户下次到门禁会看到它并决定补不补，你不需要复述路径，也不要换个写法重试。」随后 <code>flowgate_status</code> 里 <code>waiting</code> 为空、没有 pendingFiles 字段，也没有任何可调用的“补文件”工具。</p>
+    <p><b class="lbl">预期</b>与命令补录对称：要么提供 Agent 可发起的“申请把文件补进 scope”（例如 <code>flowgate_supplement</code> 增加 files 形状，或新工具），要么在回执中给出无人值守时的可行下一步；status 至少暴露 <code>pendingFiles</code>，让 Agent 能确认“已经记录”。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>自动模式 S2；</li>
+      <li>写一个 scope 外的文件（如 <code>.tmp/exp-run/out-of-scope.txt</code>）；</li>
+      <li>读被拒文案，然后查 <code>flowgate_status</code>，确认没有任何可继续的入口。</li>
+    </ol>
+    <p><b class="lbl">线索</b>文件补录只有用户工作台路径（guard.js 的 scopeDenial 文案 + client.js ScopeBlock 的「补进 scope」按钮）；工具白名单里只有命令补录（lib/guard.js:64 附近的补充工具清单）。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>复用命令的 pending/decide 结构给文件：新增 <code>pendingFiles</code> 持久化 + 文件补录 action，guard 白名单加一条；回执文案与 commands 对齐（“已记进待补清单；用户下次到门禁会看到，或由 Agent 申请补录”）。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">同样都是“授权清单漏了一项”，命令能自救而文件只能等死——这种不对称最容易被当成 bug。两个入口要么都有，要么都明说“必须人工补”。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/guard.js</code> — scopeDenial 文案与工具白名单（附近 64 行）</li>
+      <li><code>client.js</code> — ScopeBlock 的「补进 scope」按钮</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-04-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-04-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-05" data-id="FG-05" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-05</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 W5</span>
+  </div>
+  <h3 class="rt" tabindex="-1">同一份 scope 的多类缺口被前置抛错吞掉只报一条、不计入被拦账，文案还拼出空括号</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>S1 一次提交同时有三类缺口（不存在的 npm 脚本、全 manual 验收、procedure 点名 scope 外文件），回执只有第一条：「这份 scope 有 1 条验收方案缺口，提交被退回（第 1/3 次）：- 这些命令在这个仓库里跑不起来：npm run test:walkthrough（package.json 的 scripts 里没有对应的脚本）。S2 跑构建、S4 跑测试时会直接失败。<b>（）</b>请自己补 scope 后重新提交…」。其余两条风险没有出现；随后 status 里 <code>blocks.total</code> 只有 2（实际被拦 3 次），BL-1 <code>reasons=2</code> 但原文只有一条原因。</p>
+    <p><b class="lbl">预期</b>一次被拦把所有缺口列全（否则 Agent 只能一条条踩）；每次被拦都进 blocks 计数；驳回文案里不得出现空括号「（）」这类拼接残渣。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>S1 同时放入：不存在的 npm 脚本、全 manual 验收标准、procedure 点名 scope 外文件；</li>
+      <li>提交 <code>flowgate_doc</code>，读回执；</li>
+      <li>再读 <code>flowgate_status</code> 的 blocks 计数与 BL 条目。</li>
+    </ol>
+    <p><b class="lbl">线索</b>lib/acceptance.js 的 scope 风险在 autoDecide 之前就抛错（submitGate 前置校验），而 <code>noteArtifactBlocked</code> 只在 <code>lib/decisions.js:495</code> 的 autoDecide 拦截分支调用；空括号来自风险文案拼接空变量。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>前置校验从“抛第一个错”改为“汇总所有风险后一次返回”，并统一走 <code>noteArtifactBlocked</code> 记账；驳回文案生成器加 lint（拼接前过滤空值、输出断言不含「（）」）。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">“第 1/3 次”又只给一条原因，等于告诉 Agent“你还会再错两次”。驳回的可用性直接决定首轮成功率。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/acceptance.js</code> — scope 风险前置校验</li>
+      <li><code>lib/decisions.js:495</code> — noteArtifactBlocked 只在 autoDecide 拦截分支调用</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-05-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-05-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-06" data-id="FG-06" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-06</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 W8</span>
+  </div>
+  <h3 class="rt" tabindex="-1">自动模式下“六项必答面”恒显示“没问：…”，却从不参与任何判定</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>初始 status 与每次 S1 status 都写：「S1 必答面：这六项每一项都要问过用户…- 没问：目标与成功标准 …（六项全部没问）」「还没问到的 6 项先问掉再交件：没问过的清单就是自己编的。」但全程没有调用过 <code>flowgate_ask</code>，<code>flowgate_doc</code> 在自动模式直接 approve——没有任何工具把“已问”记下来，也没有任何判定读它。</p>
+    <p><b class="lbl">预期</b>三选一，不要“提示语说必须问、判定完全不看”：①自动模式省略该要求，或写明“自动模式不追问，以 decisions / assumptions 记录为准”；②交件时真的拦一次“必答面没问”；③保留提示，但在回执中标注“必答面未问，按 assumptions 处理”（让状态与它一致）。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>纯自动模式，全程不调 <code>flowgate_ask</code>；</li>
+      <li>直接 <code>flowgate_doc</code>；</li>
+      <li>观察 status 一直显示“没问”，交件却照样通过。</li>
+    </ol>
+    <p><b class="lbl">线索</b>status summary 的六项清单组装（lib/index.js 状态视图 summary 构造，约 2180-2400 区段）不区分 gateMode；S1 交件判定里没有“已问六项”的检查。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>以 <code>gateMode</code>（或“flowgate_ask 是否可用”）决定是否展示必答面提示；若保留提示，S1 交件必须真拦，或在 receipts 中标注“必答面未问，按 assumptions / decisions 处理”。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">需求追问是这条流程的核心价值之一。自动模式下它变成一句“自己编的”的空警告，用户会认为系统在糊弄他。提示语和判定必须同源。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/index.js:2180-2400</code>（约） — status summary 的必答面组装，未区分 gateMode</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-06-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-06-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-07" data-id="FG-07" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-07</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S2</span>
+    <span class="tag src">来源 W12 + R3 + R4</span>
+  </div>
+  <h3 class="rt" tabindex="-1">命令白名单字面精确匹配：等价写法与新脚本在 S1/S2 两套口径下都跑不通</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b><b>W12：</b>scope 内写的是 <code>node --test .tmp/exp-run/verify-note.test.mjs</code>，S2 跑 <code>node .tmp/exp-run/verify-note.test.mjs</code>（同一文件的等价写法）被拒「此命令未获授权…请停止重试，等待用户处理」，命令进待补清单；随后 S2 门禁 halt，必须显式 decline 才能继续。<b>R3 + R4（根会话）：</b>S1 把 <code>node scripts/verify-experience-checklist.mjs</code> 认作“不是测试命令”，写 <code>npm run test:experience-checklist</code> 又被拒“package.json 的 scripts 里没有对应的脚本”——补脚本本身要先批准 scope，形成循环；而那个脚本一旦存在于冻结文件清单里，S2 跑它又被当成未授权命令。</p>
+    <p><b class="lbl">预期</b>两件事：①同一条命令的常见等价写法（<code>node</code> / <code>node --test</code>、相对/绝对路径、正反斜杠——与 S3 anchor 的容错口径保持一致）应被识别；②S1 的“能被识别的测试命令”规则要文档化（新建脚本、直接 <code>node</code> 运行算不算测试命令），S2 对“冻结清单内文件的 node 执行”至少给一条可行通道。一张字面清单不该让每个日常开发动作都变成一次人工决策。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>scope.commands 设为 <code>["node --test X"]</code>，S2 跑 <code>node X</code>，观察被拒与门禁 halt；</li>
+      <li>另一路：S1 直接写 <code>node scripts/new.mjs</code>，观察识别结果；</li>
+      <li>再写 <code>npm run test:new</code>（package.json 无此脚本），观察“跑不起来”驳回。</li>
+    </ol>
+    <p><b class="lbl">线索</b>lib/guard.js 的 <code>scopeCommandMatches</code> 采用字面比对（拒绝路径见 <code>lib/guard.js:1107</code> 附近 <code>auditShell('denied')</code>）；<code>lib/decisions.js:488</code> 的 <code>uncoveredScopeCommands</code> 把待补命令算成 S2 门禁阻塞。S1 的识别在 lib/acceptance.js 的命令校验处。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>命令归一化后再比对：解析 shell 词（可执行名 + 目标脚本 + 无害标志位白名单），而不是原文 contains/includes；“同文件的 node vs node --test”应等价。识别规则（哪些形态算测试命令）抽成一本可读的规则表，同时用于 S1 校验与 S4 账本，避免两套口径。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">一天里最常见的开发动作——跑一遍刚写的脚本——被两次拦住。用户感受是“流程在防我做正事”。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/guard.js</code> — scopeCommandMatches 字面比对；1107 行附近 auditShell('denied')</li>
+      <li><code>lib/decisions.js:488</code> — uncoveredScopeCommands 变成门禁阻塞</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-07-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-07-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-08" data-id="FG-08" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-08</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 R2</span>
+  </div>
+  <h3 class="rt" tabindex="-1">纯 manual 验收在自动模式被硬拦，唯一出路是“声明可执行方法 + 命令”，等于逼 Agent 造测试</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>根会话提交一份纯人工核验（例如检查项清单里写“文案清楚”“布局合理”）的 scope，自动模式直接 halt：blockers「这份 scope 的验收标准全部声明为人工核验：S4 不会有任何执行证据，自动通过等于替你认下这个范围。」nextSteps「至少给一条验收标准声明可执行的方法（unit / integration）与命令，再重新 flowgate_doc。」对纯文档 / 文案 / 设计交付，没有任何天然单测可以挂，Agent 只剩下“造一个测试来骗过门禁”这一条路。</p>
+    <p><b class="lbl">预期</b>二选一或组合：自动模式允许 manual（放行理由里写明“本关证据为人工核验，无人替你签字”，S4 账本按 manual 通过/未覆盖记）；或提供文档类交付的合法证据路径（结构校验、渲染快照、lint、git diff 凭证），而不是让 Agent 无中生有造单测。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>自动模式建一条全 manual AC、命令表为空的 scope；</li>
+      <li>提交 <code>flowgate_doc</code>；</li>
+      <li>观察 halt 与 nextSteps 文案。</li>
+    </ol>
+    <p><b class="lbl">线索</b>autoDecide 对 all-manual scope 没有“证据形态豁免”路径；S1 事前也没有提示“自动模式下 manual 需人工签字”（只在 halt 时才说）。相关逻辑在 lib/acceptance.js / lib/decisions.js 的 autoDecide 判定处。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>给 autoDecide 加"证据形态豁免"：全 manual 时放行但在 receipts 与 S4 账本标记“manual / 未签字”；或允许用户在 scope 上显式声明豁免。<b>不能</b>的手段是让 Agent 改需求去凑测试。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">写作、文案、设计稿、脚本化检查都不具备“自然单测”。当前规则把这类任务排除在自动模式之外却不说明，Agent 只能造测试骗门禁——结果验收被污染，比人工核验还差。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/acceptance.js</code> / <code>lib/decisions.js</code> — all-manual scope 的 autoDecide 判定路径</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-08-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-08-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-09" data-id="FG-09" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-09</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">终态</span>
+    <span class="tag src">来源 R6</span>
+  </div>
+  <h3 class="rt" tabindex="-1">流程被放弃后仍推送“退回修复清单（按 AC）”，把 AC 列成待办，与已放弃状态矛盾</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>用户从工作台点击“放弃这次流程”后，随后收到的系统消息仍是进行时口径：标题「退回修复清单（按 AC）」，AC-1～AC-3 记为“尚未提交该验收标准的执行验证”。与此同时 <code>flowgate_status</code> 已正确显示 <code>stage: '-'</code>、stageLabel「已放弃」、<code>scopeFrozen: false</code>，历史 rollbacks / blocks 保留（RB-1 command-denied、BL-1 needs-revision、BL-2 halt）。</p>
+    <p><b class="lbl">预期</b>终态（finished / cancelled）后不再生成“退回修复清单”这类进行时提示；若要保留历史，用完成时口径：“流程已放弃，以下 AC 未经验证”。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>开一条流程并走到 S2；</li>
+      <li>在工作台点“放弃这次流程”；</li>
+      <li>观察后续系统消息与 <code>flowgate_status</code> 的终态字段。</li>
+    </ol>
+    <p><b class="lbl">线索</b>客户端提示生成不区分终态（client.js 状态卡 / note）；<code>flowgate_status</code> 本身已经给出 finished / cancelled，只是 note 侧没读它。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>note 生成前查终态（finished || cancelled || stage === '-'）；终态只输出“历史小结”，并且与 status 用同一份状态对象，避免两处口径。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">用户点放弃时最不想再看到“还有 3 条待办”。这类提示会让人怀疑放弃没生效，进而重复放弃或重开。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>client.js</code> — 状态卡 / note 生成未读终态</li>
+      <li><code>flowgate_status</code> — 已正确返回 finished / cancelled</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-09-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-09-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-10" data-id="FG-10" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-10</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S3</span>
+    <span class="tag src">来源 W6（依赖 FG-03）</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S3 pass 回执自相矛盾：“覆盖 2 个角度”与“有目标文件没读到”并列，必读清单来自错误归属</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>干净的 S3 评审报告放行，回执却同时写：「评审覆盖 2 个角度，阻塞发现 0 条」「评审期间留下 2 次读取痕迹（有目标文件没读到）」「另：这些角度读到了部分必读文件，其余没读到——correctness（正确性）→ docs/experience-checklist.md、scripts/verify-experience-checklist.mjs；tests（测试质量）→ 同上。本次不拦，但判断某个文件「没问题」之前先打开它」。</p>
+    <p><b class="lbl">预期</b>既然 pass，就不该在回执里同时出现“没读到”；若出现，必须显式条件（“放行因为发现为 0，但某文件未读，属调整建议”）。必读目标应来自本轮实际改动——那两个文件在流程开始前就存在（见 FG-03）。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>在 FG-03 的环境（流程前遗留未跟踪文件）下提交干净的 S3 评审报告；</li>
+      <li>读 pass 回执的判据列表与“另：”段。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>lib/subagents.js:347-360</code>：reviewTargets 与 changed 合并出必读目标；<code>lib/index.js:3822-3839</code> 的 readGap 文案。必读清单里混进了 FG-03 中的未跟踪文件。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>必读目标改用 FG-03 修复后的“本轮实际改动集”；pass 判定的判据与“另：”提示分开渲染，“没读到”降级为 note 或明确的条件项。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">评审回执是用户对流程质量最直接的观感。“覆盖了 2 个角度，但有文件没读到”读起来等于自认评审是形式走过场。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/subagents.js:347-360</code> — reviewTargets 与 changed 合并</li>
+      <li><code>lib/index.js:3822-3839</code> — readGap 文案</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-10-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-10-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-11" data-id="FG-11" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-11</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S4</span>
+    <span class="tag src">来源 W7</span>
+  </div>
+  <h3 class="rt" tabindex="-1">flowgate_supplement 允许把 mkdir 这类前置命令写进 AC 证据，污染 S4 验收要点</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>S1 增补轮把 <code>mkdir -p .tmp/exp-run</code> 挂到 AC-1 之后，S4 testPlan 里 AC-1 的验收要点写成：「对 .tmp/exp-run/flow-walkthrough-note.md 运行结构单测 → 四个阶段标题齐全、每节恰好 2 条检查点，进程退出码为 0（命令：node --test .tmp/exp-run/verify-note.test.mjs / <b>mkdir -p .tmp/exp-run</b>）」。mkdir 只是建目录，被当成 AC-1 的证据命令。</p>
+    <p><b class="lbl">预期</b>“这条命令证明哪一条 AC”应做语义校验；基础设施 / 前置命令应有权标为“前置步骤”而非验收证据；S4 账本只认语义成立的证据。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li><code>flowgate_supplement({assignments:[{command:'mkdir -p x', acs:['AC-1']}]})</code>；</li>
+      <li>读 <code>flowgate_status</code> 的 <code>testPlan</code> 里 AC-1 的命令拼接。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>lib/acceptance.js:905-930</code> 只校验 supplemented 命令被某条 AC 认领（<code>commandCoveredBy(attested)</code>），不判语义；S4 testPlan 直接拼接 AC 的 <code>verification.commands</code>。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>assignments 增加 <code>kind: precondition / evidence</code>：对 <code>mkdir / touch / git init</code> 一类明显的前置命令，默认建议 precondition；testPlan 只列 evidence 类，或分组展示。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">账本分辨力被稀释后，“AC-1 有命令作证”就失去意义；这类脏数据会被后续统计 / 报表直接继承。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/acceptance.js:905-930</code> — commandCoveredBy 只验认领不验语义</li>
+      <li><code>lib/index.js</code> — S4 testPlan 直接拼接 verification.commands</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-11-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-11-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-12" data-id="FG-12" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-12</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S2</span>
+    <span class="tag src">来源 W9</span>
+  </div>
+  <h3 class="rt" tabindex="-1">flowgate_commands decline 回执承诺“S3/S4 按未覆盖记账”，账本里一条未覆盖也没有</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>decline 回执：「已明确不补 1 条命令…它们之后仍然会被拒绝，<b>相关验收标准在 S3/S4 按未覆盖记账</b>——不要再重试这些命令，也不要为了绕过它去改命令写法。待补清单已清空。」最终 S4 回执：「验收账本 1 条：1 通过、0 失败、0 未覆盖」；S3 里也没有该 AC 的未覆盖记录。</p>
+    <p><b class="lbl">预期</b>要么真记账（decline 相关 AC 在 S4 记 <code>uncovered</code> / <code>excluded</code> 并进账本，status 可见），要么删掉承诺文案。文案不该描述一个不存在的机制。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>S2 <code>flowgate_commands action=decline</code> 一条命令；</li>
+      <li>正常走到 S3 / S4；</li>
+      <li>对照回执承诺与最终验收账本。</li>
+    </ol>
+    <p><b class="lbl">线索</b>lib/decisions.js 的 <code>declineScopeCommands</code> 文案；acceptanceOf 的 status 计算不读 declined 命令。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>declinedCommands 持久化到 scope / gate 状态；S4 记账时若某 AC 只依赖被拒命令，按 uncovered 记，并在 status 的 acceptance 视图可见。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">流程的价值在对账。一句空承诺让最终账本显得“全都通过”，实际上有一步没跑——这是最坏的一种误导。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/decisions.js</code> — declineScopeCommands 文案</li>
+      <li><code>lib/acceptance.js</code> — acceptanceOf 不读 declined 命令</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-12-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-12-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-13" data-id="FG-13" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-13</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 W10</span>
+  </div>
+  <h3 class="rt" tabindex="-1">schema 说“无人认领文件会在 S1 被列成风险”，实际只是 message 里一句，scopeRisks 恒为空</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>approve 回执只有一句自然语言：「这几份文件没有任何验收标准说要改它：.tmp/exp-run/unclaimed-backup.md。…只是读来核对结果的话，从清单里去掉。」同一回执的结构化字段 <code>scopeRisks</code> 为空数组；补录后 <code>flowgate_wait</code> 返回的 <code>scopeRisks</code> 也是 <code>[]</code>。</p>
+    <p><b class="lbl">预期</b>这类风险要么计入 <code>scopeRisks</code>（可被客户端 / 下游断言与展示），要么修改 <code>flowgate_doc</code> 的 schema 描述。现在“风险”只存在于自然语言里。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>S1 的 <code>files_expected_to_change</code> 放一条没有任何 AC 认领的文件；</li>
+      <li>提交后对照回执 message 与 <code>scopeRisks</code>。</li>
+    </ol>
+    <p><b class="lbl">线索</b>无人认领检查在 approve 的 notes 生成路径（lib/index.js 的 reconcileLines / briefList 附近），没有进入 scopeRisks 数组（gateBlockerPlan / scopeRisks 计算处）。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>统一风险出口：所有风险同时进 <code>scopeRisks</code> 与 message；<code>scopeRisks</code> 元素带 <code>code + message</code>，便于测试断言与客户端渲染。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">scopeRisks 是给门禁 / 客户端 / 统计用的结构化出口；现在它只是装饰，schema 上的承诺没有兑现。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/index.js</code> — approve notes 路径，未写入 scopeRisks</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-13-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-13-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-14" data-id="FG-14" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-14</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S4</span>
+    <span class="tag src">来源 W11</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S4 points 的 result 字段靠抛错教；报错只点名第一处，“另有 2 处”不给 id</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>S4 把要点里的 <code>result</code> 写成 <code>status</code>：「第 1 个测试方向的第 1 个要点「pt-a9dce99431121922c78a36d02591aafc」没有 result 字段。每个要点都要写 result：pass / fail / uncovered / excluded。<b>（另有 2 处同样的问题）</b> 这份报告没有落盘，改好后重新提交整份。」——已经统计得出“另有 2 处”，却不给它们的要点 id。</p>
+    <p><b class="lbl">预期</b>一次性列全缺字段的要点（id + 方向），或至少给出完整定位。既然后面的校验知道总数，信息是现成的。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>S4 把全部 points 的 <code>result</code> 改成 <code>status</code>；</li>
+      <li>提交 <code>flowgate_test</code>，读抛错文案。</li>
+    </ol>
+    <p><b class="lbl">线索</b><code>normalizeSubmittedDirections</code>（lib/findings.js）逐项校验后只保留首个错误；lib/index.js 的 flowgate_test 处理（约 4122 行区段）原样带回。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>错误收集改成数组（同类型最多 N 条全部回显）；<code>result / status</code> 两个字段族在 <code>flowgate_test</code> 描述里给示例，避免靠试错学 schema。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">字段族靠试错学，每个新手都要多烧一轮；这是“文档缺口”被当成运行时校验来补。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/findings.js</code> — normalizeSubmittedDirections 只保留首个错误</li>
+      <li><code>lib/index.js:4122</code> 附近 — 原样带回</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-14-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-14-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-15" data-id="FG-15" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-15</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 R1</span>
+  </div>
+  <h3 class="rt" tabindex="-1">decisions 字段名不可发现：工具描述只说“问了什么”，用 q/a 提交被退回</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>根会话在 decisions 里用 <code>{q, a}</code>，被 needs-revision 退回：「有 2 条已确认决策缺 question 或 answer：每条决策都要能看出…」；改成 <code>{question, answer}</code> 才通过。而 <code>flowgate_doc</code> 的工具描述只写“decisions 是已经问定的事项（每条写清问了什么、定了什么）”，没有条目字段名或可选别名——schema 是通过校验器才暴露的。</p>
+    <p><b class="lbl">预期</b>描述里写明字段名与可接受别名（question / answer，或直接接受 q / a）；报错信息直接给出正确字段名（现在确实给了，但工具描述没给——两边要一致）。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>S1 的 decisions 写 <code>[{q:'…', a:'…'}]</code> → needs-revision；</li>
+      <li>改 <code>question / answer</code> → 通过。</li>
+    </ol>
+    <p><b class="lbl">线索</b>decisions 校验在 flowgate_doc 的入参规范化处（lib/index.js / lib/decisions.js），schema 以 <code>Record</code> 形式暴露，具体行未定位。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>校验先归一化常见别名（q / a、title / value）再判缺字段；描述里补一行字段示例。<code>flowgate_doc</code> 的 items 同理（open_questions / assumptions 也有类似风险，走查里缺 open_questions 时也是抛错才知道）。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">“怎么描述由描述决定，命中与否由 schema 决定”——两边必须一致，否则 Agent 只能猜；每次猜错都烧一次门禁往返。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/index.js</code> / <code>lib/decisions.js</code> — decisions 条目规范化（行未定位）</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-15-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-15-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-16" data-id="FG-16" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-16</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 R7</span>
+  </div>
+  <h3 class="rt" tabindex="-1">flowgate_start 回执里的候选命令表被截断，回显「npm run check … &amp;&amp; ）」这类断尾片段</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>根会话的 <code>flowgate_start</code> 回执里，候选命令表出现这样的片段：<code>npm run check … &amp;&amp; ）</code>——shell 管道在中间被截断，尾部还拼上一个空变量产生的括号。用户拿到的候选清单是不可用的残片。</p>
+    <p><b class="lbl">预期</b>截断以完整命令为单位并标注“（+N 条）”；不拼半个 shell 管道；尾部不得出现空括号（与 FG-05 同源）。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>在 scripts 较多的仓库调用 <code>flowgate_start</code>；</li>
+      <li>读回执的候选命令列表。</li>
+    </ol>
+    <p><b class="lbl">线索</b>flowgate_start 的候选生成（lib/index.js 读 package.json / scripts 附近）；与 FG-05 的空变量拼接同源。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>组装候选时按完整命令过滤（不截断），或每条只取命令首词（<code>npm run test:x</code> 而不是整条管道）；统一加“共 N 条，显示前 M 条”的注脚。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">候选命令表是 S1 最重要的输入之一（scope.commands 从这里选）。断尾字符串让人不敢选、只能手写，手写又容易触发 FG-03 / FG-07 的坑。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/index.js</code> — flowgate_start 候选命令生成</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-16-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-16-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<div id="empty" hidden>没有匹配的工单。清除筛选或换个关键字。</div>
+
+<h2>附录 A · 证据文件与复现入口</h2>
+<table>
+  <thead><tr><th style="width:15rem">文件</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td><code>.tmp/exp-run/raw-log.md</code></td><td>主走查的全部调用回执原文（196 行），含每阶段 decision 序列；复测时按它对账。</td></tr>
+    <tr><td><code>.tmp/exp-run/issues.json</code></td><td>W1–W12 结构化条目（id / stage / severity / observed / expected / rootCauseHint / repro）。</td></tr>
+    <tr><td>flowId <code>f_c18f825b-60d</code></td><td>主走查流程（已结项）。结项后 <code>flowgate_status</code> 仍保留完整 blocks / rollbacks / testPlan 历史，可用于回归对照。</td></tr>
+    <tr><td>flowId <code>f_0b3b61b4-304</code></td><td>根会话流程（已放弃）。用于验证 FG-09 的终态行为。</td></tr>
+  </tbody>
+</table>
+
+<h2>附录 B · 回执字段速查<small>修文案时对齐用</small></h2>
+<table class="kv2">
+  <tbody>
+    <tr><td>decision</td><td><code>approve</code> / <code>pass</code> / <code>halt</code> / <code>needs-revision</code> / <code>stale</code> / <code>rejected</code>；halt 时 <code>waitReason=auto-blocked</code>、<code>willWake=false</code>，阻塞原文在 <code>blockers[]</code>、动作在 <code>nextSteps[]</code>。</td></tr>
+    <tr><td>submitted</td><td><code>{kind,label,id,detail}</code>——产物已保存的凭据；<b>凡是出现 submitted 的拦截，不要在文案里说“没有落盘”</b>。</td></tr>
+    <tr><td>blocks</td><td><code>{total, byStage, byKind, byDecision, last, log[]}</code>——交件被拦账；每次 needs-revision / halt 都必须进 total，否则“第几轮”与 status 对不上（FG-05）。</td></tr>
+    <tr><td>rollbacks</td><td><code>{total, byTrigger, byReason, skipped, last, log[]}</code>——阶段回退账（如命令补录退回 S1，trigger=command-denied）。</td></tr>
+    <tr><td>scopeRisks</td><td>结构化风险数组；当前恒为 <code>[]</code>，自然语言风险写在 message 里（FG-13）。</td></tr>
+    <tr><td>gateMode</td><td><code>manual</code> / <code>auto</code>。所有“等用户 / 用户在工作台 / 用户重新批准”的文案都必须按它分支（FG-02）。</td></tr>
+  </tbody>
+</table>
+
+<footer class="foot">
+  代码基线：插件 0.3.94 · host adfeeec9 · client 5257cf44 · 生成 2026-12-10 · 证据：<code>.tmp/exp-run/raw-log.md</code> + <code>.tmp/exp-run/issues.json</code>。勾选状态保存在浏览器本地（localStorage，键前缀 <code>fg-walk-2026-12-10</code>），刷新与关闭页面不丢失。
+</footer>
+
+<script>
+(function () {
+  var KEY = 'fg-walk-2026-12-10';
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+  var search = document.getElementById('search');
+  var fp = document.getElementById('filter-priority');
+  var fs = document.getElementById('filter-status');
+  var progress = document.getElementById('progress');
+  var pt = document.getElementById('progress-text');
+  var vt = document.getElementById('visible-text');
+  var empty = document.getElementById('empty');
+  var storageNote = document.getElementById('storage-note');
+  var storageOK = true;
+  try { window.localStorage.setItem(KEY + ':probe', '1'); window.localStorage.removeItem(KEY + ':probe'); }
+  catch (e) { storageOK = false; if (storageNote) storageNote.hidden = false; }
+
+  function norm(text) { return (text || '').replace(/\s+/g, ' ').trim(); }
+  function storedKey(input) { return KEY + ':' + (input.getAttribute('data-k') || ''); }
+  function stateOf(card) {
+    var checks = card._checks || [];
+    var n = 0;
+    for (var i = 0; i < checks.length; i++) { if (checks[i].checked) n++; }
+    if (checks.length && n === checks.length) return 'done';
+    return n > 0 ? 'partial' : 'open';
+  }
+  function flash(btn, label) {
+    var old = btn.textContent;
+    btn.textContent = label;
+    window.setTimeout(function () { btn.textContent = old; }, 1600);
+  }
+  function fallbackCopy(text, btn) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    flash(btn, ok ? '已复制' : '复制失败');
+  }
+  function copyText(text, btn) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { flash(btn, '已复制'); }, function () { fallbackCopy(text, btn); });
+    } else {
+      fallbackCopy(text, btn);
+    }
+  }
+  function copyCard(card, btn) {
+    var id = card.getAttribute('data-id');
+    var title = card.querySelector('h3').textContent;
+    var tags = [];
+    Array.prototype.forEach.call(card.querySelectorAll('.ch .tag'), function (t) { tags.push(norm(t.textContent)); });
+    var lines = ['【' + id + '】' + norm(title), '标签：' + tags.join(' · ')];
+    var obs = card.querySelector('.obs');
+    if (obs) lines.push('', '现象：' + norm(obs.textContent));
+    var body = card.querySelector('.body');
+    Array.prototype.forEach.call(body.children, function (el) {
+      if (el === obs) return;
+      if (el.tagName === 'P') lines.push('', norm(el.textContent));
+      if (el.tagName === 'OL') {
+        lines.push('', '复现：');
+        Array.prototype.forEach.call(el.children, function (li, idx) { lines.push('  ' + (idx + 1) + ') ' + norm(li.textContent)); });
+      }
+      if (el.tagName === 'DL') {
+        Array.prototype.forEach.call(el.querySelectorAll('dt'), function (dt) {
+          var dd = dt.nextElementSibling;
+          lines.push('', norm(dt.textContent) + '：' + (dd ? norm(dd.textContent) : ''));
+        });
+      }
+    });
+    copyText(lines.join('\n'), btn);
+  }
+
+  cards.forEach(function (card) {
+    var ch = card.querySelector('.ch');
+    var st = document.createElement('span');
+    st.className = 'status';
+    st.textContent = '待施工';
+    ch.appendChild(st);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copybtn';
+    btn.textContent = '复制给修复方';
+    btn.addEventListener('click', function () { copyCard(card, btn); });
+    ch.appendChild(btn);
+    card._status = st;
+    card._checks = Array.prototype.slice.call(card.querySelectorAll('.tracking input'));
+    card._search = norm(card.textContent).toLowerCase();
+  });
+
+  function refreshOne(card) {
+    var st = card._status;
+    if (!st) return;
+    var s = stateOf(card);
+    st.textContent = s === 'done' ? '已验收' : (s === 'partial' ? '进行中' : '待施工');
+    st.setAttribute('data-status', s);
+    if (s === 'done') { st.classList.add('done'); } else { st.classList.remove('done'); }
+    card.classList.toggle('is-done', s === 'done');
+  }
+
+  function refresh() {
+    var q = search ? search.value.trim().toLowerCase() : '';
+    var pv = fp ? fp.value : 'all';
+    var sv = fs ? fs.value : 'all';
+    var words = q ? q.split(/\s+/).filter(Boolean) : [];
+    var finished = 0, steps = 0, visible = 0, total = cards.length;
+    cards.forEach(function (card) {
+      refreshOne(card);
+      var s = stateOf(card);
+      card._checks.forEach(function (c) { if (c.checked) steps++; });
+      if (s === 'done') finished++;
+      var show = (pv === 'all' || pv === card.getAttribute('data-priority')) &&
+        (sv === 'all' || sv === s) &&
+        words.every(function (w) { return card._search.indexOf(w) !== -1; });
+      card.hidden = !show;
+      if (show) visible++;
+    });
+    if (progress) { progress.max = total; progress.value = finished; }
+    if (pt) pt.textContent = '已验收 ' + finished + ' / ' + total + ' · 勾选 ' + steps + ' / ' + total * 2;
+    if (vt) vt.textContent = '显示 ' + visible + ' / ' + total;
+    if (empty) empty.hidden = visible !== 0;
+  }
+
+  cards.forEach(function (card) {
+    card._checks.forEach(function (c) {
+      if (storageOK) {
+        try { var v = window.localStorage.getItem(storedKey(c)); if (v === '1') c.checked = true; } catch (e) { /* ignore */ }
+      }
+      c.addEventListener('change', function () {
+        if (storageOK) {
+          try { window.localStorage.setItem(storedKey(c), c.checked ? '1' : '0'); } catch (e) { storageNote.hidden = false; }
+        }
+        refresh();
+        if (card.hidden && search) search.focus();
+      });
+    });
+  });
+
+  var workList = document.querySelector('.work-list');
+  function revealCard(id) {
+    var card = document.querySelector('#' + id);
+    if (!card) return;
+    if (card.hidden) {
+      if (search) search.value = '';
+      if (fp) fp.value = 'all';
+      if (fs) fs.value = 'all';
+      refresh();
+    }
+    var h = card.querySelector('h3');
+    if (h) h.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'start' });
+  }
+  if (workList) {
+    workList.addEventListener('click', function (event) {
+      var link = event.target.closest('a[href^="#"]');
+      if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+      revealCard(link.hash.slice(1));
+    });
+  }
+  window.addEventListener('hashchange', function () {
+    if (location.hash.length > 1) revealCard(location.hash.slice(1));
+  });
+  if (search) search.addEventListener('input', refresh);
+  if (fp) fp.addEventListener('change', refresh);
+  if (fs) fs.addEventListener('change', refresh);
+  var clear = document.getElementById('clear-filters');
+  if (clear) clear.addEventListener('click', function () {
+    if (search) search.value = '';
+    if (fp) fp.value = 'all';
+    if (fs) fs.value = 'all';
+    refresh();
+    if (search) search.focus();
+  });
+  var tools = document.getElementById('work-tools');
+  if (tools) tools.hidden = false;
+  refresh();
+})();
+</script>
+
+<script>
+(function () {
+  var KEY = 'fg-walk-2026-12-10';
+  var root = document.documentElement;
+
+  /* —— 主题切换：自动 → 浅色 → 深色 —— */
+  var themeBtn = document.getElementById('theme-toggle');
+  var MODES = ['auto', 'light', 'dark'];
+  var LABELS = { auto: '主题：自动', light: '主题：浅色', dark: '主题：深色' };
+  var mode = 'auto';
+  try {
+    var savedTheme = window.localStorage.getItem(KEY + ':theme');
+    if (savedTheme && LABELS[savedTheme]) mode = savedTheme;
+  } catch (e) { /* 无本地存储时用系统偏好 */ }
+  function applyTheme(next) {
+    mode = next;
+    if (next === 'auto') { root.removeAttribute('data-theme'); }
+    else { root.setAttribute('data-theme', next); }
+    if (themeBtn) {
+      themeBtn.textContent = LABELS[next];
+      themeBtn.className = next === 'auto' ? '' : 'active';
+    }
+    try { window.localStorage.setItem(KEY + ':theme', next); } catch (e) { /* ignore */ }
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      applyTheme(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
+    });
+    applyTheme(mode);
+  }
+
+  /* —— 顶部阅读进度 + 回顶 —— */
+  var bar = document.createElement('div');
+  bar.id = 'scrollbar';
+  document.body.appendChild(bar);
+  var totop = document.createElement('button');
+  totop.id = 'totop';
+  totop.type = 'button';
+  totop.textContent = String.fromCharCode(8593);
+  totop.title = '回到顶部';
+  totop.setAttribute('aria-label', '回到顶部');
+  totop.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  document.body.appendChild(totop);
+  function onScroll() {
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    var y = doc.scrollTop || document.body.scrollTop || 0;
+    bar.style.width = (max > 0 ? Math.min(100, y / max * 100) : 0) + '%';
+    if (y > 640) { totop.classList.add('show'); } else { totop.classList.remove('show'); }
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  /* —— 折叠全部工单 / 点标题折叠单张 —— */
+  var collapseBtn = document.getElementById('toggle-collapse');
+  var collapsedAll = false;
+  function setCollapsedAll(v) {
+    collapsedAll = v;
+    Array.prototype.forEach.call(document.querySelectorAll('.card'), function (card) {
+      card.classList.toggle('collapsed', v);
+    });
+    if (collapseBtn) {
+      collapseBtn.textContent = v ? '展开全部' : '折叠全部';
+      collapseBtn.className = v ? 'active' : '';
+    }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.card h3'), function (head) {
+    head.addEventListener('click', function () {
+      var card = head.parentElement;
+      if (card) card.classList.toggle('collapsed');
+    });
+    head.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        var card = head.parentElement;
+        if (card) card.classList.toggle('collapsed');
+      }
+    });
+  });
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', function () { setCollapsedAll(!collapsedAll); });
+  }
+
+  /* —— 一键展开 / 收起全部证据 —— */
+  var evBtn = document.getElementById('toggle-evidence');
+  var evOpen = false;
+  if (evBtn) {
+    evBtn.addEventListener('click', function () {
+      evOpen = !evOpen;
+      Array.prototype.forEach.call(document.querySelectorAll('details.evidence'), function (d) {
+        d.open = evOpen;
+      });
+      evBtn.textContent = evOpen ? '收起证据' : '展开证据';
+      evBtn.className = evOpen ? 'active' : '';
+    });
+  }
+
+  /* —— 打印 —— */
+  var printBtn = document.getElementById('print-page');
+  if (printBtn) {
+    printBtn.addEventListener('click', function () { window.print(); });
+  }
+  var printOpened = null;
+  window.addEventListener('beforeprint', function () {
+    printOpened = [];
+    Array.prototype.forEach.call(document.querySelectorAll('details.evidence'), function (d) {
+      printOpened.push([d, d.open]);
+      d.open = true;
+    });
+  });
+  window.addEventListener('afterprint', function () {
+    if (printOpened) {
+      printOpened.forEach(function (pair) { pair[0].open = pair[1]; });
+      printOpened = null;
+    }
+  });
+
+  function copyText(text, ok, fail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fail);
+      return;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    var done = false;
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    document.body.removeChild(ta);
+    if (done) { ok(); } else { fail(); }
+  }
+  function flash(btn, text) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = text;
+    window.setTimeout(function () { btn.textContent = btn.dataset.label; }, 1500);
+  }
+
+  /* —— 复制进度摘要 —— */
+  var progBtn = document.getElementById('copy-progress');
+  if (progBtn) {
+    progBtn.addEventListener('click', function () {
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+      var lines = [document.title, ''];
+      var doneN = 0;
+      var partN = 0;
+      cards.forEach(function (card) {
+        var checks = Array.prototype.slice.call(card.querySelectorAll('.tracking input'));
+        var n = 0;
+        checks.forEach(function (c) { if (c.checked) n++; });
+        var state = checks.length && n === checks.length ? '已验收' : (n > 0 ? '进行中' : '待施工');
+        if (state === '已验收') { doneN++; }
+        if (state === '进行中') { partN++; }
+        if (n > 0) {
+          lines.push('[' + state + '] ' + card.getAttribute('data-id') + ' ' + card.querySelector('h3').textContent);
+        }
+      });
+      lines.push('');
+      lines.push('进度：已验收 ' + doneN + ' / ' + cards.length + '，进行中 ' + partN + '。');
+      copyText(lines.join(String.fromCharCode(10)),
+        function () { flash(progBtn, '已复制'); },
+        function () { flash(progBtn, '复制失败'); });
+    });
+  }
+
+  /* —— 快捷键：/ 聚焦搜索，Esc 复位筛选 —— */
+  document.addEventListener('keydown', function (event) {
+    var el = event.target;
+    var tag = el && el.tagName ? el.tagName.toLowerCase() : '';
+    var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (el && el.isContentEditable);
+    if (event.key === '/' && !typing) {
+      var search = document.getElementById('search');
+      if (search) { event.preventDefault(); search.focus(); search.select(); }
+      return;
+    }
+    if (event.key === 'Escape') {
+      var clear = document.getElementById('clear-filters');
+      if (clear) clear.click();
+    }
+  });
+})();
+</script>
+
+</div>
+</body>
+</html>
