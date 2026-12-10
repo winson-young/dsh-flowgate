@@ -1304,6 +1304,12 @@
           "next": {
             "type": "string"
           },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "revisions": {
             "type": "array",
             "items": {
@@ -1406,6 +1412,12 @@
           "angles": {
             "type": "number"
           },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "blocking": {
             "type": "number"
           },
@@ -1420,6 +1432,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "revisions": {
             "type": "array",
@@ -2321,6 +2339,12 @@
           "next": {
             "type": "string"
           },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "revisions": {
             "type": "array",
             "items": {
@@ -2393,6 +2417,12 @@
               "additionalProperties": true
             }
           },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "decision": {
             "type": "string"
           },
@@ -2410,6 +2440,12 @@
           },
           "next": {
             "type": "string"
+          },
+          "nextSteps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "revisions": {
             "type": "array",

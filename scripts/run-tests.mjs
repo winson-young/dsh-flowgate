@@ -160,6 +160,11 @@ const testSuites = [
   // FG-E07：结项态只写「已退回 0 次」不再成立——交件被拦单独记一本账，落库可跨流程复盘。
   // 集成套件：自己搭最小宿主，真跑 S1 硬阻塞与 S2 自动拦下，并核对库里那几行。
   ...conditional('test/fg-e07-blocks.test.mjs', ['fg-e07', 'node scripts/node-test.mjs test/fg-e07-blocks.test.mjs', tap]),
+  // FG-E08：回执字段必须都在工具 output.schema 里。自动阻塞回执带着 nextSteps，而 S3/S4
+  // 两个工具的 schema 没声明它，宿主的 additionalProperties:false 会把整份回执拒掉——
+  // 产物已落盘、门禁已登记，Agent 却只看到 invalid output（FG-17）。静态扫七处 halt 声明，
+  // 再真跑 S3/S4 的自动拦截，核对回执与 schema 对得上。
+  ...conditional('test/fg-e08-receipt-schema.test.mjs', ['fg-e08', 'node scripts/node-test.mjs test/fg-e08-receipt-schema.test.mjs', tap]),
   // R16：引用对不上与退出码矛盾同一严重度。交件期就要拦下假引用，
   // 否则同一份报告交件回 submitted、签收期才降级成未覆盖（门禁亮着、点下去才拒）。
   ...conditional('test/r16-citation.test.mjs', ['r16', 'node test/r16-citation.test.mjs', completed]),

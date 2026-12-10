@@ -1050,8 +1050,9 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/decisions.js:850–853</code> — 共用自动阻塞回执</li>
       <li><code>lib/index.js:4080、4264</code> — S3 与 S4 直接交件输出 schema</li>
     </ul>
+    <div class="callout ok"><b>0.3.106 修复记录。</b>S3 / S4 的直接交件被自动门禁拦下时，回执里本来就有 <code>nextSteps</code> 与 <code>blockers</code> 一一对应，问题出在输出 schema 没声明它，宿主的 <code>additionalProperties:false</code> 把整份回执拒掉。修复把七个工具的 halt 字段（<code>blockers / nextSteps / waitReason / willWake / gateId</code>）收成同一份声明片段，<code>flowgate_review</code>、<code>flowgate_test</code> 以及 <code>flowgate_review_run</code> / <code>flowgate_test_run</code> 一起补齐。新增回归套件 <code>test/fg-e08-receipt-schema.test.mjs</code>：静态断言「声明了 halt 字段就必须五个齐全」，再用真实 S3 / S4 自动拦截核对回执能过宿主输出校验——拿掉 <code>nextSteps</code> 时它必红。复测时直接交件应看到 <code>halt / auto-blocked</code> 回执、门禁 ID 和逐条 nextSteps，不再报 invalid output。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-17-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-17-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-17-check"> 已复测</label>
     </div>
   </div>
