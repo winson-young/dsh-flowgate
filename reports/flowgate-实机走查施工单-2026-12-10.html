@@ -477,7 +477,7 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <ol class="repro">
       <li>建一条 fast 流程（分别用手动批准与自动通过两种门禁模式）；</li>
       <li>S2 跑一条未授权变更命令，然后 <code>flowgate_commands({action:'supplement'})</code>，读回执；</li>
-      <li>直接 <code>flowgate_wait</code>，观察自动模式是否立即 approve。</li>
+      <li>未认领时调用 <code>flowgate_wait</code>，核对自动模式是否立即返回 <code>halt</code> 和阻塞原因。用 <code>flowgate_supplement</code> 认领全部命令后再次调用，核对自动模式是否立即批准并回到 S2，以及手动模式是否等待用户签收。</li>
     </ol>
     <p><b class="lbl">线索</b><code>lib/decisions.js:2240-2249</code>：supplement 后 <code>saveGateReceipt(next, gateContext, 'reopened')</code> 与 reopenedWake 文案写死“等用户重新批准”；而 <code>lib/decisions.js:520</code> 的 awaitGate 里有 <code>if (flow.gateMode === 'auto') return autoDecide(...)</code>。文案没有随 gateMode 分支。commands 回执的组装在同一模块。</p>
     <dl class="kv">
@@ -490,8 +490,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/decisions.js:2240-2249</code> — supplement 后的 gate receipt 与 reopenedWake 文案</li>
       <li><code>lib/decisions.js:520</code> — awaitGate 的 autoDecide 分支</li>
     </ul>
+    <div class="callout ok"><b>0.3.96 修复记录。</b>自动模式补录后，回执与状态摘要按认领进度提示下一步。先把补录命令挂到对应验收标准，再调用 <code>flowgate_wait</code> 获取 S1 当场判定结果。人工模式仍由用户签收。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-02-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-02-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-02-check"> 已复测</label>
     </div>
   </div>

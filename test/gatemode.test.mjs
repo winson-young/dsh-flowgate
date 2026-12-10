@@ -169,7 +169,8 @@ function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/a
   // 宿主在工具结果返回后 emit tools/result——夹具对齐这一契约：
   // auto 模式的 S4 验收（shellObservationOf）只认 flow.events 里宿主采到的那次执行。
   const emit = (exec, result) => handlers.get('tools/result')?.(exec, result)
-  return { tools, routes, shell, tool, request, state, act, read, emit, execOf }
+  const commandDenial = (command) => guard(execOf('bash', { command }))
+  return { tools, routes, shell, tool, request, state, act, read, emit, execOf, commandDenial }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -399,6 +400,131 @@ await check('自动通过模式下 S2 快照完整就当场放行进 S3', async 
   assert.equal(gate.next, 'S3')
   assert.ok((await host.state()).autoPassed?.S2)
 })
+async function openCommandSupplement(mode) {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-fg02-' + mode)
+  const build = 'npm run build'
+  const lint = 'npm run lint'
+  const manifest = join(cwd, 'package.json')
+  const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+  Object.assign(pkg.scripts, { build: 'node scripts/build.mjs', lint: 'node scripts/lint.mjs' })
+  mkdirSync(join(cwd, 'scripts'))
+  writeFileSync(join(cwd, 'scripts', 'build.mjs'), 'console.log("built")\n')
+  writeFileSync(join(cwd, 'scripts', 'lint.mjs'), 'console.log("linted")\n')
+  writeFileSync(manifest, JSON.stringify(pkg))
+  const deadline = () => ({ signal: AbortSignal.timeout(2000) })
+  try {
+    await host.tool('flowgate_start', { brief: '补录命令后重审门禁', preset: 'fast' })
+    assert.equal((await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() }, { wait: false })).decision, 'approve')
+    if (mode === 'manual') assert.equal((await host.act('setGateMode', { mode })).status, 200)
+    for (const command of [build, lint]) {
+      assert.ok(host.commandDenial(command), '命令必须真实被宿主守卫拒绝：' + command)
+    }
+    const gate = await host.tool('flowgate_gate', { summary: '等待处理清单外命令' }, { wait: false })
+    assert.equal(gate.decision, mode === 'auto' ? 'halt' : 'submitted')
+    assert.ok(gate.gateId)
+    const supplemented = await host.tool('flowgate_commands', { action: 'supplement', commands: [build, lint] })
+    assert.equal(supplemented.rolledBack, true)
+    assert.deepEqual(supplemented.commands, [build, lint])
+    const reopened = await host.tool('flowgate_wait', { gateId: gate.gateId }, deadline())
+    assert.equal(reopened.decision, 'reopened')
+    assert.equal(reopened.gateId, gate.gateId)
+    assert.equal(reopened.stage, 'S2')
+    assert.equal(reopened.next, 'S1')
+    assert.ok(reopened.message.includes(build) && reopened.message.includes(lint), reopened.message)
+    const status = await host.tool('flowgate_status', {})
+    assert.equal(status.stage, 'S1')
+    assert.equal(status.scopeFrozen, false)
+    const state = await host.state()
+    assert.equal(state.doc.pending, true)
+    const previousAutoRound = state.autoPassed?.S1?.round ?? 0
+    const assign = (command) => host.tool('flowgate_supplement', { assignments: [{ command, acs: ['AC-1'] }] })
+    return { cwd, host, build, lint, supplemented, reopened, status, assign, deadline, previousAutoRound }
+  } catch (error) {
+    rmSync(cwd, { recursive: true, force: true })
+    throw error
+  }
+}
+
+await check('FG-02 自动模式补录指认后，当前 S1 门禁当场判定', async () => {
+  const { cwd, host, build, lint, supplemented, reopened, status, assign, deadline, previousAutoRound } = await openCommandSupplement('auto')
+  try {
+    for (const message of [supplemented.message, reopened.message, status.summary]) {
+      assert.match(message, /flowgate_supplement/)
+      assert.match(message, /当场判定/)
+      assert.doesNotMatch(message, /等用户重新批准|等 S1 门禁/)
+    }
+    assert.match(status.summary, /2 条没人认领/)
+    const partial = await assign(build)
+    assert.deepEqual(partial.remaining, [lint])
+    assert.match(partial.message, /1 条没人认领/)
+    assert.match(partial.message, /flowgate_supplement/)
+    assert.match(partial.message, /当场判定/)
+    assert.doesNotMatch(partial.message, /用户点/)
+    const partialStatus = await host.tool('flowgate_status', {})
+    assert.match(partialStatus.summary, /1 条没人认领/)
+
+    const blocked = await host.tool('flowgate_wait', {}, deadline())
+    assert.equal(blocked.decision, 'halt')
+    assert.equal(blocked.stage, 'S1')
+    assert.equal(blocked.waitReason, 'auto-blocked')
+    assert.equal(blocked.willWake, false)
+    assert.equal(blocked.frozen, false)
+    assert.ok(blocked.gateId && blocked.gateId !== reopened.gateId)
+    assert.ok(blocked.blockers.some((item) => item.includes(lint)), JSON.stringify(blocked.blockers))
+    const blockedStatus = await host.tool('flowgate_status', {})
+    assert.deepEqual(blockedStatus.autoBlocked.items, blocked.blockers)
+
+    const assigned = await assign(lint)
+    assert.deepEqual(assigned.remaining, [])
+    const readyStatus = await host.tool('flowgate_status', {})
+    for (const message of [assigned.message, readyStatus.summary]) {
+      assert.match(message, /都有人作证/)
+      assert.match(message, /flowgate_wait/)
+      assert.match(message, /当场判定/)
+      assert.doesNotMatch(message, /等用户重新批准|等 S1 门禁/)
+    }
+    const approved = await host.tool('flowgate_wait', {}, deadline())
+    assert.equal(approved.decision, 'approve')
+    assert.equal(approved.next, 'S2')
+    assert.equal(approved.frozen, true)
+    const finalStatus = await host.tool('flowgate_status', {})
+    assert.equal(finalStatus.stage, 'S2')
+    assert.equal(finalStatus.scopeFrozen, true)
+    assert.deepEqual(finalStatus.waiting, {})
+    assert.ok((await host.state()).autoPassed?.S1?.round > previousAutoRound, '当前 S1 已留下新一轮自动通过记录')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('FG-02 手动模式补录后继续等待用户批准', async () => {
+  const { cwd, host, build, lint, supplemented, reopened, status, assign, deadline } = await openCommandSupplement('manual')
+  try {
+    for (const message of [supplemented.message, reopened.message, status.summary]) {
+      assert.match(message, /用户重新批准|等用户在 S1 重新批准/)
+      assert.doesNotMatch(message, /当场判定/)
+    }
+    const partial = await assign(build)
+    assert.deepEqual(partial.remaining, [lint])
+    assert.match(partial.message, /用户点.*批准/)
+    const assigned = await assign(lint)
+    assert.deepEqual(assigned.remaining, [])
+    assert.match(assigned.message, /flowgate_wait 等 S1 门禁/)
+
+    const waiting = host.tool('flowgate_wait', {}, deadline())
+    const pending = await host.tool('flowgate_status', {})
+    assert.equal(pending.stage, 'S1')
+    assert.equal(pending.scopeFrozen, false)
+    assert.equal(pending.waiting.kind, 'doc')
+    assert.equal((await host.act('doc', { decision: 'approve' })).status, 200)
+    assert.equal((await waiting).decision, 'approve')
+    assert.equal((await host.state()).stage, 'S2')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 // B：判据完整性——采集不到不许自动过。派出去的检查员没到岗，报告不能写「一切正常」。
 await check('S1 读不到工程配置：自动通过不认这份命令清单', async () => {
   const dir = freshCwd()
