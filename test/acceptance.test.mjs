@@ -100,8 +100,8 @@ test('自动报告汇总保留子报告的逐项拒收出处与已声明的旧�
   assert.match(acceptanceLedger(flow, snapshot, runtime).items[0].reason, /验收证据版本与当前代码版本不一致/)
 })
 
-test('规范化只认声明：正文含 width / align 也不改方法，缺声明才降级 manual', () => {
-  const normalized = normalizeCriteria([layout, { id: '旧验收', when: '出现错误', then: '显示提示' }, unit])
+test('规范化只认声明：正文含 width / align 也不改方法，缺声明留空', () => {
+  const normalized = normalizeCriteria([layout, { id: '缺方法声明', when: '出现错误', then: '显示提示' }, unit])
   assert.equal(normalized[0].verification.method, 'visual')
   assert.equal(normalized[0].verification.tolerancePx, 1)
   // 声明优先：正文写着「宽度相同」也不许替人改方法，unit 就是 unit。
@@ -109,7 +109,8 @@ test('规范化只认声明：正文含 width / align 也不改方法，缺声�
   assert.equal(normalized[0].when, layout.when)
   assert.equal(normalized[0].then, layout.then)
   assert.ok(normalized[0].verification.procedure)
-  assert.equal(normalized[1].verification.method, 'manual')
+  assert.equal(normalized[1].verification.method, '')
+  assert.equal(normalized[1].verification.procedure, '')
   assert.deepEqual(normalized[2], unit)
   assert.deepEqual(normalizeCriteria(null), [])
   assert.equal(normalizeCriteria([{ ...layout, verification: { method: 'visual', tolerancePx: -1 } }])[0].verification.tolerancePx, 1)
@@ -624,10 +625,9 @@ test('缺 when / then 或只填空白的验收项在 S1 就是硬阻塞，不再
     assert.equal(hit.fields[0], code === 'ac-without-when' ? 'acceptance_criteria[0].when' : 'acceptance_criteria[0].then')
     assert.match(hit.message, /S4 账本会按「缺少触发条件或预期结果」/)
   }
-  // 规范化会拿 when / then 拼出 procedure 兜底，所以判定必须读原始字段：
-  // 拼出来的步骤不能让「缺 when」变成「填全了」。
+  // 规范化不再拿 when / then 拼 procedure：缺什么就留空，判定读原始字段也不会因此变宽松。
   const patched = normalizeCriteria([{ id: 'AC-1', then: '返回成功', verification: { method: 'unit' } }])
-  assert.ok(patched[0].verification.procedure)
+  assert.equal(patched[0].verification.procedure, '')
   assert.ok(scopeReadiness(patched, ['npm test'], ['test/a.test.mjs']).blockers.some((item) => item.code === 'ac-without-when'))
 })
 
@@ -1287,7 +1287,9 @@ test('一条验收标准都没有、也没写不需要的理由：拦下', () =>
 
 test('写明不需要验收项并给出理由：放行，理由进确认文档', () => {
   const reason = '这次只改注释与文档，没有可执行的行为变化。'
-  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare({ noAcceptanceReason: reason }))
+  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare({
+    noAcceptanceDeclaration: noAcceptanceDeclarationOf({ out_of_scope_explicitly: ['无需验收项：' + reason] }),
+  }))
   assert.deepEqual(readiness.blockers, [])
   const html = acceptanceManifestHtml({ acceptance_criteria: [] }, reason)
   assert.match(html, /本次不设验收项/)

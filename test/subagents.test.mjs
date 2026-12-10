@@ -373,7 +373,7 @@ await test('AC-3 子代理仅隔离超过发现上限的角度，恰好 200 条�
       return true
     })
 
-    const { before, value } = await host.complete('review', host.call('flowgate_review_run'), { decision: 'back', to: 'S2' })
+    const { before, value } = await host.complete('review', host.call('flowgate_review_run'), { decision: 'back', to: 'S2', trigger: 'review' })
     const { angles, blocking, counts } = before.review
     assert.equal(angles.length, 2)
     const overflowAngle = angles.find((angle) => angle.id === 'correctness')

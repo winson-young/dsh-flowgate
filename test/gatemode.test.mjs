@@ -1234,7 +1234,7 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
         { kind: 'del', text: 'export const value = 1' }, { kind: 'add', text: 'export const value = ' + value },
       ] }])
 
-      const payload = round < 3 ? { decision: 'back', to: 'S2', note: '再检查同一处发现' } : { decision: 'pass' }
+      const payload = round < 3 ? { decision: 'back', to: 'S2', trigger: 'review', note: '再检查同一处发现' } : { decision: 'pass' }
       const { beforeSign, after } = await sign('S3', 'flowgate_review', {
         angles: [{ id: 'correctness', name: '正确性', verdict: 'advisory', findings: [reviewFinding()] }],
       }, 'gate', payload, round < 3 ? 'reject' : 'pass')
@@ -1363,7 +1363,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     const submitted = await host.tool('flowgate_review', report, { wait: false })
     assert.equal(submitted.decision, 'submitted')
     const rejected = await sign('S3', 'flowgate_review', report, 'gate',
-      { decision: 'back', to: 'S2', note: '旧开发产物必须失效' }, 'reject')
+      { decision: 'back', to: 'S2', trigger: 'review', note: '旧开发产物必须失效' }, 'reject')
     const [{ id }] = rejected.after.reviewDefects
     assert.deepEqual(rejected.after.reviewDefects, [{ id, file: finding.file, line: finding.line,
       severity: finding.severity, ac: finding.ac, summary: finding.summary }])

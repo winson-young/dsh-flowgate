@@ -28,6 +28,8 @@ const libDir = join(root, 'lib')
 /** 基础层与结构层的依赖白名单：模块名 -> 允许依赖的模块名（不含自身）。 */
 const ALLOWED_EDGES = {
   'revisions.js': [],
+  // 生死判定只有一份：只认字段的纯函数，谁都能依赖，不必拖上整条上层依赖。
+  'lifecycle.js': ['revisions'],
   'text.js': ['revisions'],
   'events.js': ['revisions'],
   'limits.js': ['revisions', 'text'],
@@ -42,10 +44,10 @@ const ALLOWED_EDGES = {
   'provenance.js': ['revisions'],
   'acceptance.js': ['candidates', 'ecosystems', 'ledger', 'provenance', 'revisions', 'shellchain'],
   'scope.js': ['acceptance', 'revisions', 'shellchain'],
-  'stages.js': ['revisions', 'scope'],
-  'store.js': ['events', 'revisions', 'scope', 'sqlite-store'],
+  'stages.js': ['lifecycle', 'revisions', 'scope'],
+  'store.js': ['events', 'lifecycle', 'revisions', 'scope', 'sqlite-store'],
   'evidence.js': ['revisions', 'store'],
-  'sqlite-store.js': ['revisions'],
+  'sqlite-store.js': ['lifecycle', 'revisions'],
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
   // 产物种类唯一来源：纯表，不认识流程，也不会反向依赖业务侧。
   'artifact.js': ['revisions'],

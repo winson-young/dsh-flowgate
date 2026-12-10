@@ -1696,7 +1696,7 @@ await check('N16：S2 未交件可退回，缺失或过期确认不能清空当�
   const state = () => getState(sessionId)
   const action = (name, payload) => post({ sessionId, action: name, payload })
   const expectedOf = (view) => ({ flowId: view.id, stage: view.stage, revision: view.rollbackRevision })
-  const back = (expected) => action('gate', { decision: 'back', to: 'S1', expected })
+  const back = (expected) => action('gate', { decision: 'back', to: 'S1', trigger: 'user', expected })
   async function approveScope(title) {
     const pending = within(call('flowgate_doc', {
       html: '<p>' + title + '</p>',
@@ -2029,7 +2029,12 @@ await check('Hub 成员摘要与分页计数一致，分页包含完成及活跃
   assert.equal(detail.status, 200)
   assert.equal((await detail.json()).id, completedFlow.id)
 
-  const cleared = await postHubApi('rules', { workspaceId, rules: null })
+  const current = (await postHubApi('rules', { workspaceId })).data.rules.stages
+  const clearedStages = Object.fromEntries(Object.keys(current).map((stage) => [stage, {
+    ids: current[stage].selection, custom: current[stage].custom, edits: current[stage].edits,
+  }]))
+  clearedStages.S2 = null
+  const cleared = await postHubApi('rules', { workspaceId, stages: clearedStages })
   assert.equal(cleared.status, 200)
   assert.equal(cleared.data.rules.configured, false)
   assert.equal(cleared.data.rules.ids.length, 5)

@@ -136,7 +136,7 @@ test('答题不会释放阶段门禁，阶段退回会清除旧题', async t => 
   const second = await open()
   const view = currentService().view(flow.sessionId)
   const expected = { flowId: view.id, stage: view.stage, revision: view.rollbackRevision }
-  const back = await action('gate', { decision: 'back', to: 'S1', expected })
+  const back = await action('gate', { decision: 'back', to: 'S1', trigger: 'user', expected })
   assert.equal(back.status, 200, JSON.stringify(back.body))
   await gate
   assert.deepEqual(await second.result, { answers: [], waitReason: 'stale' })

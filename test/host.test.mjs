@@ -1521,7 +1521,7 @@ check('AC3 前置：追加方向不产生写授权', () => {
 // 回退验证：S4 门禁点「退回开发修复」。
 const s4Gate = runTool('flowgate_gate', {})
 await tick()
-const backToDev = await postAction('gate', { decision: 'back', to: 'S2' })
+const backToDev = await postAction('gate', { decision: 'back', to: 'S2', trigger: 'test' })
 check('门禁可回退到 S2', () => {
   assert.equal(backToDev.status, 200)
   assert.equal(backToDev.body.stage, 'S2')
@@ -3278,7 +3278,7 @@ rmSync(cwd, { recursive: true, force: true })
   const back = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'back', to: 'S2' },
+    payload: { decision: 'back', to: 'S2', trigger: 'review' },
   })
   check('无等待器时退回开发修复会补发回到 S2 的指令', () => {
     assert.equal(back.status, 200)
@@ -3576,7 +3576,7 @@ for (const [kind, reason, expected] of [
   const back = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'back', to: 'S2' },
+    payload: { decision: 'back', to: 'S2', trigger: 'review' },
   })
   const reviewed = await reviewCall
   check('等待器在场时退回只回退一次且不补发排队消息', () => {
@@ -3590,7 +3590,7 @@ for (const [kind, reason, expected] of [
   const again = await cx.request('/api/flowgate/action', {
     sessionId: sid,
     action: 'gate',
-    payload: { decision: 'back', to: 'S2' },
+    payload: { decision: 'back', to: 'S2', trigger: 'review' },
   })
   check('重复退回不会二次重置阶段', () => {
     assert.equal(again.status, 200)
@@ -3899,7 +3899,13 @@ for (const [kind, reason, expected] of [
 
     const defaults = await post('rules', { workspaceId })
     const custom = { id: 'project-logs', name: '结构化日志', points: ['输出结构化字段'] }
-    const saved = await post('rules', { workspaceId, rules: { ids: ['scope-only', custom.id], custom: [custom] }, scope: { files: ['unsafe'] }, writeGrants: ['all'] })
+    const stages = Object.fromEntries(Object.keys(defaults.body.rules.stages).map((stage) => [stage, {
+      ids: defaults.body.rules.stages[stage].selection,
+      custom: defaults.body.rules.stages[stage].custom,
+      edits: defaults.body.rules.stages[stage].edits,
+    }]))
+    stages.S2 = { ids: ['scope-only', custom.id], custom: [custom], edits: [] }
+    const saved = await post('rules', { workspaceId, stages, scope: { files: ['unsafe'] }, writeGrants: ['all'] })
     check('Hub 无流程即可读写工作区规则，响应包含有效ID和目录', () => {
       assert.equal(defaults.body.rules.configured, false)
       assert.equal(defaults.body.rules.ids.length, 5)
@@ -3923,8 +3929,9 @@ for (const [kind, reason, expected] of [
       { ids: [], custom: [{ ...custom, name: '  ' }] },
       { ids: [], custom: [{ ...custom, points: [1] }] },
     ]
+    const stagesWith = (S2) => ({ ...stages, S2 })
     const invalidStatuses = []
-    for (const rules of invalid) invalidStatuses.push((await post('rules', { workspaceId, rules })).status)
+    for (const rules of invalid) invalidStatuses.push((await post('rules', { workspaceId, stages: stagesWith(rules) })).status)
     const afterInvalidRules = await post('rules', { workspaceId })
     check('Hub 拒绝重复/未知/冲突规则ID、空名称和非法字段类型', () => {
       assert.deepEqual(invalidStatuses, Array.from({ length: invalid.length }, () => 400))
@@ -3938,14 +3945,14 @@ for (const [kind, reason, expected] of [
       return originals.writeFileSync.call(this, file, ...args)
     }
     syncBuiltinESMExports()
-    const failedSave = await post('rules', { workspaceId, rules: { ids: [], custom: [] } })
+    const failedSave = await post('rules', { workspaceId, stages: stagesWith({ ids: [], custom: [], edits: [] }) })
     fs.writeFileSync = originals.writeFileSync
     fs.unlinkSync = function (file, ...args) {
       if (String(file) === configFile) throw Object.assign(new Error('删除失败 EACCES'), { code: 'EACCES' })
       return originals.unlinkSync.call(this, file, ...args)
     }
     syncBuiltinESMExports()
-    const failedClear = await post('rules', { workspaceId, rules: null })
+    const failedClear = await post('rules', { workspaceId, stages: Object.fromEntries(Object.keys(stages).map((stage) => [stage, null])) })
     fs.unlinkSync = originals.unlinkSync
     syncBuiltinESMExports()
     check('Hub 保存或清除失败显式返回500且缓存保留原规则', () => {
@@ -3985,11 +3992,11 @@ for (const [kind, reason, expected] of [
       assert.equal(afterCancelPage.body.currentFlow, null, '放弃后恢复空闲主入口')
     })
 
-    writeFileSync(configFile, JSON.stringify({ version: 1, rules: { ids: ['match-style', 'unknown', 'match-style'], custom: [] } }))
+    writeFileSync(configFile, JSON.stringify({ version: 2, stages: { S1: null, S2: { ids: ['match-style', 'unknown', 'match-style'], custom: [], edits: [] }, S3: null, S4: null } }))
     const external = await post('rules', { workspaceId })
     assert.deepEqual(external.body.rules.ids, ['match-style'])
     assert.deepEqual((await cx.request('/api/flowgate/state?sessionId=hub-new-flow')).body.ruleIds, saved.body.rules.ids)
-    const cleared = await post('rules', { workspaceId, rules: null })
+    const cleared = await post('rules', { workspaceId, stages: Object.fromEntries(Object.keys(stages).map((stage) => [stage, null])) })
     check('Hub 外部规则更新刷新缓存，null 恢复内置默认且不创建流程', () => {
       assert.equal(external.body.rules.configured, true)
       assert.equal(cleared.status, 200)
@@ -3999,7 +4006,7 @@ for (const [kind, reason, expected] of [
     })
     const listed = await post('members', {})
     assert.equal((await post('remove', { workspaceId, revision: listed.body.revision })).body.removed, true)
-    const rulesAfterRemove = await post('rules', { workspaceId, rules: null })
+    const rulesAfterRemove = await post('rules', { workspaceId, stages: Object.fromEntries(Object.keys(stages).map((stage) => [stage, null])) })
     rmSync(empty, { recursive: true })
     const flowsAfterGone = await post('flows', { workspaceId: emptyId })
     const rulesAfterGone = await post('rules', { workspaceId: emptyId })
@@ -4223,14 +4230,14 @@ for (const [kind, reason, expected] of [
       assert.equal(existsSync(join(ws, '.dsh-flowgate')), false)
     })
     mkdirSync(join(ws, '.dsh-flowgate'))
-    const legacy = { version: 1, rules: { ids: ['match-style', 'unknown', 'match-style'], custom: [] }, writeGrants: ['unsafe'], scope: { frozen: true } }
-    writeFileSync(configFile, JSON.stringify(legacy))
-    const migrated = (await post('rules', { workspaceId })).body.rules.stages
-    check('旧 rules 只迁移 S2，读取不改盘且过滤重复未知ID', () => {
-      assert.deepEqual(migrated.S2.ids, ['match-style'])
-      assert.equal(migrated.S2.configured, true)
-      assert.ok(['S1', 'S3', 'S4'].every((stage) => !migrated[stage].configured))
-      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), legacy)
+    const handwritten = { version: 2, stages: { S1: null, S2: { ids: ['match-style', 'unknown', 'match-style'], custom: [], edits: [] }, S3: null, S4: null } }
+    writeFileSync(configFile, JSON.stringify(handwritten))
+    const written = (await post('rules', { workspaceId })).body.rules.stages
+    check('手写配置过滤重复与未知ID，读取不改盘', () => {
+      assert.deepEqual(written.S2.ids, ['match-style'])
+      assert.equal(written.S2.configured, true)
+      assert.ok(['S1', 'S3', 'S4'].every((stage) => !written[stage].configured))
+      assert.deepEqual(JSON.parse(readFileSync(configFile, 'utf8')), handwritten)
     })
     const chosen = { S1: 'clarify-goal', S2: 'scope-only', S3: 'correctness', S4: 'smoke' }
     const stages = Object.fromEntries(Object.entries(chosen).map(([stage, id]) => {
@@ -4267,7 +4274,6 @@ for (const [kind, reason, expected] of [
       { ...stages, S2: { ...stages.S2, custom: [{ ...stages.S2.custom[0], points: [1] }] } },
     ]
     for (const invalid of invalidStages) assert.equal((await post('rules', { workspaceId, stages: invalid })).status, 400)
-    assert.equal((await post('rules', { workspaceId, stages, rules: null })).status, 400)
     check('任一阶段非法则全部拒绝，配置与有效目录都不发生部分更新', () => {
       assert.equal(readFileSync(configFile, 'utf8'), savedRaw)
     })
@@ -4353,9 +4359,9 @@ for (const [kind, reason, expected] of [
       assert.equal(readFileSync(configFile, 'utf8'), savedRaw)
       assert.equal('writeGrants' in followed.body, false)
     })
-    const reset = await post('rules', { workspaceId, rules: null })
+    const reset = await post('rules', { workspaceId, stages: { ...stages, S2: null } })
     await act('followStageDefaults', { stage: 'S2' })
-    check('旧 rules:null 仅重置 S2，其他阶段配置及内置编辑保留', () => {
+    check('只重置 S2 时其他阶段配置及内置编辑保留', () => {
       assert.equal(reset.body.rules.stages.S2.configured, false)
       for (const stage of ['S1', 'S3', 'S4']) assert.deepEqual(reset.body.rules.stages[stage], saved.body.rules.stages[stage])
       assert.equal(existsSync(configFile), true)
@@ -4998,7 +5004,7 @@ for (const [kind, reason, expected] of [
     // S2 直接退回 S1：权限只来自冻结 scope 的清单，回退不该留下任何授权残留。
     const s1View = (await sx.request('/api/flowgate/state?sessionId=sess-s1-grant')).body
     const s1Back = await sx.request('/api/flowgate/action', { sessionId: 'sess-s1-grant', action: 'gate', payload: {
-      decision: 'back', to: 'S1', expected: { flowId: s1View.id, stage: s1View.stage, revision: s1View.rollbackRevision },
+      decision: 'back', to: 'S1', trigger: 'user', expected: { flowId: s1View.id, stage: s1View.stage, revision: s1View.rollbackRevision },
     } })
     const s1Shell = await sx.guard('bash', { command: 'npm run build' })
     check('AC4 退回 S1 后变更性 shell 仍被拒，且没有授权字段', () => {
@@ -5507,7 +5513,7 @@ for (const [kind, reason, expected] of [
       assert.equal(reviewState.body.reviewOutsideScope.length, 1)
       assert.equal(reviewState.body.reviewOutsideScope[0].file, 'src/other.ts')
     })
-    const returned = await act('gate', { decision: 'back', to: 'S2', note: '先补 AC-1 并发复现，再修复重复刷新' })
+    const returned = await act('gate', { decision: 'back', to: 'S2', trigger: 'review', note: '先补 AC-1 并发复现，再修复重复刷新' })
     const reviewResult = await review
     check('退回时保留用户 note 和按 AC 的修复清单，MINOR 与范围外发现仍作建议', () => {
       assert.equal(returned.status, 200)
@@ -5973,7 +5979,7 @@ async function provenanceFixture(label, criteria) {
       assert.equal(angle.findings[1].evidence, '处理')
       assert.equal(angle.findings[1].blocking, true)
     })
-    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review' })).status, 200)
     await pending
     await fx.px.tool('flowgate_cancel', {})
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
@@ -6028,7 +6034,7 @@ async function provenanceFixture(label, criteria) {
       assert.ok(reasons.some((reason) => /basis.quote 不是/.test(reason)))
       assert.ok(reasons.some((reason) => /line 999 超出/.test(reason)))
     })
-    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review' })).status, 200)
     await pending
     await fx.px.tool('flowgate_cancel', {})
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
@@ -6105,7 +6111,7 @@ async function provenanceFixture(label, criteria) {
       assert.equal(rejected.get(17).severity, 'INVALID')
       assert.ok(JSON.stringify(view.review).length < 16000)
     })
-    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review' })).status, 200)
     await pending
     await fx.px.tool('flowgate_cancel', {})
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
@@ -6274,7 +6280,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.deepEqual(storedSnapshot(fx.ws, flow.id).review, resubmitted.review)
     })
     await pending
-    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review' })).status, 200)
     await reduced
     await fx.px.tool('flowgate_cancel', {})
   } finally { rmSync(fx.ws, { recursive: true, force: true }) }
@@ -6345,7 +6351,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.match(evidence.reason, /执行命令不在授权命令清单内：npm run build/)
       assert.equal(entry.status, 'uncovered')
     })
-    assert.equal((await act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await act('gate', { decision: 'back', to: 'S2', trigger: 'test' })).status, 200)
     await pending
   } finally {
     rmSync(ws, { recursive: true, force: true })
@@ -7847,7 +7853,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(submitted.test.directions.length, 40)
       assert.equal(submitted.test.failed, 1)
     })
-    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2' })).status, 200)
+    assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'test' })).status, 200)
     await pending
     await fx.px.tool('flowgate_cancel', {})
   } finally {
@@ -7910,7 +7916,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       // 点击侧只回执「已落盘」，说明文字在工具侧的返回体里：两处都要看，用户看到的是后者。
       const pending = fx.px.tool('flowgate_test', { directions: fx.directions })
       await tick()
-      await fx.act('gate', { decision: 'back', to: 'S2' })
+      await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'test' })
       const outcome = await pending
       const view = await fx.state()
       seen.push({ round, stage: view.stage, stall: view.testStall, scope: view.scope, rollbacks: view.rollbacks, message: String(outcome?.message ?? '') })
@@ -7990,7 +7996,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       if ((await fx.state()).stage === 'S2') await fx.round('flowgate_gate', {}, { decision: 'pass' })
       const pending = fx.px.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', verdict: 'blocking', findings: [finding, minor] }] })
       await tick()
-      await fx.act('gate', { decision: 'back', to: 'S2', note: '还是同一处' })
+      await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review', note: '还是同一处' })
       const outcome = await pending
       const view = await fx.state()
       // 卡住记录挂在评审账本上（view.reviewLedger.stall），不是顶层字段：
@@ -8070,17 +8076,17 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     await submitDoc()
     assert.equal(service.get(sid).stage, 'S2')
 
-    // 第一张单故意不声明 trigger：这是老客户端的走法，要验「没有 trigger 也不丢单」。
+    // 退回单自行声明发起方：服务端不再按阶段猜谁在退。
     const expectedRollback = async () => {
       const view = (await state()).body
       return { flowId: view.id, stage: view.stage, revision: view.rollbackRevision }
     }
-    const first = await act('gate', { decision: 'back', to: 'S1', note: '范围要重写', expected: await expectedRollback() })
+    const first = await act('gate', { decision: 'back', to: 'S1', trigger: 'user', note: '范围要重写', expected: await expectedRollback() })
     check('G28-1 退回说明进流水，不再只活在内存里', () => {
       assert.equal(first.status, 200, JSON.stringify(first.body))
       const [entry] = rollbackEvents()
       assert.equal(entry.detail.note, '范围要重写')
-      assert.equal(entry.detail.trigger, 'user', '没声明 trigger 的老客户端按阶段兜底')
+      assert.equal(entry.detail.trigger, 'user')
       assert.equal(entry.detail.from, 'S2')
       assert.equal(entry.detail.requestedTo, 'S1')
       assert.equal(entry.detail.to, 'S1')

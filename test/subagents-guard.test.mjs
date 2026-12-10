@@ -450,7 +450,7 @@ for (const kind of ['review', 'test']) for (const cancellation of ['signal', 'fl
       let request
       if (cancellation === 'signal') controller.abort()
       else if (cancellation === 'flowgate_cancel') request = host.call('flowgate_cancel', { reason: 'fixture cancellation' })
-      else request = host.action('gate', { decision: 'back', to: 'S2' })
+      else request = host.action('gate', { decision: 'back', to: 'S2', trigger: 'review' })
       request?.catch(() => {})
       await eventually(() => activation.disposeCalls === 1, '取消触发 dispose')
       assert.equal((await host.check('ops_write_file', { path: 'x' }, activation.childId, true)).kind, 'deny', '父流程已结束或回退也要保护清理中的子会话')

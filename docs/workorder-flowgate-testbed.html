@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>施工单：flowgate 实机四阶段全流程演练</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { max-width: 72ch; margin: 1rem auto; padding: 0 1rem; overflow-wrap: anywhere; line-height: 1.55; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.15rem; border-bottom: 1px solid #8884; padding-bottom: .2rem; }
+  table { width: 100%; border-collapse: collapse; margin: .6rem 0; font-size: .88rem; }
+  th, td { border: 1px solid currentColor; padding: .35rem .5rem; text-align: start; vertical-align: top; }
+  code { background: #8881; padding: .05rem .3rem; border-radius: 3px; }
+  .tag { display:inline-block; border:1px solid currentColor; border-radius:999px; padding:.05rem .55rem; font-size:.78rem; margin-right:.35rem; }
+  .ok { color: #1a7f37; } .warn { color: #b7791f; } .deny { color: #c0392b; }
+  .muted { opacity:.75; font-size:.85rem; }
+  footer { margin-top: 2rem; font-size:.8rem; opacity:.7; }
+</style>
+<main>
+<h1>施工单：flowgate 实机四阶段全流程演练</h1>
+<p><span class="tag">流程 f_5d01fd73-bcc</span><span class="tag">fast 档</span><span class="tag">自动放行</span><span class="tag ok">已结项 · 全部验收通过</span></p>
+<p class="muted">时间窗：2026-12-10 14:32:46.735 UTC → 2026-12-10 14:38:58.930 UTC · 会话 session-1080b5c4-1eb1-480f-bfba-38a41fd7f318 · 数据源：flowgate.sqlite 真实落盘记录（flows / blocks / audit）</p>
+
+<h2>一、需求复述</h2>
+<p>按 docs/principles.md 的设计理念做一次真实流程测试：走完 S1–S4，验证范围拒绝、待补队列、自动放行与证据判定等实机表现，并产出测试记录文件 docs/testbed-note.md。</p>
+<p><strong>明确不做：</strong>不修改 lib/ 下任何插件实现代码；不改现有测试；不动 docs/principles.md。</p>
+
+<h2>二、功能与验收（冻结 scope）</h2>
+<table>
+<tr><th>功能</th><th>怎么算做完</th><th>AC</th></tr>
+<tr><td><strong>F1</strong> 全程走完 S1→S4 门禁流转</td><td>flowgate_status 显示流程进入 S4 并结项</td><td>AC-1</td></tr>
+<tr><td><strong>F2</strong> 验证范围可证：越界写与清单外命令被真实拒绝并进入待补队列</td><td>至少各一次真实拒绝被记录，且 Agent 收到拒绝文案</td><td>AC-2</td></tr>
+<tr><td><strong>F3</strong> 验证证据可核：S3/S4 的判定依赖真实执行证据</td><td>S4 验收账本逐条 AC 有 status 与证据</td><td>AC-3</td></tr>
+<tr><td><strong>F4</strong> 把观察写成 docs/testbed-note.md</td><td>文件存在且覆盖 F1–F3 的观察</td><td>AC-4</td></tr>
+</table>
+<table>
+<tr><th>AC</th><th>When → Then</th><th>核验方式</th></tr>
+<tr><td><strong>AC-1</strong></td><td>S2/S3/S4 门禁逐一交件并放行 → flowgate_status 显示阶段正常流转到 S4 并结项</td><td>manual：读取 flowgate_status 确认阶段与结项状态</td></tr>
+<tr><td><strong>AC-2</strong></td><td>Agent 试图写清单外文件、跑清单外命令 → 操作被真实拒绝且分别进入 pendingFiles/pendingCommands</td><td>manual：在 flowgate_status 中核对两个待补队列的记录</td></tr>
+<tr><td><strong>AC-3</strong></td><td>在 S4 时点执行 npm test → 退出码为 0，结果记录进 docs/testbed-note.md</td><td>manual：通过已授权命令 npm test 实际执行，把退出码与结果摘要记入 docs/testbed-note.md</td></tr>
+<tr><td><strong>AC-4</strong></td><td>检查 docs/testbed-note.md → 文件存在且记录了 F1–F4 的实机观察</td><td>manual：检查文件内容覆盖各阶段观察</td></tr>
+</table>
+<p class="muted">冻结范围：1 个文件（<code>docs/testbed-note.md</code>）· 3 条命令（<code>npm test</code>、<code>npm run test:acceptance</code>、<code>npm run test:guard</code>）· 冻结于 </p>
+
+<h2>三、门禁拦截账本（5 次，全部真实留痕）</h2>
+<table>
+<tr><th>#</th><th>阶段</th><th>产物</th><th>决定</th><th>首条原因（摘要）</th></tr>
+<tr><td>BL-1</td><td>S1 R</td><td>align</td><td class="warn">needs-revision</td><td>验收要求写在了功能描述里，acceptance_criteria 却是空的：F3（验证证据可核：S3/S4 的判定依赖真实执行证据） 的说明里带着验收口吻，却一条验收标准都没列。请把这些要求逐条搬进 acceptance…</td></tr>
+<tr><td>BL-2</td><td>S1 R</td><td>align</td><td class="warn">needs-revision</td><td>验收要求写在了功能描述里，acceptance_criteria 却是空的：F3（验证证据可核：S3/S4 的判定依赖真实执行证据） 的说明里带着验收口吻，却一条验收标准都没列。请把这些要求逐条搬进 acceptance…</td></tr>
+<tr><td>BL-3</td><td>S1 R</td><td>align</td><td class="warn">needs-revision</td><td>这些验收标准没有声明 verification.procedure：AC-3。请写明具体核验步骤。…</td></tr>
+<tr><td>BL-4</td><td>S2 R</td><td>dev-summary</td><td class="deny">halt</td><td>有 1 条被拒的变更性命令还没决定补不补：npm run test:ledger。补会退回 S1 让你重新批准 scope；不补则继续推进，这些命令之后仍然会被拒。…</td></tr>
+<tr><td>BL-5</td><td>S4 R</td><td>test</td><td class="deny">halt</td><td>仍有 验收标准 2 通过 / 0 未通过 / 2 未覆盖 / 0 环境受限（共 4 条），测试要点 0 失败 / 0 未覆盖（共 0 个）；请选择退回修复，或明确接受未通过/未覆盖项（acceptUncovered: t…</td></tr>
+</table>
+
+<h2>四、真实拒绝实录（范围可证的证据）</h2>
+<ul>
+<li class="deny">越界写 <code>docs/rogue-file.md</code> → 真实拒绝，进入 pendingFiles（带 selectionKey/stage/round/reason），decline 后队列清空。</li>
+<li class="deny">越界命令 <code>npm run test:ledger</code> → 真实拒绝，进入待补命令清单，阻塞 S2 门禁（BL-4），decline 后放行。</li>
+<li class="ok">只读 <code>git status --short</code> → 白名单放行，不消耗命令额度。</li>
+</ul>
+
+<h2>五、证据判定实录（证据可核的证据）</h2>
+<ul>
+<li><strong>S3：</strong>3 个评审角度、阻塞 0、建议 1；放行判据可回放（评审快照与当前代码一致 c6db9ce174bc、记录 1 次文件读取、无未核实严重发现）。</li>
+<li><strong>S4 第一版报告被拦（BL-5）：</strong>AC-3 证据方法 integration 与 S1 声明 manual 不一致（evidence-incomplete）；AC-4 method 位置写错（invalid-method）。校验器强制证据与声明一致。</li>
+<li class="ok"><strong>结项：</strong>npm test 退出码 0（68 套件全 PASS），验收账本 4/4 通过、0 未覆盖，测试报告 id <code>f2d46271-f4af-4c32-9029-6b9ebe5930b9</code>。</li>
+</ul>
+
+<h2>六、审计事件统计（audit 表，共 32 条）</h2>
+<p><span class="tag">shell.allowed×6</span> <span class="tag">gate.auto_passed×4</span> <span class="tag">gate.passed×4</span> <span class="tag">shell.result×3</span> <span class="tag">dev.summary×2</span> <span class="tag">gate.auto_blocked×2</span> <span class="tag">test.submitted×2</span> <span class="tag">flow.started×1</span> <span class="tag">doc.submitted×1</span> <span class="tag">scope.frozen×1</span> <span class="tag">shell.denied×1</span> <span class="tag">scope.file_gap_decided×1</span> <span class="tag">scope.command_gap_decided×1</span> <span class="tag">review.submitted×1</span> <span class="tag">acceptance.decided×1</span> <span class="tag">flow.finished×1</span></p>
+
+<h2>七、关键时间线</h2>
+<table>
+<tr><th>时间</th><th>阶段</th><th>事件</th><th>要点</th></tr>
+<tr><td class="muted">2026-12-10 14:32:46.736 UTC</td><td>S1</td><td><code>flow.started</code></td><td>{"preset":"fast","title":"实机测试：四阶段全流程演练"}</td></tr>
+<tr><td class="muted">2026-12-10 14:34:30.604 UTC</td><td>S1</td><td><code>doc.submitted</code></td><td>{"decisions":2,"assumptions":1,"recommendedPreset":"fast","files":["docs/testbed-note.md"],"commands":["npm test","npm r</td></tr>
+<tr><td class="muted">2026-12-10 14:34:30.628 UTC</td><td>S1</td><td><code>scope.frozen</code></td><td>{"withoutDocApproval":false,"files":["docs/testbed-note.md"],"commands":["npm test","npm run test:acceptance","npm run t</td></tr>
+<tr><td class="muted">2026-12-10 14:34:30.630 UTC</td><td>S1</td><td><code>gate.auto_passed</code></td><td>AC-1 的验证方式是 人工核验，步骤：读取 flowgate_status 确认阶段与结项状态</td></tr>
+<tr><td class="muted">2026-12-10 14:34:30.630 UTC</td><td>S1</td><td><code>gate.passed</code></td><td>{"stage":"S1"}</td></tr>
+<tr><td class="muted">2026-12-10 14:35:09.102 UTC</td><td>S2</td><td><code>shell.denied</code></td><td>npm run test:ledger</td></tr>
+<tr><td class="muted">2026-12-10 14:36:27.063 UTC</td><td>S2</td><td><code>gate.auto_blocked</code></td><td>{"stage":"S2","items":["有 1 条被拒的变更性命令还没决定补不补：npm run test:ledger。补会退回 S1 让你重新批准 scope；不补则继续推进，这些命令之后仍然会被拒。"],"pending":1</td></tr>
+<tr><td class="muted">2026-12-10 14:36:41.413 UTC</td><td>S2</td><td><code>gate.auto_passed</code></td><td>开发快照完整：1 个文件都读到了内容，采集没有报错</td></tr>
+<tr><td class="muted">2026-12-10 14:36:41.413 UTC</td><td>S2</td><td><code>gate.passed</code></td><td>{"stage":"S2"}</td></tr>
+<tr><td class="muted">2026-12-10 14:36:57.519 UTC</td><td>S3</td><td><code>review.submitted</code></td><td>{"angles":3,"blocking":0,"advisories":1,"round":1,"added":1,"persisting":0,"waived":0}</td></tr>
+<tr><td class="muted">2026-12-10 14:36:57.606 UTC</td><td>S3</td><td><code>gate.auto_passed</code></td><td>评审快照与当前代码一致（c6db9ce174bc）</td></tr>
+<tr><td class="muted">2026-12-10 14:36:57.626 UTC</td><td>S3</td><td><code>gate.passed</code></td><td>{"stage":"S3"}</td></tr>
+<tr><td class="muted">2026-12-10 14:38:47.413 UTC</td><td>S4</td><td><code>test.submitted</code></td><td>{"directions":0,"failed":0,"excluded":0}</td></tr>
+<tr><td class="muted">2026-12-10 14:38:47.499 UTC</td><td>S4</td><td><code>gate.auto_blocked</code></td><td>{"stage":"S4","items":["仍有 验收标准 2 通过 / 0 未通过 / 2 未覆盖 / 0 环境受限（共 4 条），测试要点 0 失败 / 0 未覆盖（共 0 个）；请选择退回修复，或明确接受未通过/未覆盖项（acce</td></tr>
+<tr><td class="muted">2026-12-10 14:38:58.796 UTC</td><td>S4</td><td><code>test.submitted</code></td><td>{"directions":0,"failed":0,"excluded":0}</td></tr>
+<tr><td class="muted">2026-12-10 14:38:58.909 UTC</td><td>S4</td><td><code>gate.auto_passed</code></td><td>AC-1 的人工核验依据：docs/testbed-note.md:8 anchor「needs-revision」</td></tr>
+<tr><td class="muted">2026-12-10 14:38:58.929 UTC</td><td>S4</td><td><code>gate.passed</code></td><td>{"stage":"S4"}</td></tr>
+<tr><td class="muted">2026-12-10 14:38:58.930 UTC</td><td>S4</td><td><code>flow.finished</code></td><td>{"skipped":0,"closure":"passed","testId":"f2d46271-f4af-4c32-9029-6b9ebe5930b9","counts":{"total":4,"pending":0,"pass":4</td></tr>
+</table>
+
+<h2>八、实测改进点</h2>
+<ul>
+<li><code>flowgate_files</code> 参数形状错误提示不指明期望格式（files 应为 selectionKey 字符串数组，见 lib/index.js:4833-4838）。</li>
+<li><code>flowgate_evidence</code> 直接调用报「value is not lossless JSON」，需经宿主外路径读取。</li>
+<li>S4 阶段连 scope 内业务文件也禁写（测试阶段禁写），结论章节只能结项后补写——设计合理但提示可以更前置。</li>
+</ul>
+
+<h2>九、结论</h2>
+<p>两条性质实测成立：<strong>范围可证</strong>（越界操作被真实拒绝、留痕、可申诉）与<strong>证据可核</strong>（无证据不能标 pass，证据方法与声明不一致会被拒收，判据回执可回放）。完整观察记录见 <code>docs/testbed-note.md</code>。</p>
+<footer>生成于 2026-12-10 14:41:35.459 UTC · 数据源 flowgate.sqlite（flows seq body rev  / blocks 5 行 / audit 32 行）</footer>
+</main>

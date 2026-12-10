@@ -14,7 +14,6 @@ import {
   ROLLBACK_TRIGGER_TEXT,
   defaultReasonFor,
   emptyRollbacks,
-  fallbackTrigger,
   makeOrder,
   noteRollback,
   orderLabel,
@@ -65,14 +64,6 @@ test('退回单：依据最多 8 条，界面才念得完', () => {
   const order = makeOrder({ trigger: 'review', evidence })
   assert.equal(order.evidence.length, 8)
   assert.deepEqual(order.evidence, ['cmd-0', 'cmd-1', 'cmd-2', 'cmd-3', 'cmd-4', 'cmd-5', 'cmd-6', 'cmd-7'])
-})
-
-test('兜底发起方：只给老客户端用，S3 退 S1 仍算用户退回', () => {
-  assert.equal(fallbackTrigger('S4', 'S2'), 'test')
-  assert.equal(fallbackTrigger('S4', 'S1'), 'user', '测试不过退到 S1 是用户决定重做文档')
-  assert.equal(fallbackTrigger('S3', 'S2'), 'review')
-  assert.equal(fallbackTrigger('S3', 'S1'), 'user')
-  assert.equal(fallbackTrigger('S2', 'S1'), 'user')
 })
 
 test('一句话说法：谁退的 · 为什么退，两者同名时不重复', () => {

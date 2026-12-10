@@ -187,6 +187,19 @@ function baseView(stage, patch = {}) {
       { id: 'no-debug-leftovers', name: '不留调试残留', points: ['不留 console.log / debugger'] },
       { id: 'match-style', name: '与既有代码风格一致', points: ['命名习惯一致'] },
     ],
+    // 服务端恒返回四阶段的目录与生效勾选；界面只读这一份，不再回退到顶层 catalog。
+    get stageConfigs() {
+      const s1 = [
+        { id: 'clarity', name: '明确需求目标', points: ['说明现状与目标'] },
+        { id: 'acceptance', name: '明确验收标准', points: ['逐条给出验收行为'] },
+      ]
+      return {
+        S1: { ids: s1.map((entry) => entry.id), catalog: s1, items: s1, source: 'default' },
+        S2: { ids: this.ruleIds, catalog: this.ruleCatalog, items: this.ruleCatalog.filter((entry) => this.ruleIds.includes(entry.id)), source: 'default' },
+        S3: { ids: this.angles.map((entry) => entry.id), catalog: this.angleCatalog, items: this.angles, source: 'default' },
+        S4: { ids: this.directions.map((entry) => entry.id), catalog: this.directionCatalog, items: this.directions, source: 'default' },
+      }
+    },
     review: null,
     reviewOutsideScope: [],
     test: null,
@@ -277,12 +290,12 @@ function resolveWorkspaceStage(stage, input = null, existing = null) {
   return { label: stageLabels[stage], configured: input !== null, selection, ids: selection || defaults.fast, defaults, builtin, custom, edits, catalog }
 }
 function workspaceRules(workspaceId) {
-  const stored = rulesById.get(workspaceId)
-  if (stored?.stages) return stored
-  const legacy = stored || { configured: false, ids: baseView('S2').ruleCatalog.map((rule) => rule.id), custom: [], customCount: 0, catalog: baseView('S2').ruleCatalog }
+  const stored = rulesById.get(workspaceId) || { configured: false, ids: null, custom: [], customCount: 0 }
+  if (stored.stages) return stored
+  // 成员登记时只带扁平的 S2 规则；这里展开成四阶段，供 /hub/rules 读取。
   const stages = Object.fromEntries(Object.keys(stageLabels).map((stage) => [stage, resolveWorkspaceStage(stage,
-    stage === 'S2' && legacy.configured ? { ids: legacy.ids, custom: legacy.custom || [], edits: [] } : null)]))
-  return { ...legacy, stages }
+    stage === 'S2' && stored.configured ? { ids: stored.ids, custom: stored.custom || [], edits: [] } : null)]))
+  return { ...stored, stages }
 }
 globalThis.fetch = async (url, init) => {
   const target = String(url)
@@ -318,13 +331,6 @@ globalThis.fetch = async (url, init) => {
       const previous = workspaceRules(body.workspaceId)
       const stages = Object.fromEntries(Object.keys(stageLabels).map((stage) => [stage, resolveWorkspaceStage(stage, body.stages[stage], previous.stages[stage])]))
       rulesById.set(body.workspaceId, { ...previous, stages, ...stages.S2, customCount: stages.S2.custom.length })
-    } else if (Object.hasOwn(body, 'rules')) {
-      const previous = workspaceRules(body.workspaceId)
-      const next = body.rules === null
-        ? { configured: false, ids: baseView('S2').ruleCatalog.map((rule) => rule.id), custom: [], customCount: 0, catalog: baseView('S2').ruleCatalog }
-        : { ...previous, ...body.rules, configured: true, customCount: body.rules.custom.length, catalog: baseView('S2').ruleCatalog.concat(body.rules.custom) }
-      rulesById.set(body.workspaceId, next)
-      state.members = state.members.map((member) => member.id === body.workspaceId ? { ...member, rules: next } : member)
     }
     return response({ rules: workspaceRules(body.workspaceId) })
   }

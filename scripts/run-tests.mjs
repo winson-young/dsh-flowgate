@@ -46,7 +46,7 @@ const testSuites = [
   ...conditional('test/events.test.mjs', ['events', 'node scripts/node-test.mjs test/events.test.mjs', tap]),
   // 命令原始输出：切段、自报断言与失败行的认法，以及「删流程连带删输出」。
   ...conditional('test/output.test.mjs', ['output', 'node scripts/node-test.mjs test/output.test.mjs', tap]),
-  // 快照代数与迁移链：旧快照怎么升、未来版本的为什么不能读——读侧兼容只有这一张表。
+  // 快照代数：旧代与未来代为什么都不读——读侧只有代数这一张表。
   // 产物种类：阶段→kind/标签的唯一枚举，迁移侧与业务侧必须同源。
   ...conditional('test/artifact.test.mjs', ['artifact', 'node scripts/node-test.mjs test/artifact.test.mjs', tap]),
   ...conditional('test/snapshot.test.mjs', ['snapshot', 'node scripts/node-test.mjs test/snapshot.test.mjs', tap]),

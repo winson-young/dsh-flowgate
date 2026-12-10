@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FLOW_SNAPSHOT_VERSION, migrateSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
+import { FLOW_SNAPSHOT_VERSION, admitSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
 import { captureTerminalEvidence, createFlow, repairFlow, terminalEvidenceOf } from '../lib/flow.js'
 import { verifyTerminalEvidence } from '../lib/evidence.js'
 import { EVENT } from '../lib/events.js'
@@ -91,7 +91,7 @@ test('低代快照不载入：本项目不兼容旧数据', () => {
     stages: { S1: { status: 'passed' } },
     shellGrant: true, writeGrants: ['a.js'], unknownField: { keep: 1 },
   }
-  const result = migrateSnapshot(old)
+  const result = admitSnapshot(old)
   assert.equal(result.flow, undefined, '没有版本号的快照不载入')
   assert.equal(result.problem.reason, 'stale-version')
   assert.equal(result.problem.from, 0)
@@ -101,7 +101,7 @@ test('低代快照不载入：本项目不兼容旧数据', () => {
 
 test('已是当前代数的快照原样返回', () => {
   const current = { id: 'f_now', sessionId: 'sess_now', cwd: '/tmp/y', schemaVersion: FLOW_SNAPSHOT_VERSION }
-  const result = migrateSnapshot(current)
+  const result = admitSnapshot(current)
   assert.equal(result.from, FLOW_SNAPSHOT_VERSION)
   assert.deepEqual(result.flow, current)
 })
@@ -109,7 +109,7 @@ test('已是当前代数的快照原样返回', () => {
 test('高于当前代数的快照不载入，并说明原因', () => {
   // 降级读一次就会把不认识的字段丢掉，再写回盘上——等于用一次运行把数据真删了。
   const future = { id: 'f_future', sessionId: 'sess_future', cwd: '/tmp/z', schemaVersion: FLOW_SNAPSHOT_VERSION + 1 }
-  const result = migrateSnapshot(future)
+  const result = admitSnapshot(future)
   assert.equal(result.flow, undefined)
   assert.equal(result.problem.reason, 'future-version')
   assert.equal(result.problem.from, FLOW_SNAPSHOT_VERSION + 1)
@@ -119,7 +119,7 @@ test('高于当前代数的快照不载入，并说明原因', () => {
 })
 
 test('非对象输入返回 null，坏数据不影响其他快照恢复', () => {
-  for (const raw of [null, undefined, 1, 'x', true, []]) assert.equal(migrateSnapshot(raw), null)
+  for (const raw of [null, undefined, 1, 'x', true, []]) assert.equal(admitSnapshot(raw), null)
 })
 
 test('冷恢复只认当前代：没有版本号的旧快照与未来版本都不载入', (t) => {
