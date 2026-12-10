@@ -209,6 +209,7 @@ async function runFast(host, { testOver = {} } = {}) {
   assert.ok(live, '拿不到当前流程：夹具无法补模拟执行记录')
   const shellRecord = recordEvent(live, 'shell.result', {
     command: 'node --test test/app.test.mjs',
+    dir: '.',
     exitCode: 0,
     timedOut: false,
     aborted: false,
@@ -294,24 +295,21 @@ await check('R19：验收要求填错位置或缺必填项时不会进入开发'
   const host = makeHost(freshCwd(), 'sess-r19-scope-gap')
   await host.tool('flowgate_start', { brief: '开始开发前的验收检查', preset: 'fast' })
   // 1) 验收标准没写验证方式：S4 不知道该交什么证据，提交当场退回。
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [{ id: 'AC-1', when: '改完', then: '通过', verification: { procedure: '跑一遍' } }] }) }),
-    /verification\.method/,
-  )
+  const receipt1 = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [{ id: 'AC-1', when: '改完', then: '通过', verification: { procedure: '跑一遍' } }] }) })
+  assert.equal(receipt1.decision, 'needs-revision')
+  assert.match(receipt1.message, /verification\.method/)
   const blocked = await host.state()
   assert.equal(blocked.stage, 'S1', '被退回时不能进入开发：' + JSON.stringify(blocked.stage))
   assert.ok(blocked.doc?.docBlocked, '输出区要留下这次被拦下的原因：' + JSON.stringify(blocked.doc))
   assert.match(JSON.stringify(blocked.doc.docBlocked), /AC-1/, '要逐条点名是哪一条：' + JSON.stringify(blocked.doc.docBlocked))
   // 2) 验收要求写在功能描述里、清单却是空的：这是填错了位置，不是「没有验收项」。
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [], features: [{ id: 'scope-check', what: '开始开发前的检查会指出填错的位置', done_when: 'AC-1 通过才算完' }] }) }),
-    /acceptance_criteria/,
-  )
+  const receipt2 = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [], features: [{ id: 'scope-check', what: '开始开发前的检查会指出填错的位置', done_when: 'AC-1 通过才算完' }] }) })
+  assert.equal(receipt2.decision, 'needs-revision')
+  assert.match(receipt2.message, /acceptance_criteria/)
   // 3) 一条验收标准都没有、也没写不需要的理由：空白清单不许放行。
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [], features: [] }) }),
-    /out_of_scope_explicitly/,
-  )
+  const receipt3 = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [], features: [] }) })
+  assert.equal(receipt3.decision, 'needs-revision')
+  assert.match(receipt3.message, /out_of_scope_explicitly/)
   const view = await host.state()
   assert.equal(view.stage, 'S1', '三次被退回后仍停在需求分析')
   assert.ok(!view.doc?.html, '被退回的需求说明不能留下确认文档：' + JSON.stringify(view.doc))

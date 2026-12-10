@@ -252,10 +252,9 @@ await check('自动通过模式下 S1 有缺口就直接退回，不摆到批准
       verification: { method: 'unit', procedure: '跑 node scripts/build.mjs', commands: ['node scripts/build.mjs'] },
     }],
   })
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: buildOnly }),
-    /提交被退回（第 1\/3 次）/,
-  )
+  const receipt = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: buildOnly })
+  assert.equal(receipt.decision, 'needs-revision')
+  assert.match(receipt.message, /提交被退回（第 1\/3 次）/)
   const state = await host.state()
   assert.equal(state.stage, 'S1')
   assert.equal(state.gateMode, 'auto')
@@ -272,10 +271,9 @@ await check('硬阻塞项当场拒绝提交，不占缺口退回次数', async (
   const host = makeHost(freshCwd(), 'sess-auto-s1-blocker')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
   // AC 引用了清单里没有的命令：这是硬阻塞，不是可累积的缺口——当场拒绝，不写缺口台账。
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [] }) }),
-    /scope 的验收标准无法核验/,
-  )
+  const receipt = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [] }) })
+  assert.equal(receipt.decision, 'needs-revision')
+  assert.match(receipt.message, /scope 的验收标准无法核验/)
   const state = await host.state()
   assert.equal(state.stage, 'S1')
   assert.equal(state.doc.pending, false, '被拒绝的草稿不进待批准状态')

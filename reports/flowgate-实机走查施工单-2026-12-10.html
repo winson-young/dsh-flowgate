@@ -581,14 +581,14 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <p><b class="lbl">预期</b>一次被拦把所有缺口列全（否则 Agent 只能一条条踩）；每次被拦都进 blocks 计数；驳回文案里不得出现空括号「（）」这类拼接残渣。</p>
     <p><b class="lbl">复现</b></p>
     <ol class="repro">
-      <li>S1 同时放入：不存在的 npm 脚本、全 manual 验收标准、procedure 点名 scope 外文件；</li>
-      <li>提交 <code>flowgate_doc</code>，读回执；</li>
-      <li>再读 <code>flowgate_status</code> 的 blocks 计数与 BL 条目。</li>
+      <li>提交同时含硬缺口和方案风险的 scope，例如：可执行验收项缺触发条件、视觉验收项缺测量步骤，命令清单再加入不存在的 npm 脚本；</li>
+      <li>提交 <code>flowgate_doc</code>，核对结构化回执列出全部实际命中的缺口，且没有空括号；</li>
+      <li>读 <code>flowgate_status</code>，核对门禁未打开，<code>blocks.total</code> 加一且最新 BL 条目原因数等于回执列出的缺口数。</li>
     </ol>
     <p><b class="lbl">线索</b>lib/acceptance.js 的 scope 风险在 autoDecide 之前就抛错（submitGate 前置校验），而 <code>noteArtifactBlocked</code> 只在 <code>lib/decisions.js:495</code> 的 autoDecide 拦截分支调用；空括号来自风险文案拼接空变量。</p>
     <dl class="kv">
       <dt>技术</dt>
-      <dd><p>前置校验从“抛第一个错”改为“汇总所有风险后一次返回”，并统一走 <code>noteArtifactBlocked</code> 记账；驳回文案生成器加 lint（拼接前过滤空值、输出断言不含「（）」）。</p></dd>
+      <dd><p>前置校验汇总本次命中的硬缺口和风险，统一由 <code>noteDocBlocked</code> 记录工作台原因与被拦账。没有对应 AC 的风险直接输出原因文本。</p></dd>
       <dt>产品</dt>
       <dd><p class="pm">“第 1/3 次”又只给一条原因，等于告诉 Agent“你还会再错两次”。驳回的可用性直接决定首轮成功率。</p></dd>
     </dl>
@@ -596,8 +596,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/acceptance.js</code> — scope 风险前置校验</li>
       <li><code>lib/decisions.js:495</code> — noteArtifactBlocked 只在 autoDecide 拦截分支调用</li>
     </ul>
+    <div class="callout ok"><b>0.3.97 修复记录。</b>S1 退回回执一次列出命中的硬缺口与风险，并把相同的原因清单记入被拦账。每次交件被拦只记一笔，缺少 AC 列表时省略括号。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-05-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-05-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-05-check"> 已复测</label>
     </div>
   </div>
@@ -646,18 +647,18 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
   </div>
   <h3 class="rt" tabindex="-1">命令白名单字面精确匹配：等价写法与新脚本在 S1/S2 两套口径下都跑不通</h3>
   <div class="body">
-    <p class="obs"><b class="lbl">现象</b><b>W12：</b>scope 内写的是 <code>node --test .tmp/exp-run/verify-note.test.mjs</code>，S2 跑 <code>node .tmp/exp-run/verify-note.test.mjs</code>（同一文件的等价写法）被拒「此命令未获授权…请停止重试，等待用户处理」，命令进待补清单；随后 S2 门禁 halt，必须显式 decline 才能继续。<b>R3 + R4（根会话）：</b>S1 把 <code>node scripts/verify-experience-checklist.mjs</code> 认作“不是测试命令”，写 <code>npm run test:experience-checklist</code> 又被拒“package.json 的 scripts 里没有对应的脚本”——补脚本本身要先批准 scope，形成循环；而那个脚本一旦存在于冻结文件清单里，S2 跑它又被当成未授权命令。</p>
-    <p><b class="lbl">预期</b>两件事：①同一条命令的常见等价写法（<code>node</code> / <code>node --test</code>、相对/绝对路径、正反斜杠——与 S3 anchor 的容错口径保持一致）应被识别；②S1 的“能被识别的测试命令”规则要文档化（新建脚本、直接 <code>node</code> 运行算不算测试命令），S2 对“冻结清单内文件的 node 执行”至少给一条可行通道。一张字面清单不该让每个日常开发动作都变成一次人工决策。</p>
+    <p class="obs"><b class="lbl">现象</b><b>W12：</b>scope 内写的是 <code>node --test .tmp/exp-run/verify-note.test.mjs</code>，S2 跑 <code>node .tmp/exp-run/verify-note.test.mjs</code>（同一文件的另一种运行方式）被拒「此命令未获授权…请停止重试，等待用户处理」，命令进待补清单；随后 S2 门禁 halt，必须显式 decline 才能继续。<b>R3 + R4（根会话）：</b>S1 把 <code>node scripts/verify-experience-checklist.mjs</code> 认作“不是测试命令”，写 <code>npm run test:experience-checklist</code> 又被拒“package.json 的 scripts 里没有对应的脚本”——补脚本本身要先批准 scope，形成循环；而那个脚本一旦存在于冻结文件清单里，S2 跑它又被当成未授权命令。</p>
+    <p><b class="lbl">预期</b>在 S1 可以声明即将新增的验证脚本及其具体命令。S2 与 S4 按冻结的命令和执行目录核验，直接运行与使用 Node 测试运行器是两项执行权限。</p>
     <p><b class="lbl">复现</b></p>
     <ol class="repro">
-      <li>scope.commands 设为 <code>["node --test X"]</code>，S2 跑 <code>node X</code>，观察被拒与门禁 halt；</li>
-      <li>另一路：S1 直接写 <code>node scripts/new.mjs</code>，观察识别结果；</li>
-      <li>再写 <code>npm run test:new</code>（package.json 无此脚本），观察“跑不起来”驳回。</li>
+      <li>在 S1 把拟新增的验证脚本列入文件清单，把 <code>node scripts/verify.mjs</code> 同时列入命令清单与对应验收项，核对静态体检能识别；</li>
+      <li>在 S2 创建脚本并执行已批准的命令，在 S4 用实际命令、退出码和证据引用提交该项验收；</li>
+      <li>用另一种 Node 运行方式或另一执行目录提交命令，确认仍走原来的授权核查路径。</li>
     </ol>
     <p><b class="lbl">线索</b>lib/guard.js 的 <code>scopeCommandMatches</code> 采用字面比对（拒绝路径见 <code>lib/guard.js:1107</code> 附近 <code>auditShell('denied')</code>）；<code>lib/decisions.js:488</code> 的 <code>uncoveredScopeCommands</code> 把待补命令算成 S2 门禁阻塞。S1 的识别在 lib/acceptance.js 的命令校验处。</p>
     <dl class="kv">
       <dt>技术</dt>
-      <dd><p>命令归一化后再比对：解析 shell 词（可执行名 + 目标脚本 + 无害标志位白名单），而不是原文 contains/includes；“同文件的 node vs node --test”应等价。识别规则（哪些形态算测试命令）抽成一本可读的规则表，同时用于 S1 校验与 S4 账本，避免两套口径。</p></dd>
+      <dd><p>在 S1 核对脚本路径、改动清单和验收项所引用的具体命令。S2 与 S4 共用命令比对规则，并区分直接运行和测试运行器。</p></dd>
       <dt>产品</dt>
       <dd><p class="pm">一天里最常见的开发动作——跑一遍刚写的脚本——被两次拦住。用户感受是“流程在防我做正事”。</p></dd>
     </dl>
@@ -665,8 +666,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/guard.js</code> — scopeCommandMatches 字面比对；1107 行附近 auditShell('denied')</li>
       <li><code>lib/decisions.js:488</code> — uncoveredScopeCommands 变成门禁阻塞</li>
     </ul>
+    <div class="callout ok"><b>0.3.97 修复记录。</b>可在 S1 同时声明拟新增的 Node 验证脚本和对应的运行命令，批准后按冻结命令执行与举证。<code>node</code> 直接执行与 <code>node --test</code> 测试运行器分别授权。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-07-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-07-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-07-check"> 已复测</label>
     </div>
   </div>

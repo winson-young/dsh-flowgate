@@ -53,7 +53,9 @@ await test('新版 review：预留真实 childId，执行前已有最终只读�
 
 await test('AC-8 子代理 shell 与主 Agent 同一套目录规则', async () => {
   await fixture({ manualResult: true }, async (host) => {
-    mkdirSync(join(host.cwd, 'packages', 'web'), { recursive: true })
+    const webTests = join(host.cwd, 'packages', 'web', 'test')
+    mkdirSync(webTests, { recursive: true })
+    writeFileSync(join(webTests, 'host.test.mjs'), '')
     await host.advance('S4', { commands: ['npm test', 'node --test test/host.test.mjs [packages/web]'] })
     const running = observe(host.call('flowgate_test_run'))
     // 方向计划里还有从 scope 验收标准派生的那一条（AC-1）：子代理是一个接一个跑的，

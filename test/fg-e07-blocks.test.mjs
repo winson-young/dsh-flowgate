@@ -189,16 +189,15 @@ test('S1 交件被硬阻塞：记一笔对齐确认，落库一行，重复保�
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const host = makeHost(cwd, 'sess-e07-s1-block')
   const started = await host.tool('flowgate_start', { brief: '被拦账', preset: 'fast' })
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [], command_sources: [] }), ...GRILL }),
-    /无法核验/,
-  )
+  const receipt = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [], command_sources: [] }), ...GRILL })
+  assert.equal(receipt.decision, 'needs-revision')
+  assert.match(receipt.message, /无法核验/)
   const flow = currentService().require('sess-e07-s1-block')
   assert.equal(flow.blocks.total, 1)
   assert.equal(flow.blocks.last.stage, 'S1')
   assert.equal(flow.blocks.last.kind, 'align', 'S1 的产物口径与 artifact.js 一致：align')
   assert.equal(flow.blocks.last.decision, 'needs-revision')
-  assert.match(flow.blocks.last.first, /无法核验/)
+  assert.equal(flow.blocks.last.first, receipt.revisions[0])
   const view = await host.state()
   assert.equal(view.blocks.total, 1)
   assert.equal(view.blocks.byKind.align, 1)
@@ -208,6 +207,89 @@ test('S1 交件被硬阻塞：记一笔对齐确认，落库一行，重复保�
   assert.equal(countRows(started.flowId), 1)
   const status = await host.tool('flowgate_status', {})
   assert.match(status.summary, /本流程交件被拦 1 次（对齐确认 1）/u)
+})
+
+test('FG-05 同一提交汇总硬缺口与风险，风险专属重试与交件账分开记', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg05-mixed')
+  const started = await host.tool('flowgate_start', { brief: '汇总 scope 缺口', preset: 'fast' })
+  const doc = (scope) => host.tool('flowgate_doc', { html: '<p>需求</p>', scope, ...GRILL })
+  const scope = cleanScope({ commands: ['npm run missing'], command_sources: [] })
+  const mixed = await doc({ ...scope, acceptance_criteria: [{
+    ...scope.acceptance_criteria[0], when: '',
+  }] })
+  assert.equal(mixed.decision, 'needs-revision')
+  assert.equal(mixed.frozen, false)
+  assert.equal(mixed.gateId, undefined)
+  assert.equal(mixed.submitted, undefined)
+  assert.ok(mixed.revisions.some((reason) => /触发条件/.test(reason)))
+  assert.ok(mixed.revisions.some((reason) => /命令清单之外的命令/.test(reason)))
+  assert.ok(mixed.scopeRisks.some((reason) => reason.includes('npm run missing')))
+  assert.deepEqual(mixed.revisions.slice(-mixed.scopeRisks.length), mixed.scopeRisks)
+  assert.doesNotMatch(mixed.message, /（）/)
+  const first = await host.state()
+  assert.equal(first.doc.pending, false)
+  assert.equal(first.doc.scopeRiskStrikes, null)
+  assert.deepEqual(first.doc.docBlocked.detail, mixed.revisions)
+  assert.equal(first.blocks.last.reasons, mixed.revisions.length)
+  assert.equal(first.blocks.last.round, first.doc.docBlocked.round)
+  assert.equal(first.blocks.total, 1)
+  assert.equal(countRows(started.flowId), 1)
+  const premature = await host.action('doc', { decision: 'approve', acceptScopeRisks: true })
+  assert.equal(premature.status, 409)
+
+  const riskOnly = cleanScope({ commands: ['node --test test/app.test.mjs', 'npm run missing'] })
+  for (let count = 1; count <= 4; count += 1) {
+    const receipt = await doc(riskOnly)
+    assert.equal(receipt.decision, 'needs-revision')
+    assert.deepEqual(receipt.revisions, receipt.scopeRisks)
+    assert.doesNotMatch(receipt.message, /（）/)
+    const view = await host.state()
+    assert.equal(view.doc.pending, false)
+    assert.equal(view.doc.scopeRiskStrikes.count, Math.min(count, 3))
+    assert.equal(Boolean(view.doc.scopeRiskStrikes.stalled), count >= 3)
+    assert.equal(view.doc.docBlocked.round, count + 1)
+    assert.equal(view.blocks.last.reasons, receipt.revisions.length)
+    assert.equal(view.blocks.total, count + 1)
+    assert.equal(countRows(started.flowId), count + 1)
+  }
+  const status = await host.tool('flowgate_status', {})
+  assert.doesNotMatch(status.summary, /（）/)
+  assert.match(status.summary, /本流程交件被拦 5 次/)
+  assert.equal((await doc(cleanScope())).frozen, true)
+  const fixed = await host.state()
+  assert.equal(fixed.doc.docBlocked, null)
+  assert.equal(fixed.doc.scopeRiskStrikes, null)
+  assert.equal(fixed.blocks.total, 5)
+})
+
+test('FG-05 既有草稿等待签收时，含硬缺口的重交保留原稿和原授权', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg05-prior-doc')
+  await host.tool('flowgate_start', { brief: '保留现有草稿', preset: 'fast' })
+  assert.equal((await host.action('setGateMode', { mode: 'manual' })).status, 200)
+  const scope = cleanScope({
+    commands: [], command_sources: [],
+    acceptance_criteria: [{ id: 'AC-1', when: '查看', then: '结果正确', verification: {
+      method: 'manual', procedure: '改 test/scratch.mjs 后人工核对',
+    } }],
+  })
+  const initial = await host.tool('flowgate_doc', { html: '<p>原稿</p>', scope, ...GRILL })
+  assert.equal(initial.decision, 'submitted')
+  const before = await host.state()
+  const invalid = await host.tool('flowgate_doc', { html: '<p>无效重交</p>', scope: cleanScope({ commands: [] }), ...GRILL })
+  assert.equal(invalid.decision, 'needs-revision')
+  assert.equal(invalid.gateId, undefined)
+  const after = await host.state()
+  assert.equal(after.doc.pending, true)
+  assert.equal(after.doc.request.id, initial.gateId)
+  assert.deepEqual(after.doc.pendingScope, before.doc.pendingScope)
+  assert.equal(after.doc.html, before.doc.html)
+  assert.equal(after.blocks.total, 1)
+  assert.equal((await host.action('doc', { decision: 'approve' })).status, 200)
+  assert.equal((await host.state()).stage, 'S2')
 })
 
 test('自动模式在 S2 被拦：halt 记一笔，同轮重判不重复，交件成功后账本不清空', async (t) => {
@@ -256,10 +338,9 @@ test('删除流程时被拦账跟着一起删，不留孤儿行', async (t) => {
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const host = makeHost(cwd, 'sess-e07-delete')
   const started = await host.tool('flowgate_start', { brief: '删除清账', preset: 'fast' })
-  await assert.rejects(
-    () => host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [], command_sources: [] }), ...GRILL }),
-    /无法核验/,
-  )
+  const receipt = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ commands: [], command_sources: [] }), ...GRILL })
+  assert.equal(receipt.decision, 'needs-revision')
+  assert.match(receipt.message, /无法核验/)
   assert.equal(countRows(started.flowId), 1)
   const db = new DatabaseSync(join(storeRoot(), 'flowgate.sqlite'))
   try {

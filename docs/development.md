@@ -45,7 +45,7 @@ S2 工作台的「补录 scope」允许用户追加具体文件和命令（可�
 
 **有效性层必须在补录当场判，不能等批准。** 增补轮没有「重新提交文档」这一趟，等到批准时才在 risks 里报「这条命令在这个仓库里跑不起来」，用户又只剩「接受缺口」或「重写文档」两条路——那正是增补轮要消掉的坑。所以 `scopeReadiness` 里那三层检查（脚本键不存在 / 脚本本体路径不存在 / 可执行体不在 PATH）抽成了 `commandFeasibility(commands, project)`，批准体检与补录当场共用同一份判定，只在严重级别上不同：体检记 risks，补录当场直接拒绝并说清为什么。它**不并进** `assessCommandSupplement`——那个函数同时是「被拒命令入队」的门槛，而入队只是记账：一条被拒过的命令不该因为此刻 PATH 里没有 npm 就整条丢掉，否则用户再也看不到它、也没有「补进清单」按钮可点。记账要全，拦住只发生在真的往清单里写的那一刻。
 
-冻结前还有一道**验收方案体检**（`scopeReadiness`）：能在静态确认的矛盾直接拒收，只能推断的风险则必须让用户看见。硬阻塞两种——验收标准缺 `id`（S4 无法把执行证据挂到它身上，它永远是未覆盖）、`id` 重复（同一条证据能同时顶两条 AC）。风险四种——声明了可执行验证（`unit` / `integration`）却没有能识别的测试命令、集成验收但 scope 里没有任何测试文件、验证步骤点名了 scope 之外的文件（目录级覆盖也算覆盖，`manual` 方法不检查）、视觉验收没写测量方式。风险不拦流程，但也不留给用户替 Agent 收拾：`flowgate_doc` 提交时若体检报出风险，直接退回给 Agent 补齐，不挂门禁，也不摆到「批准并冻结 scope」前面。退回按缺口签名计数：签名是每条缺口的 AC 身份与缺口代码（`ac:code`）去重排序后拼成的串，同一批缺口连续出现三次就不再自动重试——流程停在 S1 交给用户选路（让 Agent 改 scope 后重交 / 补一条被拒的命令清零计数 / 放弃流程），不替用户判死，也不再 `cancelFlow`。计数与上一轮的缺口原文分别存在 `flow.scopeCycle.strikes` / `flow.scopeCycle.riskLast`，视图对应 `doc.scopeRiskStrikes` / `doc.scopeRiskLast`，工作台与 dock 都能就地摊开看；提交成功、点「修改需求」、或从冻结态退回 S1 补命令清单时，两者一起归零。`flow.scopeCycle` 是这一轮 scope 作业的全部易失状态：`{ epoch, draft, dropped, risks, riskLast, strikes, requests, pendingCommands, declinedCommands }`；退回 S1 时整块换成 `emptyScopeCycle(epoch + 1)`，只有 `pendingCommands` / `declinedCommands` 跨轮保留（它们记的是用户想补、拒绝过的命令，与方案内容无关），并在 scope 冻结时按新清单对账出队。视图字段仍是拍平的 `doc.pendingScope` / `doc.scopeRiskStrikes` 等，名字不变。`decideDoc` 仍保留 `acceptScopeRisks: true` 这条显式接受的路径（冻结落盘写 `scope.data.scope_risks` 与 `scope.risks_accepted` 事件），但正常流程走不到它：缺口在提交时就已经退回去了。接受缺口只表示「知道方法对不上、仍然先走」，不表示缺口算通过：S4 仍按每条 AC 声明的方法核验证据，`unit` 证据顶不了 `integration`。体检放在冻结前而不是 S4，是因为方法对不上证据到 S4 才发现，只剩带缺口结项或整轮退回两条路。缺口清单一律以服务端重算结果为准，界面不自己推断；客户端在操作失败后补拉一次 `/state`，避免服务端已经改口而界面还摆着旧结论。
+冻结前还有一道**验收方案体检**（`scopeReadiness`）：能在静态确认的矛盾直接拒收，只能推断的风险则必须让用户看见。硬阻塞两种——验收标准缺 `id`（S4 无法把执行证据挂到它身上，它永远是未覆盖）、`id` 重复（同一条证据能同时顶两条 AC）。风险四种——声明了可执行验证（`unit` / `integration`）却没有能识别的测试命令、集成验收但 scope 里没有任何测试文件、验证步骤点名了 scope 之外的文件（目录级覆盖也算覆盖，`manual` 方法不检查）、视觉验收没写测量方式。风险不拦流程，但也不留给用户替 Agent 收拾：`flowgate_doc` 的体检未通过时返回 `needs-revision`，在 `revisions` 一次列出已查出的硬缺口和风险。这次交件记入 `flowgate_status.blocks`，门禁保持关闭。退回按缺口签名计数：签名是每条缺口的 AC 身份与缺口代码（`ac:code`）去重排序后拼成的串，同一批缺口连续出现三次就不再自动重试——流程停在 S1 交给用户选路（让 Agent 改 scope 后重交 / 补一条被拒的命令清零计数 / 放弃流程），不替用户判死，也不再 `cancelFlow`。计数与上一轮的缺口原文分别存在 `flow.scopeCycle.strikes` / `flow.scopeCycle.riskLast`，视图对应 `doc.scopeRiskStrikes` / `doc.scopeRiskLast`，工作台与 dock 都能就地摊开看；提交成功、点「修改需求」、或从冻结态退回 S1 补命令清单时，两者一起归零。`flow.scopeCycle` 是这一轮 scope 作业的全部易失状态：`{ epoch, draft, dropped, risks, riskLast, strikes, requests, pendingCommands, declinedCommands }`；退回 S1 时整块换成 `emptyScopeCycle(epoch + 1)`，只有 `pendingCommands` / `declinedCommands` 跨轮保留（它们记的是用户想补、拒绝过的命令，与方案内容无关），并在 scope 冻结时按新清单对账出队。视图字段仍是拍平的 `doc.pendingScope` / `doc.scopeRiskStrikes` 等，名字不变。`decideDoc` 仍保留 `acceptScopeRisks: true` 这条显式接受的路径（冻结落盘写 `scope.data.scope_risks` 与 `scope.risks_accepted` 事件），但正常流程走不到它：缺口在提交时就已经退回去了。接受缺口只表示「知道方法对不上、仍然先走」，不表示缺口算通过：S4 仍按每条 AC 声明的方法核验证据，`unit` 证据顶不了 `integration`。体检放在冻结前而不是 S4，是因为方法对不上证据到 S4 才发现，只剩带缺口结项或整轮退回两条路。缺口清单一律以服务端重算结果为准，界面不自己推断；客户端在操作失败后补拉一次 `/state`，避免服务端已经改口而界面还摆着旧结论。
 
 守卫按**只读白名单**工作：只有显式登记为无磁盘副作用的工具（读取、检索、任务调度、上下文管理、flowgate 自身）直接放行，其余工具一律进入路径核对；没有登记的工具按拒绝处理。这样宿主新增一个写工具时不会静默放行，代价是漏登记的工具会被误拒。漏登记有两个出口：插件侧把它登记进 `PASSIVE_TOOLS`，或用户在工作台「阶段设置 → 只读豁免」里声明（`toolAllowlist`，最多 12 条）。豁免只对既不是写工具、也不是 shell、也不是 flowgate 自身状态工具的未知工具生效：写工具照旧按 scope 核对路径，shell 照旧按自己的命令规则判定，豁免名单不会变成后门。
 
@@ -259,6 +259,10 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 - **命令从项目读出来**：`package.json` 的 `scripts`、测试框架配置、`tsconfig`、`Makefile`。凭印象编的脚本名会在 S2 第一次跑构建时炸。
 - **标注来源与对应 AC**：`command_sources: [{ command, from, acs }]`。它不进冻结的 `scope.json`，只用于界面标注和体检依据。
 - **不要过少也不要过多**：过少 → 执行时被拒、门禁上多一道待补决定；过多 → 批准了一堆用不上的权限。
+
+运行 Node 验证脚本时，清单、验收命令和实际执行要使用同一种运行方式与执行目录。`node scripts/verify.mjs` 直接执行脚本，`node --test scripts/verify.test.mjs` 使用 Node 的测试运行器。要使用两种运行方式，就分别把命令列进清单。文件清单批准的是改动范围，执行脚本仍需把命令列进 `scope.commands`。 S4 自动模式还会核对宿主采到的实际执行记录。请让验证脚本输出断言或可核对的结果，并在报告里填写实际命令、退出码和证据引用。
+
+新建验证脚本时，在改动清单中逐项列出该文件，并把具体命令同时列入 `scope.commands` 与对应 `unit` 或 `integration` 验收项的 `verification.commands`。优先使用相对执行目录、以正斜杠分隔的 `.js`、`.cjs` 或 `.mjs` 单文件路径。在子目录执行时，为两处命令声明写相同的 `[目录]` 后缀。S4 提交实际运行的命令、退出码和证据引用。
 
 `scopeReadiness` 现在同时检查过少与过多，风险码如下（另有三条硬阻塞：`missing-id`、`duplicate-id`、`ac-without-method`——验收标准必须显式声明 `verification.method`，系统不会按正文措辞替它猜）：
 
@@ -508,7 +512,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `grill.answered` | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?`、`deferred?`、`by?` |
 | `shell.allowed` | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
 | `shell.denied` | shell 命令被判定拒绝，没有执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |
-| `shell.result` | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?`、`output?`、`assertions?`、`failedLines?` |
+| `shell.result` | 命令执行完毕（或跑挂、或转后台）之后的独立记录 | `command`、`truncated`、`dir?`、`directoryError?`、`requestedDir?`、`exitCode`、`signal`、`timedOut`、`background`、`mode`、`sandboxDenied?`、`failed?`、`output?`、`assertions?`、`failedLines?` |
 | `sandbox.escalated` | 工具申请提权（申请本身，不管批没批） | `tool`、`command?`、`truncated?`、`from`、`to`、`justification` |
 | `sandbox.approved` | 提权申请实际生效 | `tool`、`from`、`to`、`effective` |
 | `sandbox.denied` | 提权申请没有生效 | `tool`、`from`、`to`、`effective`、`reason?` |

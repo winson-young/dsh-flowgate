@@ -13,6 +13,10 @@ process.once('exit', () => rmSync(CWD, { recursive: true, force: true }))
 console.log('FLOWGATE_INTEGRATION_FIXTURE ' + CWD)
 mkdirSync(join(CWD, 'src', 'auth'), { recursive: true })
 writeFileSync(join(CWD, 'src', 'auth', 'session.ts'), 'fixture source\n')
+mkdirSync(join(CWD, 'test'), { recursive: true })
+for (const script of ['integration.test.mjs', 'acceptance.test.mjs']) {
+  writeFileSync(join(CWD, 'test', script), 'export {}\n')
+}
 const PREVIOUS_HUB_HOME = process.env.DSH_FLOWGATE_HOME
 process.env.DSH_FLOWGATE_HOME = join(CWD, 'hub-home')
 
@@ -1171,10 +1175,12 @@ await check('C2 最小需求参数生成安全文档，并按旧结构批准冻�
   assert.equal(deferred.decision, 'needs-revision')
   assert.match(deferred.message, /是否仍有未决事项|未决问题|先不定/)
   await assertNoDocGate()
-  await assert.rejects(() => submit(sessionId, {
+  const incomplete = await submit(sessionId, {
     ...minimum,
     scope: { ...scope, acceptance_criteria: [{ ...criterion, verification: { method: 'integration', commands } }] },
-  }), /procedure|验证步骤/)
+  })
+  assert.equal(incomplete.decision, 'needs-revision')
+  assert.match(incomplete.message, /procedure|验证步骤/)
   await assertNoDocGate()
 
   const submitted = await submit(sessionId, minimum)

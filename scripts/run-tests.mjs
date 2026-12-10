@@ -38,7 +38,7 @@ const testSuites = [
   ['provenance', 'node scripts/node-test.mjs test/provenance.test.mjs', tap],
   ['acceptance', 'node scripts/node-test.mjs test/acceptance.test.mjs', tap],
   // 命令身份口径：录入、执行、验收体检三处共用同一个覆盖判定，防止再次分叉。
-  ...conditional('test/command-identity.test.mjs', ['identity', 'node scripts/node-test.mjs test/command-identity.test.mjs', tap]),
+  ...conditional('test/command-identity.test.mjs', ['identity', 'node scripts/node-test.mjs test/command-identity.test.mjs test/fg07.test.mjs', tap]),
   ...conditional('test/ledger.test.mjs', ['ledger', 'node scripts/node-test.mjs test/ledger.test.mjs', tap]),
   // 退回单是纯函数模块：谁发起的、为什么退、依据什么，各字段的边界在这里钉死（G28）。
   ...conditional('test/rollback.test.mjs', ['rollback', 'node scripts/node-test.mjs test/rollback.test.mjs', tap]),

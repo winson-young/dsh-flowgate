@@ -4951,6 +4951,8 @@ for (const [kind, reason, expected] of [
 {
   const cmdCwd = mkdtempSync(join(tmpdir(), 'flowgate-scope-cmd-'))
   try {
+    mkdirSync(join(cmdCwd, 'test'))
+    writeFileSync(join(cmdCwd, 'test/host.test.mjs'), '')
     const cx = makeHost(cmdCwd, 'sess-scope-cmd')
     const act = (action, payload) => cx.request('/api/flowgate/action', { sessionId: 'sess-scope-cmd', action, payload })
     await cx.tool('flowgate_start', { title: 'scope 命令清单', preset: 'fast' })
@@ -5119,14 +5121,10 @@ for (const [kind, reason, expected] of [
         verification: { method: 'integration', procedure: '先改 test/fixtures/session.ts，再运行集成用例', commands: ['node test/host.test.mjs'] },
       }],
     })
-    // 带缺口的提交一定会抛错：把错误文案当返回值取出来，用例才好断言它说了什么。
     const rejected = async (scope) => {
-      try {
-        await rx.tool('flowgate_doc', { html: riskHtml, scope })
-      } catch (error) {
-        return String(error?.message ?? error)
-      }
-      throw new Error('这份 scope 有缺口，本应被退回，却提交成功了')
+      const receipt = await rx.tool('flowgate_doc', { html: riskHtml, scope })
+      assert.equal(receipt.decision, 'needs-revision')
+      return receipt.message
     }
 
     const firstError = await rejected(riskScope())
@@ -5208,12 +5206,9 @@ for (const [kind, reason, expected] of [
       }],
     }
     const submitStrike = async () => {
-      try {
-        await sx.tool('flowgate_doc', { html: '<html><body><p>缺口</p></body></html>', scope: strikeScope })
-        return ''
-      } catch (error) {
-        return String(error?.message ?? error)
-      }
+      const receipt = await sx.tool('flowgate_doc', { html: '<html><body><p>缺口</p></body></html>', scope: strikeScope })
+      assert.equal(receipt.decision, 'needs-revision')
+      return receipt.message
     }
     const messages = []
     for (let round = 0; round < 3; round += 1) messages.push(await submitStrike())
@@ -7576,10 +7571,9 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.equal(entry.deniedBecause, '不在 scope 命令清单')
     })
     await checkAsync('G41-2 重新提交时把补录命令静默删掉会被拒绝', async () => {
-      await assert.rejects(
-        () => cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE }),
-        /补进清单的命令在新提交里不见了/,
-      )
+      const receipt = await cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE })
+      assert.equal(receipt.decision, 'needs-revision')
+      assert.match(receipt.revisions.join('\n'), /补进清单的命令在新提交里不见了/)
       assert.equal(service.get(sid).scopeCycle.requests.length, 1, '被拒的提交不能把申请单一起清掉')
     })
     const withCommand = {
@@ -7591,10 +7585,9 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       ],
     }
     await checkAsync('G41-3 补录命令进了清单但没有任何验收标准引用它，同样被拒绝', async () => {
-      await assert.rejects(
-        () => cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: withCommand }),
-        /没有任何 unit \/ integration 验收标准在 verification\.commands 里引用它们/,
-      )
+      const receipt = await cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: withCommand })
+      assert.equal(receipt.decision, 'needs-revision')
+      assert.match(receipt.revisions.join('\n'), /没有任何 unit \/ integration 验收标准在 verification\.commands 里引用它们/)
     })
     const attested = {
       ...withCommand,
