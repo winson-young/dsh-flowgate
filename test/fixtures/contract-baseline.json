@@ -706,6 +706,105 @@
       }
     },
     {
+      "name": "flowgate_files",
+      "descriptionHead": "处理真实被拒的待补文件。",
+      "parameters": {
+        "type": "object",
+        "required": [
+          "action",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "action": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "object",
+        "required": [
+          "action",
+          "awaiting",
+          "changed",
+          "files",
+          "message",
+          "remaining",
+          "requested"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "awaiting": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "acs",
+                "file"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "acs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "file": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requested": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
       "name": "flowgate_gate",
       "descriptionHead": "提交 S2 开发摘要：交件立即返回（decision=submitted），门禁随之打开。",
       "parameters": {
@@ -1612,6 +1711,12 @@
           },
           "pausedAt": {
             "type": "string"
+          },
+          "pendingFiles": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "persistError": {
             "type": "object",

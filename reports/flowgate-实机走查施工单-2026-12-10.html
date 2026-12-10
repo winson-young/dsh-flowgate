@@ -562,8 +562,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/guard.js</code> — scopeDenial 文案与工具白名单（附近 64 行）</li>
       <li><code>client.js</code> — ScopeBlock 的「补进 scope」按钮</li>
     </ul>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>S2 拒绝后只登记。用状态回执取待补条目，主动申请后核对自动模式原地批准、手动模式等待用户批准。批准前测试已授权文件仍可修改，待补文件继续被拒，交件提示处理待补项。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-04-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-04-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-04-check"> 已复测</label>
     </div>
   </div>
@@ -632,8 +633,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <ul class="src">
       <li><code>lib/index.js:2180-2400</code>（约） — status summary 的必答面组装，未区分 gateMode</li>
     </ul>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>两种模式都将六项显示为追问覆盖记录。未调用带主题的追问时，确认状态写「未记录」，已确认事项与假设分别记录，合法交件可继续。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-06-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-06-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-06-check"> 已复测</label>
     </div>
   </div>
@@ -702,8 +704,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <ul class="src">
       <li><code>lib/acceptance.js</code> / <code>lib/decisions.js</code> — all-manual scope 的 autoDecide 判定路径</li>
     </ul>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>自动模式提交全人工核验且无命令的范围，核对 S1 放行理由。S4 分别提交缺少引用和带有效引用的报告，核对拒收与放行以及人工核验来源。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-08-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-08-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-08-check"> 已复测</label>
     </div>
   </div>

@@ -1335,6 +1335,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       },
       recommendedPreset: 'fast',
       reason: '只改两个文件，一个验收标准',
+      intake: { missing: ['goal'], labels: ['目标与成功标准'] },
       at: '2026-11-17T09:20:00Z',
       pending: true,
     },
@@ -1377,6 +1378,13 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     assert.ok(text.includes('推荐理由：只改两个文件，一个验收标准'))
     assert.ok(text.includes('小功能快速开发'))
     assert.ok(text.includes('大需求严格执行'))
+  })
+
+  await check('S1 必答面提示显示追问覆盖记录，仍可批准', () => {
+    const notice = flat(nodeByLabel(tree, '必答面缺口'))
+    assert.match(notice, /1 项未记录追问：「目标与成功标准」/)
+    assert.match(notice, /仅显示带主题的追问覆盖记录/)
+    assert.equal(buttonByText(tree, '批准并冻结 scope').props.disabled, false)
   })
 
   await check('门禁面板只给批准 / 修改两个按钮', () => {
@@ -2042,6 +2050,49 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       const updated = renderer.toJSON()
       assert.equal(hasButton(updated, '补进 scope'), false, '队列清空后入口消失')
       assert.ok(flat(updated).includes('文件：src/新 文件.js'))
+    } finally {
+      state.actionHandler = null
+    }
+  })
+}
+
+{
+  state.posted = []
+  const file = 'src/验收 文件.js'
+  const legacy = { path: 'src/other.js', stage: 'S2', selectionKey: 'src/other.js' }
+  const request = { by: 'agent', acceptance: [{ file, acs: ['AC-1', 'AC-2'] }] }
+  state.view = baseView('S2', {
+    gate: { pending: true, request: { id: 'gate-agent-file-request' } },
+    pendingFiles: [legacy, { path: file, stage: 'S2', selectionKey: file, request }],
+  })
+  const renderer = await render(FlowDetail, {})
+  await check('待补文件显示 Agent 申请和验收依据，沿用 S2 批准控件', async () => {
+    const pending = nodeByLabel(renderer.toJSON(), '待补文件')
+    const rows = findTags(pending, 'label')
+    assert.equal(rows.length, 2)
+    assert.ok(flat(rows[0]).includes(legacy.path))
+    assert.doesNotMatch(flat(rows[0]), /Agent 申请|作证的验收标准/)
+    assert.ok(flat(rows[1]).includes('Agent 申请'))
+    assert.ok(flat(rows[1]).includes('AC-1、AC-2 → ' + file))
+    await changeValue(checkboxNodes(pending)[0], false)
+    state.actionHandler = () => {
+      state.view = baseView('S2', {
+        gate: state.view.gate,
+        pendingFiles: [legacy],
+        scope: { ...state.view.scope, lastSupplement: { files: [file], commands: [], ...request } },
+      })
+      return response(state.view)
+    }
+    try {
+      await click(buttonByText(renderer.toJSON(), '补进 scope（1 条）'))
+      assert.deepEqual(state.posted.map(({ action, payload }) => ({ action, payload })), [
+        { action: 'supplement-scope', payload: { files: [file] } },
+      ])
+      const updated = renderer.toJSON()
+      assert.ok(flat(nodeByLabel(updated, '最近一次 scope 补录')).includes('AC-1、AC-2 → ' + file))
+      assert.ok(flat(nodeByLabel(updated, '待补文件')).includes(legacy.path))
+      assert.doesNotMatch(flat(nodeByLabel(updated, '待补文件')), /Agent 申请/)
+      assert.equal(buttonByText(updated, '完成开发').props.disabled, false)
     } finally {
       state.actionHandler = null
     }

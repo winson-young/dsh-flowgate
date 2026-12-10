@@ -281,6 +281,48 @@ await check('R19：判据做坏时不再自动放行', async () => {
   assert.match(String(view.artifactDefects.items[0]), /引用|anchor|找不到/, JSON.stringify(view.artifactDefects.items))
 })
 
+await check('FG-08 纯人工验收在 S1 自动冻结，S4 仍要求可核对的证据', async () => {
+  const host = makeHost(freshCwd(), 'sess-r19-manual-acceptance')
+  await host.tool('flowgate_start', { brief: '人工核验模块的导出值', preset: 'fast' })
+  const scope = cleanScope({
+    files_expected_to_change: ['src/app.js'],
+    commands: [],
+    command_sources: [],
+    acceptance_criteria: [{
+      id: 'AC-1', when: '人工打开模块', then: '导出值为 1',
+      verification: { method: 'manual', procedure: '打开 src/app.js 核对导出值', files: ['src/app.js'] },
+    }],
+  })
+  const doc = await host.tool('flowgate_doc', { restatement: '人工核验导出值为 1', scope })
+  assert.equal(doc.decision, 'approve', JSON.stringify(doc))
+  assert.equal(doc.autoPassed, true)
+  const s1 = (await host.state()).autoPassed?.S1
+  assert.ok(s1?.checks.some((line) => line.includes('AC-1') && line.includes('人工核验')), JSON.stringify(s1))
+  assert.ok(s1.checks.every((line) => !line.includes('没有全部落在人工核验上')), JSON.stringify(s1))
+  assert.equal((await host.tool('flowgate_gate', { summary: '开发完成' })).decision, 'pass')
+  assert.equal((await host.tool('flowgate_review', { angles: [cleanAngle()] })).decision, 'pass')
+  const view = await host.state()
+  assert.equal(view.stage, 'S4')
+  const directions = passDirections(view)
+  const missing = await host.tool('flowgate_test', {
+    directions,
+    acceptance: [{ ac: 'AC-1', method: 'manual', status: 'pass' }],
+  })
+  assert.equal(missing.decision, 'needs-revision', JSON.stringify(missing))
+  assert.match(JSON.stringify(missing.revisions), /AC-1.*citations/)
+  const blocked = await host.state()
+  assert.equal(blocked.stage, 'S4')
+  assert.equal(blocked.finished, false)
+  assert.ok(!blocked.autoPassed?.S4)
+
+  const verified = await host.tool('flowgate_test', {
+    directions,
+    acceptance: [{ ac: 'AC-1', method: 'manual', status: 'pass', citations: [GOOD_CITATION] }],
+  })
+  assert.equal(verified.decision, 'pass', JSON.stringify(verified))
+  assert.equal((await host.state()).finished, true)
+})
+
 await check('R19：autoPassChecks 不臆造判据，阶段没有账本就返回空', async () => {
   const host = makeHost(freshCwd(), 'sess-r19-empty')
   await host.tool('flowgate_start', { brief: '让自动放行留下判据', preset: 'fast' })

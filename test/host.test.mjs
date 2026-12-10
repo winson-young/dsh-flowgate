@@ -418,7 +418,7 @@ check('N01 mock 宿主拒收 last 为 null 的 status 返回值', () => {
 check('AC-5 全部注册工具都套了 output.schema 校验', () => {
   const names = [...host.tools.keys()].sort()
   assert.deepEqual(names, [
-    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate',
+    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_files', 'flowgate_gate',
     'flowgate_pause', 'flowgate_resume', 'flowgate_review', 'flowgate_review_run', 'flowgate_start',
     'flowgate_status', 'flowgate_supplement', 'flowgate_test', 'flowgate_test_run', 'flowgate_wait',
   ])
@@ -458,7 +458,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['testPlan', 'autoBlocked', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['pendingFiles', 'testPlan', 'autoBlocked', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -951,7 +951,8 @@ check('命令授权开关已退场，S1 也开不了', () => {
       assert.match(wake, /追问到共识再动手/)
       assert.match(wake, /一次只问一个关键决策/)
       assert.match(ask, /追问要问到共识/)
-      assert.match(ask, /六项每一项都要问到用户/)
+      assert.match(ask, /用 topic 标记.*覆盖记录/)
+      assert.doesNotMatch(ask, /六项每一项都要问到用户|没问过/)
       assert.match(cx.tools.get('flowgate_doc').description, /open_questions 非空时这次交件会被退回/)
       assert.match(started.message, /一次只解决一个分歧/)
       assert.match(started.message, /答完接着问下一个/)
@@ -1067,10 +1068,10 @@ check('命令授权开关已退场，S1 也开不了', () => {
       open_questions: [],
     })
     const accepted = await state()
-    check('必答面覆盖随文档一起落盘：批准前看得见哪几项根本没问过', () => {
+    check('必答面覆盖随文档一起落盘：批准前看得见哪些事项有标记', () => {
       assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
       assert.deepEqual(accepted.doc.intake.asked.sort(), ['boundary', 'external'])
-      assert.ok(accepted.doc.intake.missing.length >= 3, JSON.stringify(accepted.doc.intake))
+      assert.deepEqual([...accepted.doc.intake.missing].sort(), ['commands', 'done', 'goal', 'not_doing'])
       assert.ok(accepted.doc.intake.labels.length === accepted.doc.intake.missing.length)
     })
     // 同一项第二次说「先不定」：不再退回，直接停下来等人——项目要么定，要么永远卡在这。
@@ -1177,10 +1178,14 @@ check('AC-3 scope 外 write 被拒且给出路径与指引', () => {
   assert.match(denyOut.reason, /不在冻结 scope 内/)
   assert.match(denyOut.reason, /middleware\.ts/)
   // R5/R11：文案点名的入口必须真的在界面上（以前写「补录范围」；现在入口是「待补文件」清单）。
-  assert.match(denyOut.reason, /处理「待补文件」/)
-  assert.match(denyOut.reason, /点「补进 scope」/)
+  assert.match(denyOut.reason, /flowgate_status.*selectionKey.*flowgate_files/)
+  assert.match(denyOut.reason, /S2 工作台的「待补文件」.*点「补进 scope」/)
   assert.match(denyOut.reason, /回到需求分析调整 scope/)
 })
+const pendingOutside = (await host.tool('flowgate_status', {})).pendingFiles.find((entry) => entry.path === 'src/api/middleware.ts')
+assert.ok(pendingOutside, '越界写应进文件待补清单')
+const declinedOutside = await host.tool('flowgate_files', { action: 'decline', files: [pendingOutside.selectionKey] })
+assert.equal(declinedOutside.changed, true, JSON.stringify(declinedOutside))
 const allowIn = await guard('edit', { file_path: join(cwd, 'src/auth/session.ts'), old_string: 'a', new_string: 'b' })
 check('scope 内 edit 放行', () => assert.equal(allowIn.kind, 'allow'))
 // 变更性 shell 无法逐条核对 scope，S2 也必须拒绝——放行等于给 scope 边界开后门。
@@ -6719,6 +6724,9 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(denied.kind, 'deny')
       assert.match(denied.reason, /不在冻结 scope 内/)
     })
+    const queued = (await cx.tool('flowgate_status', {})).pendingFiles
+    assert.equal(queued.length, 1)
+    assert.equal((await cx.tool('flowgate_files', { action: 'decline', files: [queued[0].selectionKey] })).changed, true)
     service.gateWaitOverrideMs = 200
     const pending = cx.tool('flowgate_wait', { gateId })
     await tick()

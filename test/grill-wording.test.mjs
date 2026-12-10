@@ -107,7 +107,7 @@ test('启动文案与唤醒消息都把项目背景念给 Agent', async (t) => {
   assert.match(ask, /反例/)
   assert.match(ask, /正例/)
   assert.match(ask, /追问要问到共识/)
-  assert.match(ask, /六项每一项都要问到用户/)
+  assert.match(ask, /用 topic 标记追问对应的事项，交件时保存覆盖记录/)
 
   const response = await routes.get('/api/flowgate/action').fetch(new Request('http://host/api/flowgate/action', {
     method: 'POST',

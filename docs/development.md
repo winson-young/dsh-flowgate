@@ -39,7 +39,7 @@ S1 批准或跳过文档批准后，宿主冻结 scope。S2 对写入 / 编辑 /
 
 **「越界」判的是路径段，不是字符前缀。** `..notes.txt` 是一个合法的项目内文件名，`..缓存/说明.txt` 也是合法的项目内路径——它们的第一段是 `..notes.txt` / `..缓存`，不是 `..`。原来的写法 `rel.startsWith('..')` 把字符前缀当成了路径段边界，这类条目会在 `normalizePendingScope` 里被静默剔除（只是列进 `dropped`），而 `normalizeTarget` 又会把同一个文件归成项目外绝对路径，于是 scope 里明明声明了它、写操作却永远被拒，拒绝理由还写着「该文件不在冻结 scope 内」（N09）。现在两边共用 `isOutsideRelative`：按 `/` 与 `\\` 切段，第一段等于 `..` 才算越界，`..`、`../x`、`../../x` 照旧拒，`..notes.txt` 放行（G52）。`ops_replace` 也必须显式提供与清单文件精确相等的 `path`，不能用目录、`.` 或清单文件的后代路径替代；批量替换应拆为逐文件调用。越界时返回调整 scope 的指引。运行中的授权只能通过工作台更新。
 
-S2 工作台的「补录 scope」允许用户追加具体文件和命令（可指定项目内执行目录）。宿主整批校验后重新冻结 `scope.json`，并在 `scope.supplemented` 事件中记录实际新增项。阶段、轮次、已提交的开发摘要和门禁记录全部保留。守卫从同一份冻结清单即时读取授权。删除或修改现有条款只能走门禁上的「回到需求分析调整 scope」退回 S1 重新批准——那条路会清掉现有文档，与「补录 scope」不是同一个动作（R5：越界拒绝文案以前把两者写成「补录范围」和「退回需求分析阶段」，界面上的名字对不上）。
+S2 工作台的「补录 scope」只接受被拒的待补文件。Agent 通过 `flowgate_files` 为每个文件点名已冻结的验收标准。每步确认模式登记申请，用户选中并批准后才更新 `scope.json`，期间可继续已有授权内的工作。自动模式核对举证后直接使用同一条应用路径。切换门禁模式保留已登记的申请及当前授权。用户可以明确选择「不补」，文件依旧不可写。两种模式的 S2 交件都在待补文件处理完后开门禁。成功补录会写入 `scope.supplemented` 并保留阶段、轮次和开发摘要。
 
 **命令补录退回 S1 之后是「增补轮」，不重写对齐确认。** 授权边界必须由用户重新批准，这一点不能让——但重走一遍完整 S1 是另一回事：`rollbackTo` 回 S1 会把 `flow.doc` 整块换成空壳（只救回 html 四个字段），三份追问清单、必答面覆盖、复述结构全丢；重新批准时体检又报「这条命令没人作证」，Agent 的唯一出路是重调 `flowgate_doc`——重写 HTML、重答三份清单、重算必答面。补一条命令的代价成了重写需求。现在补录时把这一批写进 `flow.scopeCycle.supplement = { commands, from, by, at, assigned }`，S1 这一轮只等两件事：Agent 用 `flowgate_supplement` 把每条命令挂到对应验收标准上（`assignSupplementCommands` 核对 AC id 真实存在、方法不是 `manual`、每条 AC 的 `verification.commands` 不超 20 条、命令确实在这批补录单里），用户核对完点「批准并冻结 scope」。`supplement` 与 `requests` 同寿命，冻结时一起作废；重交对齐确认时 `assigned` 清空（指认挂在旧 AC 上，留着会让界面说「已认领」而新文档根本没引用它）。
 
@@ -227,10 +227,10 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 
 | 阶段 | 自动放行的条件 |
 | :--- | :--- |
-| S1 | scope 体检的 `blockers` 与 `risks` 都为空；且验收标准不是全部声明为人工核验 |
-| S2 | 开发快照完整（`snapshot.complete`） |
+| S1 | scope 体检的 `blockers` 与 `risks` 都为空。判据逐条记录验证方法与步骤，包括人工核验 |
+| S2 | 开发快照完整（`snapshot.complete`），且没有待决定补录的文件 |
 | S3 | `gateValidation` 通过：无阻塞发现、角度均已覆盖、快照一致 |
-| S4 | `gateValidation` 通过：无失败要点，验收账本无缺口（`excluded` 不算缺口） |
+| S4 | `gateValidation` 通过，测试要点无失败且验收账本无缺口（`excluded` 不算缺口）。人工核验通过项列出当期可核对的证据位置 |
 
 自动放行会记进流程：`autoPassed[阶段] = { at, snapshot }`，并写 `gate.auto_passed` 事件；没自动放行时把原因写进 `gateBlockers`，界面据此回答「这一关为什么没自动过」。自动模式遇到阻塞项时不挂起：`awaitGate` 当场返回阻塞项（`waitReason: auto-blocked` + `blockers`），门禁按钮照样可点（G57）——挂到超时的那段时间里 Agent 既做不了下一阶段的事，也不知道该修什么。模式切换写 `gate.mode.changed`，并唤醒正在等待的门禁重新判定——所以手动模式挂起时切到自动通过会当场放行。
 
@@ -492,7 +492,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `gate.revision.requested` | 用户点「请评审补证据后重提」（S4 是「请补齐测试证据后重提」），要求 Agent 补齐证据重新交件 | `stage`、`attempts`、`items`、`repeat`、`delivered`、`reason` |
 | `gate.rejected` | 用户点了门禁但校验没过，这次点击没有生效 | `stage`、`decision`、`reason`、`kind` |
 | `scope.frozen` | 对齐确认被批准，scope 冻结 | `withoutDocApproval`、`files`、`commands`、`droppedScopeEntries`、`scopeRisks`、`supplemented` |
-| `scope.supplemented` | 用户在 S2 追加条目并就地重新冻结 scope | `files`、`commands` |
+| `scope.file_supplement_requested` | Agent 在 S2 登记文件补录申请，等待用户批准 | `files`、`by`、`acceptance`、`at` |
+| `scope.supplemented` | S2 文件补录已生效，scope 就地重新冻结 | `files`、`commands`、`by?`、`at?`、`acceptance?` |
 | `scope.risks_accepted` | 用户明确接受了验收方案缺口 | `codes`、`acs`、`note?`、`decision` |
 | `scope.command_supplemented` | 用户在门禁上补授权了被拒的命令 | `commands`、`from`、`risksAfter`、`requests`、`auto`、`by` |
 | `scope.command_assigned` | 补录命令被挂到验收标准上，S4 才有证据可产出 | `commands`、`acs`、`remaining` |

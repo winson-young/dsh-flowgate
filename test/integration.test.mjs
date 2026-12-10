@@ -225,9 +225,9 @@ const check = async (name, fn) => {
   console.log('ok   ' + name)
 }
 
-await check('apply 注册 18 个工具与 10 条路由', () => {
+await check('apply 注册 19 个工具与 10 条路由', () => {
   assert.deepEqual([...host.tools.keys()].sort(), [
-    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_gate', 'flowgate_pause', 'flowgate_resume', 'flowgate_review',
+    'flowgate_allow_tool', 'flowgate_ask', 'flowgate_cancel', 'flowgate_cleanup', 'flowgate_commands', 'flowgate_doc', 'flowgate_evidence', 'flowgate_files', 'flowgate_gate', 'flowgate_pause', 'flowgate_resume', 'flowgate_review',
     'flowgate_review_run', 'flowgate_start', 'flowgate_status', 'flowgate_supplement', 'flowgate_test', 'flowgate_test_run',
     'flowgate_wait',
   ])
@@ -603,8 +603,8 @@ await check('S2 越界写被拒绝并给出回退指引', async () => {
   assert.equal(d.kind, 'deny')
   assert.match(d.reason, /不在冻结 scope 内/)
   assert.match(d.reason, /src\/auth\/session\.ts/)
-  assert.match(d.reason, /处理「待补文件」/)
-  assert.match(d.reason, /点「补进 scope」/)
+  assert.match(d.reason, /flowgate_status.*selectionKey.*flowgate_files/)
+  assert.match(d.reason, /S2 工作台的「待补文件」.*点「补进 scope」/)
   assert.match(d.reason, /删改现有条款.*回到需求分析调整 scope/)
 })
 
@@ -1290,24 +1290,24 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   assert.equal(approved.status, 200, JSON.stringify(approved.data))
   const docReceipt = await call('flowgate_wait', { gateId: doc.gateId }, sessionId)
   assert.equal(docReceipt.decision, 'approve')
+  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'deny')
+
+  const dev = await submit('flowgate_gate', { summary: 'C3 补录前已经提交的开发摘要' })
+  assert.equal(dev.decision, 'submitted')
   const outside = await guard('write', { file_path: addedFile }, sessionId)
   assert.equal(outside.kind, 'deny')
   // R11：越界写不再只是一句拒绝——它进待补队列，用户到门禁上逐条勾。
   assert.match(outside.reason, /已经记进文件待补清单/)
-  assert.equal((await guard('ops_bash', { command, workdir }, sessionId)).kind, 'deny')
   const queuedFiles = (await state()).pendingFiles
   assert.deepEqual(queuedFiles.map((entry) => entry.path), [addedFile])
   assert.equal(queuedFiles[0].stage, 'S2')
   assert.equal(queuedFiles[0].selectionKey, addedFile)
-
-  const dev = await submit('flowgate_gate', { summary: 'C3 补录前已经提交的开发摘要' })
-  assert.equal(dev.decision, 'submitted')
   const before = await state()
   assert.equal(before.stage, 'S2')
   assert.equal(before.scope.frozen, true)
   assert.ok(Number.isFinite(Date.parse(before.scope.frozenAt)))
   assert.ok(before.devChanges)
-  assert.equal(before.gate.pending, true)
+  assert.equal(before.gate.pending, false)
   assert.equal(before.gate.request.id, dev.gateId)
   const beforeSnapshot = snapshot(before.id)
   assert.ok(beforeSnapshot.stages.S2.round > 0)
@@ -1337,6 +1337,8 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   // R11：补录只认队列里的路径。手打的路径没有任何一次真实请求作依据，整批拒。
   await rejectWithoutMutation({ files: ['src/auth/c3-hand-written.ts'] }, before)
   await rejectWithoutMutation({ files: [addedFile, '../c3-outside.ts'] }, before)
+  await rejectWithoutMutation({ files: ['./' + addedFile] }, before)
+  await rejectWithoutMutation({ files: [addedFile.toUpperCase()] }, before)
 
   const supplemented = await action('supplement-scope', { files: [addedFile] })
   assert.equal(supplemented.status, 200, JSON.stringify(supplemented.data))
@@ -1361,7 +1363,8 @@ await check('C3 HTTP 增量补录在 S2 原子扩展冻结授权并保留现有�
   const { reconcile: _beforeReconcile, ...beforeSummary } = before.devChanges
   assert.deepEqual(afterSummary, beforeSummary)
   assert.deepEqual(afterReconcile, { scopeFiles: 2, changed: 1, untouched: [], unlisted: [], preexisting: [], absent: [], unknown: [addedFile] })
-  assert.deepEqual(after.gate, before.gate)
+  assert.equal(after.gate.pending, true)
+  assert.deepEqual(after.gate.request, before.gate.request)
   assert.deepEqual(after.rollbacks, before.rollbacks)
   const afterSnapshot = snapshot(before.id)
   assert.deepEqual(afterSnapshot.scope.data, {
@@ -1481,17 +1484,24 @@ await check('R13 Agent 补录必须点名一条由系统核对的验收标准', 
     assert.deepEqual(untouched.pendingFiles.map((entry) => entry.path), [addedFile])
     assert.equal(untouched.scope.lastSupplement ?? null, null)
 
-    const ok = await action('supplement-scope', { files: [addedFile], acceptance: ['AC-2'] }, agentSession)
-    assert.equal(ok.status, 200, JSON.stringify(ok.data))
+    const requested = await action('supplement-scope', { files: [addedFile], acceptance: ['AC-2'], by: 'user' }, agentSession)
+    assert.equal(requested.status, 200, JSON.stringify(requested.data))
+    const pending = await getState(sessionId)
+    assert.deepEqual(pending.scope.files, ['src/auth/session.ts'])
+    assert.deepEqual(pending.pendingFiles[0].request?.acceptance, [{ file: addedFile, acs: ['AC-2'] }])
+    assert.equal(pending.pendingFiles[0].request?.by, 'agent')
+    assert.equal((await guard('write', { file_path: addedFile }, sessionId)).kind, 'deny')
+
+    const approvedRequest = await action('supplement-scope', { files: [addedFile] })
+    assert.equal(approvedRequest.status, 200, JSON.stringify(approvedRequest.data))
     const after = await getState(sessionId)
     assert.deepEqual(after.scope.files, ['src/auth/session.ts', addedFile])
-    assert.equal(after.scope.lastSupplement.by, 'agent')
+    assert.equal(after.scope.lastSupplement.by, 'user')
     assert.ok(!Number.isNaN(Date.parse(after.scope.lastSupplement.at)), '补录要留下时间')
-    // 作证的 AC 由系统按验证步骤算出来，申请方报的 id 只是「我点名的是这条」。
     assert.deepEqual(after.scope.lastSupplement.acceptance, [{ file: addedFile, acs: ['AC-2'] }])
     const supplementEvent = readEvents(CWD).events
       .filter((event) => event.type === 'scope.supplemented' && event.flowId === after.id).at(-1)
-    assert.equal(supplementEvent.detail.by, 'agent')
+    assert.equal(supplementEvent.detail.by, 'user')
     assert.deepEqual(supplementEvent.detail.acceptance, [{ file: addedFile, acs: ['AC-2'] }])
   } finally {
     host.sessions.delete(agentSession)

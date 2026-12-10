@@ -170,7 +170,9 @@ function makeHost(cwd, sessionId, reviewFindingsFor, gitStatus = () => ' M src/a
   // auto 模式的 S4 验收（shellObservationOf）只认 flow.events 里宿主采到的那次执行。
   const emit = (exec, result) => handlers.get('tools/result')?.(exec, result)
   const commandDenial = (command) => guard(execOf('bash', { command }))
-  return { tools, routes, shell, tool, request, state, act, read, emit, execOf, commandDenial }
+  const fileDenial = (file) => guard(execOf('write', { file_path: file }))
+  const guardTool = (name, args) => guard(execOf(name, args))
+  return { tools, routes, shell, tool, request, state, act, read, emit, execOf, commandDenial, fileDenial, guardTool }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -237,6 +239,36 @@ await check('自动通过模式下 S1 体检干净就直接冻结，不等用户
   assert.equal(state.gateBlockers, null)
 })
 
+await check('FG-06 自动批准按 topic 存覆盖记录，仍会拒绝未解决的追问', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-auto-intake-coverage')
+  try {
+    await host.tool('flowgate_start', { brief: '用户已在会话确认交付目标', preset: 'fast' })
+    const status = await host.tool('flowgate_status', {})
+    assert.match(status.summary, /未记录.*目标/)
+    assert.doesNotMatch(status.summary, /没问过|根本没问|还没问到/)
+
+    const submission = {
+      scope: cleanScope(),
+      restatement: '交付指定的会话行为',
+      decisions: [{ question: '要实现什么结果？', answer: '在普通会话中按现有标准完成该行为。' }],
+    }
+    const unresolved = await host.tool('flowgate_doc', { ...submission, open_questions: ['失败后是否支持重试？'] }, { wait: false })
+    assert.equal(unresolved.decision, 'needs-revision', JSON.stringify(unresolved))
+    assert.match(unresolved.message, /失败后是否支持重试/)
+    assert.equal((await host.state()).doc.pending, false)
+
+    const approved = await host.tool('flowgate_doc', submission, { wait: false })
+    assert.equal(approved.decision, 'approve', JSON.stringify(approved))
+    const view = await host.state()
+    assert.equal(view.stage, 'S2')
+    assert.deepEqual(view.doc.intake.asked, [])
+    assert.deepEqual([...view.doc.intake.missing].sort(), ['boundary', 'commands', 'done', 'external', 'goal', 'not_doing'])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 await check('自动通过模式下 S1 有缺口就直接退回，不摆到批准按钮前', async () => {
   const host = makeHost(freshCwd(), 'sess-auto-s1-gap')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
@@ -285,36 +317,6 @@ await check('硬阻塞项当场拒绝提交，不占缺口退回次数', async (
   assert.ok(state.doc.docBlocked.detail.length >= 1, JSON.stringify(state.doc.docBlocked))
 })
 
-await check('全部 AC 声明人工核验时自动通过会停下', async () => {
-  const host = makeHost(freshCwd(), 'sess-auto-s1-manual')
-  await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
-  const pending = host.tool('flowgate_doc', {
-    html: '<p>需求</p>',
-    // 命令清单照留：人工核验不要求测试命令，有命令也不构成缺口。
-    scope: cleanScope({
-      acceptance_criteria: [
-        { id: 'AC-1', when: '人工看', then: '看起来对', verification: { method: 'manual', procedure: '人工核验' } },
-      ],
-    }),
-  })
-  await tick()
-  const state = await host.state()
-  assert.ok(state.gateBlockers?.items?.some((item) => item.includes('人工核验')), '要说明全是人工核验')
-  // G57：自动模式遇到阻塞项当场返回，不挂到超时——阻塞项逐条带回，用户回来也看得见原因。
-  const stopped = await pending
-  assert.equal(stopped.decision, 'halt')
-  assert.equal(stopped.waitReason, 'auto-blocked')
-  assert.equal(stopped.willWake, false, '这次调用根本没有等待器')
-  assert.ok(stopped.blockers?.some((item) => item.includes('人工核验')), JSON.stringify(stopped.blockers))
-  assert.equal(stopped.blockers.length, state.gateBlockers.items.length)
-  // 按钮仍然可点：用户批准之后流程照常冻结 scope 进入 S2。
-  await host.act('doc', { decision: 'approve' })
-  const approved = await host.tool('flowgate_wait', { gateId: stopped.gateId })
-  assert.equal(approved.decision, 'approve')
-  assert.equal(approved.frozen, true)
-  assert.equal((await host.state()).stage, 'S2')
-})
-
 // R3：自动通过被阻塞项拦下 ≠ 等待被中断。
 //
 // 两者的判据本来是同一个（请求过门禁 + 没有等待器），但要说的话正好相反：
@@ -322,16 +324,11 @@ await check('全部 AC 声明人工核验时自动通过会停下', async () => 
 // 替他停下了，用户该看那几条清单、该决定要不要切回每步确认。判据不分家，界面就会把
 // 「系统替你停」说成「系统坏了」——用户学会忽略这条提示之后，真中断也就没人看了。
 await check('自动通过被阻塞项拦下不算等待中断', async () => {
-  const host = makeHost(freshCwd(), 'sess-r3-auto-blocked')
+  const cwd = freshCwd()
+  rmSync(join(cwd, 'package.json'))
+  const host = makeHost(cwd, 'sess-r3-auto-blocked')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
-  const pending = host.tool('flowgate_doc', {
-    html: '<p>需求</p>',
-    scope: cleanScope({
-      acceptance_criteria: [
-        { id: 'AC-1', when: '人工看', then: '看起来对', verification: { method: 'manual', procedure: '人工核验' } },
-      ],
-    }),
-  })
+  const pending = host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
   await tick()
   const stopped = await pending
   assert.equal(stopped.waitReason, 'auto-blocked')
@@ -342,7 +339,7 @@ await check('自动通过被阻塞项拦下不算等待中断', async () => {
   assert.equal(state.gate.interrupted, false)
   assert.equal(state.doc.pending, true, '文档仍然等着用户批准')
   // 阻塞项本身一条不少：界面与 flowgate_wait 读的是同一份。
-  assert.ok(Array.isArray(state.autoBlocked?.items) && state.autoBlocked.items.length === 1,
+  assert.ok(Array.isArray(state.autoBlocked?.items) && state.autoBlocked.items.length > 0,
     JSON.stringify(state.autoBlocked))
   assert.deepEqual(state.autoBlocked.items, stopped.blockers)
   // 老字段保留（老快照冷恢复还要读它），新代码只是不再拿它当判据。
@@ -351,7 +348,7 @@ await check('自动通过被阻塞项拦下不算等待中断', async () => {
   // Agent 那边念的必须是同一份清单：工具说「这一关没自动通过」，界面就不能说「等待已中断」。
   const status = await host.tool('flowgate_status', {})
   assert.match(status.summary, /这一关没有自动通过，因为：/)
-  assert.match(status.summary, /人工核验/)
+  assert.match(status.summary, /这一层整个没判/)
 
   // 阻塞不挡路：按钮照点，点了照样进 S2。
   const approved = await host.act('doc', { decision: 'approve' })
@@ -523,6 +520,117 @@ await check('FG-02 手动模式补录后继续等待用户批准', async () => {
   }
 })
 
+await check('FG-04 文件补录以同一冻结验收依据在两种模式获得相同授权', async () => {
+  const added = 'src/extra.js'
+  const declined = 'src/not-needed.js'
+  const original = cleanScope().files_expected_to_change
+  const acceptance = ['AC-2']
+  const finalTerms = []
+  for (const mode of ['manual', 'auto']) {
+    const cwd = freshCwd()
+    const host = makeHost(cwd, 'sess-file-supplement-' + mode)
+    const options = { wait: false }
+    const scopePath = join(cwd, '.dsh-flowgate', 'scope.json')
+    const readTerms = () => JSON.parse(readFileSync(scopePath, 'utf8'))
+    const pending = async () => (await host.tool('flowgate_status', {})).pendingFiles
+    const filesTool = (action, files, proof) => {
+      const args = { action, files, ...(proof ? { acceptance: proof } : {}) }
+      assert.equal(host.guardTool('flowgate_files', args), undefined)
+      return host.tool('flowgate_files', args, options)
+    }
+    try {
+      await host.tool('flowgate_start', { brief: '验证冻结范围的文件补录', preset: 'fast' })
+      const scope = cleanScope()
+      scope.acceptance_criteria.push({
+        id: 'AC-2', when: '补入新模块', then: '可人工核对导出值',
+        verification: { method: 'manual', procedure: '新增 src/extra.js 后检查导出值' },
+      })
+      assert.equal((await host.tool('flowgate_doc', { restatement: '验证开发阶段文件补录', scope }, options)).decision, 'approve')
+      if (mode === 'manual') assert.equal((await host.act('setGateMode', { mode })).status, 200)
+      const before = await host.state()
+      const beforeScope = readTerms()
+
+      assert.match(host.fileDenial(added), /待补清单/)
+      assert.match(host.fileDenial(added), /待补清单/)
+      assert.match(host.fileDenial(declined), /待补清单/)
+      const queued = await pending()
+      assert.deepEqual(queued.map(({ path }) => path).sort(), [added, declined])
+      const addedKey = queued.find(({ path }) => path === added).selectionKey
+      const declinedKey = queued.find(({ path }) => path === declined).selectionKey
+      assert.equal(queued.find(({ path }) => path === added).stage, 'S2')
+      assert.equal((await host.state()).stage, 'S2')
+      assert.deepEqual((await host.state()).rollbacks, before.rollbacks)
+
+      await assert.rejects(filesTool('supplement', ['./' + addedKey], acceptance), /selectionKey/)
+      await assert.rejects(filesTool('decline', [declinedKey.toUpperCase()]), /selectionKey/)
+      await assert.rejects(filesTool('supplement', [addedKey, 'src/forged.js'], acceptance), /selectionKey/)
+      await assert.rejects(filesTool('supplement', [addedKey]), /AC-2/)
+      await assert.rejects(filesTool('supplement', [addedKey], ['AC-1']), /AC-2/)
+      assert.deepEqual(await pending(), queued)
+      assert.deepEqual(readTerms(), beforeScope)
+
+      const decision = await filesTool('decline', [declinedKey])
+      assert.equal(decision.changed, true)
+      assert.deepEqual(decision.files, [declined])
+      assert.match(host.fileDenial(declined), /已决定不补/)
+      await assert.rejects(filesTool('supplement', [declinedKey], acceptance), /selectionKey/)
+      assert.deepEqual((await pending()).map(({ path }) => path), [added])
+      assert.deepEqual((await host.state()).declinedFiles.map(({ path }) => path), [declined])
+      assert.deepEqual(readTerms(), beforeScope)
+
+      const supplemented = await filesTool('supplement', [addedKey], acceptance)
+      assert.equal(supplemented.changed, true)
+      if (mode === 'manual') {
+        assert.deepEqual(supplemented.requested, [added])
+        assert.equal(supplemented.awaiting, 'user')
+        const requests = await pending()
+        assert.equal(requests.length, 1)
+        assert.equal(requests[0].request?.by, 'agent')
+        assert.deepEqual(requests[0].request?.acceptance, [{ file: added, acs: acceptance }])
+        assert.equal((await filesTool('supplement', [addedKey], acceptance)).changed, false)
+        assert.deepEqual(await pending(), requests)
+        assert.match(host.fileDenial(added), /待补清单|批准/)
+        assert.equal(host.fileDenial(original[0]), undefined)
+        writeFileSync(join(cwd, original[0]), 'export const value = 2\n')
+        assert.deepEqual(readTerms(), beforeScope)
+        assert.deepEqual((await host.state()).rollbacks, before.rollbacks)
+
+        const stopped = await host.tool('flowgate_gate', { summary: '有一条待批准的补录申请' }, options)
+        assert.equal(stopped.decision, 'halt', JSON.stringify(stopped))
+        assert.match(JSON.stringify(stopped.blockers ?? stopped.message), /extra\.js/)
+        assert.equal(stopped.gateId, undefined)
+        assert.equal((await host.state()).gate.request, null)
+        assert.match(host.fileDenial(added), /待补清单|批准/)
+        const approved = await host.act('supplement-scope', { files: [addedKey] })
+        assert.equal(approved.status, 200, JSON.stringify(approved.body))
+      } else {
+        assert.equal(supplemented.awaiting, 'none')
+        assert.deepEqual(supplemented.files, [added])
+        assert.deepEqual(supplemented.requested, [])
+        assert.equal(supplemented.approvedBy, 'auto')
+        assert.deepEqual(supplemented.basis, [{ file: added, acs: acceptance }])
+      }
+      assert.deepEqual(await pending(), [])
+      await assert.rejects(filesTool('supplement', [addedKey], acceptance), /selectionKey/)
+      assert.equal(host.fileDenial(added), undefined)
+      assert.match(host.fileDenial(declined), /已决定不补/)
+      const after = await host.state()
+      assert.equal(after.stage, 'S2')
+      assert.equal(after.scope.frozen, true)
+      assert.deepEqual(after.rollbacks, before.rollbacks)
+      assert.deepEqual(after.scope.files, [...original, added])
+      assert.equal(after.scope.lastSupplement.by, mode === 'manual' ? 'user' : 'agent')
+      assert.deepEqual(after.scope.lastSupplement.acceptance, [{ file: added, acs: acceptance }])
+      const { frozen_at: _timestamp, ...terms } = readTerms()
+      assert.deepEqual(terms.in_scope.files_expected_to_change, after.scope.files)
+      finalTerms.push(terms)
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  }
+  assert.deepEqual(finalTerms[0], finalTerms[1])
+})
+
 // B：判据完整性——采集不到不许自动过。派出去的检查员没到岗，报告不能写「一切正常」。
 await check('S1 读不到工程配置：自动通过不认这份命令清单', async () => {
   const dir = freshCwd()
@@ -634,18 +742,11 @@ await check('每步确认下挂起，切成自动通过后当场放行', async (
 })
 
 await check('自动通过因阻塞项停下后切回每步确认仍然等用户', async () => {
-  const host = makeHost(freshCwd(), 'sess-switch-to-manual')
+  const cwd = freshCwd()
+  rmSync(join(cwd, 'package.json'))
+  const host = makeHost(cwd, 'sess-switch-to-manual')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
-  // 用「全是人工核验」造一个能提交、但自动模式不会放行的 scope：
-  // 缺口类问题在提交这一步就退回给 Agent 了，走不到门禁。
-  const pending = host.tool('flowgate_doc', {
-    html: '<p>需求</p>',
-    scope: cleanScope({
-      acceptance_criteria: [
-        { id: 'AC-1', when: '人工看', then: '看起来对', verification: { method: 'manual', procedure: '人工核验' } },
-      ],
-    }),
-  })
+  const pending = host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
   // 自动模式先当场停下：没有进入等待，阻塞项在返回值里。
   const stopped = await pending
   assert.equal(stopped.decision, 'halt')
