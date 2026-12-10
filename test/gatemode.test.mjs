@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply } from '../lib/index.js'
+import { apply, markPreexistingChanges, parseChanges } from '../lib/index.js'
 import { gateBlockers } from '../lib/flow.js'
 import { dataRoot, readEvents, storeRoot } from '../lib/store.js'
 import { readSnapshots } from '../lib/snapshot.js'
@@ -560,6 +560,63 @@ await check('S2 改动全在冻结清单之外：自动通过不认', async () =
   // 清单估宽了仍只陈述、不拦：这一轮的 untouched 不进阻塞项。
   const reconcile = (await host.state()).devChanges?.reconcile
   assert.deepEqual(reconcile?.unlisted, ['lib/other.js'])
+})
+
+await check('FG-03 未跟踪文件只有两种时间均早于流程才归前存', () => {
+  const parsed = parseChanges('?? old.md\n?? edited.md\n?? created.md\n?? unknown.md\n---numstat---\n', 'now')
+  const known = {
+    'old.md': { kind: 'file', mtimeMs: 1, ctimeMs: 2 },
+    'edited.md': { kind: 'file', mtimeMs: 1, ctimeMs: 11 },
+    'created.md': { kind: 'file', mtimeMs: 10, ctimeMs: 10 },
+  }
+  const changes = markPreexistingChanges(parsed, 10, (path) => known[path])
+  assert.deepEqual(changes.preexisting, ['old.md'])
+  assert.deepEqual(changes.files, ['edited.md', 'created.md', 'unknown.md'])
+  assert.deepEqual(changes.fileChanges.map(({ path }) => path), changes.files)
+})
+
+await check('FG-03 S2 回执、工作台和自动判定使用同一份对账', async () => {
+  const dir = freshCwd()
+  try {
+    writeFileSync(join(dir, 'old draft.md'), 'old\n')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const host = makeHost(dir, 'sess-fg03', undefined, () => '?? "old draft.md"\n M src/app.js\n---numstat---\n1\t0\tsrc/app.js\n')
+    await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+    await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({
+      files_expected_to_change: ['src/app.js', 'test/app.test.mjs', 'src/not-created.js'],
+    }) })
+    const receipt = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+    assert.match(receipt.message, /采集时不存在.*src\/not-created\.js/)
+    assert.match(receipt.message, /未计入本轮.*old draft\.md/)
+    const { reconcile, rows, hunks } = (await host.state()).devChanges
+    assert.deepEqual(reconcile.absent, ['src/not-created.js'])
+    assert.deepEqual(reconcile.untouched, ['test/app.test.mjs'])
+    assert.deepEqual(reconcile.preexisting, ['old draft.md'])
+    assert.deepEqual(reconcile.unlisted, [])
+    assert.deepEqual(rows.map(({ path }) => path), ['src/app.js'])
+    assert.ok(hunks.every(({ file }) => file !== 'old draft.md'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+await check('FG-03 S2 本轮新增的范围外文件仍阻塞自动通过', async () => {
+  const dir = freshCwd()
+  try {
+    const host = makeHost(dir, 'sess-fg03-new-outside', undefined, () => '?? new.md\n---numstat---\n')
+    await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })
+    await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+    writeFileSync(join(dir, 'new.md'), 'new\n')
+    const receipt = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(receipt.waitReason, 'auto-blocked')
+    assert.ok(receipt.blockers.some((item) => item.includes('全部在冻结清单之外')))
+    const { reconcile } = (await host.state()).devChanges
+    assert.deepEqual(reconcile.preexisting, [])
+    assert.deepEqual(reconcile.unlisted, ['new.md'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 await check('每步确认下挂起，切成自动通过后当场放行', async () => {

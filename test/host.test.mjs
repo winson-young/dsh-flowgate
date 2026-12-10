@@ -2040,7 +2040,9 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   git(['add', '.'])
   git(['commit', '-q', '-m', 'init'])
   writeFileSync(join(repo, 'a.txt'), 'one\ntwo\nthree\n')
-  writeFileSync(join(repo, 'b.txt'), 'new\nsecond line\n')
+  writeFileSync(join(repo, '开工前草稿.md'), 'preexisting\n')
+  // 文件系统与流程时间戳必须落在不同毫秒。
+  await new Promise((resolve) => setTimeout(resolve, 20))
   writeFileSync(join(repo, '范围内.txt'), 'after\n')
 
   const noShellCtx = makeHost(repo, 'sess-noshell', { noShell: true })
@@ -2057,6 +2059,7 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   await tick()
   await noShellCtx.request('/api/flowgate/action', { sessionId: 'sess-noshell', action: 'doc', payload: { decision: 'approve' } })
   await docNoShell
+  writeFileSync(join(repo, 'b.txt'), 'new\nsecond line\n')
 
   const gateNoShell = noShellCtx.tool('flowgate_gate', {
     summary: '改完了 a.txt',
@@ -2084,6 +2087,8 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.ok(changes.files.includes('a.txt'), '应包含已跟踪的修改')
     assert.ok(changes.files.includes('b.txt'), '应包含未跟踪的新文件')
     assert.ok(changes.untracked.includes('b.txt'))
+    assert.deepEqual(changes.reconcile.preexisting, ['开工前草稿.md'])
+    assert.ok(!changes.files.includes('开工前草稿.md'))
     assert.equal(changes.added, 3)
   })
   check('S2 工作台逐文件显示声明、冻结顺序和范围外新增行数', () => {

@@ -2,6 +2,7 @@
 // 共享环境与夹具在 ./helpers/client-host.mjs；本文件只放用例。
 import assert from 'node:assert/strict'
 import { act } from 'react-test-renderer'
+import { workbenchDevChangesOf } from '../lib/routes.js'
 import {
   state, require, h, styleNodes, docListeners,
   pressEscape, plugin, clientFactory, memoryStore, results,
@@ -2442,21 +2443,30 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
 }
 
 {
-  state.view = baseView('S2', {
+  const frozenFiles = [
+    'src/auth/session.ts', 'src/auth/types.ts', 'src/auth/store.ts', 'src/auth/missing.ts',
+    'src/auth/unknown.ts', 'src/auth/local.ts', 'src/auth/supplemented.ts',
+  ]
+  const devChanges = workbenchDevChangesOf({
+    cwd: process.cwd(),
+    scope: { frozen: true, data: { in_scope: { files_expected_to_change: frozenFiles } } },
     devChanges: {
-      rows: [
-        { path: 'src/auth/session.ts', intent: '处理会话过期', added: 42, removed: 7, isNew: false, inScope: true },
-        { path: 'docs/new.md', intent: '补充说明', added: null, removed: null, isNew: true, inScope: false },
-        { path: 'src/auth/types.ts', intent: '调整类型', added: 0, removed: 3, isNew: false, inScope: true },
-        { path: 'docs/old.md', intent: null, added: 2, removed: 0, isNew: false, inScope: false },
+      fileChanges: [
+        { path: 'src/auth/session.ts', intent: '处理会话过期', added: 42, removed: 7, isNew: false },
+        { path: 'docs/new.md', intent: '补充说明', added: null, removed: null, isNew: true },
+        { path: 'src/auth/types.ts', intent: '调整类型', added: 0, removed: 3, isNew: false },
+        { path: 'docs/old.md', intent: '未声明', added: 2, removed: 0, isNew: false },
       ],
-      reconcile: {
-        scopeFiles: 5,
-        changed: 4,
-        untouched: ['src/auth/store.ts'],
-        unlisted: ['docs/new.md', 'docs/old.md'],
+      attribution: {
+        present: ['src/auth/store.ts'],
+        absent: ['src/auth/missing.ts'],
+        unknown: ['src/auth/unknown.ts'],
+        preexisting: ['src/auth/local.ts', 'docs/local.md'],
       },
     },
+  })
+  state.view = baseView('S2', {
+    devChanges,
     waiting: true,
     waitingKind: 'gate',
   })
@@ -2470,8 +2480,8 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
     const [body] = findTags(table, 'tbody')
     const rows = findTags(body, 'tr')
     assert.deepEqual(rows.map((row) => findTags(row, 'td').map(flat)), [
-      ['docs/new.md 范围外 新增', '补充说明', '—', '—'],
-      ['docs/old.md 范围外', '—', '2', '0'],
+      ['docs/new.md 范围外 新增', '补充说明', '—', '0'],
+      ['docs/old.md 范围外', '未声明', '2', '0'],
       ['src/auth/session.ts', '处理会话过期', '42', '7'],
       ['src/auth/types.ts', '调整类型', '0', '3'],
     ])
@@ -2480,13 +2490,40 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
     assert.ok(flat(tree).includes('1 个新增'))
   })
 
-  await check('S2 清单对账：点名了却没动的文件，以及清单外的改动', () => {
-    const note = findTags(tree, 'div').find((node) => node.props['aria-label'] === '清单对账')
+  await check('S2 清单对账按采集归因展示，范围外改动仅来自过滤后的摘要', () => {
+    const note = nodeByLabel(tree, '清单对账')
     assert.ok(note, 'DevCard 必须把清单对账念出来')
-    const text = flat(note)
-    assert.ok(text.includes('冻结清单点了 5 个文件，实际动了 4 个，其中 1 个一个字节没动'), text)
-    assert.ok(text.includes('src/auth/store.ts'), text)
-    assert.ok(text.includes('另有 2 个改动不在冻结清单里'), text)
+    assert.ok(flat(note).includes('冻结清单点了 7 个文件，本轮采集到 4 个改动。'))
+    const itemsOf = (label) => findTags(nodeByLabel(note, label), 'div')
+      .filter((node) => node.props.className === 'fg-mono fg-item')
+      .map(flat)
+    assert.deepEqual(itemsOf('存在但未采到改动'), ['src/auth/store.ts'])
+    assert.deepEqual(itemsOf('采集时不存在'), ['src/auth/missing.ts'])
+    assert.deepEqual(itemsOf('本轮改动归属待确认'), ['src/auth/unknown.ts', 'src/auth/supplemented.ts'])
+    assert.deepEqual(itemsOf('开发前已存在的未跟踪文件'), ['src/auth/local.ts', 'docs/local.md'])
+    assert.deepEqual(itemsOf('清单外的改动'), ['docs/new.md', 'docs/old.md'])
+  })
+}
+
+{
+  await check('S2 旧摘要只展示已记录的改动和待确认路径', async () => {
+    for (const untouched of [['src/unknown.ts'], []]) {
+      state.view = baseView('S2', {
+        devChanges: {
+          files: ['src/main.ts'],
+          reconcile: { scopeFiles: 1 + untouched.length, changed: 1, untouched, unlisted: [] },
+        },
+      })
+      const renderer = await render(FlowDetail, {})
+      const note = nodeByLabel(renderer.toJSON(), '清单对账')
+      const text = flat(note)
+      assert.ok(text.includes('旧摘要记录了 1 个改动。'), text)
+      assert.ok(!nodeByLabel(note, '存在但未采到改动'))
+      assert.ok(!text.includes('每一个都动过'), text)
+      const unknown = nodeByLabel(note, '本轮改动归属待确认')
+      if (untouched.length) assert.ok(flat(unknown).includes(untouched[0]))
+      else assert.ok(!unknown)
+    }
   })
 }
 
@@ -2496,6 +2533,7 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
     devChanges: {
       rows: [],
       error: '宿主没有可用的 shell 服务，无法自动采集变更摘要。',
+      reconcile: { scopeFiles: 1, changed: 0, untouched: ['src/main.ts'], unlisted: [], absent: [], unknown: [], preexisting: [] },
     },
     waiting: true,
     waitingKind: 'gate',
@@ -2506,6 +2544,7 @@ await check('追问卡片：等待被中断后仍可点选，并说明会叫醒 
   await check('S2 采集失败时显示宿主给的原因', () => {
     assert.ok(text.includes('宿主没有可用的 shell 服务，无法自动采集变更摘要。'))
     assert.ok(!text.includes('git 未报告任何改动。'))
+    assert.ok(!nodeByLabel(renderer.toJSON(), '清单对账'))
   })
 }
 

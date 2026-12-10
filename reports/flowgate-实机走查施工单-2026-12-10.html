@@ -526,8 +526,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
       <li><code>lib/scope.js:632-635</code> — untouched / unlisted 计算</li>
       <li><code>lib/index.js:3780-3795</code> — reconcileLines 原样转述</li>
     </ul>
+    <div class="callout ok"><b>0.3.98 修复记录。</b>S2 根据未跟踪文件的修改时间和状态变更时间识别开工前已有的文件，两项都早于开工才排除。工作台与回执分别列出仍存在、采集时不存在和状态待确认的清单项。已跟踪文件仍沿用现有 Git 对账口径。桌面实机复测待执行。</div>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-03-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-03-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-03-check"> 已复测</label>
     </div>
   </div>
