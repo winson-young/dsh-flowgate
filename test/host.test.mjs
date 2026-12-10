@@ -5134,16 +5134,18 @@ for (const [kind, reason, expected] of [
     const rejected = async (scope) => {
       const receipt = await rx.tool('flowgate_doc', { html: riskHtml, scope })
       assert.equal(receipt.decision, 'needs-revision')
-      return receipt.message
+      return receipt
     }
 
-    const firstError = await rejected(riskScope())
+    const { message: firstError, scopeRisks } = await rejected(riskScope())
     const firstState = await rx.request('/api/flowgate/state?sessionId=sess-scope-risk')
     check('提交时就体检出验收方案缺口，直接退回，不摆到批准按钮前', () => {
       assert.match(firstError, /验收方案缺口/)
       assert.match(firstError, /提交被退回（第 1\/3 次）/)
       assert.match(firstError, /test\/fixtures\/session\.ts/)
       assert.match(firstError, /不要让用户来接受这些缺口/)
+      assert.equal(scopeRisks.length, 1)
+      assert.match(scopeRisks[0], /test\/fixtures\/session\.ts/)
       assert.equal(firstState.body.doc.pending, false, '带缺口的草稿不进待批准状态')
       assert.deepEqual(firstState.body.doc.pendingScopeRisks, [])
       assert.equal(firstState.body.doc.scopeRiskStrikes.count, 1)
@@ -5151,7 +5153,7 @@ for (const [kind, reason, expected] of [
       assert.deepEqual(firstState.body.doc.scopeRiskLast[0].acs, ['AC-1'])
     })
 
-    const secondError = await rejected(riskScope())
+    const { message: secondError } = await rejected(riskScope())
     const secondState = await rx.request('/api/flowgate/state?sessionId=sess-scope-risk')
     check('同一批缺口再交一次，计数累加并预告下一次会停下来等人决定', () => {
       assert.match(secondError, /第 2\/3 次/)
@@ -6209,7 +6211,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
 
 
 {
-  const criteria = ['unit', 'integration', 'manual', 'visual'].map((method, index) => {
+  const criteria = ['unit', 'integration', 'manual', 'visual', 'unit'].map((method, index) => {
     const automated = method === 'unit' || method === 'integration'
     return {
       id: 'AC-' + (index + 1), when: '验证会话过期行为', then: '返回 401',
@@ -6238,7 +6240,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(afterRejection.stage, 'S4')
       // R4：退回不再靠「不落盘」。报告留着、标记打在条目上，
       // 签收侧与账本读的都是这一份结论，不会一处说缺证据、一处说未覆盖。
-      assert.equal(afterRejection.test?.acceptance?.length, 4, JSON.stringify(afterRejection.test))
+      assert.equal(afterRejection.test?.acceptance?.length, criteria.length, JSON.stringify(afterRejection.test))
       assert.deepEqual(afterRejection.test.acceptance.map((entry) => entry.rejection?.code),
         criteria.map(() => 'evidence-incomplete'))
       assert.equal(afterRejection.gate.pending, false)
@@ -6251,6 +6253,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       acceptance: acceptance.map((entry) => ({
         ...entry,
         citations: entry.method === 'integration' ? [{ ...citations[0], anchor: '不存在的片段' }] : citations,
+        ...(entry.ac === 'AC-5' ? { command: 'npm run build' } : {}),
       })),
     })
     await tick()
@@ -6263,6 +6266,13 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(evidence['AC-3'].status, 'verified')
       assert.equal(evidence['AC-4'].status, 'missing')
       assert.match(evidence['AC-4'].reason, /视觉|宿主|DOM/)
+    })
+    check('FG-12 未授权的命令即使有有效引用和零退出码也无法证明 AC', () => {
+      const evidence = submitted.evidenceState.find(({ id }) => id === 'AC-5')
+      const entry = submitted.acceptance.items.find(({ id }) => id === 'AC-5')
+      assert.equal(evidence.status, 'missing')
+      assert.match(evidence.reason, /执行命令不在授权命令清单内：npm run build/)
+      assert.equal(entry.status, 'uncovered')
     })
     assert.equal((await act('gate', { decision: 'back', to: 'S2' })).status, 200)
     await pending
@@ -7382,6 +7392,13 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
     const docCall = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope })
     await tick()
     assert.equal(service.get(sid).scope?.frozen, false, '用例前提：草稿态，scope 还没冻结')
+    const status = await cx.tool('flowgate_status', {})
+    const beforeTrim = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+    check('FG-13 S1 草稿里的无主命令有归属提示，验收风险保持为空', () => {
+      assert.equal(status.stage, 'S1')
+      assert.match(status.summary, /命令没有任何验收标准说要跑它：npm run build/)
+      assert.deepEqual(beforeTrim.doc.pendingScopeRisks, [])
+    })
     const trimmed = await cx.request('/api/flowgate/action', {
       sessionId: sid, action: 'trim-scope-command', payload: { commands: ['npm run build'] },
     })
@@ -8256,18 +8273,23 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     const { cx } = await startCommandGapHost(ws, sid)
     const service = currentService()
     assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
-    await checkAsync('G58-1 decline 只记账不补：命令仍在清单外，之后照样被拒', async () => {
+    await checkAsync('G58-1 / FG-12 decline 记录不补决定，命令仍然被拒', async () => {
       // 空数组与未知 action 都是误用：省略才是「全部」，写空数组等于要求处理零条。
       await assert.rejects(cx.tool('flowgate_commands', { action: 'decline', commands: [] }), /commands 传了空数组/)
       await assert.rejects(cx.tool('flowgate_commands', { action: 'approve' }), /action 只能是/)
+      const before = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
       const declined = await cx.tool('flowgate_commands', { action: 'decline', reason: '构建脚本还没写好' })
       assert.equal(declined.action, 'decline')
       assert.equal(declined.changed, true)
       assert.deepEqual(declined.commands, [N02_COMMAND])
       assert.equal(declined.remaining, 0, '处理过的条目要出队')
+      assert.match(declined.message, /命令不在授权清单内/)
       assert.match(declined.message, /仍然会被拒绝/)
+      assert.doesNotMatch(declined.message, /按未覆盖记账|自动记账/)
       assert.match(declined.message, /构建脚本还没写好/, '理由要念给用户看')
       const state = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+      assert.ok(before.acceptance.items.length > 0, '夹具应有可比对的验收账本')
+      assert.deepEqual(state.acceptance, before.acceptance)
       assert.deepEqual(state.pendingCommands, [])
       assert.deepEqual(state.declinedCommands.map((item) => item.command), [N02_COMMAND])
       assert.equal(state.stage, 'S2', 'decline 不动阶段')
