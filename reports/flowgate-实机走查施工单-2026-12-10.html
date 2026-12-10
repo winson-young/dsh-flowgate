@@ -401,6 +401,7 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
 </table>
 
 <h2>6 · 复测口径<small>怎么算这条修好了</small></h2>
+<div class="callout" id="live-retest"><b>0.3.105 实机复测结果。</b>真实桌面宿主指纹 <code>3ae31ddc</code>，串行核对原有 16 项。11 项达到本轮宿主复测预期，默认勾选「已复测」。FG-02、FG-03、FG-04、FG-09、FG-12 部分覆盖，逐卡保留待测分支。工作台点击、手动签收和页面渲染待验证。新增缺陷见 <a href="#FG-17">FG-17</a> 与 <a href="#FG-18">FG-18</a>。</div>
 <table>
   <thead><tr><th style="width:9rem">门槛</th><th>要求</th></tr></thead>
   <tbody>
@@ -468,10 +469,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/index.js:3811-3819</code> — acceptanceDiagnostics 的 acceptanceRejections 输出路径</li>
       <li><code>lib/findings.js:396-419</code> — 拒绝条目形状 {ac,index,origin,rejection}</li>
     </ul>
-    <div class="callout ok"><b>0.3.95 修复记录。</b>共享验收诊断在返回回执时省略未填的可选字段，保留验收标准、证据定位和拒收理由。红测确认错误引用回执含有 <code>origin</code>、<code>probe</code> 和 <code>runtime</code> 的 <code>undefined</code> 值。修复后，宿主夹具在 S4 返回 <code>needs-revision</code>、报告凭据和 <code>citation-mismatch</code>，与被拦账及工作台状态一致。相同报告重交及 S3 拒收也通过无损 JSON 回归。<code>npm test</code> 66 套通过，<code>npm run check</code> 通过。桌面实机复测待确认。</div>
+    <div class="callout ok"><b>0.3.95 修复记录。</b>共享验收诊断在返回回执时省略未填的可选字段，保留验收标准、证据定位和拒收理由。红测确认错误引用回执含有 <code>origin</code>、<code>probe</code> 和 <code>runtime</code> 的 <code>undefined</code> 值。修复后，宿主夹具在 S4 返回 <code>needs-revision</code>、报告凭据和 <code>citation-mismatch</code>，与被拦账及工作台状态一致。相同报告重交及 S3 拒收也通过无损 JSON 回归。<code>npm test</code> 66 套通过，<code>npm run check</code> 通过。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_d10e693b-0c7</code>。S4 错误锚点返回 <code>needs-revision</code> 与 <code>citation-mismatch</code>。原样重提沿用报告 ID <code>5eff1591-607d-4a11-80ac-9daa08516e9f</code>，被拦账分别记录 BL-1 和 BL-2，两次均未打开门禁。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-01-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-01-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-01-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -504,7 +506,8 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/decisions.js:2240-2249</code> — supplement 后的 gate receipt 与 reopenedWake 文案</li>
       <li><code>lib/decisions.js:520</code> — awaitGate 的 autoDecide 分支</li>
     </ul>
-    <div class="callout ok"><b>0.3.96 修复记录。</b>自动模式补录后，回执与状态摘要按认领进度提示下一步。先把补录命令挂到对应验收标准，再调用 <code>flowgate_wait</code> 获取 S1 当场判定结果。人工模式仍由用户签收。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.96 修复记录。</b>自动模式补录后，回执与状态摘要按认领进度提示下一步。先把补录命令挂到对应验收标准，再调用 <code>flowgate_wait</code> 获取 S1 当场判定结果。人工模式仍由用户签收。</div>
+    <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_37a88688-9f3</code>、<code>f_f29d40a4-1bf</code>。自动模式在未指认和部分指认时即时返回 <code>auto-blocked</code>，全部指认后重新冻结并回 S2。按旧门禁 <code>gate_fc96b0e7</code> 读回 <code>reopened</code> 及下一步指引。手动签收待测。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-02-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-02-check"> 已复测</label>
@@ -540,7 +543,8 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/scope.js:632-635</code> — untouched / unlisted 计算</li>
       <li><code>lib/index.js:3780-3795</code> — reconcileLines 原样转述</li>
     </ul>
-    <div class="callout ok"><b>0.3.98 修复记录。</b>S2 根据未跟踪文件的修改时间和状态变更时间识别开工前已有的文件，两项都早于开工才排除。工作台与回执分别列出仍存在、采集时不存在和状态待确认的清单项。已跟踪文件仍沿用现有 Git 对账口径。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.98 修复记录。</b>S2 根据未跟踪文件的修改时间和状态变更时间识别开工前已有的文件，两项都早于开工才排除。工作台与回执分别列出仍存在、采集时不存在和状态待确认的清单项。已跟踪文件仍沿用现有 Git 对账口径。</div>
+    <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_3d9f5562-8a1</code>、<code>f_b4c051bd-fb4</code>。冻结 3 项，本轮只采到 1 个授权改动。回执正确区分存在未改、采集时不存在和开工前已有的未跟踪文件。守卫拦下范围外新建，实际新增后的 S2 阻塞分支待测。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-03-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-03-check"> 已复测</label>
@@ -576,7 +580,8 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/guard.js</code> — scopeDenial 文案与工具白名单（附近 64 行）</li>
       <li><code>client.js</code> — ScopeBlock 的「补进 scope」按钮</li>
     </ul>
-    <div class="callout ok"><b>0.3.99 修复记录。</b>S2 拒绝后只登记。用状态回执取待补条目，主动申请后核对自动模式原地批准、手动模式等待用户批准。批准前测试已授权文件仍可修改，待补文件继续被拒，交件提示处理待补项。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>S2 拒绝后只登记。用状态回执取待补条目，主动申请后核对自动模式原地批准、手动模式等待用户批准。批准前测试已授权文件仍可修改，待补文件继续被拒，交件提示处理待补项。</div>
+    <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_06d14cbf-e6d</code>、<code>f_791656fc-a25</code>。拒写入队后，S2 交件被拦。明确不补后仍拒写。另一条流程以 AC-1 举证后原地自动批准并写入成功。手动签收待测。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-04-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-04-check"> 已复测</label>
@@ -612,10 +617,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/acceptance.js</code> — scope 风险前置校验</li>
       <li><code>lib/decisions.js:495</code> — noteArtifactBlocked 只在 autoDecide 拦截分支调用</li>
     </ul>
-    <div class="callout ok"><b>0.3.97 修复记录。</b>S1 退回回执一次列出命中的硬缺口与风险，并把相同的原因清单记入被拦账。每次交件被拦只记一笔，缺少 AC 列表时省略括号。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.97 修复记录。</b>S1 退回回执一次列出命中的硬缺口与风险，并把相同的原因清单记入被拦账。每次交件被拦只记一笔，缺少 AC 列表时省略括号。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_39dfa339-f66</code>。同次 S1 交件回执列出 4 条诊断，含 2 条验收方案风险。被拦账加 1 笔并记 4 个原因，门禁未打开，文案无空括号。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-05-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-05-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-05-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -647,10 +653,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/index.js:2180-2400</code>（约） — status summary 的必答面组装，未区分 gateMode</li>
     </ul>
-    <div class="callout ok"><b>0.3.99 修复记录。</b>两种模式都将六项显示为追问覆盖记录。未调用带主题的追问时，确认状态写「未记录」，已确认事项与假设分别记录，合法交件可继续。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>两种模式都将六项显示为追问覆盖记录。未调用带主题的追问时，确认状态写「未记录」，已确认事项与假设分别记录，合法交件可继续。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_39dfa339-f66</code>。六项追问均显示「未记录」，合法交件自动放行，显式未决问题仍退回。未决提示重复另见 <a href="#FG-18">FG-18</a>。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-06-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-06-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-06-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -683,10 +690,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/guard.js</code> — scopeCommandMatches 字面比对；1107 行附近 auditShell('denied')</li>
       <li><code>lib/decisions.js:488</code> — uncoveredScopeCommands 变成门禁阻塞</li>
     </ul>
-    <div class="callout ok"><b>0.3.97 修复记录。</b>可在 S1 同时声明拟新增的 Node 验证脚本和对应的运行命令，批准后按冻结命令执行与举证。<code>node</code> 直接执行与 <code>node --test</code> 测试运行器分别授权。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.97 修复记录。</b>可在 S1 同时声明拟新增的 Node 验证脚本和对应的运行命令，批准后按冻结命令执行与举证。<code>node</code> 直接执行与 <code>node --test</code> 测试运行器分别授权。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_c1ea24f2-a24</code>。拟新增 Node 脚本在 S1 获批，S2 按授权运行。<code>node --test</code> 的另一种运行方式被拒。S4 核验真实输出及源码引用，AC-1 通过，结项证据已核验。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-07-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-07-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-07-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -718,10 +726,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/acceptance.js</code> / <code>lib/decisions.js</code> — all-manual scope 的 autoDecide 判定路径</li>
     </ul>
-    <div class="callout ok"><b>0.3.99 修复记录。</b>自动模式提交全人工核验且无命令的范围，核对 S1 放行理由。S4 分别提交缺少引用和带有效引用的报告，核对拒收与放行以及人工核验来源。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.99 修复记录。</b>自动模式提交全人工核验且无命令的范围，核对 S1 放行理由。S4 分别提交缺少引用和带有效引用的报告，核对拒收与放行以及人工核验来源。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_e4cfa336-030</code>。纯人工核验且零命令的范围在 S1 自动冻结。S4 缺引用时返回 <code>evidence-incomplete</code>，补真实引用后自动结项，账本保留 <code>manual/pass</code>，门禁签收来源为 <code>auto</code>。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-08-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-08-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-08-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -754,7 +763,8 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>client.js</code> — 状态卡 / note 生成未读终态</li>
       <li><code>flowgate_status</code> — 已正确返回 finished / cancelled</li>
     </ul>
-    <div class="callout ok"><b>0.3.100 修复记录。</b>流程终态的通知只概述历史，工作台以历史卡片保留原记录。桌面复测时，先让流程生成退回记录，再从 S2 放弃，核对通知、历史卡片与终态。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.100 修复记录。</b>流程终态的通知只概述历史，工作台以历史卡片保留原记录。桌面复测时，先让流程生成退回记录，再从 S2 放弃，核对通知、历史卡片与终态。</div>
+    <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_c4405bbb-df7</code>。工具放弃成功，状态为「已放弃」，范围解冻，结项证据可核验。未生成退回修复记录，工作台跟进消息和历史卡片待测。S3 同时触发 <a href="#FG-17">FG-17</a>。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-09-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-09-check"> 已复测</label>
@@ -789,10 +799,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/subagents.js:347-360</code> — reviewTargets 与 changed 合并</li>
       <li><code>lib/index.js:3822-3839</code> — readGap 文案</li>
     </ul>
-    <div class="callout ok"><b>0.3.103 修复记录。</b>在 S3 分别以零读取、部分读取和完整读取提交零发现报告，核对退回、独立缺读说明与完整读取回执。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.103 修复记录。</b>在 S3 分别以零读取、部分读取和完整读取提交零发现报告，核对退回、独立缺读说明与完整读取回执。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_2cfe779c-e43</code>、<code>f_8ea061a8-a7a</code>。零内容读取退回 S3。部分读取自动进入 S4，并单列缺读文件，注明缺读说明不构成放行依据。完整读取通过且无缺读提示。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-10-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-10-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-10-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -824,10 +835,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/acceptance.js:905-930</code> — commandCoveredBy 只验认领不验语义</li>
       <li><code>lib/index.js</code> — S4 testPlan 直接拼接 verification.commands</li>
     </ul>
-    <div class="callout ok"><b>0.3.104 修复记录。</b>在 S1 补录建目录命令，核对重新冻结后的执行权限与验收计划，再在 S4 核对单独提交该命令的证据结果。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.104 修复记录。</b>在 S1 补录建目录命令，核对重新冻结后的执行权限与验收计划，再在 S4 核对单独提交该命令的证据结果。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_0297b261-346</code>、<code>f_039efbb4-6f2</code>。混合补录只需指认验收命令，纯前置命令可单独补录并执行。S4 计划未将纯前置命令作为证据。单独提交它作为 <code>pass</code> 或 <code>excluded</code> 证据均返回 <code>no-evidence-signal</code>。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-11-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-11-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-11-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -860,7 +872,8 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/decisions.js</code> — declineScopeCommands 文案</li>
       <li><code>lib/acceptance.js</code> — acceptanceOf 不读 declined 命令</li>
     </ul>
-    <div class="callout ok"><b>0.3.101 修复记录。</b>复测时先拒绝补录一条命令，再以该命令提交 S4 通过证据，核对拒收原因和账本。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.101 修复记录。</b>复测时先拒绝补录一条命令，再以该命令提交 S4 通过证据，核对拒收原因和账本。</div>
+    <div class="callout"><b>0.3.105 宿主复测部分覆盖。</b>流程 <code>f_61984e3c-e3d</code>。选择不补后，回执明确告知未授权命令仍会被拒。S4 结项账本将 AC-1 记为 <code>uncovered</code>，原因为执行命令未获授权。S4 直接回执触发 <a href="#FG-17">FG-17</a>，通过后续门禁与证据读回。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-12-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-12-check"> 已复测</label>
@@ -894,10 +907,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/index.js</code> — approve notes 路径，未写入 scopeRisks</li>
     </ul>
-    <div class="callout ok"><b>0.3.101 修复记录。</b>复测时提交含未认领文件的草稿，核对状态摘要中的归属提示与结构化验收方案缺口。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.101 修复记录。</b>复测时提交含未认领文件的草稿，核对状态摘要中的归属提示与结构化验收方案缺口。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_39dfa339-f66</code>。S1 放行回执点名未认领文件，结构化回执未返回 <code>scopeRisks</code>，门禁正常放行。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-13-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-13-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-13-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -929,10 +943,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
       <li><code>lib/findings.js</code> — normalizeSubmittedDirections 只保留首个错误</li>
       <li><code>lib/index.js:4122</code> 附近 — 原样带回</li>
     </ul>
-    <div class="callout ok"><b>0.3.102 修复记录。</b>在 S4 一次提交三个结果字段错误，核对报错是否逐条给出方向与要点编号。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.102 修复记录。</b>在 S4 一次提交三个结果字段错误，核对报错是否逐条给出方向与要点编号。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_77d6f858-95b</code>。S4 一次定位三处结果字段错误，逐条列出方向及要点 ID，报告未落盘。改正后自动结项。十条上限及字符截断已有隔离回归覆盖。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-14-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-14-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-14-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -963,10 +978,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/index.js</code> / <code>lib/decisions.js</code> — decisions 条目规范化（行未定位）</li>
     </ul>
-    <div class="callout ok"><b>0.3.105 修复记录。</b>在 S1 核对工具说明和状态摘要都有标准格式示例。用 q/a 或在字符串清单中填对象应被拒绝，换回标准格式后重新交件。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.105 修复记录。</b>在 S1 核对工具说明和状态摘要都有标准格式示例。用 q/a 或在字符串清单中填对象应被拒绝，换回标准格式后重新交件。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_2f728ae6-7cc</code>。S1 状态摘要显示标准格式示例。<code>q/a</code> 和两份字符串清单中的对象条目均被拒并定位，改用标准格式后自动进入 S2。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-15-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-15-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-15-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -997,10 +1013,11 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <ul class="src">
       <li><code>lib/index.js</code> — flowgate_start 候选命令生成</li>
     </ul>
-    <div class="callout ok"><b>0.3.102 修复记录。</b>用带长脚本的仓库启动流程，核对候选命令和出处完整，脚本原文省略时有明确提示。桌面实机复测待执行。</div>
+    <div class="callout ok"><b>0.3.102 修复记录。</b>用带长脚本的仓库启动流程，核对候选命令和出处完整，脚本原文省略时有明确提示。</div>
+    <div class="callout ok"><b>0.3.105 宿主复测通过。</b>流程 <code>f_2f728ae6-7cc</code>。启动回执和状态摘要均完整显示 <code>npm run check</code> 与 <code>package.json:scripts.check</code>，长脚本预览明确提示省略。</div>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-16-fix" checked> 已修复</label>
-      <label><input type="checkbox" data-k="FG-16-check"> 已复测</label>
+      <label><input type="checkbox" data-k="FG-16-check" checked> 已复测</label>
     </div>
   </div>
 </article>
@@ -1085,7 +1102,7 @@ S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-
     <tr><td><code>.tmp/exp-run/issues.json</code></td><td>W1–W12 结构化条目（id / stage / severity / observed / expected / rootCauseHint / repro）。</td></tr>
     <tr><td>flowId <code>f_c18f825b-60d</code></td><td>主走查流程（已结项）。结项后 <code>flowgate_status</code> 仍保留完整 blocks / rollbacks / testPlan 历史，可用于回归对照。</td></tr>
     <tr><td>flowId <code>f_0b3b61b4-304</code></td><td>根会话流程（已放弃）。用于验证 FG-09 的终态行为。</td></tr>
-    <tr><td>0.3.105 串行实机复测</td><td>FG-17 见 <a href="#E11">E11</a>，FG-18 见 <a href="#E12">E12</a>。复测宿主指纹 <code>3ae31ddc</code>，三个测试流程均已关闭。</td></tr>
+    <tr><td>0.3.105 串行实机复测</td><td>各工单的流程 ID 和结果见 <a href="#live-retest">实机复测记录</a>。FG-17 见 <a href="#E11">E11</a>，FG-18 见 <a href="#E12">E12</a>。复测宿主指纹 <code>3ae31ddc</code>，相关测试流程均已关闭。</td></tr>
   </tbody>
 </table>
 
