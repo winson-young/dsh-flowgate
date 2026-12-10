@@ -241,7 +241,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 <div class="wrap">
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机走查汇总：16 条待施工问题</h1>
+  <h1>Flowgate 实机走查汇总：18 条工单</h1>
   <p class="lede">两轮真实四阶段流程——一条完整走到结项，一条中途被放弃——的全部回执归因。每条工单含现场原文、预期行为、根因线索、复现步骤与两向（技术 / 产品）建议，可直接派给修复方。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-10</b></span>
@@ -254,15 +254,15 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">根会话 flowId <b>f_0b3b61b4-304</b>（已放弃）</span>
   </div>
   <div class="kpi">
-    <div><b>16</b>条工单 · 全流程覆盖</div>
-    <div><b>2 / 7 / 7</b>P1 / P2 / P3</div>
-    <div><b>2 轮</b>实测流程</div>
-    <div><b>14 份</b>真实回执进入证据</div>
+    <div><b>18</b>条工单 · 全流程覆盖</div>
+    <div><b>3 / 7 / 8</b>P1 / P2 / P3</div>
+    <div><b>2 轮</b>初始走查</div>
+    <div><b>14 份</b>初始走查回执</div>
   </div>
 </header>
 
 <div class="callout">
-  <b>证据口径。</b>本页所有「现象」均为真实调用回执原文（完整原文见 <code>.tmp/exp-run/raw-log.md</code>，结构化清单见 <code>.tmp/exp-run/issues.json</code>）。「根因线索」来自回执与源码位置的走查定位，<b>尚未逐条独立复现核对</b>——施工前请先按「复现」一栏跑一次。走查期间遗留的临时现场 <code>.tmp/exp-run/</code> 保留在本机并已加入 <code>.gitignore</code>；两条流程的演示副产品 <code>docs/experience-checklist.md</code>、<code>scripts/verify-experience-checklist.mjs</code> 已删除，不属于本次修复范围。
+  <b>证据口径。</b>初始走查的「现象」来自真实调用回执（完整原文见 <code>.tmp/exp-run/raw-log.md</code>，结构化清单见 <code>.tmp/exp-run/issues.json</code>）。「根因线索」来自回执与源码位置的走查定位，<b>施工时以各卡的复现步骤核对</b>——施工前请先按「复现」一栏跑一次。走查期间遗留的临时现场 <code>.tmp/exp-run/</code> 保留在本机并已加入 <code>.gitignore</code>；两条流程的演示副产品 <code>docs/experience-checklist.md</code>、<code>scripts/verify-experience-checklist.mjs</code> 已删除，不属于本次修复范围。
 </div>
 
 <h2>1 · 走查基线<small>两轮流程的真实形态</small></h2>
@@ -350,7 +350,18 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
 <p style="color:var(--muted);font-size:.84rem">flowgate_doc 的工具描述只说“decisions 是已经问定的事项（每条写清问了什么、定了什么）”，未公开条目字段名与可选别名。</p>
 </details>
 
-<h2>4 · 工作清单<small>16 条工单一览，点编号跳转</small></h2>
+<details class="evidence" id="E11"><summary>E11 · S3 / S4 自动阻塞直接回执被拒<span>0.3.105 复测 · R8 + R9</span></summary>
+<pre class="q">S3 flowgate_review：f_c4405bbb-df7，门禁 gate_cf60bbd2，拦截 BL-3。
+S4 flowgate_test：f_61984e3c-e3d，门禁 gate_71586340，报告 f413c6be-3fe5-46d3-b566-53267ecb3125。
+两次直接调用均因输出契约未声明 nextSteps 而报错。报告已保存。S3 经 flowgate_status 确认仍受阻。S4 经 flowgate_wait 读回 halt / auto-blocked。</pre>
+</details>
+
+<details class="evidence" id="E12"><summary>E12 · S1 未决问题回执原文<span>0.3.105 复测 · R10</span></summary>
+<pre class="q">还有 1 项用户先不定：还有 1 项用户先不定：是否要打开额外入口？。再问一次——这一项不定，流程就停在这。</pre>
+<p style="color:var(--muted);font-size:.84rem">流程 <code>f_39dfa339-f66</code>，结果为 <code>needs-revision</code>，仍在 S1。</p>
+</details>
+
+<h2>4 · 工作清单<small>18 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -370,6 +381,8 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-14">FG-14</a></td><td>S4 points 的 result 字段靠抛错教，“另有 2 处”不给 id</td><td><span class="tag stage">S4</span></td><td><span class="tag src">W11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-15">FG-15</a></td><td>decisions 字段名不可发现：描述只说“问了什么”，用 q/a 提交被退回</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R1</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-16">FG-16</a></td><td>flowgate_start 候选命令表被截断，回显「npm run check … &amp;&amp; ）」断尾片段</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R7</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-17">FG-17</a></td><td>自动阻塞回执未声明 nextSteps，报告落盘后直接调用报错</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">R8 + R9</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-18">FG-18</a></td><td>未决问题回执重复输出同一个数量前缀</td><td><span class="tag stage">S1</span></td><td><span class="tag src">R10</span></td></tr>
   </tbody>
 </table>
 
@@ -383,6 +396,7 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <tr><td>4</td><td>FG-04 · FG-06 · FG-08</td><td>三条都是“自动模式的提示语与判定路径脱节”的不同切面：文件待补要有出口、必答面提示要与判定一致、manual 证据要有一条合法路径。建议一起定一条总原则。<b>自动模式下，能显示的要求必须是真会拦的要求；放行的理由必须写清“没人替你签字”。</b></td></tr>
     <tr><td>5</td><td>FG-09</td><td>终态清理，独立小改，但影响用户对“放弃”这件事的信任。</td></tr>
     <tr><td>6</td><td>FG-10 · FG-11 · FG-12 · FG-13 · FG-14 · FG-15 · FG-16</td><td>文案与结构化字段的一致性批处理：空承诺、空风险、字段靠试错、断尾字符串。可一次性清。</td></tr>
+    <tr><td>7</td><td>FG-17 → FG-18</td><td>0.3.105 复测新发现。先恢复 S3 / S4 已落盘的自动阻塞回执，再修 S1 重复提示。</td></tr>
   </tbody>
 </table>
 
@@ -413,9 +427,9 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <option value="partial">进行中</option>
     <option value="done">已验收</option>
   </select>
-  <progress id="progress" max="16" value="0">0 / 16</progress>
-  <span id="progress-text" class="pstat">已验收 0 / 16</span>
-  <span id="visible-text" class="pstat">显示 16 / 16</span>
+  <progress id="progress" max="18" value="0">0 / 18</progress>
+  <span id="progress-text" class="pstat">已验收 0 / 18</span>
+  <span id="visible-text" class="pstat">显示 18 / 18</span>
   <button id="clear-filters" type="button">清除筛选</button>
   <span class="hint" title="快捷键：/ 搜索，Esc 复位">/ 搜索 · Esc 复位</span>
   <button id="toggle-collapse" type="button" title="折叠或展开全部工单正文">折叠全部</button>
@@ -991,6 +1005,76 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
   </div>
 </article>
 
+<article class="card" id="FG-17" data-id="FG-17" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-17</span>
+    <span class="tag p1">P1 · 阻断</span>
+    <span class="tag stage">S3 / S4</span>
+    <span class="tag src">来源 R8 + R9</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S3 / S4 自动阻塞回执携带未声明的 nextSteps，报告落盘后直接调用报错</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>在桌面宿主 <code>0.3.105</code>（host <code>3ae31ddc</code>）复测 FG-09 和 FG-12 时，<code>flowgate_review</code> 和 <code>flowgate_test</code> 的直接交件回执都因输出 schema 缺少 <code>nextSteps</code> 而报错。两份报告已保存，自动门禁正确停住。S3 可从 <code>flowgate_status</code> 查到拦截，S4 可用 <code>flowgate_wait</code> 读回 <code>halt / auto-blocked</code>。见 <a href="#E11">E11</a>。</p>
+    <p><b class="lbl">预期</b>两项交件工具均直接返回有效的 <code>halt</code> 回执，保留保存凭据、门禁 ID、<code>waitReason=auto-blocked</code>、<code>willWake=false</code> 以及逐条对应的 <code>blockers</code> 和 <code>nextSteps</code>。回执与状态中的报告和门禁一致。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>在自动通过模式推进至 S3，用 <code>flowgate_review</code> 提交一条有源码依据的阻塞发现。核对直接调用错误以及状态中已保存的报告与拦截。</li>
+      <li>另开自动流程推进至 S4，用 <code>flowgate_test</code> 提交不能支持通过结论的证据，使验收项记为未覆盖。核对直接调用错误，再用 <code>flowgate_wait</code> 读回原门禁的自动阻塞回执。</li>
+      <li>修复后重跑两条路径，核对直接回执与状态一致，并通过宿主输出 schema 校验。</li>
+    </ol>
+    <p><b class="lbl">线索</b>共用交件出口组装了 <code>nextSteps</code>，两个直接交件工具的输出定义声明了 <code>blockers</code>，却遗漏了 <code>nextSteps</code>。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>对齐两个工具的回执字段声明与共用出口，复用已有自动阻塞字段定义或口径。回归使用宿主输出校验分别断言 S3 和 S4 的直接回执。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">报告已收下，但交件人只看到工具错误，看不到为什么停住和接下来怎么做，可能误以为没交上而重复提交。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/decisions.js:850–853</code> — 共用自动阻塞回执</li>
+      <li><code>lib/index.js:4080、4264</code> — S3 与 S4 直接交件输出 schema</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-17-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-17-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
+<article class="card" id="FG-18" data-id="FG-18" data-priority="p3">
+  <div class="ch">
+    <span class="rid">FG-18</span>
+    <span class="tag p3">P3 · 一致性</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">来源 R10</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S1 未决问题回执重复输出「还有 1 项用户先不定」</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>在桌面宿主 <code>0.3.105</code>（host <code>3ae31ddc</code>）复测 FG-06 时，提交一条 <code>open_questions</code>。<code>flowgate_doc</code> 正确返回 <code>needs-revision</code> 并留在 S1，但主回执开头是「还有 1 项用户先不定：还有 1 项用户先不定：是否要打开额外入口？」。见 <a href="#E12">E12</a>。</p>
+    <p><b class="lbl">预期</b>主回执只报一次实际的未决问题数量，保留问题原文和下一步追问指引。包含未决问题时仍退回 S1，门禁保持关闭。</p>
+    <p><b class="lbl">复现</b></p>
+    <ol class="repro">
+      <li>在 S1 用 <code>flowgate_doc</code> 提交格式正确的对齐确认，令 <code>open_questions</code> 包含一条问题。</li>
+      <li>检查 <code>needs-revision</code> 的 <code>message</code>，可见数量前缀连续重复。</li>
+      <li>修复后分别提交一条和多条未决问题，核对计数只出现一次且等于问题数，问题原文和退回行为完整。</li>
+    </ol>
+    <p><b class="lbl">线索</b>追问体检的明细已经拼入数量，交件层又在外层拼了一次。外层取的是诊断组数量，多条未决问题通常仍只有一组诊断。</p>
+    <dl class="kv">
+      <dt>技术</dt>
+      <dd><p>让实际问题数量和明细由同一处组装。复测同时核对主回执、退回明细及被拦记录中的计数与文案。</p></dd>
+      <dt>产品</dt>
+      <dd><p class="pm">交件被退回时，直接告诉用户还有几个问题、分别是什么、接下来要怎么处理。重复的数字会让人怀疑是不是漏列了一项。</p></dd>
+    </dl>
+    <ul class="src">
+      <li><code>lib/acceptance.js:514</code> — 未决问题数量及明细</li>
+      <li><code>lib/index.js:3179、3187</code> — 被拦标题与主回执组装</li>
+    </ul>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-18-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-18-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <div id="empty" hidden>没有匹配的工单。清除筛选或换个关键字。</div>
 
 <h2>附录 A · 证据文件与复现入口</h2>
@@ -1001,6 +1085,7 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：node .tmp/e
     <tr><td><code>.tmp/exp-run/issues.json</code></td><td>W1–W12 结构化条目（id / stage / severity / observed / expected / rootCauseHint / repro）。</td></tr>
     <tr><td>flowId <code>f_c18f825b-60d</code></td><td>主走查流程（已结项）。结项后 <code>flowgate_status</code> 仍保留完整 blocks / rollbacks / testPlan 历史，可用于回归对照。</td></tr>
     <tr><td>flowId <code>f_0b3b61b4-304</code></td><td>根会话流程（已放弃）。用于验证 FG-09 的终态行为。</td></tr>
+    <tr><td>0.3.105 串行实机复测</td><td>FG-17 见 <a href="#E11">E11</a>，FG-18 见 <a href="#E12">E12</a>。复测宿主指纹 <code>3ae31ddc</code>，三个测试流程均已关闭。</td></tr>
   </tbody>
 </table>
 
