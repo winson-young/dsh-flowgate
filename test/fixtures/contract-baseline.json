@@ -1807,7 +1807,33 @@
           "pendingFiles": {
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "object",
+              "required": [
+                "path",
+                "selectionKey"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "request": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "selectionKey": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string"
+                }
+              }
             }
           },
           "persistError": {

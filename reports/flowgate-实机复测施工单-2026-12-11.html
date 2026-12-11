@@ -352,7 +352,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td><b>已修复 0.3.111 · 待实机复测。</b> 自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td><b>已修复 0.3.113 · 待实机复测。</b> 结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td><b>已修复 0.3.114 · 待实机复测。</b> 候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
-    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td>flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td><b>已修复 0.3.115 · 待实机复测。</b> flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td>status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td>流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td>无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
@@ -699,7 +699,7 @@ npm run test:acceptance 没有被任何 AC 引用。</pre></details>
     <span class="tag p2">P2 · 重要</span>
     <span class="tag stage">S2</span>
     <span class="tag src">来源 O5</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.115 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">flowgate_files 的参数形状靠试错，错误文案不给示例</h3>
   <div class="body">
@@ -727,6 +727,8 @@ npm run test:acceptance 没有被任何 AC 引用。</pre></details>
       <li><code>lib/index.js:4771</code> — 提示去 status 查 selectionKey。</li>
     </ul>
     <details class="evidence"><summary>回执原文<span>形状错误</span></summary><pre class="q">请逐项选择待补文件，至少提供一个有效的 selectionKey。</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.115 的拒绝回执直接给出已入队文件的选择值。工具说明和形状错误共用调用示例，错误回执附带当前可选项。</p>
+    <p class="pm">S2 的「待补文件」区域仍可勾选路径并点「补进 scope」或「不补，继续」。Agent 从写入拒绝回执就能复制对应的选择值提出申请。</p>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-07-fix"> 已修复</label>
       <label><input type="checkbox" data-k="FG-07-check"> 已复测</label>

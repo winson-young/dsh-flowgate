@@ -21,7 +21,7 @@ import {
 } from '../lib/guard.js'
 import { parseToolForwarding } from '../lib/tool-forwarding.js'
 import { bareCodeOf, ioTraceOf } from '../lib/run-code-io.js'
-import { SCOPE_FILE_MAX, normalizeScopeEntry } from '../lib/scope.js'
+import { SCOPE_FILE_MAX, normalizeScopeEntry, queuedFileKey } from '../lib/scope.js'
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-guard-'))
@@ -415,9 +415,7 @@ test('R5 暂停只是附加状态：合法操作只回一句，恢复后判定�
   }
 })
 
-// 这一条只测「不写盘就能判定的那几种」：越界入队要真写库，假流程对象在
-// commitFlowChange 里必然 save-failed，入队成功路径由 integration 的 C3 覆盖。
-test('R11 只有真能补进 scope 的路径才入队：根外、说过不补、已在清单里都不写', (t) => {
+test('R11 回执仅为成功入队或已在清单里的路径提供选择键', (t) => {
   const cwd = stageRoot(t)
   const fresh = () => {
     const flow = cmdFlow(cwd, 'S2', ['npm test'], ['src/a.ts'])
@@ -443,9 +441,26 @@ test('R11 只有真能补进 scope 的路径才入队：根外、说过不补、
 
   // 已经在清单里的路径：换个写法（反斜杠）算同一条，不重复入队。
   const pendingFlow = fresh()
-  pendingFlow.scopeCycle.pendingFiles = [{ path: 'src/outside.ts', stage: 'S2', at: Date.now() }]
-  const again = scopeDenial(pendingFlow, 'write', { file_path: 'src\\outside.ts' })
+  const pendingEntry = { path: 'src/待补 文件.ts', stage: 'S2', at: Date.now() }
+  pendingFlow.scopeCycle.pendingFiles = [pendingEntry]
+  const selectionKey = queuedFileKey(pendingEntry)
+  const pendingDenial = () => scopeDenial(pendingFlow, 'write', { file_path: 'src\\待补 文件.ts' })
+  const assertReceipt = (text) => {
+    const rows = text.split('\n')
+    assert.ok(rows.includes('selectionKey：' + JSON.stringify(selectionKey)))
+    assert.deepEqual(JSON.parse(rows.find((line) => line.startsWith('{"files":'))), { files: [selectionKey] })
+    assert.match(text, /S2 工作台的「待补文件」中点「补进 scope」/u)
+  }
+  const again = pendingDenial()
   assert.match(again, /已经在文件待补清单里/u)
+  assert.match(again, /直接传给 flowgate_files/u)
+  assertReceipt(again)
+
+  pendingEntry.request = { by: 'agent' }
+  const requested = pendingDenial()
+  assert.match(requested, /已申请补录.*flowgate_status.*避免重复申请/u)
+  assert.doesNotMatch(requested, /直接传给 flowgate_files/u)
+  assertReceipt(requested)
   assert.equal(pendingFlow.scopeCycle.pendingFiles.length, 1, '去重按归一化路径')
 
   // 清单满：不再入队，文案说清「等用户处理掉几条」。
@@ -454,6 +469,16 @@ test('R11 只有真能补进 scope 的路径才入队：根外、说过不补、
   const full = scopeDenial(fullFlow, 'write', { file_path: 'src/outside.ts' })
   assert.match(full, /文件待补清单已满/u)
   assert.equal(fullFlow.scopeCycle.pendingFiles.length, SCOPE_FILE_MAX)
+
+  const queuedFlow = fresh()
+  const queued = scopeDenial(queuedFlow, 'write', { file_path: pendingEntry.path })
+  assert.match(queued, /已经记进文件待补清单/u)
+  assertReceipt(queued)
+  assert.equal(queuedFileKey(queuedFlow.scopeCycle.pendingFiles[0]), selectionKey)
+
+  for (const text of [outsideText, declined, full]) {
+    assert.doesNotMatch(text, /selectionKey：|^\{"files":/mu)
+  }
 })
 
 test('R11 只有「scope 少了一个文件」才入队：阶段、冻结、目录、数据目录都不入', (t) => {

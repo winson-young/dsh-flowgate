@@ -1246,21 +1246,62 @@ check('冻结后的 scope.data 不含时间戳元数据，落盘 scope.json 仍�
   if (data.scope_risks) assert.equal('at' in data.scope_risks, false)
 })
 
-// AC-3：scope 外文件被阻断，并带路径与回退指引。
-const denyOut = await guard('write', { file_path: join(cwd, 'src/api/middleware.ts'), content: 'x' })
-check('AC-3 scope 外 write 被拒且给出路径与指引', () => {
-  assert.equal(denyOut.kind, 'deny')
+// AC-3 / FG-07：scope 外写入的拒绝回执须给出可直接复用的真实键。
+function selectionKeyFromDenial(denied) {
+  assert.equal(denied.kind, 'deny')
+  const match = denied.reason.match(/selectionKey：("(?:[^"\\]|\\.)*")/u)
+  assert.ok(match, denied.reason)
+  return JSON.parse(match[1])
+}
+
+const outsideFile = 'src/api/middleware.ts'
+const denyOut = await guard('write', { file_path: join(cwd, outsideFile), content: 'x' })
+const outsideKey = selectionKeyFromDenial(denyOut)
+const outsideStatus = await host.tool('flowgate_status', {})
+const outsideView = await getState()
+check('FG-07 S2 越界回执携带与 status 和工作台一致的可复制键', () => {
   assert.match(denyOut.reason, /不在冻结 scope 内/)
   assert.match(denyOut.reason, /middleware\.ts/)
-  // R5/R11：文案点名的入口必须真的在界面上（以前写「补录范围」；现在入口是「待补文件」清单）。
-  assert.match(denyOut.reason, /flowgate_status.*selectionKey.*flowgate_files/)
+  assert.ok(denyOut.reason.split('\n').includes(JSON.stringify({ files: [outsideKey] })))
+  assert.match(denyOut.reason, /flowgate_files/)
   assert.match(denyOut.reason, /S2 工作台的「待补文件」.*点「补进 scope」/)
   assert.match(denyOut.reason, /回到需求分析调整 scope/)
+  assert.equal(outsideStatus.stage, 'S2')
+  assert.equal(outsideView.status, 200)
+  assert.equal(outsideStatus.pendingFiles.find(({ path }) => path === outsideFile)?.selectionKey, outsideKey)
+  assert.equal(outsideView.body.pendingFiles.find(({ path }) => path === outsideFile)?.selectionKey, outsideKey)
 })
-const pendingOutside = (await host.tool('flowgate_status', {})).pendingFiles.find((entry) => entry.path === 'src/api/middleware.ts')
-assert.ok(pendingOutside, '越界写应进文件待补清单')
-const declinedOutside = await host.tool('flowgate_files', { action: 'decline', files: [pendingOutside.selectionKey] })
-assert.equal(declinedOutside.changed, true, JSON.stringify(declinedOutside))
+await checkAsync('FG-07 拒绝错误形状和未知键时给出可复制示例且保持待补队列', async () => {
+  const args = { action: 'decline', files: [outsideKey] }
+  const invalidShapes = [{ selectionKey: outsideKey }, [], [outsideKey, { selectionKey: outsideKey }]]
+  for (const files of invalidShapes) {
+    await assert.rejects(host.tool('flowgate_files', { ...args, files }), (error) => {
+      assert.match(error.message, /files.*非空.*selectionKey.*字符串数组/u)
+      const example = error.message.match(/例如\s*(\{[^{}]*"action"[^{}]*\})/u)
+      assert.ok(example, error.message)
+      assert.deepEqual(JSON.parse(example[1]), args)
+      return true
+    })
+  }
+  const unknownKey = 'src/api/not-queued.ts'
+  await assert.rejects(host.tool('flowgate_files', { ...args, files: [outsideKey, unknownKey] }), (error) => {
+    assert.match(error.message, /只能选择待补清单里已有的 selectionKey/u)
+    assert.match(error.message, /flowgate_status\.pendingFiles/u)
+    const selectable = error.message.match(/当前可选 selectionKey：\s*(\[[^\n]*?\])/u)
+    assert.ok(selectable, error.message)
+    assert.deepEqual(JSON.parse(selectable[1]), outsideStatus.pendingFiles.map(({ selectionKey }) => selectionKey))
+    return true
+  })
+  assert.deepEqual((await host.tool('flowgate_status', {})).pendingFiles, outsideStatus.pendingFiles)
+})
+await checkAsync('FG-07 可直接用拒绝回执中的键执行 decline', async () => {
+  const result = await host.tool('flowgate_files', { action: 'decline', files: [outsideKey] })
+  assert.equal(result.changed, true, JSON.stringify(result))
+  assert.deepEqual(result.files, [outsideFile])
+  const view = await getState()
+  assert.ok(view.body.pendingFiles.every(({ selectionKey }) => selectionKey !== outsideKey))
+  assert.equal(view.body.declinedFiles.find(({ path }) => path === outsideFile)?.selectionKey, outsideKey)
+})
 const allowIn = await guard('edit', { file_path: join(cwd, 'src/auth/session.ts'), old_string: 'a', new_string: 'b' })
 check('scope 内 edit 放行', () => assert.equal(allowIn.kind, 'allow'))
 // 变更性 shell 无法逐条核对 scope，S2 也必须拒绝——放行等于给 scope 边界开后门。
@@ -8887,6 +8928,52 @@ await checkAsync('FG-06 待冻结范围只标记核对到的新建脚本来源',
     await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
     await keepAlive(pending)
   } finally { rmSync(ws, { recursive: true, force: true }) }
+})
+
+await checkAsync('FG-07 可直接用拒绝回执中的键申请 supplement 并在工作台批准', async () => {
+  const ws = workspace('fg07-file-supplement')
+  const sid = 'sess-fg07-file-supplement'
+  const cx = makeHost(ws, sid)
+  const file = 'src/auth/request-context.ts'
+  const fileArgs = { file_path: join(ws, file), content: 'export const context = true' }
+  const state = () => cx.request('/api/flowgate/state?sessionId=' + sid)
+  const act = (action, payload) => cx.request('/api/flowgate/action', { sessionId: sid, action, payload })
+  try {
+    await cx.tool('flowgate_start', { title: 'FG-07 文件补录回执' })
+    const doc = cx.tool('flowgate_doc', {
+      restatement: '验证 S2 越界写的回执可直接用于文件补录',
+      scope: {
+        files_expected_to_change: ['src/auth/session.ts'],
+        commands: [],
+        acceptance_criteria: [{
+          id: 'AC-1', when: '补入请求上下文', then: '可以人工核对导出值',
+          verification: { method: 'manual', procedure: '新增 src/auth/request-context.ts 后核对导出值' },
+        }],
+      },
+    })
+    await tick()
+    const approved = await act('doc', { decision: 'approve' })
+    assert.equal(approved.status, 200, JSON.stringify(approved.body))
+    assert.equal((await doc).decision, 'approve')
+
+    const key = selectionKeyFromDenial(await cx.guard('write', fileArgs))
+    const status = await cx.tool('flowgate_status', {})
+    assert.deepEqual(status.pendingFiles.map(({ path, selectionKey }) => ({ path, selectionKey })), [{ path: file, selectionKey: key }])
+    const result = await cx.tool('flowgate_files', { action: 'supplement', files: [key], acceptance: ['AC-1'] })
+    assert.equal(result.changed, true, JSON.stringify(result))
+    assert.equal(result.awaiting, 'user')
+    assert.deepEqual(result.requested, [file])
+    const entry = (await state()).body.pendingFiles.find(({ path }) => path === file)
+    assert.equal(entry?.selectionKey, key)
+    assert.deepEqual(entry.request?.acceptance, [{ file, acs: ['AC-1'] }])
+    assert.equal((await cx.guard('write', fileArgs)).kind, 'deny')
+
+    const supplemented = await act('supplement-scope', { files: [key] })
+    assert.equal(supplemented.status, 200, JSON.stringify(supplemented.body))
+    assert.equal((await cx.guard('write', fileArgs)).kind, 'allow')
+  } finally {
+    host.activate()
+  }
 })
 
 console.log('\n全部通过：' + passed.length + ' 项')
