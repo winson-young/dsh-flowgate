@@ -546,6 +546,8 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   const { review } = verified.data
   assert.equal(review.total, 2)
   assert.equal(review.open, 1)
+  assert.equal(review.openDefects, 0)
+  assert.equal(review.needsEvidence, 0)
   assert.equal(review.omitted, 0)
   const states = Object.fromEntries(review.items.map(({ id, state }) => [id, state]))
   assert.deepEqual(states, { [open.id]: 'open', [waived.id]: 'waived' })
@@ -610,6 +612,48 @@ test('结项证据截断多字节评审建议时保留原始计数和指纹', ()
   assert.equal(bytes, Buffer.byteLength(JSON.stringify(body)))
   assert.ok(bytes <= 256 * 1024)
   assert.equal(verifyTerminalEvidence(evidence, flow).ok, true)
+})
+
+test('结项证据区分需核实与已接受风险，并校验全量计数和未核实标记', () => {
+  const needs = { ...advisory('src/needs.js', '补空编号用例'), kind: 'defect', unverified: true }
+  const design = advisory('src/design.js', '命名建议')
+  const review = { id: 'r_needs', round: 1, blocking: 0, snapshot: { id: 'snap-r' },
+    angles: [{ findings: [needs, design] }] }
+  const base = { id: 'f_needs_evidence', stage: 'S4', finished: true, reviewRound: 1, review,
+    closure: { kind: 'passed', at: '2026-11-01T08:00:00.000Z' } }
+
+  const open = buildTerminalEvidence({ ...base }, { items: [] })
+  assert.equal(open.review.openDefects, 1)
+  assert.equal(open.review.needsEvidence, 1)
+  const openItem = open.review.items.find(({ id }) => id === needs.id)
+  assert.deepEqual({ state: openItem.state, unverified: openItem.unverified, needsEvidence: openItem.needsEvidence },
+    { state: 'open', unverified: true, needsEvidence: true })
+  assert.equal(verifyTerminalEvidence(open, base).ok, true)
+
+  const accepted = buildTerminalEvidence({
+    ...base,
+    stages: { S3: { riskAcceptance: { reviewId: 'r_needs', version: 'snap-r', unverifiedDefectIds: [needs.id] } } },
+  }, { items: [] })
+  assert.equal(accepted.review.needsEvidence, 0)
+  assert.equal(accepted.review.openDefects, 0)
+  const acceptedItem = accepted.review.items.find(({ id }) => id === needs.id)
+  assert.deepEqual({ state: acceptedItem.state, unverified: acceptedItem.unverified, needsEvidence: acceptedItem.needsEvidence },
+    { state: 'risk_accepted', unverified: true, needsEvidence: false })
+  assert.equal(verifyTerminalEvidence(accepted, base).ok, true)
+
+  // 计数与状态被改过但指纹重算：内部关系仍必须拒绝。
+  const tamper = (mutate) => {
+    const broken = { ...accepted, review: { ...accepted.review } }
+    mutate(broken.review)
+    const { sha256: _sha, bytes: _bytes, ...body } = broken
+    const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')
+    return { ...body, sha256, bytes: Buffer.byteLength(JSON.stringify({ ...body, sha256 })) }
+  }
+  assert.deepEqual(verifyTerminalEvidence(tamper((counts) => { counts.needsEvidence = 1 }), base),
+    { ok: false, reason: '结项证据的评审建议计数不一致。' })
+  assert.deepEqual(verifyTerminalEvidence(tamper((counts) => {
+    counts.items = counts.items.map((item) => item.state === 'risk_accepted' ? { ...item, unverified: false } : item)
+  }), base), { ok: false, reason: '结项证据的评审建议状态不一致。' })
 })
 
 // ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────

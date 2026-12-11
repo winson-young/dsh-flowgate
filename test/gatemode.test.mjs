@@ -872,10 +872,12 @@ const reviewFinding = (overrides = {}) => ({
   repro: { when: '调用失败路径', expected: '返回 2', actual: '返回 1' },
   ...overrides,
 })
+const unverifiedDesign = reviewFinding({ kind: 'design', summary: '建议统一返回值文案', evidence: 'nonexistent',
+  basis: { quote: 'export const value = 1', conflict: '文案约定' } })
 const reviewCases = [
   { name: '已核实 MINOR 与被拒 MAJOR', findings: [reviewFinding(), reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
-  { name: '全未核实角度', findings: [reviewFinding({ evidence: 'nonexistent' })], status: 409, message: /全部未核实/, skipped: ['correctness'] },
-  { name: '部分未核实角度', findings: [reviewFinding(), reviewFinding({ evidence: 'nonexistent' })], status: 200, skipped: [] },
+  { name: '全未核实角度', findings: [unverifiedDesign], status: 409, message: /全部未核实/, skipped: ['correctness'] },
+  { name: '部分未核实角度', findings: [reviewFinding(), unverifiedDesign], status: 200, skipped: [] },
   { name: '零发现角度', findings: [], status: 200, skipped: [] },
   // FG-E02：缺字段角度分类成 rejectedOnly，不再进 skippedUnverified（那是证据问题的口径）。
   { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
@@ -974,7 +976,7 @@ await check('评审证据门禁：多角度只拦未核实的那个并只记它�
   assert.equal((await host.act('gate', { decision: 'pass' })).status, 200)
   await dev
   const review = host.tool('flowgate_review', { angles: [
-    { id: 'correctness', name: '正确性', verdict: 'advisory', findings: [reviewFinding({ evidence: 'nonexistent' })] },
+    { id: 'correctness', name: '正确性', verdict: 'advisory', findings: [unverifiedDesign] },
     { id: 'security', name: '安全', verdict: 'advisory', findings: [reviewFinding()] },
   ] })
   await tick()

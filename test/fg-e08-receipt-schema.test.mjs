@@ -454,3 +454,174 @@ test('FG-02：完整六点交件的计数贯穿回执、状态和结项证据', 
   })
   assert.deepEqual(checkToolOutput(host.definition('flowgate_evidence'), evidence), [])
 })
+
+// ---------------------------------------------------------------------------
+// FG-04：未核实的“具体缺陷”不能跟着普通建议一起被自动放行。
+//
+// 角度里同时放两条 MINOR：
+//   - defect：位置能解析，但 evidence 不在源码里，评审只能算“未核实”；
+//   - design：basis.quote 对得上、counter 也站得住，是真正已核实的普通建议。
+// 期望：前者阻止自动通过，后者不阻止；MINOR 永不升级成 blocking。
+// ---------------------------------------------------------------------------
+
+const verifiedSuggestion = () => ({
+  file: 'src/app.js',
+  line: 1,
+  kind: 'design',
+  severity: 'MINOR',
+  ac: 'AC-1',
+  summary: '导出名可以更明确地表达单位',
+  evidence: 'value',
+  basis: { quote: 'export const value = 1', conflict: '项目约定要求导出名带单位后缀' },
+  counter: {
+    attempt: '先试着反驳自己：value 是既有导出，改名会破坏调用方；但这条只是建议，不要求本轮改名，反驳不成立。',
+    survived: true,
+  },
+})
+
+const mixedAngle = ({ verified = false } = {}) => ({
+  id: 'correctness',
+  name: '正确性',
+  verdict: 'advisory',
+  findings: [
+    {
+      file: 'src/app.js',
+      line: 1,
+      kind: 'defect',
+      severity: 'MINOR',
+      ac: 'AC-1',
+      summary: '失败路径返回了错误的值',
+      evidence: verified ? 'value' : 'missingSymbol',
+      repro: { when: '调用失败路径', expected: '返回 2', actual: '返回 1' },
+    },
+    verifiedSuggestion(),
+  ],
+})
+
+test('FG-04：同一角度里未核实的 MINOR defect 不能随普通建议自动放行', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg04-blocked')
+  await reachS3Auto(host, 'FG-04 blocked')
+
+  const halt = await host.tool('flowgate_review', { angles: [mixedAngle()] }, { wait: false })
+  assertAutoBlockedHalt(halt, 'flowgate_review', host.definition('flowgate_review'))
+  assert.match(halt.blockers.join('\n'), /未核实|具体缺陷|证据/)
+
+  const status = await host.tool('flowgate_status')
+  assert.equal(status.stage, 'S3')
+  const view = await host.state()
+  assert.equal(view.review.blocking, 0, 'MINOR 不应升级成 blocking')
+  assert.equal(view.review.counts.blocking, 0)
+  assert.equal((await host.action('gate', { decision: 'pass' })).status, 409)
+  assert.equal((await host.action('gate', { decision: 'skip' })).status, 409)
+  assert.equal(status.reviewAdvisories.needsEvidence, 1)
+  assert.equal(status.reviewAdvisories.openDefects, 1)
+  assert.equal(status.reviewAdvisories.actionable, 0, '未核实缺陷还不能直接退回修')
+  const pending = status.reviewAdvisories.items.filter((item) => item.needsEvidence)
+  assert.equal(pending.length, 1)
+  assert.equal(pending[0].kind, 'defect')
+  assert.equal(pending[0].unverified, true)
+})
+
+test('FG-04：补上能对上的证据后同一轮可以自动通过', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg04-revised')
+  await reachS3Auto(host, 'FG-04 revised')
+
+  const halt = await host.tool('flowgate_review', { angles: [mixedAngle()] }, { wait: false })
+  assertAutoBlockedHalt(halt, 'flowgate_review', host.definition('flowgate_review'))
+
+  const pass = await host.tool('flowgate_review', { angles: [mixedAngle({ verified: true })] })
+  assert.equal(pass.decision, 'pass', JSON.stringify(pass))
+  assert.equal(pass.autoPassed, true)
+
+  const status = await host.tool('flowgate_status')
+  assert.equal(status.stage, 'S4')
+  assert.equal((await host.state()).review.blocking, 0)
+  assert.equal(status.reviewAdvisories.needsEvidence, 0)
+  assert.equal(status.reviewAdvisories.openDefects, 1)
+  assert.equal(status.reviewAdvisories.actionable, 1)
+})
+
+test('FG-04：用户显式接受风险后，结项证据保留 risk_accepted 与 unverified', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg04-risk')
+  const scope = cleanScope()
+  scope.commands = []
+  scope.command_sources = []
+  scope.files_expected_to_change = ['src/app.js']
+  scope.acceptance_criteria[0].verification = { method: 'manual', procedure: '读取源码中的 value 声明', files: ['src/app.js'] }
+  await reachS3Auto(host, 'FG-04 risk', scope)
+
+  const halt = await host.tool('flowgate_review', { angles: [mixedAngle()] }, { wait: false })
+  assertAutoBlockedHalt(halt, 'flowgate_review', host.definition('flowgate_review'))
+
+  const before = await host.state()
+  const accepted = await host.action('gate', {
+    decision: 'accept-risk',
+    reviewId: before.review.id,
+    riskReason: '接受这条未核实缺陷的风险',
+  })
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
+
+  const atS4 = await host.tool('flowgate_status')
+  assert.equal(atS4.stage, 'S4')
+  assert.equal((await host.state()).review.blocking, 0)
+  assert.equal(atS4.reviewAdvisories.needsEvidence, 0, '接受风险后不再计入待核实')
+  const acceptedItem = atS4.reviewAdvisories.items.find((item) => item.kind === 'defect')
+  assert.ok(acceptedItem, JSON.stringify(atS4.reviewAdvisories.items))
+  assert.equal(acceptedItem.state, 'risk_accepted')
+  assert.equal(acceptedItem.unverified, true)
+  assert.equal(acceptedItem.needsEvidence, false)
+
+  const directions = atS4.testPlan.map(({ id, name, pointPlan }) => ({
+    id,
+    name,
+    points: pointPlan.map(({ id: pointId }) => ({ id: pointId, result: 'pass' })),
+  }))
+  const acceptance = [{
+    ac: 'AC-1',
+    method: 'manual',
+    status: 'pass',
+    citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
+  }]
+  const receipt = await host.tool('flowgate_test', { directions, acceptance })
+  assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+
+  const evidence = await host.tool('flowgate_evidence')
+  assert.equal(evidence.status, 'ok', evidence.message)
+  const defect = evidence.evidence.review.items.find((item) => item.kind === 'defect' && item.unverified === true)
+  assert.ok(defect, JSON.stringify(evidence.evidence.review.items))
+  assert.equal(defect.state, 'risk_accepted')
+  assert.equal(defect.unverified, true)
+  assert.equal(defect.needsEvidence, false)
+  assert.equal(evidence.evidence.review.needsEvidence, 0)
+  assert.equal(evidence.evidence.review.openDefects, 0)
+})
+
+test('FG-04：普通建议不触发未核实缺陷判据', async (t) => {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg04-advisory')
+  await reachS3Auto(host, 'FG-04 advisory')
+
+  const receipt = await host.tool('flowgate_review', {
+    angles: [{
+      id: 'correctness',
+      name: '正确性',
+      verdict: 'advisory',
+      findings: [verifiedSuggestion()],
+    }],
+  })
+  assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+  assert.equal(receipt.autoPassed, true)
+
+  const status = await host.tool('flowgate_status')
+  assert.equal(status.stage, 'S4')
+  assert.equal((await host.state()).review.blocking, 0)
+  assert.equal(status.reviewAdvisories.needsEvidence, 0)
+  assert.equal(status.reviewAdvisories.openDefects, 0)
+})

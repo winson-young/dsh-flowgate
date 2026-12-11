@@ -349,7 +349,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td><b>已修复 0.3.109 · 待实机复测。</b> 评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">O6 + O7</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td><b>已修复 0.3.110 · 待实机复测。</b> 提交 6 个测试要点，回执与账本记 0 项，流程照样通过</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O8</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td>自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
-    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td>自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td><b>已修复 0.3.111 · 待实机复测。</b> 自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td>结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td>候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td>flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
@@ -555,7 +555,7 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：npm run tes
     <span class="tag p2">P2 · 重要</span>
     <span class="tag stage">S3</span>
     <span class="tag src">来源 O7</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.111 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</h3>
   <div class="body">
@@ -589,8 +589,10 @@ blockers: ["有 1 条被拒的变更性命令还没决定补不补：npm run tes
 证据与语义：advisory（2 条 MINOR）
 - docs/testbed-note-2026-12-11.md:27 占位文案
 - scripts/verify-experience-2026-12-11.mjs:21 空编号条目计数</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.111 用当前评审报告核对待补证据的轻微缺陷。自动与手动普通通过共用判据。工作台复用「带风险进入测试」，按报告和代码快照记录签收的条目，结项证据保留缺陷的未核实状态。</p>
+    <p class="pm">有轻微缺陷的证据对不上时，评审页会列出具体位置并停在 S3。评审可以补证据再交，用户也能在工作台带风险继续，之后从结项证据查到当时签收了哪一条。</p>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-04-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-04-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-04-check"> 已复测</label>
     </div>
   </div>

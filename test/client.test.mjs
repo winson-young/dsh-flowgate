@@ -445,8 +445,10 @@ await check('测试尚未交报告时快捷栏只呈现待验证进度，命令�
   assert.match(flat(details), /已退回 1 次/)
 })
 
-const openReviewAdvisory = { id: 'adv-open', file: 'src/auth/session.ts', line: 17, summary: '补齐会话边界验证', severity: 'MINOR', ac: 'AC-1', state: 'open', actionable: true }
-const referenceReviewAdvisory = { id: 'adv-reference', file: 'elsewhere.js', line: 3, summary: '记录外围建议', severity: 'MINOR', ac: '', state: 'open', actionable: false }
+const openReviewAdvisory = { id: 'adv-open', file: 'src/auth/session.ts', line: 17, summary: '补齐会话边界验证', severity: 'MINOR', kind: 'defect', ac: 'AC-1', state: 'open', unverified: false, actionable: true, needsEvidence: false }
+const referenceReviewAdvisory = { id: 'adv-reference', file: 'elsewhere.js', line: 3, summary: '记录外围建议', severity: 'MINOR', kind: 'design', ac: '', state: 'open', unverified: false, actionable: false, needsEvidence: false }
+const needsEvidenceReviewAdvisory = { id: 'adv-needs', file: 'scripts/verify-experience.mjs', line: 21, summary: '空编号条目计数', severity: 'MINOR', kind: 'defect', ac: 'AC-1', state: 'open', unverified: true, actionable: false, needsEvidence: true }
+const riskAcceptedReviewAdvisory = { ...needsEvidenceReviewAdvisory, state: 'risk_accepted', needsEvidence: false }
 
 await check('S4：验收全过但评审建议可修，工作台和快捷栏走同一个退回操作', async () => {
   const view = (reviewAdvisories) => baseView('S4', {
@@ -458,10 +460,10 @@ await check('S4：验收全过但评审建议可修，工作台和快捷栏走�
     reviewAdvisories,
   })
   for (const [component, finishLabel] of [[FlowDetail, '结束流程'], [stageHint, '确认验收并结束']]) {
-    state.view = view({ total: 2, open: 2, actionable: 1, items: [openReviewAdvisory, referenceReviewAdvisory], omitted: 0 })
+    state.view = view({ total: 2, open: 2, actionable: 1, openDefects: 1, needsEvidence: 0, items: [openReviewAdvisory, referenceReviewAdvisory], omitted: 0 })
     const renderer = await render(component, {})
     const tree = renderer.toJSON()
-    assert.match(flat(tree), /评审建议 · 2 条（不阻塞）.*待处理 2 条 · 可修复 1 条.*src\/auth\/session\.ts:17.*补齐会话边界验证.*记录外围建议/)
+    assert.match(flat(tree), /评审建议 · 2 条（不阻塞）.*待处理 2 条 · 可修复 1 条 · 具体缺陷 1 条.*src\/auth\/session\.ts:17.*补齐会话边界验证.*记录外围建议/)
     assert.equal(buttonByText(tree, finishLabel).props.disabled, false)
     assert.equal(buttonByText(tree, '退回开发修复').props.disabled, false)
     state.posted = []
@@ -470,12 +472,12 @@ await check('S4：验收全过但评审建议可修，工作台和快捷栏走�
     assert.deepEqual({ action, decision, to, trigger }, { action: 'gate', decision: 'back', to: 'S2', trigger: 'test' })
 
     const waived = { ...openReviewAdvisory, state: 'waived', actionable: false }
-    state.view = view({ total: 2, open: 1, actionable: 0, items: [referenceReviewAdvisory, waived], omitted: 0 })
+    state.view = view({ total: 2, open: 1, actionable: 0, openDefects: 0, needsEvidence: 0, items: [referenceReviewAdvisory, waived], omitted: 0 })
     const noBackTree = (await render(component, {})).toJSON()
     assert.equal(hasButton(noBackTree, '退回开发修复'), false)
     assert.match(flat(noBackTree), /待处理 1 条 · 可修复 0 条.*补齐会话边界验证.*已接受/)
 
-    state.view = view({ total: 2, open: 2, actionable: 1, items: [referenceReviewAdvisory], omitted: 1 })
+    state.view = view({ total: 2, open: 2, actionable: 1, openDefects: 1, needsEvidence: 0, items: [referenceReviewAdvisory], omitted: 1 })
     const truncatedTree = (await render(component, {})).toJSON()
     assert.equal(buttonByText(truncatedTree, '退回开发修复').props.disabled, false)
     assert.match(flat(truncatedTree), /另有 1 条建议未列出/)
@@ -486,7 +488,7 @@ await check('S2：逐条展示退回的评审建议，完成开发仍然可点',
   state.view = baseView('S2', {
     waiting: true,
     waitingKind: 'gate',
-    returnedReviewAdvisories: { total: 2, open: 2, actionable: 1, items: [openReviewAdvisory, referenceReviewAdvisory], omitted: 0 },
+    returnedReviewAdvisories: { total: 2, open: 2, actionable: 1, openDefects: 1, needsEvidence: 0, items: [openReviewAdvisory, referenceReviewAdvisory], omitted: 0 },
   })
   for (const component of [FlowDetail, stageHint]) {
     const tree = (await render(component, {})).toJSON()
@@ -500,15 +502,44 @@ await check('S3：出口门禁仅从统一投影展示评审建议', async () =>
   const review = { angles: [{ findings: [{ file: 'legacy.js', line: 1, summary: '旧视图建议', blocking: false, severity: 'MINOR' }] }] }
   state.view = baseView('S3', {
     review,
-    reviewAdvisories: { total: 1, open: 1, actionable: 1, items: [openReviewAdvisory], omitted: 0 },
+    reviewAdvisories: { total: 1, open: 1, actionable: 1, openDefects: 1, needsEvidence: 0, items: [openReviewAdvisory], omitted: 0 },
   })
   const gate = (tree) => findTags(tree, 'section').find((node) => node.props['aria-label'] === '出口门禁')
   const gateText = flat(gate((await render(FlowDetail, {})).toJSON()))
-  assert.match(gateText, /评审建议 · 1 条（不阻塞）.*待处理 1 条 · 可修复 1 条.*补齐会话边界验证/)
+  assert.match(gateText, /评审建议 · 1 条（不阻塞）.*待处理 1 条 · 可修复 1 条 · 具体缺陷 1 条.*补齐会话边界验证/)
   assert.doesNotMatch(gateText, /旧视图建议/)
 
   state.view = baseView('S3', { review })
   assert.doesNotMatch(flat(gate((await render(FlowDetail, {})).toJSON())), /评审建议 ·|条建议（不阻塞）|旧视图建议/)
+})
+
+await check('S3：未核实的具体缺陷单独报数，接受风险仍标记未核实', async () => {
+  const review = { id: 'r-needs', angles: [{ findings: [] }] }
+  const view = (items, counts) => baseView('S3', {
+    waiting: true,
+    gate: { pending: true, override: true },
+    review,
+    reviewAdvisories: { ...counts, items, omitted: 0 },
+  })
+  state.view = view([needsEvidenceReviewAdvisory, referenceReviewAdvisory],
+    { total: 2, open: 2, actionable: 0, openDefects: 1, needsEvidence: 1 })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  const gate = findTags(tree, 'section').find((node) => node.props['aria-label'] === '出口门禁')
+  const text = flat(gate)
+  assert.match(text, /评审建议 · 2 条（需核实 1 条）/)
+  assert.match(text, /待处理 2 条 · 可修复 0 条 · 具体缺陷 1 条 · 需核实 1 条/)
+  assert.match(text, /空编号条目计数.*需核实/)
+  assert.match(text, /需核实的是带复现步骤的具体缺陷，不能当作已核实通过/)
+  assert.match(text, /确需继续时用门禁上的「带风险进入测试」，接受后仍保留未核实标记/)
+  assert.match(text, /还有 1 条未核实的具体缺陷.*接受风险后它们仍标记为「未核实」，不会变成已核实/)
+  assert.equal(buttonByText(tree, '带风险进入测试').props.disabled, false)
+
+  state.view = view([riskAcceptedReviewAdvisory],
+    { total: 1, open: 0, actionable: 0, openDefects: 0, needsEvidence: 0 })
+  const acceptedTree = (await render(FlowDetail, {})).toJSON()
+  const acceptedText = flat(findTags(acceptedTree, 'section').find((node) => node.props['aria-label'] === '出口门禁'))
+  assert.match(acceptedText, /已接受风险 · 仍未核实/)
+  assert.doesNotMatch(acceptedText, /需核实的是带复现步骤的具体缺陷/)
 })
 
 await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一键结束', async () => {

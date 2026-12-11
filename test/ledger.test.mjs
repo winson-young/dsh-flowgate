@@ -22,6 +22,27 @@ test('已核实的范围内次要缺陷可退回，范围外建议和用户豁�
   assert.equal(remaining.items.find((item) => item.id === findingId(minorDefect)).state, 'waived')
 })
 
+test('风险签收仅适用当前评审和快照，重复发现不能盖掉未核实状态', () => {
+  const unverified = { ...minorDefect, line: 7, unverified: true }
+  const flow = {
+    cwd: process.cwd(), scope,
+    review: { id: 'review-1', snapshot: { id: 'version-1' }, angles: [{ findings: [unverified, minorDefect] }] },
+    stages: { S3: { riskAcceptance: { reviewId: 'review-1', version: 'old-version', unverifiedDefectIds: [findingId(unverified)] } } },
+  }
+  const pending = reviewAdvisoriesOf(flow)
+  assert.equal(pending.needsEvidence, 1)
+  assert.equal(pending.openDefects, 1)
+  assert.equal(pending.actionable, 0)
+  assert.equal(pending.items[0].line, 7)
+  flow.stages.S3.riskAcceptance.version = 'version-1'
+  const accepted = reviewAdvisoriesOf(flow)
+  assert.equal(accepted.needsEvidence, 0)
+  assert.equal(accepted.items[0].state, 'risk_accepted')
+  assert.equal(accepted.items[0].unverified, true)
+  flow.review.id = 'review-2'
+  assert.equal(reviewAdvisoriesOf(flow).needsEvidence, 1)
+})
+
 test('拒写提示指向当前阶段的出口，范围内文件也不能在评审或测试阶段编辑', () => {
   const cwd = process.cwd()
   for (const stage of ['S3', 'S4']) {
