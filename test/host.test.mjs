@@ -458,7 +458,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['pendingFiles', 'testPlan', 'autoBlocked', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['pendingFiles', 'testPlan', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1829,7 +1829,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'autoBlocked', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
+  const optional = new Set(['testPlan', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 

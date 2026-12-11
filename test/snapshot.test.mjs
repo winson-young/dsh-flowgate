@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FLOW_SNAPSHOT_VERSION, admitSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
 import { captureTerminalEvidence, createFlow, repairFlow, terminalEvidenceOf } from '../lib/flow.js'
-import { verifyTerminalEvidence } from '../lib/evidence.js'
+import { buildTerminalEvidence, verifyTerminalEvidence } from '../lib/evidence.js'
+import { findingId } from '../lib/ledger.js'
 import { EVENT } from '../lib/events.js'
 import { DATABASE_NAME, appendWardHistory, saveFlow } from '../lib/sqlite-store.js'
 import { cwdKeyOf, dataRoot, deleteCleanupSnapshots, listCleanupSnapshots, readEvents, recordEvent, storeRoot } from '../lib/store.js'
@@ -503,6 +505,12 @@ test('清理只认本目录库里的终态行：读不出来与认不得的行�
   assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })
+function advisory(file, summary) {
+  const finding = { file, resolvedFile: file, line: 1, summary, severity: 'MINOR', kind: 'design', ac: 'AC-1',
+    blocking: false, fileInScope: true, acMatched: true }
+  return { ...finding, id: findingId(finding) }
+}
+
 test('结项证据跟着流程行走：库里能核验，清理时随流程行一起删，审计流水与凭据历史一并删', async (t) => {
   const cwd = temp(t)
   const flow = seedCleanupFlow(cwd, '带证据的终态', {
@@ -514,6 +522,12 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   // 一关自动放行、一关用户点过：全自动走完的流程，用户可能一次按钮都没点过。
   archived.autoPassed = { S1: { at: '2026-11-01T07:00:00.000Z', round: 1, snapshot: 'snap-1', checks: ['命令清单 1 条：npm test'] } }
   archived.gateReceipts = { g_s2: { stage: 'S2', gateId: 'g_s2', decision: 'pass', next: 'S3', round: 1 } }
+  const open = advisory('src/open.js', '补充边界说明')
+  const waived = advisory('src/waived.js', '改用统一命名')
+  const blocking = { ...advisory('src/blocking.js', '保留既有行为'), severity: 'MAJOR', blocking: true }
+  archived.reviewRound = 1
+  archived.review = { id: 'r_1', round: 1, blocking: 1, angles: [{ findings: [open, waived, blocking] }] }
+  archived.findings = [{ ...waived, state: 'waived', lastSeenRound: 1 }]
   captureTerminalEvidence(archived)
   saveFlow(flow, archived, [])
   const stored = readSnapshots(cwd).find(({ id }) => id === flow.id)
@@ -529,6 +543,12 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   ])
   assert.deepEqual(verified.data.approvals[0].checks, ['命令清单 1 条：npm test'])
   assert.equal(verified.data.approvals[1].decision, 'pass')
+  const { review } = verified.data
+  assert.equal(review.total, 2)
+  assert.equal(review.open, 1)
+  assert.equal(review.omitted, 0)
+  const states = Object.fromEntries(review.items.map(({ id, state }) => [id, state]))
+  assert.deepEqual(states, { [open.id]: 'open', [waived.id]: 'waived' })
 
   // 六条拒绝分支：读路径上每一句「不行」都要能真的被走到，否则等于没有核验。
   const evidence = stored.terminalEvidence
@@ -544,6 +564,16 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   reject((broken) => { broken.acceptance = { items: null } }, '证据缺少验收账本。')
   reject((broken) => { delete broken.diff }, '证据缺少改动摘要。')
   reject((broken) => { broken.title = '被改过的标题' }, '证据指纹不匹配，内容已被改动。')
+  reject((broken) => {
+    broken.review = { ...review, items: review.items.map((item) => ({ ...item, state: 'waived' })) }
+  }, '证据指纹不匹配，内容已被改动。')
+
+  // 旧版证据没有 review，指纹仍按原有字段校验，读回也不补写字段。
+  const { review: _review, sha256: _sha256, bytes: _bytes, ...legacyData } = evidence
+  const legacySha256 = createHash('sha256').update(JSON.stringify(legacyData)).digest('hex')
+  const legacyBody = { ...legacyData, sha256: legacySha256 }
+  const legacy = { ...legacyBody, bytes: Buffer.byteLength(JSON.stringify(legacyBody)) }
+  assert.deepEqual(verifyTerminalEvidence(legacy, stored), { ok: true, data: legacyData })
 
   const auditBefore = readEvents(cwd)
   const cleanup = cleanupTool(cwd)
@@ -561,6 +591,25 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   } finally {
     db.close()
   }
+})
+
+test('结项证据截断多字节评审建议时保留原始计数和指纹', () => {
+  const findings = Array.from({ length: 140 }, (_, i) => advisory('src/file-' + i + '.js', '边界提议'.repeat(150)))
+  const flow = {
+    id: 'f_review_evidence', stage: 'S4', finished: true, reviewRound: 1,
+    review: { id: 'r_1', round: 1, blocking: 0, angles: [{ findings }] },
+  }
+  const evidence = buildTerminalEvidence(flow, { items: [] })
+  const { review } = evidence
+  assert.equal(review.total, findings.length)
+  assert.equal(review.open, findings.length)
+  assert.ok(review.items.length > 0 && review.items.length < 100, '结项证据还要遵守独立字节预算')
+  assert.equal(review.items.length + review.omitted, review.total)
+  assert.ok(Buffer.byteLength(JSON.stringify(review)) <= 32 * 1024)
+  const { bytes, ...body } = evidence
+  assert.equal(bytes, Buffer.byteLength(JSON.stringify(body)))
+  assert.ok(bytes <= 256 * 1024)
+  assert.equal(verifyTerminalEvidence(evidence, flow).ok, true)
 })
 
 // ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────

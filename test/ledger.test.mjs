@@ -1,5 +1,37 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { reviewAdvisoriesOf } from '../lib/advisories.js'
+import { targetDenial } from '../lib/guard.js'
+
+const scope = { frozen: true, data: { in_scope: { files_expected_to_change: ['a.js'] }, acceptance_criteria: [{ id: 'AC-1' }] } }
+const minorDefect = { file: 'a.js', resolvedFile: 'a.js', line: 3, summary: '空编号仍被计数', severity: 'MINOR', kind: 'defect', blocking: false, ac: 'AC-1', acMatched: true, fileInScope: true }
+
+test('已核实的范围内次要缺陷可退回，范围外建议和用户豁免仍能查到', () => {
+  const outside = { ...minorDefect, file: 'b.js', resolvedFile: 'b.js', summary: '范围外问题' }
+  const flow = { cwd: process.cwd(), scope, review: { angles: [{ findings: [minorDefect, outside] }] } }
+  const first = reviewAdvisoriesOf(flow)
+  assert.equal(first.open, 2)
+  assert.equal(first.actionable, 1)
+  flow.findings = reconcileLedger({ submitted: [minorDefect, outside], round: 1 }).entries
+  flow.review = null
+  assert.deepEqual(reviewAdvisoriesOf(flow), first, '退回清空当前报告后账本仍能定位缺陷')
+  flow.findings = waiveFindings(flow.findings, [findingId(minorDefect)])
+  const remaining = reviewAdvisoriesOf(flow)
+  assert.equal(remaining.open, 1)
+  assert.equal(remaining.actionable, 0)
+  assert.equal(remaining.items.find((item) => item.id === findingId(minorDefect)).state, 'waived')
+})
+
+test('拒写提示指向当前阶段的出口，范围内文件也不能在评审或测试阶段编辑', () => {
+  const cwd = process.cwd()
+  for (const stage of ['S3', 'S4']) {
+    const denied = targetDenial({ cwd, stage, scope }, { path: 'a.js' }, cwd)
+    assert.match(denied, /「退回开发修复」回到 S2/)
+    assert.doesNotMatch(denied, /S1 门禁/)
+  }
+  assert.match(targetDenial({ cwd, stage: 'S1', scope }, { path: 'a.js' }, cwd), /提交对齐确认/)
+  assert.equal(targetDenial({ cwd, stage: 'S2', scope }, { path: 'a.js' }, cwd), null)
+})
 import {
   findingId, hunkRanges, ledgerSummary, normalizeSummary, observeStall,
   reconcileLedger, touchedByHunk, visibleEntries, waiveFindings,

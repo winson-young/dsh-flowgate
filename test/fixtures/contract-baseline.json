@@ -1781,6 +1781,12 @@
           "resumeHint": {
             "type": "string"
           },
+          "returnedReviewAdvisories": {
+            "type": "object"
+          },
+          "reviewAdvisories": {
+            "type": "object"
+          },
           "rollbacks": {
             "type": "object",
             "required": [
