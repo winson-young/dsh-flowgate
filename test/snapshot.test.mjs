@@ -568,12 +568,12 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
     broken.review = { ...review, items: review.items.map((item) => ({ ...item, state: 'waived' })) }
   }, '证据指纹不匹配，内容已被改动。')
 
-  // 旧版证据没有 review，指纹仍按原有字段校验，读回也不补写字段。
+  // 即使指纹正确，缺少评审建议清单的证据也不能通过核验。
   const { review: _review, sha256: _sha256, bytes: _bytes, ...legacyData } = evidence
   const legacySha256 = createHash('sha256').update(JSON.stringify(legacyData)).digest('hex')
   const legacyBody = { ...legacyData, sha256: legacySha256 }
   const legacy = { ...legacyBody, bytes: Buffer.byteLength(JSON.stringify(legacyBody)) }
-  assert.deepEqual(verifyTerminalEvidence(legacy, stored), { ok: true, data: legacyData })
+  assert.deepEqual(verifyTerminalEvidence(legacy, stored), { ok: false, reason: '结项证据缺少评审建议清单。' })
 
   const auditBefore = readEvents(cwd)
   const cleanup = cleanupTool(cwd)

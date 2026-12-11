@@ -496,16 +496,19 @@ await check('S2：逐条展示退回的评审建议，完成开发仍然可点',
   }
 })
 
-await check('S3：门禁建议展开优先使用统一投影，旧视图仍从评审报告显示建议', async () => {
+await check('S3：出口门禁仅从统一投影展示评审建议', async () => {
   const review = { angles: [{ findings: [{ file: 'legacy.js', line: 1, summary: '旧视图建议', blocking: false, severity: 'MINOR' }] }] }
   state.view = baseView('S3', {
     review,
     reviewAdvisories: { total: 1, open: 1, actionable: 1, items: [openReviewAdvisory], omitted: 0 },
   })
   const gate = (tree) => findTags(tree, 'section').find((node) => node.props['aria-label'] === '出口门禁')
-  assert.match(flat(gate((await render(FlowDetail, {})).toJSON())), /评审建议 · 1 条（不阻塞）.*补齐会话边界验证/)
+  const gateText = flat(gate((await render(FlowDetail, {})).toJSON()))
+  assert.match(gateText, /评审建议 · 1 条（不阻塞）.*待处理 1 条 · 可修复 1 条.*补齐会话边界验证/)
+  assert.doesNotMatch(gateText, /旧视图建议/)
+
   state.view = baseView('S3', { review })
-  assert.match(flat(gate((await render(FlowDetail, {})).toJSON())), /另有 1 条建议（不阻塞）.*legacy\.js:1.*旧视图建议/)
+  assert.doesNotMatch(flat(gate((await render(FlowDetail, {})).toJSON())), /评审建议 ·|条建议（不阻塞）|旧视图建议/)
 })
 
 await check('阶段提示：放弃要两次确认，S4 带缺口时不提供一键结束', async () => {

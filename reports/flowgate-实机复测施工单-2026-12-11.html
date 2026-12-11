@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）仍在工作区且未提交，<b>不属于本次修复范围</b>。源码行号由主会话事后定位；施工前请先按每张卡的「复现」跑一次。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -346,7 +346,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
-    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td><b>已修复 0.3.108 · 待实机复测。</b> 评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">O6 + O7</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td><b>已修复 0.3.109 · 待实机复测。</b> 评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">O6 + O7</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td>提交 6 个测试要点，回执与账本记 0 项，流程照样通过</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O8</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td>自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td>自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
@@ -419,7 +419,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <span class="tag p1">P1 · 阻断</span>
     <span class="tag stage">S3 / S4</span>
     <span class="tag src">来源 O6 + O7</span>
-    <span class="status" data-status="partial">已修复 0.3.108 · 待实机复测</span>
+    <span class="status" data-status="partial">已修复 0.3.109 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</h3>
   <div class="body">
@@ -448,6 +448,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
       <li><code>lib/notes.js:85</code> — closure 句子内部有结项方式，但未承接 MINOR。</li>
     </ul>
     <p><b class="lbl">修复记录</b>0.3.108 复用既有退回操作。测试无缺口但存在已核实、归属冻结范围的非阻塞代码缺陷时，工作台提供退回开发入口。返工后按现有门禁重新评审、重新测试。结项证据随指纹保存建议及其处置状态。</p>
+    <p><b class="lbl">追加修复</b>0.3.109 评审页统一读取新版建议面板。结项证据必须带评审建议清单，缺少清单的归档会在查询时提示核验失败。</p>
     <p class="pm">在测试页可以选择把已确认的代码问题退回开发，回去后能查到问题位置。如果按当前结果结项，剩余建议仍可从结项证据查到。</p>
     <details class="evidence"><summary>回执原文<span>E5 · S4 拒写</span></summary><pre class="q">当前处于 S4（测试）阶段，不能修改业务代码。要先通过 S1 门禁（批准并冻结 scope）进入开发阶段，写操作才会被允许。</pre></details>
     <div class="tracking">
