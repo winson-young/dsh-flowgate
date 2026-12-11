@@ -353,7 +353,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td><b>已修复 0.3.113 · 待实机复测。</b> 结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td><b>已修复 0.3.114 · 待实机复测。</b> 候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td><b>已修复 0.3.115 · 待实机复测。</b> flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
-    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td>status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td><b>已修复 0.3.117 · 待实机复测。</b> status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td>流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td><b>已修复 0.3.116 · 待实机复测。</b> 无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
   </tbody>
@@ -742,7 +742,7 @@ npm run test:acceptance 没有被任何 AC 引用。</pre></details>
     <span class="tag p3">P3 · 体验</span>
     <span class="tag stage">全程</span>
     <span class="tag src">来源 O11</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.117 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">status 把需求原文当摘要，关键状态被诊断字段淹没</h3>
   <div class="body">
@@ -754,7 +754,7 @@ npm run test:acceptance 没有被任何 AC 引用。</pre></details>
       <li>读 <code>summary</code>：第一段是需求原文。</li>
       <li>数首屏字段：阶段、门禁、pending 项与诊断字段混在一起。</li>
     </ol>
-    <p><b class="lbl">线索</b><code>lib/index.js</code> 的 status 视图与 <code>summary</code> 拼接；<code>lib/output-summary.js</code> 负责人读摘要；诊断字段来自运行时自检。</p>
+    <p><b class="lbl">线索</b><code>lib/index.js</code> 的 status 视图与 <code>summary</code> 拼接；诊断字段来自运行时自检。</p>
     <dl class="kv">
       <dt>技术</dt>
       <dd><p>回执把“人读结论”和“机读诊断”放在同一层，导致真正决定下一步的字段没有固定位置。brief 是用户输入，重复它不增加任何新信息；诊断字段在正常情况下应默认折叠，只有异常时才前置。</p></dd>
@@ -765,13 +765,14 @@ npm run test:acceptance 没有被任何 AC 引用。</pre></details>
     </dl>
     <ul class="src">
       <li><code>lib/index.js</code> — status 视图组装与 summary。</li>
-      <li><code>lib/output-summary.js</code> — 工具回执摘要。</li>
     </ul>
     <details class="evidence"><summary>回执原文<span>summary 开头</span></summary><pre class="q">摘要：实机走查：0.3.107 自动通过全流程与回归……（brief 全文）
 阶段：S1 / 门禁模式：自动通过 / 运行版本：0.3.107……
 loadProblems: [] / wardFailures: …… / auditFailures: …… / staleDrafts: ……</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.117 的状态回执在版本行之后固定输出四行结论：阶段与门禁模式、正在等谁、下一步该用哪个出口工具、还有哪些待决项。需求原文不再进摘要，改为 <code>brief.title</code> 与 <code>brief.text</code> 两个字段逐字保留。运行诊断（<code>loadProblems</code>、<code>auditFailures</code>、<code>wardFailures</code>、<code>staleDrafts</code>）从顶层移入 <code>health</code> 分组，四项恒在，有记录时在四行结论后汇总提示，具体原因可继续查阅。七个版本字段与首行「运行版本」的位置不变。旧版回执的四个顶层诊断键与「需求描述：」行不再输出，也不留兼容别名。</p>
+    <p class="pm">打开状态回执，第一行仍是「现在验的是哪一版」，紧接着四句话：你在第几步、有没有人在等你点按钮、下一步点哪个、还有哪几件小事没结清。需求原文收进抽屉，需要时再看。系统自检收进「系统状态」栏，一切正常时不占位置，出问题才提一句。门禁该拦的还拦，这一单只是把回执念短了、念准了。</p>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-08-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-08-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-08-check"> 已复测</label>
     </div>
   </div>

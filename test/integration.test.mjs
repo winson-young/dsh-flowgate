@@ -885,7 +885,7 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   // R14：恢复是用户的动作。状态里不再给「去调哪个工具恢复」这个指针，文案也不再教 Agent 自己松开刹车——
   // 留着它们等于拒绝之后再递一把钥匙。
   assert.equal(paused.resumeAction, undefined)
-  assert.match(paused.summary.split('\n')[0], /暂停/)
+  assert.match(paused.summary.split('\n')[1], /^阶段：.*已暂停/u)
   assert.match(paused.summary, /只能由用户在工作台点「恢复」/)
   assert.doesNotMatch(paused.summary, /flowgate_resume/)
   await call('flowgate_pause', { resumeHint })
@@ -922,7 +922,7 @@ await check('R1 S2 暂停阻止交件和门禁签收，恢复后沿用原开发�
   assert.equal(resumed.pausedAt, undefined)
   assert.equal(resumed.resumeHint, undefined)
   assert.equal(resumed.resumeAction, undefined)
-  assert.doesNotMatch(resumed.summary.split('\n')[0], /暂停/)
+  assert.doesNotMatch(resumed.summary.split('\n')[1], /^阶段：.*已暂停/u)
   assert.deepEqual(pauseEvents().map((event) => [event.type, event.stage]), [
     ['flow.paused', 'S2'], ['flow.resumed', 'S2'],
     ['flow.paused', 'S2'], ['flow.resumed', 'S2'],

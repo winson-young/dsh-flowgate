@@ -395,6 +395,9 @@ check('G38 无流程时 status 也带齐七个版本字段', () => {
   assert.equal(status0.summary.split('\n')[0].startsWith('运行版本：'), true)
   assert.match(status0.summary.split('\n')[0], /host [a-f0-9]{8}（与磁盘一致）/)
   assert.match(status0.summary, /当前会话还没有流程/)
+  assert.deepEqual(status0.summary.split('\n').slice(0, 5).map((line) => line.split('：', 1)[0]),
+    ['运行版本', '阶段', '在等', '下一步', '待决'])
+  assert.doesNotMatch(status0.summary, /^健康：/mu)
 })
 // N01 AC-1：没有流程时 last 也必须是对象（空记录 {}），不能是 null。
 check('N01 无流程时 rollbacks.last 是空对象', () => {
@@ -405,6 +408,8 @@ check('N01 无流程时 rollbacks.last 是空对象', () => {
 // 真实宿主上「还没启动流程」就变成一句报错（0.3.92 发出去后实机第一次调用就这样失败过）。
 check('FG-E07 无流程时 status 带齐空账并通过 output.schema 校验', () => {
   assert.deepEqual(status0.pendingCommands, [])
+  assert.equal(Object.hasOwn(status0, 'brief'), false)
+  assert.deepEqual(status0.health, { loadProblems: [], auditFailures: {}, wardFailures: {}, staleDrafts: {} })
   assert.deepEqual(status0.blocks, { total: 0, byStage: {}, byKind: {}, byDecision: {}, last: {}, log: [] })
   assertToolOutput('flowgate_status', host.tools.get('flowgate_status'), status0)
 })
@@ -462,7 +467,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['candidates', 'pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['brief', 'candidates', 'pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1970,6 +1975,18 @@ check('PRD 4.5 S2 的 status 给出逐条检查清单', () => {
   assert.match(statusS2.summary, /开发规则检查清单/)
   assert.match(statusS2.summary, /只改 scope 内的文件/)
 })
+check('FG-08 状态摘要首屏依次给出版本、阶段、等待、下一步与待决项', () => {
+  const lines = statusS2.summary.split('\n')
+  assert.deepEqual(lines.slice(0, 5).map((line) => line.split('：', 1)[0]),
+    ['运行版本', '阶段', '在等', '下一步', '待决'])
+  assert.match(lines[1], /S2.*门禁/)
+  assert.match(lines[3], /flowgate_gate/)
+  assert.doesNotMatch(statusS2.summary, /^健康：/mu)
+  for (const key of ['loadProblems', 'auditFailures', 'wardFailures', 'staleDrafts']) {
+    assert.equal(Object.hasOwn(statusS2, key), false, key)
+    assert.equal(Object.hasOwn(statusS2.health, key), true, key)
+  }
+})
 // G38：summary 首行必须是运行版本，Agent 第一眼就能看到验的是哪一版。
 check('G38 有流程时 status 首行是运行版本', () => {
   assert.equal(statusS2.summary.split('\n')[0].startsWith('运行版本：'), true)
@@ -2190,9 +2207,11 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
     assert.equal(lateCtx.delivered.length, 0)
   })
   const briefStatus = await briefCtx.tool('flowgate_status', {})
-  check('流程摘要里带上需求原文，Agent 不必再问用户要一遍', () => {
+  check('FG-08 需求原文逐字保留在结构化字段，摘要只展示标题', () => {
     assert.equal(briefStatus.preset, 'fast')
-    assert.ok(briefStatus.summary.includes('需求描述：' + withBrief.body.brief))
+    assert.deepEqual(briefStatus.brief, { title: withBrief.body.title, text: withBrief.body.brief })
+    assert.ok(briefStatus.summary.includes(withBrief.body.title))
+    assert.ok(!briefStatus.summary.includes(withBrief.body.brief))
   })
   const longTitle = await makeHost(workspace('brief-long'), 'sess-brief-long').request('/api/flowgate/action', {
     sessionId: 'sess-brief-long',
@@ -2888,6 +2907,8 @@ rmSync(cwd, { recursive: true, force: true })
     // 产物 kind 改成 'align'，等待器这一侧不受影响。
     assert.deepEqual(coldStatus.waiting, { gateId: request.id, kind: 'doc', since: request.at })
     assert.match(coldStatus.summary, /宿主重启过/)
+    assert.match(coldStatus.summary.split('\n')[2], /在等：.+/)
+    assert.doesNotMatch(coldStatus.summary.split('\n')[3], /flowgate_doc/)
     const recovered = readEvents(cwd).events.filter((event) => event.type === 'flow.gate.recovered')
     assert.equal(recovered.length, 1)
     assert.equal(recovered[0].detail.gateId, request.id)
@@ -4244,14 +4265,15 @@ for (const [kind, reason, expected] of [
         await checkAsync('C1 ' + kind + '失败时 flowgate_status 仍能回答，并说清读不了、盘上没丢、修复后不必重启', async () => {
           const status = await restarted.tool('flowgate_status', {})
           assert.equal(status.active, false)
-          assert.equal(status.loadProblems.length, 1)
-          assert.equal(status.loadProblems[0].file, 'flowgate.sqlite')
-          assert.equal(status.loadProblems[0].reason, 'read-error')
+          assert.equal(status.health.loadProblems.length, 1)
+          assert.equal(status.health.loadProblems[0].file, 'flowgate.sqlite')
+          assert.equal(status.health.loadProblems[0].reason, 'read-error')
           // 路径必须在文案里：用户要照着它去查权限、磁盘空间，或者 DSH_FLOWGATE_HOME 指错了地方。
-          assert.ok(status.loadProblems[0].message.includes(ws), '文案要带工作区路径')
-          assert.match(status.loadProblems[0].message, /盘上的流程没有丢/)
-          assert.match(status.loadProblems[0].message, /不必重启/)
+          assert.ok(status.health.loadProblems[0].message.includes(ws), '文案要带工作区路径')
+          assert.match(status.health.loadProblems[0].message, /盘上的流程没有丢/)
+          assert.match(status.health.loadProblems[0].message, /不必重启/)
           assert.match(status.summary, /无法读取流程存储/)
+          assert.doesNotMatch(status.summary.split('\n')[3], /flowgate_start/)
         })
         await checkAsync('C1 ' + kind + '失败时不许把「读不了」说成「没有流程」', async () => {
           // 这两句话指向两条完全不同的出路：前者去修库或改 DSH_FLOWGATE_HOME，后者去 flowgate_start。
@@ -7027,6 +7049,8 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(during.endedAt, null)
       assert.equal(statusDuring.scopeFrozen, true)
       assert.deepEqual(statusDuring.waiting, { gateId, kind: 'gate', since: during.at })
+      assert.match(statusDuring.summary.split('\n')[2], /在等：.+/)
+      assert.doesNotMatch(statusDuring.summary.split('\n')[3], /flowgate_gate/)
     })
     const outcome = await keepAlive(pending)
     const statusAfter = await cx.tool('flowgate_status', {})
@@ -8049,7 +8073,8 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
     const status = await restored.tool('flowgate_status', {})
     check('G19 flowgate_status 也要念出没载入的快照，并说明数据还在盘上', () => {
-      assert.equal(status.loadProblems.length, 1)
+      assert.equal(status.health.loadProblems.length, 1)
+      assert.match(status.summary.split('\n')[5], /^健康：/u)
       assert.match(status.summary, /没有载入/)
       assert.match(status.summary, /数据还在盘上/)
     })
@@ -8343,8 +8368,8 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     check('G26-2 加载时清掉崩溃残留的草稿，只清足够老的，并且念出来', () => {
       assert.equal(existsSync(stalePath), false, '超过一小时的草稿是崩溃残留，应当清掉')
       assert.equal(existsSync(freshPath), true, '刚写的草稿可能正在写，不能删')
-      assert.equal(swept.staleDrafts.count, 1)
-      assert.deepEqual(swept.staleDrafts.files, [staleName])
+      assert.equal(swept.health.staleDrafts.count, 1)
+      assert.deepEqual(swept.health.staleDrafts.files, [staleName])
       assert.match(swept.summary, /草稿箱：清理了 1 个/)
     })
     rmSync(freshPath, { force: true })
@@ -8384,7 +8409,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     })
     const auditStatus = await cx2.tool('flowgate_status', {})
     check('G26-5 status 把断掉的审计流水念出来，而不是只留一个数字', () => {
-      assert.equal(auditStatus.auditFailures.count, countAfterFailures)
+      assert.equal(auditStatus.health.auditFailures.count, countAfterFailures)
       assert.match(auditStatus.summary, /审计流水有 \d+ 次写盘失败/)
       assert.match(auditStatus.summary, /事后不能只凭 jsonl 复现/)
     })

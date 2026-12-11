@@ -1600,14 +1600,13 @@
         "required": [
           "active",
           "alignment",
-          "auditFailures",
           "blocks",
           "clientRevision",
           "clientStatus",
           "cwd",
           "diskModuleRevision",
           "finished",
-          "loadProblems",
+          "health",
           "moduleRevision",
           "pendingCommands",
           "preset",
@@ -1617,13 +1616,11 @@
           "skippedCount",
           "stage",
           "stageLabel",
-          "staleDrafts",
           "staleModules",
           "summary",
           "terminal",
           "version",
-          "waiting",
-          "wardFailures"
+          "waiting"
         ],
         "additionalProperties": false,
         "properties": {
@@ -1686,21 +1683,6 @@
                     }
                   }
                 }
-              }
-            }
-          },
-          "auditFailures": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "count": {
-                "type": "number"
-              },
-              "lastAt": {
-                "type": "string"
-              },
-              "message": {
-                "type": "string"
               }
             }
           },
@@ -1798,6 +1780,22 @@
               }
             }
           },
+          "brief": {
+            "type": "object",
+            "required": [
+              "text",
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          },
           "candidates": {
             "type": "object",
             "required": [
@@ -1849,31 +1847,94 @@
           "finished": {
             "type": "boolean"
           },
-          "loadProblems": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "file",
-                "message",
-                "reason"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "bytes": {
-                  "type": "number"
-                },
-                "file": {
-                  "type": "string"
-                },
-                "limit": {
-                  "type": "number"
-                },
-                "message": {
-                  "type": "string"
-                },
-                "reason": {
-                  "type": "string"
+          "health": {
+            "type": "object",
+            "required": [
+              "auditFailures",
+              "loadProblems",
+              "staleDrafts",
+              "wardFailures"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "auditFailures": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "count": {
+                    "type": "number"
+                  },
+                  "lastAt": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              "loadProblems": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "file",
+                    "message",
+                    "reason"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytes": {
+                      "type": "number"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "type": "number"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "staleDrafts": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "number"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "wardFailures": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "number"
+                  },
+                  "lastAt": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -2126,24 +2187,6 @@
           "stageLabel": {
             "type": "string"
           },
-          "staleDrafts": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "at": {
-                "type": "string"
-              },
-              "count": {
-                "type": "number"
-              },
-              "files": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          },
           "staleModules": {
             "type": "array",
             "items": {
@@ -2304,24 +2347,6 @@
                 "type": "string"
               },
               "since": {
-                "type": "string"
-              }
-            }
-          },
-          "wardFailures": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "action": {
-                "type": "string"
-              },
-              "count": {
-                "type": "number"
-              },
-              "lastAt": {
-                "type": "string"
-              },
-              "message": {
                 "type": "string"
               }
             }
