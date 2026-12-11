@@ -252,9 +252,18 @@ await check('accept-risk 越过：进入 S4，被越过的角度在流程记录�
   assert.equal(response.status, 200, JSON.stringify(response.body))
   const after = await host.state()
   assert.equal(after.stage, 'S4', '越过之后要进入 S4：' + JSON.stringify(after.stage))
-  const accepted = after.review?.riskAcceptedUnverified
-  assert.ok(Array.isArray(accepted), '越过要留下被越过的角度清单：' + JSON.stringify(after.review))
-  assert.deepEqual(accepted, ['correctness'], '被越过的角度要逐个留名：' + JSON.stringify(accepted))
+  const accepted = after.reviewOverrides
+  assert.deepEqual(accepted, {
+    by: 'risk', reviewId, version: view.review.snapshot.id, at: accepted.at,
+    blocking: 0, unverifiedAngles: ['correctness'],
+    unverifiedDefectIds: view.review.angles[0].findings.map(({ id }) => id),
+    dropped: false, coverage: false, rejectedOnly: false,
+    droppedAngles: [], coverageAngles: [], rejectedAngles: [], blockingFindingIds: [],
+  })
+  assert.ok(Number.isFinite(Date.parse(accepted.at)))
+  assert.deepEqual(after.review.overrides, accepted)
+  assert.deepEqual(after.stages.find(({ id }) => id === 'S3').reviewOverrides, accepted)
+  assert.equal(Object.hasOwn(after.review, 'riskAcceptedUnverified'), false)
   assert.equal(after.artifactDefects ?? null, null, '越过之后不能再显示「被拦下」的记录：' + JSON.stringify(after.artifactDefects))
 })
 
@@ -266,8 +275,10 @@ await check('越过写审计：gate.risk_accepted 带被越过的角度', async 
   const accepted = events.find((event) => event?.type === 'gate.risk_accepted')
   assert.ok(accepted, '审计流水要有 gate.risk_accepted：' + JSON.stringify(events.map((e) => e.type)))
   assert.equal(accepted.detail?.stage, 'S3', JSON.stringify(accepted.detail))
-  // 审计里记的是「越过了几条」，具体是哪几个角度记在流程状态 view.review.riskAcceptedUnverified。
-  assert.equal(accepted.detail?.overriddenUnverified, 1, '审计要记下越过了几条：' + JSON.stringify(accepted.detail))
+  const overrides = (await host.state()).reviewOverrides
+  assert.deepEqual(accepted.detail.overrides, overrides)
+  assert.deepEqual(overrides.unverifiedAngles, ['correctness'])
+  assert.equal(Object.hasOwn(accepted.detail, 'overriddenUnverified'), false)
 })
 
 await check('新产物被拦下时旧门禁请求收尾：不能同时「被拦下」又「门禁开着」', async () => {
@@ -302,7 +313,11 @@ await check('报告站得住时没有越出口：artifactDefects 为 null，门�
   assert.equal(pass.allowed, true, pass.reason)
   const result = await host.act(pass.action, pass.payload)
   assert.equal(result.status, 200, JSON.stringify(result.body))
-  assert.equal((await host.state()).stage, 'S4')
+  const after = await host.state()
+  assert.equal(after.stage, 'S4')
+  assert.equal(after.reviewOverrides, null)
+  assert.equal(after.review.overrides, null)
+  assert.equal(after.stages.find(({ id }) => id === 'S3').reviewOverrides, null)
 })
 
 await check('riskOverrideOf 的边界：空流程 / 不在 S3 / 没有评审都不给出口', async () => {

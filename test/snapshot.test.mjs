@@ -99,10 +99,16 @@ test('低代快照不载入：本项目不兼容旧数据', () => {
   assert.equal(result.problem.from, 0)
   assert.match(result.problem.message, /没有版本号/)
   assert.match(result.problem.message, /不兼容旧数据/)
+  assert.equal(FLOW_SNAPSHOT_VERSION, 3)
+  const versionTwo = admitSnapshot({ ...old, schemaVersion: 2 })
+  assert.equal(versionTwo.flow, undefined)
+  assert.equal(versionTwo.problem.reason, 'stale-version')
+  assert.equal(versionTwo.problem.from, 2)
 })
 
 test('已是当前代数的快照原样返回', () => {
-  const current = { id: 'f_now', sessionId: 'sess_now', cwd: '/tmp/y', schemaVersion: FLOW_SNAPSHOT_VERSION }
+  const current = { id: 'f_now', sessionId: 'sess_now', cwd: '/tmp/y', schemaVersion: FLOW_SNAPSHOT_VERSION,
+    stages: { S3: { reviewOverrides: null } } }
   const result = admitSnapshot(current)
   assert.equal(result.from, FLOW_SNAPSHOT_VERSION)
   assert.deepEqual(result.flow, current)
@@ -127,7 +133,7 @@ test('非对象输入返回 null，坏数据不影响其他快照恢复', () => 
 test('冷恢复只认当前代：没有版本号的旧快照与未来版本都不载入', (t) => {
   const cwd = temp(t)
   seedStored(cwd, 'f_legacy', JSON.stringify({ id: 'f_legacy', sessionId: 'sess_a', cwd, title: '旧' }))
-  seedStored(cwd, 'f_now', JSON.stringify({ id: 'f_now', sessionId: 'sess_now', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION, title: '当前' }))
+  seedStored(cwd, 'f_now', JSON.stringify({ id: 'f_now', sessionId: 'sess_now', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION, title: '当前', stages: { S3: { reviewOverrides: null } } }))
   seedStored(cwd, 'f_future', JSON.stringify({ id: 'f_future', sessionId: 'sess_b', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 5 }))
   seedStored(cwd, 'f_broken', '{not json')
   const problems = []
@@ -639,11 +645,29 @@ test('结项证据区分需核实与已接受风险，并校验全量计数和�
   assert.deepEqual({ state: openItem.state, unverified: openItem.unverified, needsEvidence: openItem.needsEvidence },
     { state: 'open', unverified: true, needsEvidence: true })
   assert.equal(verifyTerminalEvidence(open, base).ok, true)
+  const { sha256: _sha, bytes: _bytes, ...missingOverride } = structuredClone(open)
+  delete missingOverride.closure.overrides
+  const sha256 = createHash('sha256').update(JSON.stringify(missingOverride)).digest('hex')
+  const signed = { ...missingOverride, sha256 }
+  assert.match(verifyTerminalEvidence({ ...signed, bytes: Buffer.byteLength(JSON.stringify(signed)) }, base).reason, /评审越过记录无效/)
 
+  assert.equal(open.closure.overrides, null)
+  assert.equal(open.review.blockingOverridden, 0)
+  const overrides = {
+    by: 'risk', reviewId: review.id, version: review.snapshot.id, at: base.closure.at,
+    blocking: 0, unverifiedAngles: [], unverifiedDefectIds: [needs.id],
+    dropped: false, coverage: false, rejectedOnly: false,
+    droppedAngles: [], coverageAngles: [], rejectedAngles: [], blockingFindingIds: [],
+  }
   const accepted = buildTerminalEvidence({
     ...base,
-    stages: { S3: { riskAcceptance: { reviewId: 'r_needs', version: 'snap-r', unverifiedDefectIds: [needs.id] } } },
+    stages: { S3: { status: 'accepted_with_risk', gate: 'risk_accepted', reviewOverrides: overrides } },
   }, { items: [] })
+  const { counts, omitted, ...archivedOverrides } = accepted.closure.overrides
+  assert.deepEqual(archivedOverrides, overrides)
+  assert.equal(counts.unverifiedDefectIds, 1)
+  assert.ok(Object.values(omitted).every((value) => value === 0))
+  assert.equal(accepted.review.blockingOverridden, overrides.blocking)
   assert.equal(accepted.review.needsEvidence, 0)
   assert.equal(accepted.review.openDefects, 0)
   const acceptedItem = accepted.review.items.find(({ id }) => id === needs.id)
@@ -659,6 +683,8 @@ test('结项证据区分需核实与已接受风险，并校验全量计数和�
     const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')
     return { ...body, sha256, bytes: Buffer.byteLength(JSON.stringify({ ...body, sha256 })) }
   }
+  assert.match(verifyTerminalEvidence(tamper((review) => { review.blockingOverridden = 1 }), base).reason,
+    /评审阻塞计数不一致/)
   assert.deepEqual(verifyTerminalEvidence(tamper((counts) => { counts.needsEvidence = 1 }), base),
     { ok: false, reason: '结项证据的评审建议计数不一致。' })
   assert.deepEqual(verifyTerminalEvidence(tamper((counts) => {
@@ -694,7 +720,8 @@ test('结项拒绝命令按目录过滤已授权条目，并保留原文和最�
     const flow = { ...base, updatedAt: at,
       ...(kind === 'cancelled' ? { cancelled: true } : kind === 'finished' ? {} : { closure: { kind, at, testId: null } }) }
     const evidence = buildTerminalEvidence(flow, { items: [] })
-    assert.equal(evidence.version, 6)
+    assert.equal(evidence.version, 7)
+    assert.equal(evidence.closure.overrides, null)
     assert.equal(evidence.closure.kind, kind)
     assert.equal(evidence.closure.at, at)
     assert.deepEqual(evidence.closure.rejectedCommands, expected)
@@ -818,12 +845,29 @@ test('结项 S1 证据按 UTF-8 预算保存完整假设，拒绝旧版与重签
   }
 })
 
+test('FG-12 当前代冷恢复拒载缺失或无效的 S3 越过记录', () => {
+  const base = {
+    id: 'f_review_overrides', sessionId: 'sess_review_overrides', cwd: 'D:/Projects/override',
+    schemaVersion: FLOW_SNAPSHOT_VERSION, preset: 'fast', stage: 'S4',
+  }
+  for (const S3 of [
+    { status: 'passed' },
+    { status: 'accepted_with_risk', gate: 'risk_accepted', reviewOverrides: null },
+    { status: 'skipped_by_user', gate: 'skipped', reviewOverrides: { by: 'skip' } },
+  ]) {
+    const repairs = []
+    assert.equal(repairFlow({ ...base, stages: { S3 } }, repairs), null)
+    assert.ok(repairs.some(({ fatal, field }) => fatal && field === 'stages.S3.reviewOverrides'))
+  }
+})
+
 // ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────
 // 归一的方向写死在这里：哪类字段规范大小写、哪类往严落、哪类拒载、
 // 哪类连带作废。改归一规则必须先改这张表，让分歧在这里先红一次。
 test('FG-11 恢复快照撤销未登记豁免并保留旧拒绝与申请记录', () => {
   const raw = {
     id: 'f_repairfd01a2', sessionId: 's-fd02', cwd: 'D:/Projects/fd02', preset: 'fast',
+    stages: { S3: { reviewOverrides: null } },
     toolAllowlist: ['future_reader', 'unlag_refresh', 'unlag_refresh'],
     toolDenials: [{ name: 'future_reader', decision: 'allow' }],
     toolAllowRequests: [{ name: 'future_reader' }],
@@ -901,7 +945,7 @@ test('repairFlow 按字段类别归一：大小写规范、往严落、认不出
   ]
   for (const [label, patch, check] of rows) {
     const repairs = []
-    const flow = repairFlow({ ...base(), ...patch }, repairs)
+    const flow = repairFlow({ ...base(), ...patch, stages: { S3: { reviewOverrides: null }, ...patch.stages } }, repairs)
     check(flow, repairs)
     assert.ok(Array.isArray(repairs), label + ' 的 repairs 必须是数组')
   }

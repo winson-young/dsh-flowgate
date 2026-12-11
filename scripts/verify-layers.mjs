@@ -37,7 +37,7 @@ const ALLOWED_EDGES = {
   'candidates.js': ['revisions'],
   'shellchain.js': ['ecosystems', 'revisions'],
   'ledger.js': ['revisions'],
-  'advisories.js': ['ledger', 'revisions', 'scope'],
+  'advisories.js': ['ledger', 'limits', 'revisions', 'scope'],
   'rollback.js': ['revisions'],
   // 交件被拦账：纯账本，只登记修订号。它不认识流程判定，也不知道门禁怎么走——
   // 记账与判定分开，账本才能被 status / 界面 / 跨流程复盘三处各读各的。
@@ -52,7 +52,7 @@ const ALLOWED_EDGES = {
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
   // 产物种类唯一来源：纯表，不认识流程，也不会反向依赖业务侧。
   'artifact.js': ['revisions'],
-  'snapshot.js': ['artifact', 'revisions', 'sqlite-store', 'store'],
+  'snapshot.js': ['advisories', 'artifact', 'revisions', 'sqlite-store', 'store'],
   'write.js': ['revisions', 'snapshot', 'sqlite-store', 'store'],
   'tool-forwarding.js': ['revisions'],
   // run_code 的 Node IO 痕迹识别：纯词法，只登记修订号，不认识任何判定。

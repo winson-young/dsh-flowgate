@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '../lib/index.js'
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
 import { appendEvent, cwdKeyOf, readEvents, storeRoot } from '../lib/store.js'
-import { readSnapshots } from '../lib/snapshot.js'
+import { FLOW_SNAPSHOT_VERSION, readSnapshots } from '../lib/snapshot.js'
 import { commitFlowChange } from '../lib/write.js'
 import { DatabaseSync } from 'node:sqlite'
 import { checkToolOutput, checkValue } from '../scripts/verify-tool-schema.mjs'
@@ -467,7 +467,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['brief', 'candidates', 'pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['brief', 'candidates', 'pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'reviewOverrides', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1689,8 +1689,16 @@ check('显式例外记录报告与接受原因', () => {
   assert.equal(acceptedRisk.status, 200)
   const stage = acceptedRisk.body.stages.find((s) => s.id === 'S3')
   assert.equal(stage.status, 'accepted_with_risk')
-  assert.equal(stage.riskAcceptance.reviewId, blockedReport.body.review.id)
-  assert.equal(stage.riskAcceptance.reason, '接受本轮时区缺陷风险')
+  const overrides = acceptedRisk.body.reviewOverrides
+  assert.equal(overrides.by, 'risk')
+  assert.equal(overrides.reviewId, blockedReport.body.review.id)
+  assert.equal(overrides.reason, '接受本轮时区缺陷风险')
+  assert.equal(overrides.blocking, 1)
+  assert.deepEqual(overrides.blockingFindingIds, blockedReport.body.review.angles[0].findings.map(({ id }) => id))
+  assert.deepEqual(stage.reviewOverrides, overrides)
+  assert.deepEqual(acceptedRisk.body.review.overrides, overrides)
+  assert.equal(stage.riskAcceptance.reason, overrides.reason)
+  assert.equal(Object.hasOwn(stage.riskAcceptance, 'overriddenDropped'), false)
 })
 const reviewResult = await reviewPending
 // AC-6：评审通过后要求立即开始 S4，不停在阶段交界处。
@@ -1730,6 +1738,8 @@ const backToDev = await postAction('gate', { decision: 'back', to: 'S2', trigger
 check('门禁可回退到 S2', () => {
   assert.equal(backToDev.status, 200)
   assert.equal(backToDev.body.stage, 'S2')
+  assert.equal(backToDev.body.reviewOverrides, null)
+  assert.equal(backToDev.body.stages.find(({ id }) => id === 'S3').reviewOverrides, null)
 })
 check('AC3 回退后视图仍无授权字段', () => {
   assert.equal('shellGrant' in backToDev.body, false)
@@ -1920,6 +1930,8 @@ check('结项时把证据写进流程状态并记录账本和 diff 摘要', () =
   assert.ok(evidence, '结项必须留下证据')
   assert.equal(evidence.flowId, finalState.body.id)
   assert.equal(evidence.acceptance.source, 'closure')
+  assert.equal(evidence.closure.overrides, null)
+  assert.equal(evidence.review.blockingOverridden, 0)
   assert.deepEqual(evidence.acceptance.counts, finalState.body.acceptance.counts)
   assert.ok(Array.isArray(evidence.diff?.files))
   // G64：能确认工作目录的流程不写这一位，别把正常流程也标成没核验过。
@@ -2056,7 +2068,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['candidates', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
+  const optional = new Set(['candidates', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'reviewOverrides', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
@@ -3575,14 +3587,49 @@ rmSync(cwd, { recursive: true, force: true })
     assert.equal(accepted.body.stage, 'S4')
     const stage = accepted.body.stages.find((item) => item.id === 'S3')
     assert.equal(stage.status, 'accepted_with_risk')
-    assert.equal(stage.riskAcceptance.reason, undefined)
-    assert.equal(stage.riskAcceptance.reviewId, submitted.body.review.id)
+    assert.equal(Object.hasOwn(stage.reviewOverrides, 'reason'), false)
+    assert.equal(stage.reviewOverrides.reviewId, submitted.body.review.id)
     assert.equal(accepted.body.skippedCount, 0)
     const events = readEvents(cwd).events
-    assert.ok(events.some((event) => event.type === 'gate.risk_accepted' && event.detail.stage === 'S3' && !('reason' in event.detail)))
+    const event = events.find((item) => item.type === 'gate.risk_accepted' && item.detail.stage === 'S3')
+    assert.deepEqual(event?.detail.overrides, stage.reviewOverrides)
     assert.ok(!events.some((event) => event.type === 'gate.passed' && event.detail.stage === 'S3'))
     const text = cx.delivered.at(-1).message.content.map((block) => block.text).join('\n')
     assert.match(text, /显式接受/)
+  })
+  const cold = makeHost(cwd, sid)
+  const state = async () => (await cold.request('/api/flowgate/state?sessionId=' + sid)).body
+  const resumed = await state()
+  check('FG-12 重启后仍能读到本轮评审越过记录', () => {
+    assert.equal(resumed.stage, 'S4')
+    assert.deepEqual(resumed.reviewOverrides, accepted.body.reviewOverrides)
+    assert.deepEqual(resumed.review.overrides, resumed.reviewOverrides)
+  })
+  const pending = cold.tool('flowgate_test', { directions: plannedTestResults(resumed.directions) })
+  await tick()
+  const submittedTest = await state()
+  const close = await cold.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: {
+    decision: 'skip', acceptUncovered: true,
+    ...testClosurePayload(submittedTest, true, '当前没有可采集的测试执行回执'),
+  } })
+  assert.equal(close.status, 200, JSON.stringify(close.body))
+  const receipt = await pending
+  const status = await cold.tool('flowgate_status', {})
+  const evidence = await cold.tool('flowgate_evidence', {})
+  check('FG-12 S4 回执、状态和结项证据保留 S4 签收与 S3 风险例外', () => {
+    assert.match(receipt.message, /跳过验收门禁/)
+    assert.match(receipt.message, /S3 评审.*接受风险/)
+    assert.match(status.summary, /跳过验收门禁/)
+    assert.match(status.summary, /S3 评审.*接受风险/)
+    assert.deepEqual(status.reviewOverrides, resumed.reviewOverrides)
+    assert.equal(evidence.status, 'ok', evidence.message)
+    assert.equal(evidence.evidence.version, 7)
+    assert.equal(evidence.evidence.closure.kind, 'skipped')
+    const { counts, omitted, ...archivedOverrides } = evidence.evidence.closure.overrides
+    assert.deepEqual(archivedOverrides, resumed.reviewOverrides)
+    assert.equal(counts.blockingFindingIds, 1)
+    assert.equal(omitted.blockingFindingIds, 0)
+    assert.equal(evidence.evidence.review.blockingOverridden, resumed.reviewOverrides.blocking)
   })
 }
 
@@ -3778,9 +3825,9 @@ for (const [kind, reason, expected] of [
     assert.equal(result.decision, 'accept-risk')
     const stage = accepted.body.stages.find((item) => item.id === 'S3')
     assert.equal(stage.status, 'accepted_with_risk')
-    assert.equal(stage.riskAcceptance.reason, expected)
+    assert.equal(stage.reviewOverrides.reason, expected)
     const events = readEvents(cwd).events
-    assert.ok(events.some((event) => event.type === 'gate.risk_accepted' && event.detail.reason === expected))
+    assert.ok(events.some((event) => event.type === 'gate.risk_accepted' && event.detail.overrides?.reason === expected))
   })
 }
 
@@ -4015,11 +4062,11 @@ for (const [kind, reason, expected] of [
   const flowsDir = join(ws, '.dsh-flowgate', 'flows')
   mkdirSync(flowsDir, { recursive: true })
   const fixture = (n) => ({
-    schemaVersion: 2,
+    schemaVersion: FLOW_SNAPSHOT_VERSION,
     id: 'f_' + String(n).padStart(2, '0'), sessionId: 'archived-' + n, cwd: ws,
     title: '历史流程 ' + n, brief: '需求'.repeat(300), stage: 'S4', preset: 'fast', finished: true,
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
-    stages: Object.fromEntries(['S1', 'S2', 'S3', 'S4'].map((id) => [id, { status: 'done', gate: 'pass' }])),
+    stages: Object.fromEntries(['S1', 'S2', 'S3', 'S4'].map((id) => [id, { status: 'done', gate: 'pass', ...(id === 'S3' ? { reviewOverrides: null } : {}) }])),
   })
   const insertFixture = (flow) => withTestDatabase((db) => {
     db.prepare(
@@ -4669,11 +4716,12 @@ for (const [kind, reason, expected] of [
       )
       insert.run(brokenId, ws, cwdKeyOf(ws), 'broken-session', JSON.stringify({
         // 代数必须是当前代：本项目不保留旧数据兼容层，没有版本号的快照一律不载入（G72）。
-        schemaVersion: 2,
+        schemaVersion: FLOW_SNAPSHOT_VERSION,
         id: brokenId, sessionId: 'broken-session', cwd: ws, title: '残缺快照',
         // preset 写成 'Fast'（大小写错）：可归一的坏值要被修好；写成 'turbo' 这种认不出的
         // 现在整份拒载（G74，档位不能替用户猜），不再落回 fast。
         preset: 'Fast', stage: 'S9', finished: false,
+        stages: { S3: { reviewOverrides: null } },
         scope: 'oops', doc: null, writeGrants: 'nope', shellGrant: true,
       }))
       insert.run('f_noid', ws, cwdKeyOf(ws), null, JSON.stringify({ sessionId: 'x' }))
@@ -6460,7 +6508,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       // 下面的「状态原样保留」断言依赖的正是这个「没开闸」的基准状态。
       assert.equal(waiter, undefined)
       assert.equal(before.waiting, false)
-      assert.deepEqual(disk.review, before.review)
+      assert.deepEqual({ ...disk.review, overrides: null }, before.review)
     })
     const overflow = (count) => Array.from({ length: count }, () => ({ ...base }))
     const prefix = '这些评审角度的发现超过单角度上限 200 条：'
@@ -6512,7 +6560,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(resubmitted.review.counts.blocking, 200)
       assert.equal(resubmitted.waiting, true)
       assert.notEqual(service.gates.waiters.get(fx.sid), waiter)
-      assert.deepEqual(storedSnapshot(fx.ws, flow.id).review, resubmitted.review)
+      assert.deepEqual({ ...storedSnapshot(fx.ws, flow.id).review, overrides: null }, resubmitted.review)
     })
     await pending
     assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'review' })).status, 200)

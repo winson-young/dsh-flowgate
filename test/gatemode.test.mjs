@@ -918,12 +918,13 @@ const reviewCases = [
   { name: '全未核实角度', findings: [unverifiedDesign], status: 409, message: /全部未核实/, skipped: ['correctness'] },
   { name: '部分未核实角度', findings: [reviewFinding(), unverifiedDesign], status: 200, skipped: [] },
   { name: '零发现角度', findings: [], status: 200, skipped: [] },
-  // FG-E02：缺字段角度分类成 rejectedOnly，不再进 skippedUnverified（那是证据问题的口径）。
+  // FG-E02：缺字段角度归 rejectedOnly，全未核实角度归 unverifiedAngles。
   { name: '严重缺字段条目', findings: [reviewFinding({ severity: 'MAJOR', counter: undefined })], status: 409, message: /缺少证据字段被丢弃/, skipped: [] },
 ]
 for (const [index, sample] of reviewCases.entries()) {
   await check('评审证据门禁：' + sample.name, async () => {
-    const host = makeHost(freshCwd(), 'sess-evidence-' + index)
+    const cwd = freshCwd()
+    const host = makeHost(cwd, 'sess-evidence-' + index)
     await host.tool('flowgate_start', { brief: '核对评审证据', preset: 'strict' })
     const doc = host.tool('flowgate_doc', { html: '<p>证据</p>', scope: cleanScope() })
     await tick()
@@ -957,7 +958,20 @@ for (const [index, sample] of reviewCases.entries()) {
     if (sample.status === 409) {
       const skipped = await host.act('gate', { decision: 'skip' })
       assert.equal(skipped.status, 200, JSON.stringify(skipped.body))
-      assert.deepEqual((await host.state()).review.skippedUnverified ?? [], sample.skipped)
+      const after = await host.state()
+      const overrides = after.reviewOverrides
+      assert.equal(overrides.by, 'skip')
+      assert.equal(overrides.reviewId, current.review.id)
+      assert.deepEqual(overrides.unverifiedAngles, sample.skipped)
+      assert.equal(overrides.dropped, index === 0)
+      assert.equal(overrides.rejectedOnly, index === 4)
+      assert.deepEqual(overrides.droppedAngles, index === 0 ? ['correctness'] : [])
+      assert.deepEqual(overrides.rejectedAngles, index === 4 ? ['correctness'] : [])
+      assert.deepEqual(after.review.overrides, overrides)
+      assert.deepEqual(after.stages.find(({ id }) => id === 'S3').reviewOverrides, overrides)
+      assert.equal(Object.hasOwn(after.review, 'skippedUnverified'), false)
+      const event = readEvents(cwd).events.find((item) => item.type === 'gate.skipped' && item.detail.stage === 'S3')
+      assert.deepEqual(event?.detail.overrides, overrides)
     }
     await review
   })
@@ -1026,7 +1040,9 @@ await check('评审证据门禁：多角度只拦未核实的那个并只记它�
   assert.ok(!/：安全/.test(blocked.body.error), blocked.body.error)
   const skipped = await host.act('gate', { decision: 'skip' })
   assert.equal(skipped.status, 200, JSON.stringify(skipped.body))
-  assert.deepEqual((await host.state()).review.skippedUnverified ?? [], ['correctness'])
+  const after = await host.state()
+  assert.deepEqual(after.reviewOverrides.unverifiedAngles, ['correctness'])
+  assert.deepEqual(after.review.overrides, after.reviewOverrides)
   await review
 })
 
@@ -1164,7 +1180,9 @@ for (const count of [201, 200]) {
       if (count === 201) {
         const after = await host.state()
         assert.equal(after.stages.find((stage) => stage.id === 'S3').status, 'skipped_by_user')
-        assert.deepEqual(after.review.skippedUnverified ?? [], [])
+        assert.deepEqual(after.reviewOverrides.unverifiedAngles, [])
+        assert.equal(after.reviewOverrides.coverage, true)
+        assert.deepEqual(after.reviewOverrides.coverageAngles, ['correctness'])
         assert.equal(after.review.angles.find((angle) => angle.id === 'correctness').coverage, 'uncovered')
       }
     } finally {

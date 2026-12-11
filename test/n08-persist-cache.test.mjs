@@ -58,7 +58,7 @@ function makeFlow(cwd, id, overrides = {}) {
     preset: 'fast', stage: 'S4',
     stages: {
       S1: { status: 'passed' }, S2: { status: 'passed' },
-      S3: { status: 'passed' }, S4: { status: 'running' },
+      S3: { status: 'passed', reviewOverrides: null }, S4: { status: 'running' },
     },
     finished: false, cancelled: false,
     createdAt: now, updatedAt: now, events: [], rollbacks: {},

@@ -27,14 +27,19 @@ test('风险签收仅适用当前评审和快照，重复发现不能盖掉未�
   const flow = {
     cwd: process.cwd(), scope,
     review: { id: 'review-1', snapshot: { id: 'version-1' }, angles: [{ findings: [unverified, minorDefect] }] },
-    stages: { S3: { riskAcceptance: { reviewId: 'review-1', version: 'old-version', unverifiedDefectIds: [findingId(unverified)] } } },
+    stage: 'S4',
+    stages: { S3: { status: 'accepted_with_risk', gate: 'risk_accepted', reviewOverrides: {
+      by: 'risk', reviewId: 'review-1', version: 'old-version', at: '2026-12-11T00:00:00.000Z',
+      blocking: 0, blockingFindingIds: [], unverifiedAngles: [], unverifiedDefectIds: [findingId(unverified)],
+      dropped: false, coverage: false, rejectedOnly: false, droppedAngles: [], coverageAngles: [], rejectedAngles: [],
+    } } },
   }
   const pending = reviewAdvisoriesOf(flow)
   assert.equal(pending.needsEvidence, 1)
   assert.equal(pending.openDefects, 1)
   assert.equal(pending.actionable, 0)
   assert.equal(pending.items[0].line, 7)
-  flow.stages.S3.riskAcceptance.version = 'version-1'
+  flow.stages.S3.reviewOverrides.version = 'version-1'
   const accepted = reviewAdvisoriesOf(flow)
   assert.equal(accepted.needsEvidence, 0)
   assert.equal(accepted.items[0].state, 'risk_accepted')

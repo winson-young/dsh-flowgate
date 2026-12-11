@@ -117,6 +117,12 @@ S2 的 shell 默认只允许只读命令（`pwd`、`ls`、`cat`、`git status/di
 
 子代理优先使用结构化报告。文本中只有一份符合报告契约的候选时可以接收，出现多份有效候选时需要重交。测试计划为每个要点提供稳定 ID，报告使用该 ID 归档，同名要点各自有结果。 手工交件通过 `flowgate_status` 的 `testPlan` 取得 ID。采用 ID 交件时，遗漏的计划要点仍会列为未覆盖。已有的纯文本手工交件可按唯一归一化文本匹配，也可提交自定义方向。
 
+### S3 评审越过
+
+S3 带风险继续（`accept-risk`）和跳过评审（`skip`）都写入 `stages.S3.reviewOverrides`。字段记录决定方式（`risk` 或 `skip`）、决定时间、报告及快照标识、阻塞数，以及当时越过的未核实缺陷、覆盖缺口等事实。无报告跳过时仍保留决定，报告及快照标识为空。快照、门禁回执和审计事件在同一事务内提交。
+
+当前状态和工作台从同一条有效记录投影。报告或阶段变动导致该记录失效时，当前视图停止引用，历史审计仍保留当时的决定及明细。S4 回执分别说明测试验收结果与 S3 评审越过。第 7 版结项证据始终写入 `closure.overrides`，没有有效越过时写 `null`。有越过时保留原始计数和省略计数，明细受证据体积限制。`review.blockingOverridden` 与越过的阻塞数一致，建议仍独立计数。
+
 ## 结项方式
 
 S4 出口门禁有三种结束方式，状态、事件与界面文案各不相同，不能互相顶替：
@@ -151,7 +157,7 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 **超限一律拒绝，不做「先截断再判定」**：报告、快照、视觉回执这三处曾经各自「装不下就悄悄扔一部分」，而丢掉的正是会改变结论的数据，所以现在的规则统一成一句——**丢弃必须先于判定发生，并且把丢弃这件事写进返回体**。提交侧不再截断：方向超过 40 个、单个方向的要点超过 200 条、验收证据超过 160 条、评审角度超过 40 个，一律抛错退回，文案明说「宿主没有截断后再统计」「不会替你丢掉排在后面的证据」；`normalizeSubmittedDirections` / `normalizeSubmittedAngles` / `normalizeAcceptance` 里不允许出现 `.slice(`，由 `scripts/verify-checks.mjs` 的「静默截断」规则扫描守住（三个函数改名也会报错，避免规则悄悄失效）。读取侧不再静默：流程快照超过 8 MiB 时照样跳过，但会登记成 `loadProblems`（`reason: 'oversize'`）随 `view` 与 `flowgate_status` 一起返回，工作台写明「没有载入，数据还在盘上」——让用户知道该去处理文件，而不是以为流程丢了。视觉回执从「按时间滚动淘汰 20 张」改成**引用保护**：还挂在 `test.acceptance` 或 `review.acceptance` 的 `evidenceId` 上的回执永不淘汰，其余才按时间淘汰，上限提到 200，返回体带 `layoutEvidenceEvicted` / `layoutEvidenceKept` / `layoutEvidenceLimit`。这样已经通过的视觉验收不会因为又采集了一张回执就倒退回「未覆盖」。
 
-发现契约由 `reviewTool` 的 schema、`normalizeSubmittedAngles` 的 `checkFinding` 与子代理 `runAngle` 共用：参数 schema 容许部分填写的发现，以免宿主先拒整份混合报告；完整性必填规则在 `checkFinding` 逐条执行，子代理也走同一校验器。必填 `kind`（`defect` / `design`）、`file`、`severity`、`summary`、`evidence`（文件里真实出现的 1–64 字符标识符）。缺陷需正整数 `line` 与非空 `repro.when/expected/actual`，期望和实际不能相同；设计问题需 `basis.quote`（源码里逐字存在的一行）与 `basis.conflict`；严重度为 `CRITICAL` 或 `MAJOR` 时需 `counter.attempt` 和 `counter.survived: true`。缺字段的条目存 `angle.rejectedFindings`（只存索引、严重度与缺项），同角度合格发现照常保留；文件读取、标识符、行号或引用不符的合格条目则标 `unverified` 和 `unverifiedReason`。**「未覆盖」只来自显式声明**（G55）：提交方填 `coverage: uncovered` 并写 `executionError`，或子代理产出的报告缺必填字段，该角度才标未覆盖并挡住 S3 门禁。手工交件里「发现缺字段」只进 `rejectedFindings`，不再连带把整个角度判成没评审——否则一条位置对得上、只差一个字段的 MINOR 就能让整份报告交不上去，提交方唯一能过的形态是零发现。全未核实角度或严重发现被丢弃时，门禁拒绝普通通过；跳过全未核实角度会记录 `flow.review.skippedUnverified`。子代理的声明结论与按已核实发现推导的结论不符时，`angle.verdict` 保存推导值并用 `angle.verdictConflict` 保存 `declared` 和 `derived`；复用时不重复报告旧冲突。
+发现契约由 `reviewTool` 的 schema、`normalizeSubmittedAngles` 的 `checkFinding` 与子代理 `runAngle` 共用：参数 schema 容许部分填写的发现，以免宿主先拒整份混合报告；完整性必填规则在 `checkFinding` 逐条执行，子代理也走同一校验器。必填 `kind`（`defect` / `design`）、`file`、`severity`、`summary`、`evidence`（文件里真实出现的 1–64 字符标识符）。缺陷需正整数 `line` 与非空 `repro.when/expected/actual`，期望和实际不能相同；设计问题需 `basis.quote`（源码里逐字存在的一行）与 `basis.conflict`；严重度为 `CRITICAL` 或 `MAJOR` 时需 `counter.attempt` 和 `counter.survived: true`。缺字段的条目存 `angle.rejectedFindings`（只存索引、严重度与缺项），同角度合格发现照常保留；文件读取、标识符、行号或引用不符的合格条目则标 `unverified` 和 `unverifiedReason`。**「未覆盖」只来自显式声明**（G55）：提交方填 `coverage: uncovered` 并写 `executionError`，或子代理产出的报告缺必填字段，该角度才标未覆盖并挡住 S3 门禁。手工交件里「发现缺字段」只进 `rejectedFindings`，不再连带把整个角度判成没评审——否则一条位置对得上、只差一个字段的 MINOR 就能让整份报告交不上去，提交方唯一能过的形态是零发现。全未核实角度或严重发现被丢弃时，门禁拒绝普通通过；跳过评审时，`stages.S3.reviewOverrides` 记录未核实角度及其余评审缺口。子代理的声明结论与按已核实发现推导的结论不符时，`angle.verdict` 保存推导值并用 `angle.verdictConflict` 保存 `declared` 和 `derived`；复用时不重复报告旧冲突。
 
 工作区默认规则记录在 `.dsh-flowgate/config.json`，与流程快照分开；规则继承顺序见[四阶段规则](#四阶段规则)。
 
@@ -174,7 +180,7 @@ S2 的「回到需求分析调整 scope」可以在提交开发摘要前发起�
 
 `accept-advisories` 使用独立的 `accepted_with_advisories` 阶段状态与 `gate.advisories_accepted` 审计事件。建议签收会更新豁免计数，验收标准仍保留原状态。
 
-能不能越过由 `riskOverrideOf(flow)` 判，它调的就是 `gateValidation(flow, 'accept-risk', …)`——界面按钮、Agent 读到的说明、真正点下去的那一刻，用的是同一份判据。为什么不在界面里写「有缺陷就给按钮」：那样按钮能点、点下去 409，又回到 N10 的老问题。越过之后 `flow.review.riskAcceptedUnverified` 记下被越过的角度 id，`riskAcceptance` 记越过几项、是否越过了被丢弃的发现与覆盖缺口；审计里 `gate.risk_accepted` 带同样的明细（G49）。
+能不能越过由 `riskOverrideOf(flow)` 判，它调的就是 `gateValidation(flow, 'accept-risk', …)`——界面按钮、Agent 读到的说明、真正点下去的那一刻，用的是同一份判据。为什么不在界面里写「有缺陷就给按钮」：那样按钮能点、点下去 409，又回到 N10 的老问题。签收后，`stages.S3.reviewOverrides` 记录报告身份、阻塞发现及越过的评审缺口。带风险继续和跳过评审的审计事件均保存对应记录（G49）。
 
 还有一处必须互斥：`submitGate` 被缺陷拦下时，如果上一份产物已经把门禁请求登记上了，要先 `endGateRequest(flow, 'blocked')` 收尾。否则界面显示「被拦下」、记录显示「还在等」，两个都合法，用户与 Agent 各信一边。
 
@@ -489,8 +495,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `flow.gate.recovered` | 服务重启后发现挂起的门禁请求已失效，补一次收尾 | `gateId`、`kind`、`stage` |
 | `snapshot.repaired` | 冷恢复发现快照里的坏值并按固定方向修正 | `repairs` |
 | `gate.passed` | 用户点了「通过」 | `stage` |
-| `gate.skipped` | 用户点了「跳过」 | `stage` |
-| `gate.risk_accepted` | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance` |
+| `gate.skipped` | 用户点了「跳过」 | `stage`、`overrides?` |
+| `gate.risk_accepted` | 用户明确接受评审阻塞风险后继续 | `stage`、`...riskAcceptance`、`overrides` |
 | `gate.advisories_accepted` | 用户确认并豁免当前评审的指定非阻塞建议 | `stage`、`reviewId`、`advisoryIds`、`version`、`at` |
 | `gate.accepted_with_gaps` | S4 带着未覆盖的验收项结束 | `stage`、`...gapAcceptance` |
 | `gate.auto_passed` | 门禁模式是 auto 且没有阻塞项，自动通过 | `stage`、`checks` |
@@ -719,7 +725,7 @@ S2 另有两条进判据、但 `untouched` 不进：这一轮一个文件都没�
 
 **工作台摘要以持久化存储为源**。数据库与 WAL 的签名变化时重新扫描。当前宿主的内存状态只用于覆盖本次视图，写盘失败时不会污染共享摘要。清单读的是摘要投影，不是完整快照：`readStoredSummaries` 用 `json_extract` 就地取字段，读不出来的行（坏 JSON、缺 `id` / `sessionId`）不进货架、只登记 `problems`，与 `readSnapshots` 一个口径——清单上多一条点开什么都没有的幽灵流程，比少一条更难解释。
 
-**读侧三条路径，各有各的范围**。冷恢复 `readSnapshots(cwd, problems, { liveOnly: true })` 只要活流程：`hydrate` 收下快照后立刻跳过终态行，把历史结项快照的 body 读出来再丢掉是白读。详情与 `flowgate_evidence` 走 `readSnapshot(cwd, id)`，主键命中一条，不再把整片历史读进来再 `.find()`。清理预览与工作台清单要终态行，走默认的全量读或摘要投影。三条路径共用同一套迁移、坏行登记与体积上限判断。
+**读侧三条路径，各有各的范围**。冷恢复 `readSnapshots(cwd, problems, { liveOnly: true })` 只要活流程：`hydrate` 收下快照后立刻跳过终态行，把历史结项快照的 body 读出来再丢掉是白读。详情与 `flowgate_evidence` 走 `readSnapshot(cwd, id)`，主键命中一条，不再把整片历史读进来再 `.find()`。清理预览与工作台清单要终态行，走默认的全量读或摘要投影。三条路径共用快照版本准入、坏行登记与体积上限判断。FG-12 将快照代数从 2 升到 3，并将独立的结项证据格式从 6 升到 7。旧代快照拒载，旧格式证据拒验，旧数据保留物理记录，无迁移。
 
 **SQLite 事务边界**。`commitFlowChange()` 提交候选快照、回执和领域事件，成功后才更新内存和唤醒等待器。读侧只有一处来源：库。旧 JSON 快照与 JSONL 审计不再参与任何读取。
 

@@ -2974,11 +2974,26 @@ await check('快捷操作在阻塞评审时可直接带风险进入测试', asyn
 
 await check('接受风险阶段标识与接受原因不同于评审通过或跳过', async () => {
   const stages = stagesFor('S4')
-  stages[2] = { ...stages[2], status: 'accepted_with_risk', riskAcceptance: { reason: '接受剩余并发风险' } }
-  state.view = baseView('S4', { stages })
+  const reviewOverrides = {
+    by: 'risk', reviewId: 'review-accepted', version: 'snap-review', at: '2026-11-17T10:30:00Z',
+    blocking: 1, unverifiedAngles: [], unverifiedDefectIds: [],
+    dropped: false, coverage: false, rejectedOnly: false,
+    droppedAngles: [], coverageAngles: [], rejectedAngles: [], blockingFindingIds: ['finding-1'],
+    reason: '接受剩余并发风险',
+  }
+  const reviewOverrideText = 'S3 评审：用户接受风险后越过评审门禁（1 条阻塞发现）'
+  stages[2] = { ...stages[2], status: 'accepted_with_risk', reviewOverrides }
+  state.view = baseView('S4', { stages, reviewOverrides, reviewOverrideText })
   const tree = (await render(FlowDetail, {})).toJSON()
   assert.match(flat(tree), /带风险继续/)
-  assert.match(flat(tree), /接受原因：接受剩余并发风险/)
+  assert.ok(flat(tree).includes(reviewOverrideText))
+  state.view = baseView('S4', {
+    finished: true, closure: { kind: 'passed' }, stages, reviewOverrides, reviewOverrideText,
+  })
+  const closed = flat((await render(FlowDetail, {})).toJSON())
+  assert.match(closed, /验收通过（评审有越过记录）/)
+  assert.match(closed, /接受原因：接受剩余并发风险/)
+  assert.match(closed, /阻塞发现：finding-1/)
   const css = styleNodes[0].textContent
   const hidden = css.indexOf('.fg-hub-flow .fg-stage-out, .fg-hub-flow .fg-stage-status { display: none; }')
   const visible = css.search(/\.fg-hub-flow \.fg-stage\.accepted_with_risk \.fg-stage-status,\s*\.fg-hub-flow \.fg-stage\.accepted_with_advisories \.fg-stage-status \{ display: block;/)

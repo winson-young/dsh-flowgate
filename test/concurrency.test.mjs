@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
-import { readSnapshot } from '../lib/snapshot.js'
+import { FLOW_SNAPSHOT_VERSION, readSnapshot } from '../lib/snapshot.js'
 import { saveFlow, storeRoot } from '../lib/sqlite-store.js'
 
 // ---------------------------------------------------------------------------
@@ -60,12 +60,12 @@ function makeFlow(cwd, id, overrides = {}) {
   const now = new Date().toISOString()
   return {
     // 代数必须是当前代：读侧只认当前代，写一条没有版本号的行等于写出一条谁都读不回来的数据（G72）。
-    schemaVersion: 2,
+    schemaVersion: FLOW_SNAPSHOT_VERSION,
     id, cwd, sessionId: 'sess-' + id, title: '并发 ' + id, brief: '两个进程同时写同一个库',
     preset: 'fast', stage: 'S4',
     stages: {
       S1: { status: 'passed' }, S2: { status: 'passed' },
-      S3: { status: 'passed' }, S4: { status: 'running' },
+      S3: { status: 'passed', reviewOverrides: null }, S4: { status: 'running' },
     },
     finished: false, cancelled: false,
     createdAt: now, updatedAt: now, events: [], rollbacks: {},
