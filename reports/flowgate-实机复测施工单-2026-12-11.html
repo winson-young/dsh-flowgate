@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：12 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 和 FG-12，记录只读豁免与评审越过留痕的修复和待复测项。</p>
+  <h1>Flowgate 实机复测汇总：13 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11、FG-12 和 FG-13，记录只读豁免、评审越过留痕和内联命令拒绝指引的修复和待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>12</b>条工单 · 含 2 条补录</div>
-    <div><b>4 / 5 / 3</b>P1 / P2 / P3</div>
+    <div><b>13</b>条工单 · 含 3 条补录</div>
+    <div><b>4 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a> 和 <a href="#FG-12">FG-12</a> 分别已修复于 0.3.119 和 0.3.120，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a> 和 <a href="#FG-13">FG-13</a> 分别已修复于 0.3.119、0.3.120 和 0.3.121，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>12 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>13 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -358,6 +358,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td><b>已修复 0.3.116 · 待实机复测。</b> 无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-11">FG-11</a></td><td><b>已修复 0.3.119 · 待实机复测。</b> 只读豁免仅适用于已登记且经用户确认的刷新工具</td><td><span class="tag stage">全程</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-12">FG-12</a></td><td><b>已修复 0.3.120 · 待实机复测。</b> 结项时保留 S3 带风险继续与跳过评审的事实</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-13">FG-13</a></td><td><b>已修复 0.3.121 · 待实机复测。</b> 内联命令的拒绝指引曾指向不可用的命令清单</td><td><span class="tag stage">全程</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -923,6 +924,31 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-13" data-id="FG-13" data-priority="p2">
+  <div class="ch">
+    <span class="rid">FG-13</span>
+    <span class="tag p2">P2 · 重要</span>
+    <span class="tag stage">全程</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.121 · 待实机复测">已修复 0.3.121 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">内联命令被拒后应指向经审查的仓库测试脚本</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>解释器内联执行被拒时，旧文案建议将原命令加入 <code>scope.commands</code> 等待批准。但内联命令在各阶段均拒绝，清单录入和补录也会拒收。</p>
+    <p><b class="lbl">修复记录</b>0.3.121 更正拒绝指引。需要运行验证时优先使用已有、经审查的仓库测试脚本。确需新增或修改脚本时，先在 S1 文件和命令清单声明脚本路径及运行命令，获批后在 S2 用文件工具编辑，再在 S2 / S4 运行获批命令。读源码或纯语法检查只提供静态核对结果。需要用 <code>--output</code> 留下文件时，改用文件工具。</p>
+    <p><b class="lbl">实机复测</b></p>
+    <ol class="repro">
+      <li>在主 Agent 和只读子代理通道尝试无副作用的解释器内联命令，在 S1 清单录入和命令补录处核对拒绝。所有入口均须拒绝内联命令，回执应指向静态核对或仓库测试脚本。</li>
+      <li>优先选用已有、经审查的仓库测试脚本。另用一个需新增或修改脚本的场景，核对 S1 声明文件与命令、批准后 S2 通过文件工具编辑、S2 / S4 运行获批命令的顺序。</li>
+      <li>核对源码阅读和 <code>node --check</code> 仍可用于静态核对，验收中的运行证据须来自实际执行。核对 <code>--output</code> 仍被拒绝，文案指向文件工具。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-13-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-13-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -933,6 +959,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>复现深度</td><td>MINOR-2（空编号计数）是静态读码定位，未构造真实空编号文档复现；施工时按 FG-04 的复现步骤补做。</td></tr>
     <tr><td>FG-11</td><td>待在真实工作台复测历史豁免撤销、已登记刷新工具的用户确认和审计留痕。</td></tr>
     <tr><td>FG-12</td><td>待实机复测带风险继续、跳过评审、重启和退回后当前与历史记录，以及 S4 回执和第 7 版结项证据。</td></tr>
+    <tr><td>FG-13</td><td>待实机复测内联命令的永久拒绝与清单拒收、仓库脚本批准执行、静态核对与运行证据的区分，以及 <code>--output</code> 的文件工具指引。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>
