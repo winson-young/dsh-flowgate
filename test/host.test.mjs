@@ -1145,9 +1145,13 @@ await checkAsync('FG-15 严格输入 schema、宿主直调诊断和修正后的�
     const accepted = await state()
     check('必答面覆盖随文档一起落盘：批准前看得见哪些事项有标记', () => {
       assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
-      assert.deepEqual(accepted.doc.intake.asked.sort(), ['boundary', 'external'])
-      assert.deepEqual([...accepted.doc.intake.missing].sort(), ['commands', 'done', 'goal', 'not_doing'])
-      assert.ok(accepted.doc.intake.labels.length === accepted.doc.intake.missing.length)
+      assert.deepEqual(accepted.doc.alignment, {
+        assumptions: [],
+        intake: { asked: ['boundary', 'external'], missing: ['goal', 'not_doing', 'done', 'commands'] },
+        decisionCount: 1,
+        approval: null,
+      })
+      assert.equal(Object.hasOwn(accepted.doc, 'intake'), false)
     })
     // 同一项第二次说「先不定」：不再退回，直接停下来等人——项目要么定，要么永远卡在这。
     const againAsk = askQuestion(QUESTION, 'boundary')
@@ -1166,6 +1170,97 @@ await checkAsync('FG-15 严格输入 schema、宿主直调诊断和修正后的�
     host.activate()
   }
 }
+// FG-10：S1 放行回执、状态工具和工作台必须展示同一份已批准的对齐记录。
+await checkAsync('FG-10 自动放行保留原文假设与追问覆盖，并同步三个入口', async () => {
+  const ws = workspace('fg10-alignment')
+  const sid = 'sess-fg10-alignment'
+  const cx = makeHost(ws, sid)
+  const path = '/api/flowgate/state?sessionId=' + sid
+  const action = (name, payload) => cx.request('/api/flowgate/action', { sessionId: sid, action: name, payload })
+  const status = async () => assertToolOutput('flowgate_status', cx.tools.get('flowgate_status'), await cx.tool('flowgate_status', {}))
+  const state = async () => {
+    const response = await cx.request(path)
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    return response.body
+  }
+  const ask = async (question, topic) => {
+    const pending = cx.tool('flowgate_ask', {
+      question, ...(topic ? { topic } : {}),
+      options: [{ label: '是', tradeoff: '纳入需求' }, { label: '否', tradeoff: '排除在外' }],
+    })
+    await tick()
+    const card = (await state()).grill.pending
+    assert.ok(card, '追问卡片应显示：' + question)
+    const response = await action('answer', { questionId: card.id, selected: ['是'] })
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    const answered = await pending
+    assert.deepEqual(answered.answers[0].selected, ['是'])
+    return { question, answer: '是' }
+  }
+  try {
+    assert.equal((await status()).alignment, null)
+    await cx.tool('flowgate_start', { title: '对齐记录', preset: 'fast' })
+    const switched = await action('setGateMode', { mode: 'auto' })
+    assert.equal(switched.status, 200, JSON.stringify(switched.body))
+    assert.equal((await status()).alignment, null, '启动后尚未提交对齐文档')
+
+    const decisions = [
+      await ask('这次只检查状态页吗？', 'goal'),
+      // 这道外部权限问题确实获得了回答，但未标 topic，所以仍属于未记录项。
+      await ask('可以沿用已有的外部服务权限吗？'),
+    ]
+    const assumptions = ['沿用「只读」模式，保留  A/B  两侧空格。', '空状态显示为「尚无记录」。']
+    const args = {
+      restatement_parts: {
+        doing: '更新状态页空状态', not_doing: '不调整其他页面', done_when: '打开状态页可见约定文案',
+      },
+      scope: {
+        files_expected_to_change: ['src/status.js'],
+        commands: [],
+        acceptance_criteria: [{
+          id: 'AC-1', when: '无记录时打开状态页', then: '显示尚无记录',
+          verification: { method: 'manual', procedure: '打开状态页并核对空状态文案', files: ['src/status.js'] },
+        }],
+      },
+      decisions, assumptions, open_questions: [],
+    }
+    const definition = cx.tools.get('flowgate_doc')
+    // 直读交件回执，避免夹具把回归后的 submitted 自动接成等待。
+    const receipt = assertToolOutput('flowgate_doc', definition, await definition.execute(args, {
+      name: 'flowgate_doc', arguments: args, agent: { session: { header: { id: sid, cwd: ws } } }, signal: undefined,
+    }))
+    assert.equal(receipt.decision, 'approve', JSON.stringify(receipt))
+    assert.equal(receipt.autoPassed, true)
+    assert.equal(receipt.frozen, true)
+    assert.equal(receipt.next, 'S2')
+    for (const assumption of assumptions) assert.ok(receipt.message.includes(assumption), receipt.message)
+    const missingLine = receipt.message.split('\n').find((line) => line.includes('未记录'))
+    assert.ok(missingLine, receipt.message)
+    for (const label of ['明确不做什么', '怎么算做完', '命令与文件从哪来', '边界与失败后果', '外部依赖与权限']) {
+      assert.ok(missingLine.includes(label), missingLine)
+    }
+    assert.ok(!missingLine.includes('目标与成功标准'), missingLine)
+    assert.doesNotMatch(receipt.message, /没问过|未问过|没有追问/u)
+
+    const approvedAt = receipt.alignment?.approval?.at
+    assert.equal(typeof approvedAt, 'string')
+    assert.ok(Number.isFinite(Date.parse(approvedAt)), approvedAt)
+    assert.deepEqual(receipt.alignment, {
+      assumptions,
+      intake: { asked: ['goal'], missing: ['not_doing', 'done', 'commands', 'boundary', 'external'] },
+      decisionCount: 2,
+      approval: { by: 'auto', at: approvedAt },
+    })
+    const currentStatus = await status()
+    const view = await state()
+    assert.equal(currentStatus.stage, 'S2')
+    assert.deepEqual(currentStatus.alignment, receipt.alignment)
+    assert.deepEqual(view.doc.alignment, receipt.alignment)
+  } finally {
+    host.activate()
+  }
+})
+
 // 对齐确认 → 批准并冻结 scope（AC-2 的对照：这里走正常批准路径）。
 const scopeInput = {
   // P0-4：scope 由 Agent 自报。绝对路径与项目根之外的条目必须在提交时就被剔除，
@@ -1210,6 +1305,14 @@ check('追问结果随文档一起落盘', () => {
 })
 const approved = await postAction('doc', { decision: 'approve' })
 check('点「批准并冻结 scope」成功', () => assert.equal(approved.status, 200))
+await checkAsync('FG-10 手动批准后工作台与状态工具记录同一个批准时间', async () => {
+  const approvedStatus = await runTool('flowgate_status', {})
+  const approval = approved.body.doc.alignment.approval
+  assert.equal(approval.by, 'user')
+  assert.equal(typeof approval.at, 'string')
+  assert.ok(Number.isFinite(Date.parse(approval.at)), approval.at)
+  assert.deepEqual(approvedStatus.alignment, approved.body.doc.alignment)
+})
 const docResult = await docPending
 check('批准后 scope 冻结并进入 S2', () => {
   assert.equal(docResult.frozen, true)
@@ -3029,7 +3132,7 @@ rmSync(cwd, { recursive: true, force: true })
   const docSkipped = await docCall
   check('AC-7 文档批准回执包含门禁编号、交件和 scopeRisks', () => {
     // scopeRisks 是刻意扩展的契约：Agent 要能看到「用户带着哪些缺口批准了 scope」。
-    assert.deepEqual(Object.keys(docSkipped).sort(), ['decision', 'frozen', 'gateId', 'message', 'next', 'preset', 'scopeRisks', 'stage', 'submitted'])
+    assert.deepEqual(Object.keys(docSkipped).sort(), ['alignment', 'decision', 'frozen', 'gateId', 'message', 'next', 'preset', 'scopeRisks', 'stage', 'submitted'])
     assert.equal(docSkipped.submitted.kind, 'align')
     assert.equal(docSkipped.next, 'S2')
     // 没有缺口时是空数组，调用方不需要额外分支。

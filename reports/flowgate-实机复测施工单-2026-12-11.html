@@ -355,7 +355,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td><b>已修复 0.3.115 · 待实机复测。</b> flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td>status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td>流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
-    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td>无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td><b>已修复 0.3.116 · 待实机复测。</b> 无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
   </tbody>
 </table>
 
@@ -826,7 +826,7 @@ code 里的转发语句不合法：JSON 的键必须带双引号。位置：第 
     <span class="tag p3">P3 · 体验</span>
     <span class="tag stage">S1</span>
     <span class="tag src">来源 O10</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.116 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</h3>
   <div class="body">
@@ -855,6 +855,8 @@ code 里的转发语句不合法：JSON 的键必须带双引号。位置：第 
     <details class="evidence"><summary>回执原文<span>S1 自动放行</span></summary><pre class="q">decision: approve, autoPassed: true, frozen: true, next: S2
 summary：必答面六项均未记录；缺少记录本身不阻塞交件。
 assumptions：……（未在回执正文展示）</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.116 提供统一的 S1 对齐记录，记录 Agent 提出的假设、带主题的追问覆盖和实际批准来源。工作台、批准回执、状态和结项证据共用该记录。自动放行仍按既有范围和验收条件判定。</p>
+    <p class="pm">打开「对齐确认」可以核对 Agent 写下的前提和哪些必答面缺少带主题的追问记录。自动通过后仍可回看，批准回执与结项证据会标明批准来源。</p>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-10-fix"> 已修复</label>
       <label><input type="checkbox" data-k="FG-10-check"> 已复测</label>

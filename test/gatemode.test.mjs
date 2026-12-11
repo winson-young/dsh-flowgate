@@ -262,8 +262,8 @@ await check('FG-06 自动批准按 topic 存覆盖记录，仍会拒绝未解决
     assert.equal(approved.decision, 'approve', JSON.stringify(approved))
     const view = await host.state()
     assert.equal(view.stage, 'S2')
-    assert.deepEqual(view.doc.intake.asked, [])
-    assert.deepEqual([...view.doc.intake.missing].sort(), ['boundary', 'commands', 'done', 'external', 'goal', 'not_doing'])
+    assert.deepEqual(view.doc.alignment.intake.asked, [])
+    assert.deepEqual([...view.doc.alignment.intake.missing].sort(), ['boundary', 'commands', 'done', 'external', 'goal', 'not_doing'])
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

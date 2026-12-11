@@ -520,7 +520,13 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   // 证据由生产函数组装：手写一份「形状对得上」的对象，测的只是自己的想象力。
   const archived = { ...flow }
   // 一关自动放行、一关用户点过：全自动走完的流程，用户可能一次按钮都没点过。
-  archived.autoPassed = { S1: { at: '2026-11-01T07:00:00.000Z', round: 1, snapshot: 'snap-1', checks: ['命令清单 1 条：npm test'] } }
+  const approvedAt = '2026-11-01T07:00:00.000Z'
+  archived.doc = {
+    html: '<p>已提交</p>', at: '2026-11-01T06:00:00.000Z', decision: { kind: 'approve', by: 'auto', at: approvedAt },
+    grill: { assumptions: ['按现有授权范围验收'], decisions: [{ question: '保留入口？', answer: '保留' }] },
+    intake: { asked: ['goal', 'done'], missing: ['not_doing', 'commands', 'boundary', 'external'] },
+  }
+  archived.autoPassed = { S1: { at: approvedAt, round: 1, snapshot: 'snap-1', checks: ['命令清单 1 条：npm test'] } }
   archived.gateReceipts = { g_s2: { stage: 'S2', gateId: 'g_s2', decision: 'pass', next: 'S3', round: 1 } }
   const open = advisory('src/open.js', '补充边界说明')
   const waived = advisory('src/waived.js', '改用统一命名')
@@ -543,6 +549,10 @@ test('结项证据跟着流程行走：库里能核验，清理时随流程行�
   ])
   assert.deepEqual(verified.data.approvals[0].checks, ['命令清单 1 条：npm test'])
   assert.equal(verified.data.approvals[1].decision, 'pass')
+  assert.deepEqual(verified.data.doc, {
+    assumptions: archived.doc.grill.assumptions, intake: archived.doc.intake, decisionCount: 1,
+    approval: { by: 'auto', at: approvedAt }, assumptionsOmitted: 0,
+  })
   const { review } = verified.data
   assert.equal(review.total, 2)
   assert.equal(review.open, 1)
@@ -684,7 +694,7 @@ test('结项拒绝命令按目录过滤已授权条目，并保留原文和最�
     const flow = { ...base, updatedAt: at,
       ...(kind === 'cancelled' ? { cancelled: true } : kind === 'finished' ? {} : { closure: { kind, at, testId: null } }) }
     const evidence = buildTerminalEvidence(flow, { items: [] })
-    assert.equal(evidence.version, 5)
+    assert.equal(evidence.version, 6)
     assert.equal(evidence.closure.kind, kind)
     assert.equal(evidence.closure.at, at)
     assert.deepEqual(evidence.closure.rejectedCommands, expected)
@@ -728,6 +738,83 @@ test('结项拒绝命令受字节预算约束，且指纹与格式校验覆盖�
     const signed = { ...body, sha256 }
     assert.match(verifyTerminalEvidence({ ...signed, bytes: Buffer.byteLength(JSON.stringify(signed)) }, flow).reason,
       /拒绝命令清单无效/)
+  }
+})
+
+test('结项 S1 证据区分未交件、未批准、退回与人工批准', () => {
+  const at = '2026-11-01T07:00:00.000Z'
+  const base = { id: 'f_s1_doc', stage: 'S1', cancelled: true, cancelledAt: at }
+  const doc = {
+    html: '<p>已提交</p>', at: '2026-11-01T06:00:00.000Z',
+    grill: { assumptions: ['保留 Unicode 😃'], decisions: [{ question: '保留入口？', answer: '保留' }] },
+    intake: { asked: ['goal'], missing: ['not_doing', 'done', 'commands', 'boundary', 'external'] },
+  }
+  const pastApprovals = { old: { stage: 'S1', decision: 'approve', round: 1 } }
+  const cancelledBeforeDoc = buildTerminalEvidence({ ...base, gateReceipts: pastApprovals }, { items: [] })
+  assert.equal(cancelledBeforeDoc.doc, null)
+  assert.deepEqual(cancelledBeforeDoc.approvals, [])
+  assert.equal(verifyTerminalEvidence(cancelledBeforeDoc).ok, true)
+
+  for (const decision of [null, { kind: 'revise', at }, { kind: 'skip', at }, { kind: 'approve', at }]) {
+    const evidence = buildTerminalEvidence({ ...base, doc: { ...doc, decision }, gateReceipts: pastApprovals }, { items: [] })
+    assert.deepEqual(evidence.doc, {
+      assumptions: doc.grill.assumptions, intake: doc.intake, decisionCount: 1, approval: null, assumptionsOmitted: 0,
+    })
+    assert.deepEqual(evidence.approvals, [])
+    assert.equal(verifyTerminalEvidence(evidence).ok, true)
+  }
+
+  const evidence = buildTerminalEvidence({ ...base, stage: 'S2', doc: { ...doc, decision: { kind: 'approve', by: 'user', at } } }, { items: [] })
+  assert.deepEqual(evidence.doc.approval, { by: 'user', at })
+  assert.deepEqual(evidence.approvals.map(({ stage, by }) => ({ stage, by })), [{ stage: 'S1', by: 'user' }])
+  assert.equal(verifyTerminalEvidence(evidence).ok, true)
+})
+
+test('结项 S1 证据按 UTF-8 预算保存完整假设，拒绝旧版与重签的坏形状', () => {
+  const assumptions = Array.from({ length: 50 }, (_, i) => i + '假设「边界😃」'.repeat(100))
+  const doc = {
+    html: '<p>已提交</p>', at: '2026-11-01T06:00:00.000Z',
+    grill: { assumptions, decisions: [] },
+    intake: { asked: ['goal'], missing: ['not_doing', 'done', 'commands', 'boundary', 'external'] },
+  }
+  const flow = { id: 'f_s1_doc_budget', stage: 'S1', cancelled: true, doc }
+  const evidence = buildTerminalEvidence(flow, { items: [] })
+  const kept = evidence.doc.assumptions
+  assert.ok(kept.length > 0 && evidence.doc.assumptionsOmitted > 0)
+  assert.deepEqual(kept, assumptions.slice(0, kept.length))
+  assert.equal(kept.length + evidence.doc.assumptionsOmitted, assumptions.length)
+  assert.deepEqual(evidence.doc.intake, doc.intake)
+  assert.ok(Buffer.byteLength(JSON.stringify(evidence.doc)) <= 16 * 1024)
+  assert.ok(evidence.bytes <= 256 * 1024)
+  assert.equal(verifyTerminalEvidence(evidence, flow).ok, true)
+
+  const tampered = structuredClone(evidence)
+  tampered.doc.assumptions[0] = '被改过的假设'
+  assert.match(verifyTerminalEvidence(tampered, flow).reason, /指纹不匹配/)
+
+  const signedWith = (mutate) => {
+    const { sha256: _sha, bytes: _bytes, ...body } = structuredClone(evidence)
+    mutate(body)
+    const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')
+    const signed = { ...body, sha256 }
+    return { ...signed, bytes: Buffer.byteLength(JSON.stringify(signed)) }
+  }
+  const oldFormat = signedWith((body) => { body.version = 5; delete body.doc })
+  assert.match(verifyTerminalEvidence(oldFormat, flow).reason, /格式版本不匹配/)
+  for (const mutate of [
+    (body) => { delete body.doc },
+    (body) => { delete body.doc.approval },
+    (body) => { body.doc.approval = { by: 'agent', at: '' } },
+    (body) => { body.doc.approval = { by: 'user', at: '' } },
+    (body) => { body.doc.decisionCount = -1 },
+    (body) => { body.doc.assumptionsOmitted = 0.5 },
+    (body) => { body.doc.assumptions[0] = 42 },
+    (body) => { body.doc.assumptions[0] = '假'.repeat(16 * 1024) },
+    (body) => { body.doc.intake.asked = ['unknown'] },
+    (body) => { body.doc.intake.missing = ['goal'] },
+    (body) => { body.doc.html = '<p>内部原文</p>' },
+  ]) {
+    assert.match(verifyTerminalEvidence(signedWith(mutate), flow).reason, /需求对齐记录无效/)
   }
 })
 

@@ -543,6 +543,65 @@
         ],
         "additionalProperties": false,
         "properties": {
+          "alignment": {
+            "type": null,
+            "required": [
+              "approval",
+              "assumptions",
+              "decisionCount",
+              "intake"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "approval": {
+                "type": null,
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                }
+              },
+              "assumptions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "decisionCount": {
+                "type": "integer"
+              },
+              "intake": {
+                "type": "object",
+                "required": [
+                  "asked",
+                  "missing"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "asked": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "autoPassed": {
             "type": "boolean"
           },
@@ -1540,6 +1599,7 @@
         "type": "object",
         "required": [
           "active",
+          "alignment",
           "auditFailures",
           "blocks",
           "clientRevision",
@@ -1569,6 +1629,65 @@
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "alignment": {
+            "type": null,
+            "required": [
+              "approval",
+              "assumptions",
+              "decisionCount",
+              "intake"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "approval": {
+                "type": null,
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                }
+              },
+              "assumptions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "decisionCount": {
+                "type": "integer"
+              },
+              "intake": {
+                "type": "object",
+                "required": [
+                  "asked",
+                  "missing"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "asked": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "auditFailures": {
             "type": "object",
@@ -2811,6 +2930,65 @@
               },
               "version": {
                 "type": "string"
+              }
+            }
+          },
+          "alignment": {
+            "type": null,
+            "required": [
+              "approval",
+              "assumptions",
+              "decisionCount",
+              "intake"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "approval": {
+                "type": null,
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "by": {
+                    "type": "string"
+                  }
+                }
+              },
+              "assumptions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "decisionCount": {
+                "type": "integer"
+              },
+              "intake": {
+                "type": "object",
+                "required": [
+                  "asked",
+                  "missing"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "asked": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },

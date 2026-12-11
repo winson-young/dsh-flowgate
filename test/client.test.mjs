@@ -673,6 +673,46 @@ await check('快捷文档：弹窗先展示复述和清单，留痕按需加载�
   assert.equal(buttons((await render(stageHint, {})).toJSON()).some((node) => flat(node) === '对齐确认'), false)
 })
 
+await check('对齐确认展示追问覆盖、决策数量与未经用户确认的 Agent 假设，自动放行后可回看', async () => {
+  const doc = {
+    html: '<p>需求</p>',
+    alignment: {
+      assumptions: ['沿用已有登录入口', '会话失效后显示登录提示'],
+      intake: { asked: ['goal', 'not_doing', 'done'], missing: ['commands', 'boundary', 'external'] },
+      decisionCount: 2,
+    },
+  }
+  const assertAlignment = (tree) => {
+    const section = findTags(tree, 'section').find((node) => node.props['aria-label'] === '追问覆盖与假设')
+    assert.ok(section)
+    const text = flat(section)
+    assert.match(text, /已记录追问：目标与成功标准、明确不做什么、怎么算做完/)
+    assert.match(text, /未记录追问：命令与文件从哪来、边界与失败后果、外部依赖与权限/)
+    assert.match(text, /决策记录：2 项/)
+    assert.match(text, /Agent 自行补全的假设（未经用户确认）/)
+    assert.deepEqual(findTags(section, 'li').map(flat), doc.alignment.assumptions)
+  }
+
+  state.view = baseView('S1', { doc: { ...doc, pending: true } })
+  assertAlignment((await render(FlowDetail, {})).toJSON())
+
+  state.view = baseView('S2', {
+    doc: { ...doc, pending: false },
+    autoPassed: { S1: { at: '2026-11-01T07:00:00.000Z', round: 1, checks: [] } },
+  }); state.posted = []
+  const renderer = await render(stageHint, {})
+  await click(buttonByText(renderer.toJSON(), '对齐确认'))
+  assertAlignment(quickDialog(renderer))
+  assert.equal(state.posted.length, 0)
+})
+
+await check('对齐确认的覆盖数据可空，无数据时不显示覆盖区', async () => {
+  state.view = baseView('S1', { doc: { html: '<p>需求</p>', pending: true, alignment: null } })
+  const tree = (await render(FlowDetail, {})).toJSON()
+  assert.ok(flat(tree).includes('对齐确认'))
+  assert.equal(findTags(tree, 'section').some((node) => node.props['aria-label'] === '追问覆盖与假设'), false)
+})
+
 await check('快捷评审：阻塞与建议分别列出，报告存在时才显示入口', async () => {
   state.view = baseView('S3', { review: { counts: { blocking: 1, advisories: 2 }, angles: [{ findings: [
     { severity: 'MAJOR', blocking: true, file: 'lib/client.js', ac: 'AC-1', summary: '阻塞问题' },
@@ -1432,7 +1472,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
       },
       recommendedPreset: 'fast',
       reason: '只改两个文件，一个验收标准',
-      intake: { missing: ['goal'], labels: ['目标与成功标准'] },
+      alignment: { assumptions: [], intake: { asked: [], missing: ['goal'] }, decisionCount: 0 },
       at: '2026-11-17T09:20:00Z',
       pending: true,
     },
