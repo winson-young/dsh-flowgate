@@ -348,7 +348,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
   <tbody>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td><b>已修复 0.3.109 · 待实机复测。</b> 评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">O6 + O7</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td><b>已修复 0.3.110 · 待实机复测。</b> 提交 6 个测试要点，回执与账本记 0 项，流程照样通过</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O8</span></td></tr>
-    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td>自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td><b>已修复 0.3.112 · 待实机复测。</b> 自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td><b>已修复 0.3.111 · 待实机复测。</b> 自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td>结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td>候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
@@ -510,7 +510,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <span class="tag p2">P2 · 重要</span>
     <span class="tag stage">S2</span>
     <span class="tag src">来源 O4 + O1</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.112 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">自动模式被一条待补命令拦停，status 回执却不显示待补命令</h3>
   <div class="body">
@@ -537,6 +537,8 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
       <li><code>lib/index.js:4843</code> — 提示去 status 查 selectionKey。</li>
       <li><code>lib/guard.js:1001</code> — 被拒命令进入待补队列。</li>
     </ul>
+    <p><b class="lbl">修复记录</b>0.3.112 的自动门禁按阶段判据推进。工作台与状态工具共用待补清单，结项证据记录处置结果。</p>
+    <p class="pm"><b class="lbl">产品经理话</b>选「自动通过」后，「完成开发」按开发门禁的条件推进。超范围命令仍被拒绝，待补卡可以用来补录或明确不补，Agent 也能从状态回执查到同一清单。结项证据会记录尚未决定和明确不补的命令。</p>
     <details class="evidence"><summary>回执原文<span>E2 + E3 · 被拒命令与 auto-blocked</span></summary><pre class="q">此命令未获授权：npm run test:ledger
 这条命令已记进待补清单。用户下次到门禁时会看到它并决定补不补。
 

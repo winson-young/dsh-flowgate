@@ -2008,12 +2008,31 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     assert.ok(all.includes('npm run build'), '要显示被拒的那条命令')
     assert.ok(all.includes('不在冻结 scope 清单里'))
     assert.ok(all.includes('本轮评审与测试需要重跑'), '要说清补的代价')
-    assert.ok(all.includes('这些命令之后仍然会被拒'), '要说清不补的后果')
+    assert.ok(all.includes('不补时命令仍会被拒绝'), '要说清不补的后果')
     await click(buttonByText(tree, '补进清单并重新批准'))
     const call = state.posted.find((item) => item.action === 'reopenScopeForCommands')
     assert.ok(call, '必须提交 reopenScopeForCommands')
     // 只提交勾选的那几条：整份清单是 S1 的事，这里只补被拒的。
     assert.deepEqual(call.payload.commands, ['npm run build'])
+  })
+}
+
+{
+  const pendingCommands = [{ command: 'npm run build', stage: 'S2', selectionKey: 'build', canSupplement: true }]
+  state.view = baseView('S2', {
+    gateMode: 'auto', pendingCommands, gate: { pending: true }, actions: { passDev: { allowed: true } },
+  })
+  const ready = (await render(FlowDetail, {})).toJSON()
+  await check('FG-03 自动档待补卡保留两个操作并说明仍拒绝命令，单有待补不阻塞', async () => {
+    const all = flat(ready)
+    assert.match(all, /命令仍会被拒绝.*单有待补命令不阻塞门禁.*其他实际阻塞项照常生效/)
+    assert.equal(buttonByText(ready, '完成开发').props.disabled, false)
+    assert.ok(hasButton(ready, '补进清单并重新批准'))
+    assert.ok(hasButton(ready, '不补，继续'))
+
+    state.view = { ...state.view, actions: { passDev: { allowed: false, reason: '开发摘要缺失' } } }
+    const blocked = (await render(FlowDetail, {})).toJSON()
+    assert.equal(buttonByText(blocked, '完成开发').props.disabled, true)
   })
 }
 
@@ -2066,7 +2085,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
 }
 
-// 「不补」要把缺口记进结项账本，点一下就落定太轻：先二次确认。
+// 「不补」会记录决定并保留命令拒绝，先二次确认。
 {
   state.posted = []
   state.view = baseView('S4', {
@@ -2077,7 +2096,7 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
     await click(buttonByText(renderer.toJSON(), '不补，继续'))
     assert.equal(state.posted.length, 0, '第一次点击不该直接提交')
     const confirmTree = renderer.toJSON()
-    assert.ok(flat(confirmTree).includes('依赖它们的验收标准会记成未覆盖'), '要预告结项后果')
+    assert.ok(flat(confirmTree).includes('验收按实际证据判断'), '要预告验收后果')
     await click(buttonByText(confirmTree, '确认不补'))
     const call = state.posted.find((item) => item.action === 'declineScopeCommands')
     assert.ok(call, '必须提交 declineScopeCommands')

@@ -1549,6 +1549,7 @@
           "finished",
           "loadProblems",
           "moduleRevision",
+          "pendingCommands",
           "preset",
           "rollbacks",
           "runtimeStatus",
@@ -1729,6 +1730,42 @@
           },
           "pausedAt": {
             "type": "string"
+          },
+          "pendingCommands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "canSupplement",
+                "command",
+                "declineConsequence",
+                "selectionKey",
+                "supplementConsequence"
+              ],
+              "properties": {
+                "canSupplement": {
+                  "type": "boolean"
+                },
+                "command": {
+                  "type": "string"
+                },
+                "declineConsequence": {
+                  "type": "string"
+                },
+                "dir": {
+                  "type": null
+                },
+                "selectionKey": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string"
+                },
+                "supplementConsequence": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "pendingFiles": {
             "type": "array",

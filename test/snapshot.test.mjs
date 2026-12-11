@@ -656,6 +656,81 @@ test('结项证据区分需核实与已接受风险，并校验全量计数和�
   }), base), { ok: false, reason: '结项证据的评审建议状态不一致。' })
 })
 
+test('结项拒绝命令按目录过滤已授权条目，并保留原文和最初拒绝阶段', () => {
+  const command = 'npm run check  2>&1 | tail -20'
+  const root = { command, dir: '.', cwd: '/repo', stage: 'S2' }
+  const nested = { ...root, dir: 'packages/sub', cwd: '/repo/packages/sub' }
+  const declined = { ...root, command: 'npm run unused', stage: 'S4', deniedStage: 'S2' }
+  const base = {
+    id: 'f_rejected_commands', stage: 'S4', finished: true,
+    scope: { frozen: false, data: { in_scope: { commands: ['npm run check'] } } },
+    scopeCycle: {
+      pendingCommands: [root, nested, declined], declinedCommands: [declined],
+      requests: [
+        { ...root, deniedStage: 'S2', deniedAt: 1 },
+        { ...nested, deniedStage: 'S2', deniedAt: 1 },
+        { ...root, command: 'npm run awaiting-freeze', deniedStage: 'S3', deniedAt: 1 },
+        { ...root, command: 'npm run no-denial', deniedStage: 'S2' },
+      ],
+    },
+  }
+  const expected = [
+    { command: declined.command, cwd: declined.cwd, stage: 'S2', status: 'declined' },
+    { command, cwd: nested.cwd, stage: 'S2', status: 'not_decided' },
+    { command: 'npm run awaiting-freeze', cwd: root.cwd, stage: 'S3', status: 'not_decided' },
+  ]
+  for (const kind of ['passed', 'skipped', 'accepted_with_gaps', 'timed_out', 'cancelled', 'finished']) {
+    const at = '2026-11-01T08:00:00.000Z'
+    const flow = { ...base, updatedAt: at,
+      ...(kind === 'cancelled' ? { cancelled: true } : kind === 'finished' ? {} : { closure: { kind, at, testId: null } }) }
+    const evidence = buildTerminalEvidence(flow, { items: [] })
+    assert.equal(evidence.version, 5)
+    assert.equal(evidence.closure.kind, kind)
+    assert.equal(evidence.closure.at, at)
+    assert.deepEqual(evidence.closure.rejectedCommands, expected)
+    assert.equal(evidence.closure.rejectedCommandsOmitted, 0)
+    assert.equal(verifyTerminalEvidence(evidence, flow).ok, true)
+  }
+})
+
+test('结项拒绝命令受字节预算约束，且指纹与格式校验覆盖每一项', () => {
+  const pendingCommands = Array.from({ length: 60 }, (_, i) => ({
+    command: 'npm run ' + '长'.repeat(269) + i,
+    cwd: '/repo', dir: '.', stage: 'S2',
+  }))
+  const flow = { id: 'f_rejected_budget', stage: 'S4', finished: true, scopeCycle: { pendingCommands } }
+  const evidence = buildTerminalEvidence(flow, { items: [] })
+  const { rejectedCommands, rejectedCommandsOmitted } = evidence.closure
+  assert.ok(rejectedCommands.length > 0 && rejectedCommandsOmitted > 0)
+  assert.equal(rejectedCommands.length + rejectedCommandsOmitted, pendingCommands.length)
+  assert.ok(Buffer.byteLength(JSON.stringify(rejectedCommands)) <= 32 * 1024)
+  assert.ok(evidence.bytes <= 256 * 1024)
+  assert.equal(rejectedCommands[0].command, pendingCommands[0].command)
+  assert.equal(verifyTerminalEvidence(evidence, flow).ok, true)
+
+  const tampered = structuredClone(evidence)
+  tampered.closure.rejectedCommands[0].status = 'declined'
+  assert.match(verifyTerminalEvidence(tampered, flow).reason, /指纹不匹配/)
+
+  for (const mutate of [
+    (closure) => { delete closure.rejectedCommands },
+    (closure) => { closure.rejectedCommandsOmitted = -1 },
+    (closure) => { closure.rejectedCommands[0].status = 'authorized' },
+    (closure) => { closure.rejectedCommands[0].stage = 'S5' },
+    (closure) => { delete closure.rejectedCommands[0].cwd },
+    (closure) => { closure.rejectedCommands[0].command = ' ' },
+    (closure) => { closure.rejectedCommands[0].cwd = '长'.repeat(32 * 1024) },
+    (closure) => { closure.rejectedCommands[1] = closure.rejectedCommands[0] },
+  ]) {
+    const { sha256: _sha, bytes: _bytes, ...body } = structuredClone(evidence)
+    mutate(body.closure)
+    const sha256 = createHash('sha256').update(JSON.stringify(body)).digest('hex')
+    const signed = { ...body, sha256 }
+    assert.match(verifyTerminalEvidence({ ...signed, bytes: Buffer.byteLength(JSON.stringify(signed)) }, flow).reason,
+      /拒绝命令清单无效/)
+  }
+})
+
 // ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────
 // 归一的方向写死在这里：哪类字段规范大小写、哪类往严落、哪类拒载、
 // 哪类连带作废。改归一规则必须先改这张表，让分歧在这里先红一次。

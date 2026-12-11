@@ -24,14 +24,9 @@ function flowOf(over = {}) {
   }
 }
 
-test('S2 有待补命令：阻塞项与下一步同序，下一步给出可直接照抄的 flowgate_commands 调用', () => {
+test('待补命令不改变 S2 的阻塞项与下一步', () => {
   const flow = flowOf({ scopeCycle: { pendingCommands: [{ command: 'npm run build' }] } })
-  const plan = gateBlockerPlan(flow, 'S2')
-  assert.equal(plan.items.length, plan.steps.length)
-  assert.match(plan.items[0], /被拒的变更性命令/)
-  assert.match(plan.steps[0], /flowgate_commands\(\{ action: "decline"/)
-  assert.match(plan.steps[0], /action: "supplement"/)
-  assert.match(plan.steps[0], /npm run build/)
+  assert.deepEqual(gateBlockerPlan(flow, 'S2'), gateBlockerPlan(flowOf(), 'S2'))
 })
 
 test('S1 还没交对齐确认：下一步直接点名 flowgate_doc', () => {
@@ -41,12 +36,9 @@ test('S1 还没交对齐确认：下一步直接点名 flowgate_doc', () => {
   assert.match(plan.steps[0], /flowgate_doc/)
 })
 
-test('S1 的待补命令排在最后，并说明可以先不管', () => {
+test('待补命令不改变 S1 的阻塞项与下一步', () => {
   const flow = flowOf({ stage: 'S1', scopeCycle: { pendingCommands: [{ command: 'npm run build' }] } })
-  const plan = gateBlockerPlan(flow, 'S1')
-  assert.equal(plan.items.length, plan.steps.length)
-  assert.match(plan.items.at(-1), /上一轮被拒/)
-  assert.match(plan.steps.at(-1), /可以不管/)
+  assert.deepEqual(gateBlockerPlan(flow, 'S1'), gateBlockerPlan(flowOf({ stage: 'S1' }), 'S1'))
 })
 
 test('没有待补命令时不再出现 flowgate_commands', () => {
@@ -73,12 +65,11 @@ test('halt 回执：nextSteps 与 blockers 同序同长，note 逐条带上动�
   const payload = gateAutoBlockedPayload({
     blockers: ['第一条', '第二条'],
     nextSteps: ['第一步', undefined],
-    pending: 1,
     request: { id: 'g-1' },
   })
   assert.deepEqual(payload.nextSteps, ['第一步', ''])
   assert.match(payload.note, /（1）第一条 → 第一步/)
   assert.match(payload.note, /（2）第二条/)
-  assert.match(payload.note, /flowgate_commands/)
+  assert.match(payload.note, /按每一条给的下一步/)
   assert.equal(payload.gateId, 'g-1')
 })

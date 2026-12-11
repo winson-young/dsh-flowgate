@@ -401,6 +401,7 @@ check('N01 无流程时 rollbacks.last 是空对象', () => {
 // FG-E07：没有流程时也必须给空账——blocks 在 schema 的 required 里，缺这一块整条 status 会被宿主判成非法输出，
 // 真实宿主上「还没启动流程」就变成一句报错（0.3.92 发出去后实机第一次调用就这样失败过）。
 check('FG-E07 无流程时 status 带齐空账并通过 output.schema 校验', () => {
+  assert.deepEqual(status0.pendingCommands, [])
   assert.deepEqual(status0.blocks, { total: 0, byStage: {}, byKind: {}, byDecision: {}, last: {}, log: [] })
   assertToolOutput('flowgate_status', host.tools.get('flowgate_status'), status0)
 })
@@ -8432,6 +8433,21 @@ for (const { label, action, signal, stage, resultField, queueField } of [
     const { cx } = await startCommandGapHost(ws, sid)
     assert.equal((await cx.guard('bash', { command: N02_COMMAND })).kind, 'deny')
     assert.equal((await cx.guard('bash', { command: 'npm run deploy' })).kind, 'deny')
+    await checkAsync('FG-03 状态顶层和摘要复用工作台待补命令投影', async () => {
+      const pending = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.pendingCommands
+      const status = await cx.tool('flowgate_status', {})
+      assertToolOutput('flowgate_status', host.tools.get('flowgate_status'), status)
+      assert.deepEqual(status.pendingCommands, pending)
+      const build = pending.find((entry) => entry.command === N02_COMMAND)
+      assert.equal(build.dir, '.')
+      assert.equal(build.stage, 'S2')
+      assert.equal(build.canSupplement, true)
+      assert.match(build.supplementConsequence, /重新批准范围/)
+      assert.match(build.declineConsequence, /命令仍会被拒绝.*按实际证据判断/)
+      assert.ok(status.summary.includes(build.selectionKey))
+      assert.match(status.summary, /目录：\.，被拒阶段：S2，可补录/)
+      assert.match(status.summary, /npm run deploy.*不可补录/)
+    })
     await checkAsync('G61-1 跑不起来的命令在补录当场就被拒，不等批准时才发现', async () => {
       const pending = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body.pendingCommands
       const deploy = pending.find((item) => item.command === 'npm run deploy')

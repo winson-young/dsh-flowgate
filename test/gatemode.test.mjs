@@ -395,6 +395,37 @@ await check('自动通过模式下 S2 快照完整就当场放行进 S3', async 
   assert.equal(gate.next, 'S3')
   assert.ok((await host.state()).autoPassed?.S2)
 })
+await check('FG-03 待补命令保持拒绝，S2 自动放行并保持状态可见', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-fg03-pending-command')
+  const command = 'npm test'
+  try {
+    await host.tool('flowgate_start', { brief: '检查待补命令对自动门禁的影响', preset: 'fast' })
+    assert.equal((await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() }, { wait: false })).decision, 'approve')
+    assert.match(host.commandDenial(command), /此命令未获授权.*待补清单/s)
+
+    const status = await host.tool('flowgate_status', {})
+    assert.deepEqual(status.pendingCommands, (await host.state()).pendingCommands)
+    assert.equal(status.pendingCommands.length, 1)
+    assert.equal(status.pendingCommands[0].command, command)
+    assert.equal(status.pendingCommands[0].canSupplement, true)
+    assert.ok(status.pendingCommands[0].selectionKey)
+    assert.match(status.summary, /待补命令.*1 条.*仍被拒绝/)
+
+    const passed = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
+    assert.equal(passed.decision, 'pass', JSON.stringify(passed))
+    assert.equal(passed.autoPassed, true)
+    assert.equal(passed.next, 'S3')
+    assert.match(passed.message, /仍有 1 条待补命令保持拒绝/)
+    const atReview = await host.state()
+    assert.deepEqual(atReview.pendingCommands, status.pendingCommands)
+    assert.equal(atReview.gateBlockers, null)
+    assert.ok(host.commandDenial(command), '自动放行不授予清单外命令权限')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
 async function openCommandSupplement(mode, selected = ['build', 'lint']) {
   const cwd = freshCwd()
   const host = makeHost(cwd, 'sess-command-supplement-' + mode)
@@ -417,18 +448,24 @@ async function openCommandSupplement(mode, selected = ['build', 'lint']) {
     for (const command of commands) {
       assert.ok(host.commandDenial(command), '命令必须真实被宿主守卫拒绝：' + command)
     }
-    const gate = await host.tool('flowgate_gate', { summary: '等待处理清单外命令' }, { wait: false })
-    assert.equal(gate.decision, mode === 'auto' ? 'halt' : 'submitted')
-    assert.ok(gate.gateId)
+    let gate
+    if (mode === 'manual') {
+      gate = await host.tool('flowgate_gate', { summary: '开发完成' }, { wait: false })
+      assert.equal(gate.decision, 'submitted')
+      assert.ok(gate.gateId)
+    }
     const supplemented = await host.tool('flowgate_commands', { action: 'supplement', commands })
     assert.equal(supplemented.rolledBack, true)
     assert.deepEqual(supplemented.commands, commands)
-    const reopened = await host.tool('flowgate_wait', { gateId: gate.gateId }, deadline())
-    assert.equal(reopened.decision, 'reopened')
-    assert.equal(reopened.gateId, gate.gateId)
-    assert.equal(reopened.stage, 'S2')
-    assert.equal(reopened.next, 'S1')
-    for (const command of commands) assert.ok(reopened.message.includes(command), reopened.message)
+    let reopened
+    if (gate) {
+      reopened = await host.tool('flowgate_wait', { gateId: gate.gateId }, deadline())
+      assert.equal(reopened.decision, 'reopened')
+      assert.equal(reopened.gateId, gate.gateId)
+      assert.equal(reopened.stage, 'S2')
+      assert.equal(reopened.next, 'S1')
+      for (const command of commands) assert.ok(reopened.message.includes(command), reopened.message)
+    }
     const status = await host.tool('flowgate_status', {})
     assert.equal(status.stage, 'S1')
     assert.equal(status.scopeFrozen, false)
@@ -444,9 +481,9 @@ async function openCommandSupplement(mode, selected = ['build', 'lint']) {
 }
 
 await check('FG-02 自动模式补录指认后，当前 S1 门禁当场判定', async () => {
-  const { cwd, host, build, lint, supplemented, reopened, status, assign, deadline, previousAutoRound } = await openCommandSupplement('auto')
+  const { cwd, host, build, lint, supplemented, status, assign, deadline, previousAutoRound } = await openCommandSupplement('auto')
   try {
-    for (const message of [supplemented.message, reopened.message, status.summary]) {
+    for (const message of [supplemented.message, status.summary]) {
       assert.match(message, /flowgate_supplement/)
       assert.match(message, /当场判定/)
       assert.doesNotMatch(message, /等用户重新批准|等 S1 门禁/)
@@ -467,7 +504,7 @@ await check('FG-02 自动模式补录指认后，当前 S1 门禁当场判定', 
     assert.equal(blocked.waitReason, 'auto-blocked')
     assert.equal(blocked.willWake, false)
     assert.equal(blocked.frozen, false)
-    assert.ok(blocked.gateId && blocked.gateId !== reopened.gateId)
+    assert.ok(blocked.gateId)
     assert.ok(blocked.blockers.some((item) => item.includes(lint)), JSON.stringify(blocked.blockers))
     const blockedStatus = await host.tool('flowgate_status', {})
     assert.deepEqual(blockedStatus.autoBlocked.items, blocked.blockers)
@@ -523,7 +560,7 @@ await check('FG-02 手动模式补录后继续等待用户批准', async () => {
 })
 
 await check('FG-11 混合补录仅要求指认证据命令，错误指认整批拒绝', async () => {
-  const { cwd, host, build, setup, supplemented, reopened, status, assign, deadline } = await openCommandSupplement('auto', ['build', 'setup'])
+  const { cwd, host, build, setup, supplemented, status, assign, deadline } = await openCommandSupplement('auto', ['build', 'setup'])
   try {
     const before = await host.state()
     assert.deepEqual(before.doc.supplement.commands, [build, setup])
@@ -555,7 +592,7 @@ await check('FG-11 混合补录仅要求指认证据命令，错误指认整批�
     assert.equal(host.commandDenial(setup), undefined)
     const assignments = readEvents(cwd).events.filter((event) => event.type === 'scope.command_assigned')
     assert.deepEqual(assignments.map((event) => event.detail.commands), [[build]])
-    for (const message of [supplemented.message, reopened.message, status.summary]) {
+    for (const message of [supplemented.message, status.summary]) {
       assert.match(message, /纯准备命令/)
       assert.match(message, /flowgate_supplement/)
     }
@@ -586,7 +623,9 @@ for (const mode of ['auto', 'manual']) {
       assert.equal(approved.frozen, true)
       assert.equal(host.commandDenial(setup), undefined)
       assert.deepEqual(readEvents(cwd).events.filter((event) => event.type === 'scope.command_assigned'), [])
-      for (const message of [supplemented.message, reopened.message, status.summary]) {
+      const messages = [supplemented.message, status.summary]
+      if (reopened) messages.push(reopened.message)
+      for (const message of messages) {
         assert.match(message, /纯准备命令/)
         assert.match(message, /flowgate_wait/)
         assert.doesNotMatch(message, /flowgate_supplement|没人认领/)
@@ -1466,6 +1505,7 @@ await check('N06 S2 采集不完整时，手动签收和自动等待返回同一
   try {
     await host.tool('flowgate_start', { brief: '核对不完整的开发摘要', preset: 'fast' })
     await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope() })
+    assert.match(host.commandDenial('npm test'), /此命令未获授权.*待补清单/s)
     const submission = await host.tool('flowgate_gate', { summary: '采集缺少 numstat' }, { wait: false })
     assert.equal(submission.decision, 'needs-revision', JSON.stringify(submission))
     assert.match(submission.revisions[0], /开发快照不完整/)
@@ -1473,6 +1513,7 @@ await check('N06 S2 采集不完整时，手动签收和自动等待返回同一
     assert.equal(state.stage, 'S2')
     assert.equal(state.waiting, false)
     assert.equal(state.gate.pending, false)
+    assert.deepEqual(state.pendingCommands.map(({ command }) => command), ['npm test'])
     const auto = await host.tool('flowgate_wait', {}, { signal: AbortSignal.timeout(2000) })
     assert.equal(auto.decision, 'needs-revision', JSON.stringify(auto))
     assert.deepEqual(auto.revisions, submission.revisions)
