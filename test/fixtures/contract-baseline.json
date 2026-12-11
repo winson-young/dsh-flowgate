@@ -1679,6 +1679,42 @@
               }
             }
           },
+          "candidates": {
+            "type": "object",
+            "required": [
+              "items",
+              "total"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "body",
+                    "command",
+                    "from"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "body": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "total": {
+                "type": "number"
+              }
+            }
+          },
           "clientRevision": {
             "type": "string"
           },

@@ -14,9 +14,7 @@ console.log('FLOWGATE_INTEGRATION_FIXTURE ' + CWD)
 mkdirSync(join(CWD, 'src', 'auth'), { recursive: true })
 writeFileSync(join(CWD, 'src', 'auth', 'session.ts'), 'fixture source\n')
 mkdirSync(join(CWD, 'test'), { recursive: true })
-for (const script of ['integration.test.mjs', 'acceptance.test.mjs']) {
-  writeFileSync(join(CWD, 'test', script), 'export {}\n')
-}
+writeFileSync(join(CWD, 'test', 'integration.test.mjs'), 'export {}\n')
 const PREVIOUS_HUB_HOME = process.env.DSH_FLOWGATE_HOME
 process.env.DSH_FLOWGATE_HOME = join(CWD, 'hub-home')
 
@@ -1516,6 +1514,8 @@ await check('R13 Agent 补录必须点名一条由系统核对的验收标准', 
 
 await check('收回一条没人依赖的命令授权：就地重新冻结，不退回 S1', async () => {
   const sessionId = 'sess-trim-command'
+  // FG-06 允许纯准备命令独立获批，因此它可以覆盖无验收依赖的收回路径。
+  const preparationCommand = 'mkdir fixture-output'
   const action = async (name, payload) => {
     const response = await actionRouteRef().fetch(new Request('http://host/api/flowgate/action', {
       method: 'POST', body: JSON.stringify({ sessionId, action: name, payload }),
@@ -1530,7 +1530,7 @@ await check('收回一条没人依赖的命令授权：就地重新冻结，不�
     restatement: '验证没人依赖的命令授权可以就地收回，不用重走需求分析',
     scope: {
       files_expected_to_change: ['src/auth/session.ts', 'test/integration.test.mjs'],
-      commands: ['node test/integration.test.mjs', 'node test/acceptance.test.mjs'],
+      commands: ['node test/integration.test.mjs', preparationCommand],
       features: [{ id: 'F-1', what: '写宽的命令授权能单独收回', done_when: '清单只剩被验收标准引用的那一条' }],
       out_of_scope_explicitly: [],
       acceptance_criteria: [{
@@ -1544,14 +1544,14 @@ await check('收回一条没人依赖的命令授权：就地重新冻结，不�
   assert.equal(approved.status, 200, JSON.stringify(approved.data))
   const before = await getState(sessionId)
   assert.equal(before.stage, 'S2')
-  assert.deepEqual(before.scope.commands, ['node test/integration.test.mjs', 'node test/acceptance.test.mjs'])
+  assert.deepEqual(before.scope.commands, ['node test/integration.test.mjs', preparationCommand])
   // 被验收标准引用的那条删不掉：删了它 S4 就没有实测输出可归档。
   const blocked = await action('trim-scope-command', { commands: ['node test/integration.test.mjs'] })
   assert.notEqual(blocked.status, 200)
   assert.match(String(blocked.data?.error ?? ''), /靠它产出证据/)
   assert.deepEqual((await getState(sessionId)).scope.commands, before.scope.commands)
   // 没人依赖的那条可以收回，而且流程停在 S2、产物不作废。
-  const trimmed = await action('trim-scope-command', { commands: ['node test/acceptance.test.mjs'] })
+  const trimmed = await action('trim-scope-command', { commands: [preparationCommand] })
   assert.equal(trimmed.status, 200, JSON.stringify(trimmed.data))
   const after = await getState(sessionId)
   assert.equal(after.stage, 'S2')
@@ -1560,7 +1560,7 @@ await check('收回一条没人依赖的命令授权：就地重新冻结，不�
   assert.ok(Date.parse(after.scope.frozenAt) > Date.parse(before.scope.frozenAt), '收回授权也要留下新的冻结时刻')
   const trimmedEvents = readEvents(CWD).events.filter((event) => event.flowId === after.id && event.type === 'scope.command_trimmed')
   assert.equal(trimmedEvents.length, 1)
-  assert.deepEqual(trimmedEvents[0].detail.commands, ['node test/acceptance.test.mjs'])
+  assert.deepEqual(trimmedEvents[0].detail.commands, [preparationCommand])
   assert.equal(trimmedEvents[0].detail.by, 'user')
   // 盘上那份凭据跟着变：收回是重写条款，不是只改内存。
   const onDisk = JSON.parse(readFileSync(join(CWD, '.dsh-flowgate', 'scope.json'), 'utf8'))

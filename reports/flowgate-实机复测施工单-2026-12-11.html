@@ -351,7 +351,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td><b>已修复 0.3.112 · 待实机复测。</b> 自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td><b>已修复 0.3.111 · 待实机复测。</b> 自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td><b>已修复 0.3.113 · 待实机复测。</b> 结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
-    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td>候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
+    <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td><b>已修复 0.3.114 · 待实机复测。</b> 候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td>flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td>status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td>流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
@@ -652,7 +652,7 @@ pointCounts: total 0</pre></details>
     <span class="tag p2">P2 · 重要</span>
     <span class="tag stage">S1</span>
     <span class="tag src">来源 O2 + O3</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.114 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">候选命令表只给 10/77，新建脚本的出处提示自相矛盾</h3>
   <div class="body">
@@ -680,6 +680,8 @@ pointCounts: total 0</pre></details>
       <li><code>lib/index.js:4533 / 4536</code> — 出处对不上候选表的提示与 manual 建议。</li>
       <li><code>lib/candidates.js:46</code> — <code>manual:</code> 来源逃生口。</li>
     </ul>
+    <p><b class="lbl">修复记录</b>0.3.114 在启动回执告知 Agent 可从状态回执读取完整候选表。S1 识别列入本轮文件清单、尚待创建的脚本来源，并退回未关联验收标准的证据命令。</p>
+    <p class="pm">工作台「待冻结 scope」的技术细节会在来源行标出「本轮新建」。有证据命令缺少验收标准时，S1 显示交件被拦的原因。Agent 删除多余授权或补上真实对应关系后，用户就能在「批准并冻结 scope」确认修正后的清单。</p>
     <details class="evidence"><summary>回执原文<span>S1 两条非阻塞提示</span></summary><pre class="q">这些命令标的出处对不上系统读出来的候选表：node scripts/verify-experience-2026-12-11.mjs
 确实来自别处（外部脚本、运维手册）时把 from 写成 manual:&lt;说明&gt;。
 本轮随 S2 落盘，是 scope 内文件。

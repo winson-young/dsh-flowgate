@@ -105,6 +105,10 @@ test('候选表：超过上限就截断，total 仍是真实条数', () => {
   assert.equal(result.items.length, 5)
   assert.equal(result.total, CANDIDATE_LIMIT + 10)
   assert.equal(result.truncated, true)
+  const full = commandCandidates({ scripts }, { limit: Number.MAX_SAFE_INTEGER })
+  assert.equal(full.items.length, full.total)
+  assert.equal(full.total, CANDIDATE_LIMIT + 10)
+  assert.equal(full.truncated, false)
 })
 
 test('候选表给的子包写法就是清单能解析的写法', async () => {
@@ -182,5 +186,63 @@ test('来源核验：没读到仓库就不下结论，不是把每条都判成�
   const verdicts = sourceVerdicts(['npm test'], [
     { command: 'npm test', from: 'package.json:scripts.test' },
   ], null)
-  assert.deepEqual(verdicts, { verified: [], manual: [], unverified: [], missing: [] })
+  assert.deepEqual(verdicts, { verified: [], manual: [], newFile: [], unverified: [], missing: [] })
+})
+
+test('来源核验：宿主确认的新增脚本与命令的实际执行目录一致', () => {
+  const sources = [
+    { command: 'node --test "./test/new case.mjs"', from: 'new-file:test/new case.mjs' },
+    { command: "node './new.cjs' 2>&1 | tail -5 [packages/web]", from: 'new-file:./packages\\web/new.cjs' },
+    { command: 'npm test', from: 'package.json:scripts.test' },
+    { command: 'bash -n check.sh', from: 'manual:构建手册' },
+  ]
+  const newFiles = ['test/new case.mjs', 'packages/web/new.cjs']
+  const options = { newFiles, scopeFiles: newFiles }
+  const verdicts = sourceVerdicts(sources.map(({ command }) => command), sources, PROFILE, options)
+  assert.deepEqual(verdicts.newFile, sources.slice(0, 2))
+  assert.deepEqual(verdicts.verified, [sources[2]])
+  assert.deepEqual(verdicts.manual, [sources[3]])
+  assert.deepEqual(verdicts.unverified, [])
+  assert.deepEqual(sourceVerdicts([sources[0].command], sources, null, options).newFile, [sources[0]])
+})
+
+test('来源核验：缺少宿主确认、来源越界、目标不符或执行目录非法都说明原因', () => {
+  const cases = [
+    ['node test/existing.mjs', 'new-file:test/existing.mjs', /未经宿主确认/u],
+    ['node test/new.mjs', 'new-file:../test/new.mjs', /相对文件路径/u],
+    ['node ./test/new.mjs', 'new-file:C:\\test\\new.mjs', /相对文件路径/u],
+    ['node --test test/new.mjs', 'new-file://share/test/new.mjs', /相对文件路径/u],
+    ['node test/new.mjs 2>&1', 'new-file:', /相对文件路径/u],
+    ['node test/other.mjs', 'new-file:test/new.mjs', /test\/other\.mjs.*test\/new\.mjs/u],
+    ['node new.mjs [different]', 'new-file:test/new.mjs', /different\/new\.mjs.*test\/new\.mjs/u],
+    ['node new.mjs [../test]', 'new-file:test/new.mjs', /执行目录/u],
+    ['node new.mjs [test] [test]', 'new-file:test/new.mjs', /执行目录/u],
+    ['node --test', 'new-file:test/new.mjs', /静态本地脚本目标/u],
+    ['node test/other.mjs test/new.mjs', 'new-file:test/new.mjs', /静态本地脚本目标/u],
+    ['echo test/new.mjs', 'new-file:test/new.mjs', /静态本地脚本目标/u],
+    ['cd test && node new.mjs', 'new-file:test/new.mjs', /静态本地脚本目标/u],
+  ]
+  for (const [command, from, reason] of cases) {
+    const verdicts = sourceVerdicts([command], [{ command, from }], PROFILE, { newFiles: ['test/new.mjs'] })
+    assert.deepEqual(verdicts.newFile, [], command)
+    assert.equal(verdicts.unverified[0]?.from, from, command)
+    assert.match(verdicts.unverified[0]?.reason, reason, command)
+  }
+  const command = 'node test/new.mjs'
+  const verdicts = sourceVerdicts([command], [{ command, from: 'new-file:test/new.mjs' }], PROFILE)
+  assert.match(verdicts.unverified[0]?.reason, /未经宿主确认/u)
+})
+
+test('来源核验：完整 scope 清单可区分清单外路径和缺席未确认的清单内路径', () => {
+  const sources = [
+    { command: 'node test/outside.mjs', from: 'new-file:test/outside.mjs' },
+    { command: 'node test/existing.mjs', from: 'new-file:test/existing.mjs' },
+  ]
+  const verdicts = sourceVerdicts(sources.map(({ command }) => command), sources, PROFILE, {
+    newFiles: ['test/outside.mjs'],
+    scopeFiles: ['test/existing.mjs'],
+  })
+  assert.deepEqual(verdicts.newFile, [])
+  assert.match(verdicts.unverified[0]?.reason, /未列在 scope\.files_expected_to_change/u)
+  assert.match(verdicts.unverified[1]?.reason, /已存在，或宿主无法确认它当前不存在/u)
 })

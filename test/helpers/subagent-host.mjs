@@ -293,6 +293,9 @@ export function makeHost(options = {}) {
       await host.call('flowgate_start', { title: '新版子代理黑盒回归', preset: 'fast' })
       // 这套黑盒用例验证每步都要人点的手动门禁；fast 档默认自动通过，这里显式切回来。
       await host.action('setGateMode', { mode: 'manual' })
+      const verification = commands.length
+        ? { method: 'unit', procedure: '运行清单中的测试命令并检查退出码', commands }
+        : { method: 'manual', procedure: '运行夹具并查看执行结果' }
       const doc = host.call('flowgate_doc', {
         html: '<!doctype html><html><body>fixture requirements</body></html>',
         // 这套黑盒用例验子代理与门禁，追问内容给一份能过校验的清单。
@@ -301,7 +304,7 @@ export function makeHost(options = {}) {
         open_questions: [],
         scope: {
           files_expected_to_change: ['src/auth/session.ts'], commands, features: [{ id: 'F-1', what: 'fixture', done_when: '夹具跑通' }],
-          out_of_scope_explicitly: [], acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '运行', then: '可验证', verification: { method: 'manual', procedure: '运行夹具并查看执行结果' } }],
+          out_of_scope_explicitly: [], acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '运行', then: '可验证', verification }],
         },
       })
       await eventually(async () => (await host.state()).waitingKind === 'doc', '文档待确认')

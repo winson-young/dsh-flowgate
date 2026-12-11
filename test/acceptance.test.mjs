@@ -577,6 +577,66 @@ test('命令清单里没人认领的命令被单独列出来', () => {
   assert.deepEqual(scopeOwnership(criteria, ['test/a.test.js'], ['npm test']).idleCommands, [])
 })
 
+test('FG-06 仅 unit / integration 的命令声明能认领普通证据命令', () => {
+  const testCommand = 'npm test'
+  const packageScript = 'node test/ui.test.mjs [packages/web]'
+  const orphan = 'npm run lint'
+  const preparation = 'mkdir -p fixtures && echo ready > fixtures/setup.txt'
+  const criterion = (id, method, ...commands) => ({
+    ...unit, id, verification: { ...unit.verification, method, commands },
+  })
+  const criteria = [
+    criterion('AC-1', 'unit', testCommand),
+    criterion('AC-2', 'integration', packageScript),
+    criterion('AC-3', 'manual', orphan),
+    criterion('AC-4', 'visual', orphan),
+  ]
+  const commands = [testCommand + ' 2>&1 | tail -20', packageScript,
+    'node test/ui.test.mjs [packages/other]', orphan, preparation]
+  const blockers = scopeReadiness(criteria, commands, []).blockers
+  assert.deepEqual(blockers.map(({ code, commands }) => [code, commands]), [
+    ['command-without-ac', ['node test/ui.test.mjs [packages/other]', orphan]],
+  ])
+  assert.match(blockers[0].message, /verification\.commands/)
+  assert.deepEqual(scopeReadiness([criteria[2]], [preparation], []).blockers, [])
+})
+
+test('FG-06 对未认领的补录命令优先给出补录专门诊断', () => {
+  const supplemental = 'npm run lint [packages/web]'
+  const ordinary = 'npm run build'
+  const otherDir = 'npm run lint [packages/other]'
+  const commands = [...unit.verification.commands, 'npm run lint 2>&1 [packages/web]', otherDir, ordinary]
+  const { blockers } = scopeReadiness([unit], commands, [], { supplementedCommands: [supplemental] })
+  assert.deepEqual(blockers.map(({ code, commands }) => [code, commands]), [
+    ['supplemented-command-without-ac', [supplemental]],
+    ['command-without-ac', [otherDir, ordinary]],
+  ])
+})
+
+test('FG-06 同目录的整链声明认领分段授权，其他目录的 npm 命令仍须认领', () => {
+  const chain = 'npm test && npm run lint [./packages/web]'
+  const criterion = { ...unit, verification: { ...unit.verification, commands: [chain] } }
+  const scoped = ['npm test 2>&1 [packages/web]', 'npm run lint [packages/web]']
+  assert.deepEqual(scopeReadiness([criterion], scoped, []).blockers, [])
+  const otherDir = ['npm test', 'npm run lint [packages/other]']
+  const { blockers } = scopeReadiness([criterion], [...scoped, ...otherDir], [])
+  assert.deepEqual(blockers.map(({ code, commands }) => [code, commands]), [['command-without-ac', otherDir]])
+
+  const [testCommand] = scoped
+  const incomplete = scopeReadiness([criterion], [testCommand, otherDir[1]], []).blockers
+  assert.deepEqual(incomplete.find(({ code }) => code === 'command-without-ac')?.commands, [testCommand, otherDir[1]])
+})
+
+test('FG-06 保留原命令数量上限与通配诊断', () => {
+  const verification = Array.from({ length: 8 }, (_, i) => 'npm run check-' + i)
+  const criterion = { ...unit, verification: { ...unit.verification, commands: verification } }
+  assert.deepEqual(scopeReadiness([criterion], verification, []).blockers, [])
+  const { blockers } = scopeReadiness([criterion], [...verification, 'mkdir -p fixture'], [])
+  assert.deepEqual(blockers.map(({ code, commands }) => [code, commands]), [['over-broad-command', []]])
+  const wildcard = scopeReadiness([criterion], [...verification.slice(0, 7), 'npm *'], []).blockers
+  assert.deepEqual(wildcard.find(({ code }) => code === 'over-broad-command')?.commands, ['npm *'])
+})
+
 test('补全命令与测试文件后体检无缺口', () => {
   const criteria = [
     { id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['npm test'] } },
@@ -1345,10 +1405,10 @@ test('一条验收标准都没有、也没写不需要的理由：拦下', () =>
 
 test('写明不需要验收项并给出理由：放行，理由进确认文档', () => {
   const reason = '这次只改注释与文档，没有可执行的行为变化。'
-  const readiness = scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], declare({
-    noAcceptanceDeclaration: noAcceptanceDeclarationOf({ out_of_scope_explicitly: ['无需验收项：' + reason] }),
-  }))
+  const options = declare({ noAcceptanceDeclaration: noAcceptanceDeclarationOf({ out_of_scope_explicitly: ['无需验收项：' + reason] }) })
+  const readiness = scopeReadiness([], [], ['src/ui.js'], options)
   assert.deepEqual(readiness.blockers, [])
+  assert.deepEqual(scopeReadiness([], ['node --test test/ui.test.mjs'], ['src/ui.js'], options).blockers.map(({ code }) => code), ['command-without-ac'])
   const html = acceptanceManifestHtml({ acceptance_criteria: [] }, reason)
   assert.match(html, /本次不设验收项/)
   assert.ok(html.includes(reason), '确认文档里应当原样出现这条理由：' + html)

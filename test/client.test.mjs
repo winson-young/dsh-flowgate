@@ -1636,6 +1636,40 @@ await check('样式不写死颜色，全部走 DSH 主题 token', () => {
   })
 }
 
+await check('FG-06 待冻结 scope 只标注宿主确认的本轮新建来源，并保留硬缺口按钮', async () => {
+  const declaredNewSource = { command: 'node --test test/new.test.mjs', from: 'new-file:test/new.test.mjs' }
+  const unverifiedSource = { command: 'node test/new.test.mjs', from: declaredNewSource.from }
+  const existingSource = { command: 'npm test', from: 'package.json#scripts.test' }
+  const blocker = '命令来源未通过核验，请补齐后重新提交。'
+  state.view = baseView('S1', {
+    actions: { docApprove: { allowed: false, reason: blocker }, docRevise: { allowed: true } },
+    doc: {
+      html: '<html><body>对齐确认</body></html>',
+      pending: true,
+      newFileCommandSources: [declaredNewSource],
+      pendingScopeBlockers: [{ code: 'test-source-blocker', acs: ['AC-1'], message: blocker }],
+      pendingScope: {
+        files_expected_to_change: ['test/new.test.mjs'],
+        commands: [declaredNewSource.command, unverifiedSource.command, existingSource.command],
+        command_sources: [declaredNewSource, unverifiedSource, existingSource],
+        features: [{ id: 'F-1', what: '新增测试', done_when: '测试跑通' }],
+        acceptance_criteria: [{ id: 'AC-1', when: '运行测试', then: '测试通过' }],
+      },
+    },
+  })
+  const renderer = await render(FlowDetail, {})
+  await click(buttonByText(renderer.toJSON(), '技术细节'))
+  const tree = renderer.toJSON()
+  const text = flat(tree)
+  assert.ok(text.includes(declaredNewSource.command + ' ← 本轮新建 · test/new.test.mjs'), text)
+  assert.ok(text.includes(unverifiedSource.command + ' ← ' + unverifiedSource.from), text)
+  assert.ok(text.includes(existingSource.command + ' ← ' + existingSource.from), text)
+  assert.equal(text.match(/本轮新建 ·/g)?.length, 1)
+  assert.ok(flat(nodeByLabel(tree, '验收方案阻塞项')).includes(blocker), text)
+  assert.equal(buttonByText(tree, '批准并冻结 scope').props.disabled, true)
+  assert.equal(buttonByText(tree, '修改需求').props.disabled, false)
+})
+
 // P2：AC 声明集成验收、验证步骤点名 scope 外的夹具时，批准前必须摊开缺口并明确接受。
 // 只点一下「批准」就签掉它，等于等到 S4 才发现方法对不上证据。
 {

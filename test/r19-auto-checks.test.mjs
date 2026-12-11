@@ -361,7 +361,14 @@ await check('R19：写明不需要验收项时放行，确认文档显示理由'
   const host = makeHost(freshCwd(), 'sess-r19-no-ac')
   await host.tool('flowgate_start', { brief: '不需要验收项的任务', preset: 'fast' })
   const reason = '这次只调整注释，没有可执行的行为变化。'
-  const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope({ acceptance_criteria: [], features: [], out_of_scope_explicitly: ['不需要验收项：' + reason] }) })
+  const scope = cleanScope({
+    commands: [],
+    command_sources: [],
+    acceptance_criteria: [],
+    features: [],
+    out_of_scope_explicitly: ['不需要验收项：' + reason],
+  })
+  const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope })
   assert.equal(doc.decision, 'approve', 'S1 应当放行：' + JSON.stringify(doc))
   const view = await host.state()
   assert.ok(String(view.doc?.html ?? '').includes(reason), '确认文档要显示这条理由：' + String(view.doc?.html ?? '').slice(0, 400))

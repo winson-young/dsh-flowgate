@@ -434,7 +434,8 @@ for (const kind of ['review', 'test']) for (const cancellation of ['signal', 'fl
     const disposeGate = defer()
     const controller = new AbortController()
     await fixture({ manualResult: true, disposeGate }, async (host) => {
-      await host.advance(kind === 'review' ? 'S3' : 'S4', { commands: ['npm test'] })
+      if (kind === 'review') await host.advance('S3')
+      else await host.advance('S4', { commands: ['npm test'] })
       if (kind === 'test') {
         const added = await host.action('addDirection', { name: '正在测试', points: ['清单命令'] })
         const custom = added.directions.find((direction) => direction.name === '正在测试')

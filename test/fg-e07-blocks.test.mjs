@@ -239,7 +239,15 @@ test('FG-05 同一提交汇总硬缺口与风险，风险专属重试与交件�
   const premature = await host.action('doc', { decision: 'approve', acceptScopeRisks: true })
   assert.equal(premature.status, 409)
 
-  const riskOnly = cleanScope({ commands: ['node --test test/app.test.mjs', 'npm run missing'] })
+  const riskCommands = ['node --test test/app.test.mjs', 'npm run missing']
+  const [riskAc] = cleanScope().acceptance_criteria
+  const riskOnly = cleanScope({
+    commands: riskCommands,
+    acceptance_criteria: [{
+      ...riskAc,
+      verification: { ...riskAc.verification, procedure: '运行清单里的两条测试命令', commands: riskCommands },
+    }],
+  })
   for (let count = 1; count <= 4; count += 1) {
     const receipt = await doc(riskOnly)
     assert.equal(receipt.decision, 'needs-revision')

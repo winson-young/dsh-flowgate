@@ -462,7 +462,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['candidates', 'pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1838,7 +1838,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
+  const optional = new Set(['candidates', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
@@ -4508,7 +4508,7 @@ for (const [kind, reason, expected] of [
       const doc = call('flowgate_doc', { html: '<html><body>清单</body></html>', scope: {
         commands: ['npm test'], files_expected_to_change: ['src/auth/session.ts'], capabilities: ['清单放行'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '清单命中', then: '放行', verification: { method: 'manual', procedure: '执行清单内的命令并检查守卫结果' } }],
+        acceptance_criteria: [{ id: 'AC-1', when: '清单命中', then: '放行', verification: { method: 'unit', procedure: '执行清单内的命令并检查守卫结果', commands: ['npm test'] } }],
       } }, id)
       await tick(); assert.equal((await act('doc', { decision: 'approve' }, id)).status, 200); await doc
       const dev = call('flowgate_gate', {}, id)
@@ -5133,7 +5133,7 @@ for (const [kind, reason, expected] of [
         commands: ['  npm test  ', 'npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'],
         capabilities: ['改 cmd.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'manual', procedure: '执行已登记命令，检查是否直接放行' } }],
+        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'unit', procedure: '执行已登记命令，检查是否直接放行', commands: ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'] } }],
       },
     })
     await tick()
@@ -6542,7 +6542,7 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
 }
 
 // S1 清单要在提交时校验，并在冻结前重验旧待批准数据。
-for (const listedCommands of [[], ['node --check lib/index.js']]) {
+for (const listedCommands of [[], ['mkdir fixture-output']]) {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-scope-shape-'))
   const sid = 'scope-shape-' + listedCommands.length
   try {
@@ -6765,9 +6765,9 @@ for (const listedCommands of [[], ['node --check lib/index.js']]) {
     const cx = makeHost(ws, sid)
     await cx.tool('flowgate_start', { title: '解释器选项按生态判定' })
     const wrappers = ['mvnw --version', 'gradlew -v']
-    const scope = { files_expected_to_change: ['src/a.js'], commands: ['python -E test/check.py', 'php -F test/check.php', ...wrappers],
+    const scope = { files_expected_to_change: ['src/a.js'], commands: ['npm test', 'python -E test/check.py', 'php -F test/check.php', ...wrappers],
       capabilities: [], out_of_scope_explicitly: [],
-      acceptance_criteria: [{ id: 'AC-1', when: '清单批准后', then: 'python -E 正常放行', verification: { method: 'manual', procedure: '请求执行已批准的 python -E 命令并检查守卫结果' } }] }
+      acceptance_criteria: [{ id: 'AC-1', when: '清单批准后', then: 'python -E 正常放行', verification: { method: 'unit', procedure: '请求执行已批准的 python -E 命令并检查守卫结果', commands: ['npm test', 'python -E test/check.py', 'php -F test/check.php', ...wrappers] } }] }
     for (const command of ['perl -E "say 1"', 'python -c "print(1)"', 'node -e "1"',
       'php -r "echo 1;"', 'php -E "echo 1;"', 'php -nE1', 'ruby -e "puts 1"', 'bash -c "touch x"']) {
       await assert.rejects(cx.tool('flowgate_doc', { html: '<p>inline</p>', scope: { ...scope, commands: [command] } }), /永远不会被放行/)
@@ -7494,55 +7494,26 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
-// G69：退回 S1 时 scope 会解冻，而缺口文案写着「或者从清单里去掉」。
-// 以前这条路必抛「scope 还没冻结：没有可收回的命令授权」——提示指的路自己走不通。
-// 解冻态能收的是待批准的草稿清单：那本来就是这一轮要批准的东西。
+// FG-06：普通交件的无主证据命令在门禁打开前退回。
 {
-  const ws = g40Workspace('trim-draft')
-  const sid = 'g69-trim-draft'
+  const ws = g40Workspace('idle-command')
+  const sid = 'fg06-idle-command'
   try {
     const cx = makeHost(ws, sid)
-    const service = currentService()
-    await cx.tool('flowgate_start', { title: '草稿里收回命令', preset: 'fast' })
-    // 两条命令，只有 npm test 被 AC 引用：另一条可以收回，被引用的那条不能。
-    const scope = {
-      ...G40_SCOPE,
-      commands: ['npm test', 'npm run build'],
-      command_sources: [
-        { command: 'npm test', from: 'package.json scripts.test' },
-        { command: 'npm run build', from: 'package.json scripts.build' },
-      ],
-    }
-    const docCall = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope })
+    await cx.tool('flowgate_start', { title: '未关联验收标准的命令', preset: 'fast' })
+    const scope = { ...G40_SCOPE, commands: ['npm test', 'npm run build'] }
+    const rejected = await cx.tool('flowgate_doc', { html: '<p>需求</p>', scope })
+    assert.equal(rejected.decision, 'needs-revision')
+    assert.match(rejected.revisions.join('\n'), /证据命令没有任何.*npm run build/)
+    assert.deepEqual(rejected.scopeRisks, [])
+    const after = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+    assert.equal(after.doc.pending, false)
+    assert.match(after.doc.docBlocked.detail.join('\n'), /npm run build/)
+    const corrected = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope: G40_SCOPE })
     await tick()
-    assert.equal(service.get(sid).scope?.frozen, false, '用例前提：草稿态，scope 还没冻结')
-    const status = await cx.tool('flowgate_status', {})
-    const beforeTrim = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
-    check('FG-13 S1 草稿里的无主命令有归属提示，验收风险保持为空', () => {
-      assert.equal(status.stage, 'S1')
-      assert.match(status.summary, /命令没有任何验收标准说要跑它：npm run build/)
-      assert.deepEqual(beforeTrim.doc.pendingScopeRisks, [])
-    })
-    const trimmed = await cx.request('/api/flowgate/action', {
-      sessionId: sid, action: 'trim-scope-command', payload: { commands: ['npm run build'] },
-    })
-    assert.equal(trimmed.status, 200, JSON.stringify(trimmed.body))
-    check('G69-2 未冻结时收回命令改的是草稿清单，流程仍停在 S1 等批准', () => {
-      const after = service.get(sid)
-      assert.equal(after.stage, 'S1')
-      assert.equal(after.scope?.frozen, false)
-      assert.deepEqual(after.scopeCycle.draft.commands, ['npm test'])
-      // 缺口不在这里重算：批准那一刻会按新清单重新体检，两处口径分叉更糟。
-      assert.equal(after.scopeCycle.risks.length, 0)
-    })
-    // 被验收标准引用的命令仍然收不回：删了它 S4 就没有实测输出可归档。
-    const blocked = await cx.request('/api/flowgate/action', {
-      sessionId: sid, action: 'trim-scope-command', payload: { commands: ['npm test'] },
-    })
-    assert.notEqual(blocked.status, 200, '被 AC 引用的命令不能收回')
-    const cancelled = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
-    assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body))
-    await keepAlive(docCall)
+    assert.equal((await cx.request('/api/flowgate/state?sessionId=' + sid)).body.doc.pending, true)
+    await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
+    await keepAlive(corrected)
   } finally { rmSync(ws, { recursive: true, force: true }) }
 }
 
@@ -8870,7 +8841,8 @@ await checkAsync('FG-16 启动回执与状态摘要显示同一条完整候选�
   const sid = 'sess-fg16-candidates'
   const fixture = makeHost(ws, sid)
   const body = 'npm run lint && node ' + 'long'.repeat(35) + ' && npm test'
-  writeFileSync(join(ws, 'package.json'), JSON.stringify({ scripts: { check: body } }))
+  const scripts = Object.fromEntries(Array.from({ length: 76 }, (_, i) => ['verify-' + i, 'node --version']))
+  writeFileSync(join(ws, 'package.json'), JSON.stringify({ scripts: { check: body, ...scripts } }))
   const startArgs = { title: '核对候选命令' }
   const exec = (name, args) => ({ name, arguments: args, agent: { session: { header: { id: sid, cwd: ws } } } })
   const start = await fixture.tools.get('flowgate_start').execute(startArgs, exec('flowgate_start', startArgs))
@@ -8879,6 +8851,42 @@ await checkAsync('FG-16 启动回执与状态摘要显示同一条完整候选�
   const candidate = lineOf(start.message)
   assert.equal(candidate, '- npm run check（出处：package.json:scripts.check；脚本：npm run lint …（其余脚本省略，见出处））')
   assert.equal(lineOf(status.summary), candidate)
+  assert.match(start.message, /完整 77 条见 flowgate_status 的 candidates 字段/)
+  assert.equal(status.candidates.total, 77)
+  assert.equal(status.candidates.items.length, 77)
+  assert.deepEqual(status.candidates.items.at(-1), {
+    command: 'npm run verify-75', from: 'package.json:scripts.verify-75', body: 'node --version',
+  })
+})
+
+await checkAsync('FG-06 待冻结范围只标记核对到的新建脚本来源', async () => {
+  const ws = g40Workspace('new-file-command-source')
+  const sid = 'fg06-new-file-command-source'
+  try {
+    const cx = makeHost(ws, sid)
+    await cx.tool('flowgate_start', { title: '新建脚本来源' })
+    const script = 'scripts/verify-new.mjs'
+    const command = 'node ' + script
+    const declared = { command, from: 'new-file:' + script }
+    const scope = {
+      ...G40_SCOPE,
+      files_expected_to_change: [script],
+      commands: [command],
+      command_sources: [declared],
+      acceptance_criteria: [{ ...G40_SCOPE.acceptance_criteria[0], verification: {
+        ...G40_SCOPE.acceptance_criteria[0].verification, commands: [command], files: [script],
+      } }],
+    }
+    const pending = cx.tool('flowgate_doc', { html: '<p>需求</p>', scope })
+    await tick()
+    const state = async () => (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+    assert.deepEqual((await state()).doc.newFileCommandSources, [declared])
+    mkdirSync(join(ws, 'scripts'), { recursive: true })
+    writeFileSync(join(ws, script), '')
+    assert.deepEqual((await state()).doc.newFileCommandSources, [])
+    await cx.request('/api/flowgate/action', { sessionId: sid, action: 'cancel', payload: {} })
+    await keepAlive(pending)
+  } finally { rmSync(ws, { recursive: true, force: true }) }
 })
 
 console.log('\n全部通过：' + passed.length + ' 项')
