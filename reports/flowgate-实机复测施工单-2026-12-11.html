@@ -347,7 +347,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-01">FG-01</a></td><td><b>已修复 0.3.109 · 待实机复测。</b> 评审发现无法在流程内闭环：S4 只读，拒写文案却指向已过去的 S1</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">O6 + O7</span></td></tr>
-    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td>提交 6 个测试要点，回执与账本记 0 项，流程照样通过</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O8</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-02">FG-02</a></td><td><b>已修复 0.3.110 · 待实机复测。</b> 提交 6 个测试要点，回执与账本记 0 项，流程照样通过</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O8</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-03">FG-03</a></td><td>自动模式被一条待补命令拦停，status 回执却不显示待补命令</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O4 + O1</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-04">FG-04</a></td><td>自动评审只拦 blocking，含真实缺陷的 MINOR 未核实即放行</td><td><span class="tag stage">S3</span></td><td><span class="tag src">O7</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-05">FG-05</a></td><td>结项方式不在 status，验收却要求“已结项”的状态</td><td><span class="tag stage">S4</span></td><td><span class="tag src">O9</span></td></tr>
@@ -464,7 +464,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <span class="tag p1">P1 · 阻断</span>
     <span class="tag stage">S4</span>
     <span class="tag src">来源 O8</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.110 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">测试回执自相矛盾：提交 6 个测试要点，账本记 0 项，流程照样通过</h3>
   <div class="body">
@@ -491,12 +491,14 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
       <li><code>lib/decisions.js:908</code> — <code>acceptanceDecision.pointCounts</code> 的来源。</li>
       <li><code>lib/decisions.js:997</code> — closure 读取同一份 pointCounts。</li>
     </ul>
+    <p><b class="lbl">修复记录</b>0.3.110 固定使用 S4 计划计算应验要点。空交件、重复和错位要点会收到修正提示，漏交的计划要点记为未覆盖。回执、状态和新版结项证据采用同一份统计。</p>
+    <p class="pm">测试页始终保留计划中的六项检查。漏交两项就显示两项未覆盖，补齐后可在回执和结项记录核对六项的结果。</p>
     <details class="evidence"><summary>回执原文<span>E6 · S4 pass 却记 0 项</span></summary><pre class="q">decision: pass, autoPassed: true, next: done
 测试要点 0 项：0 通过、0 失败、0 未覆盖
 验收账本 4 条：4 通过、0 失败、0 未覆盖
 流程已结束（全部验收通过）</pre></details>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-02-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-02-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-02-check"> 已复测</label>
     </div>
   </div>

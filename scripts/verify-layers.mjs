@@ -47,7 +47,7 @@ const ALLOWED_EDGES = {
   'scope.js': ['acceptance', 'revisions', 'shellchain'],
   'stages.js': ['lifecycle', 'revisions', 'scope'],
   'store.js': ['events', 'lifecycle', 'revisions', 'scope', 'sqlite-store'],
-  'evidence.js': ['advisories', 'revisions', 'store'],
+  'evidence.js': ['advisories', 'notes', 'revisions', 'store'],
   'sqlite-store.js': ['lifecycle', 'revisions'],
   'workspace.js': ['revisions', 'scope', 'stages', 'store'],
   // 产物种类唯一来源：纯表，不认识流程，也不会反向依赖业务侧。

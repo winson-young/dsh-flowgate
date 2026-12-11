@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { readEvents } from '../lib/store.js'
-import { archiveDirectionPoints } from '../lib/subagents.js'
+import { normalizeSubmittedDirections } from '../lib/findings.js'
+import { archiveDirectionPoints, bindSubmittedTestPoints } from '../lib/subagents.js'
 import {
   SUBMIT_TOOLS, WAIT_MS, defer, eventually, fixture, makeHost, observe,
   reportFor, reportForActivation, turn, uncoveredReasonsOf, within,
@@ -482,6 +483,12 @@ for (const [name, pointsFor, partial] of [
       const actual = before.test.directions[0].points
       assert.deepEqual(actual.map((point) => point.point), expected)
       assert.deepEqual(actual.map((point) => point.result), expected.map((_point, index) => partial && index > 0 ? 'pass' : 'uncovered'))
+      const planned = expected.length
+      const submitted = pointsFor(expected).length
+      const accepted = partial ? planned - 1 : 0
+      assert.deepEqual(before.test.directions[0].pointAudit, {
+        planned, submitted, accepted, dropped: submitted - accepted, missing: planned - accepted, extra: 0,
+      })
       // 「填错字段」和「没测」要分开说：这条走的是前者（result 写了 'ok'）。
       assert.match(actual[0].detail, /result 不可用|唯一有效结果/)
     })
@@ -503,6 +510,86 @@ await test('FD-07 归位路径与手工路径对同一字段用同一份上限�
   assert.equal(passRow.excludeReason, undefined, '非环境受限要点不落 excludeReason')
   assert.ok(excludedRow.excludeReason.length <= 408, 'excludeReason 落盘长度受 clampText(400) 控制，实际 ' + excludedRow.excludeReason.length)
   assert.equal(excludedRow.result, 'excluded')
+})
+
+const manualTestPlan = [
+  { id: 'login', name: '登录', pointPlan: [
+    { id: 'p-login', point: '验证登录' },
+    { id: 'p-logout', point: '验证退出' },
+    { id: 'p-session', point: '验证会话' },
+  ] },
+  { id: 'acceptance', name: '验收标准', source: 'scope', pointPlan: [{ id: 'AC-1', point: '验收登录' }] },
+]
+
+await test('FG-02 手工交件以计划为分母，接受稳定编号与唯一文本，另列自定义方向', () => {
+  const submitted = normalizeSubmittedDirections([
+    { id: 'extra', name: '旁路核验', source: 'scope', points: [{ point: '检查辅助说明', result: 'pass' }] },
+    { id: 'login', name: '提交方向名称', points: [
+      { id: 'p-logout', result: 'excluded', excludeReason: '当前环境缺权限' },
+      { point: '  验证登录！', result: 'pass', detail: '核对通过' },
+    ] },
+  ])
+  const { directions, pointAudit, problems } = bindSubmittedTestPoints(manualTestPlan, submitted)
+  assert.deepEqual(problems, [])
+  assert.deepEqual(pointAudit, { planned: 4, submitted: 3, accepted: 3, dropped: 0, missing: 2, extra: 1 })
+  assert.deepEqual(directions.map(({ id, name, source }) => [id, name, source]), [
+    ['login', '登录', undefined], ['acceptance', '验收标准', 'scope'], ['extra', '旁路核验', 'extra'],
+  ])
+  assert.deepEqual(directions[0].points.map(({ id, point, result }) => [id, point, result]), [
+    ['p-login', '验证登录', 'pass'], ['p-logout', '验证退出', 'excluded'], ['p-session', '验证会话', 'uncovered'],
+  ])
+  assert.equal(directions[0].points[0].detail, '核对通过')
+  assert.equal(directions[0].points[1].excludeReason, '当前环境缺权限')
+  assert.equal(directions[1].points[0].result, 'uncovered')
+  assert.deepEqual(directions[2].points, submitted[0].points)
+})
+
+await test('FG-02 手工绑定拒绝未知编号、跨方向编号、文本冲突与重复提交', () => {
+  const { directions, pointAudit, problems } = bindSubmittedTestPoints(manualTestPlan, normalizeSubmittedDirections([
+    { id: 'login', points: [
+      { id: 'p-login', result: 'uncovered' },
+      { point: '验证登录', result: 'pass' },
+      { id: 'AC-1', point: '验证退出', result: 'pass' },
+      { id: 'p-logout', point: '验证会话', result: 'pass' },
+      { point: '计划外要点', result: 'pass' },
+    ] },
+    { id: 'login', points: [{ id: 'p-logout', result: 'pass' }] },
+    { id: 'unknown', points: [{ id: 'p-logout', point: '验证退出', result: 'pass' }] },
+  ]))
+  assert.equal(problems.length, 6)
+  for (const pattern of [/p-login.*重复/, /AC-1/, /p-logout.*不一致/, /计划外要点/, /login.*重复/, /unknown.*不在计划中/]) {
+    assert.ok(problems.some((problem) => pattern.test(problem)), String(pattern))
+  }
+  assert.deepEqual(pointAudit, { planned: 4, submitted: 7, accepted: 1, dropped: 6, missing: 3, extra: 0 })
+  assert.deepEqual(directions[0].points.map(({ result }) => result), ['uncovered', 'uncovered', 'uncovered'])
+})
+
+await test('FG-02 唯一文本匹配不从歧义文本猜测，也不会用自定义点满足计划', () => {
+  const plan = [{ id: 'duplicate-text', name: '重复正文', pointPlan: [
+    { id: 'P1', point: '名称' }, { id: 'P2', point: '名称！' },
+  ] }]
+  const submitted = normalizeSubmittedDirections([
+    { id: 'duplicate-text', points: [{ point: '名称', result: 'pass' }] },
+    { id: 'extra', points: [{ point: '独立核验', result: 'pass' }] },
+  ])
+  const { directions, pointAudit, problems } = bindSubmittedTestPoints(plan, submitted)
+  assert.deepEqual(pointAudit, { planned: 2, submitted: 2, accepted: 1, dropped: 1, missing: 2, extra: 1 })
+  assert.match(problems[0], /没有唯一匹配/)
+  assert.match(problems[1], /没有任何提交的测试要点匹配/)
+  assert.deepEqual(directions[0].points.map(({ result }) => result), ['uncovered', 'uncovered'])
+  assert.equal(directions[1].source, 'extra')
+  assert.deepEqual(bindSubmittedTestPoints([], submitted.slice(1)).problems, [])
+  assert.match(bindSubmittedTestPoints(manualTestPlan, []).problems[0], /没有任何提交的测试要点匹配/)
+})
+
+await test('FG-02 计划外方向须有非空要点，同一方向的自定义要点不得重复', () => {
+  const { directions, pointAudit, problems } = bindSubmittedTestPoints([], normalizeSubmittedDirections([
+    { id: 'empty', points: [] },
+    { id: 'extra', points: [{ point: '旁路', result: 'pass' }, { point: ' 旁路！ ', result: 'pass' }, { result: 'pass' }] },
+  ]))
+  assert.equal(problems.length, 3)
+  assert.deepEqual(pointAudit, { planned: 0, submitted: 3, accepted: 1, dropped: 2, missing: 0, extra: 1 })
+  assert.deepEqual(directions.map(({ id, source }) => [id, source]), [['extra', 'extra']])
 })
 
 await test('N17 文本唯一契约候选可从说明及示例中提取', async () => {

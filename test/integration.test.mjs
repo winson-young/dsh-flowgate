@@ -179,6 +179,17 @@ const call = async (name, args, sessionId = SESSION) => {
   return value
 }
 
+const passingTestDirections = async (sessionId, detail) => {
+  const { testPlan } = await call('flowgate_status', {}, sessionId)
+  assert.ok(testPlan.some(({ pointPlan }) => pointPlan.length > 0), 'S4 必须提供测试计划要点')
+  return testPlan.map(({ id, name, source, pointPlan }) => ({
+    id, name, points: pointPlan.map(({ id: pointId }, index) => ({
+      id: pointId, result: 'pass',
+      ...(source === 'scope' && index === 0 ? { detail } : {}),
+    })),
+  }))
+}
+
 const guard = async (name, args, sessionId = SESSION) => {
   const handler = host.listeners.get('tools/pre-execute')
   assert.ok(handler, 'pre-execute 守卫必须注册')
@@ -1026,13 +1037,8 @@ await check('S4 工作台可提交单选答案', async () => {
 })
 
 await check('测试汇总通过不能替代 AC 证据，明确接受缺口后结束', async () => {
-  const pending = within(call('flowgate_test', {
-    directions: [{
-      id: 'smoke',
-      name: '冒烟验证',
-      points: [{ point: '过期后请求返回 401', result: 'pass' }, { point: '未过期请求正常', result: 'pass' }],
-    }],
-  }), 'flowgate_test')
+  const directions = await passingTestDirections(SESSION, '过期后请求返回 401，未过期请求正常')
+  const pending = within(call('flowgate_test', { directions }), 'flowgate_test')
   await tick()
   const rejected = await post({ sessionId: SESSION, action: 'gate', payload: { decision: 'pass' } })
   assert.equal(rejected.status, 409)
@@ -1593,7 +1599,7 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   const version = (await getState(S)).snapshot.id
   assert.equal(readFileSync(sample, 'utf8'), '本轮已读取的样例')
   const verified = within(call('flowgate_test', {
-    directions: [{ id: 'smoke', name: '读取集成验证', points: [{ point: '读取样例并断言精确文本', result: 'pass' }] }],
+    directions: await passingTestDirections(S, '读取样例并断言精确文本'),
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'integration', version,
       summary: 'test/integration.test.mjs 已实际 readFileSync(proof.txt) 并 strictEqual 精确文本，通过。',
       citations: [{ file: 'proof.txt', line: 1, anchor: '本轮已读取的样例' }],
@@ -1840,7 +1846,8 @@ await check('布局采集回执绑定内容、页面实例和视口，视口变�
   const receipt = captured.data.layoutEvidence
   assert.equal(receipt.version, view.snapshot.id)
   assert.equal(receipt.pageId, pageId)
-  const test = within(call('flowgate_test', { directions: [{ id: 'smoke', name: '布局取证契约', points: [{ point: '验证回执绑定', result: 'pass' }] }],
+  const test = within(call('flowgate_test', {
+    directions: await passingTestDirections(S, '验证回执绑定'),
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'visual', version: view.snapshot.id,
       evidence: '宿主 API 契约夹具已核验采集回执绑定，不代表真实桌面测量。', evidenceId: receipt.id,
       citations: [{ file: fixture, line: 1, anchor }],
@@ -1913,7 +1920,7 @@ await check('视觉回执按引用保护：采集超过上限也不让已通过�
   // 先把第一张回执挂进验收记录，再开始海量采集——这正是滚动淘汰会出事的地方。
   // 门禁会挂起等用户点按钮，这里不 await（await 会一直等到超时），先拿住 promise。
   const test = call('flowgate_test', {
-    directions: [{ id: 'smoke', name: '回执保留', points: [{ point: '视觉验收先通过', result: 'pass' }] }],
+    directions: await passingTestDirections(S, '视觉验收先通过'),
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'visual', version: view.snapshot.id,
       evidence: '夹具核验了首张回执与当前页面实例一致。', evidenceId: pinned,
       citations: [{ file: fixture, line: 1, anchor }],

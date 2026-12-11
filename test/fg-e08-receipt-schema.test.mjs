@@ -226,11 +226,11 @@ function makeHost(cwd, sessionId) {
 }
 
 /** 一段会自动冻结、自动放行开发摘要的前置流程，终点是 S3。 */
-async function reachS3Auto(host, label) {
+async function reachS3Auto(host, label, scope = cleanScope()) {
   const started = await host.tool('flowgate_start', { brief: '验证 ' + label + ' 自动拦截回执', preset: 'fast' })
   assert.equal(started.preset, 'fast')
   assert.equal((await host.action('setGateMode', { mode: 'auto' })).status, 200)
-  const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope(), ...GRILL })
+  const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope, ...GRILL })
   assert.equal(doc.decision, 'approve', 'S1 应当自动冻结：' + JSON.stringify(doc))
   const dev = await host.tool('flowgate_gate', { summary: '开发完成' })
   assert.equal(dev.decision, 'pass', 'S2 应当自动放行：' + JSON.stringify(dev))
@@ -240,8 +240,8 @@ async function reachS3Auto(host, label) {
 }
 
 /** 干净评审过 S3，终点是 S4。 */
-async function reachS4Auto(host, label) {
-  await reachS3Auto(host, label)
+async function reachS4Auto(host, label, scope) {
+  await reachS3Auto(host, label, scope)
   const review = await host.tool('flowgate_review', { angles: [cleanAngle()] })
   assert.equal(review.decision, 'pass', 'S3 应当自动放行：' + JSON.stringify(review))
   const view = await host.state()
@@ -360,4 +360,97 @@ test('真实回执：S4 带失败点且 AC 未覆盖，flowgate_test 返回可�
   const resubmitted = await host.tool('flowgate_gate', { summary: '按范围处理退回的建议' })
   assert.equal(resubmitted.decision, 'pass', JSON.stringify(resubmitted))
   assert.equal((await host.state()).stage, 'S3')
+})
+
+async function reachS4WithSixPoints(t, scenario) {
+  const cwd = freshCwd()
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const host = makeHost(cwd, 'sess-fg02-' + scenario)
+  const criteria = [1, 2, 3, 4].map((number) => ({
+    id: 'AC-' + number,
+    when: '检查变更 ' + number,
+    then: '源码声明符合要求 ' + number,
+    verification: { method: 'manual', procedure: '读取源码中的 value 声明', files: ['src/app.js'] },
+  }))
+  await reachS4Auto(host, 'FG-02', {
+    ...cleanScope(),
+    files_expected_to_change: ['src/app.js'],
+    commands: [],
+    command_sources: [],
+    acceptance_criteria: criteria,
+  })
+  const status = await host.tool('flowgate_status')
+  assert.deepEqual(status.testPlan.map(({ id, pointPlan }) => [id, pointPlan.length]), [
+    ['smoke', 2], ['acceptance', 4],
+  ])
+  const acceptance = criteria.map(({ id }) => ({
+    ac: id,
+    method: 'manual',
+    status: 'pass',
+    citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
+  }))
+  const directions = status.testPlan.map(({ id, name, pointPlan }) => ({
+    id, name, points: pointPlan.map(({ id: pointId }) => ({ id: pointId, result: 'pass' })),
+  }))
+  return { host, acceptance, directions }
+}
+
+test('FG-02：空交件即使附上四条通过验收也必须拒绝', async (t) => {
+  const { host, acceptance, directions } = await reachS4WithSixPoints(t, 'empty')
+  const empty = directions.map((direction) => ({ ...direction, points: [] }))
+  await assert.rejects(() => host.tool('flowgate_test', { directions: empty, acceptance }))
+  assert.equal((await host.tool('flowgate_status')).stage, 'S4')
+})
+
+test('FG-02：把有效要点编号填在错误方向，即使其他点和验收都通过也必须拒绝', async (t) => {
+  const { host, acceptance, directions: [smoke, acDirection] } = await reachS4WithSixPoints(t, 'misplaced')
+  const misplaced = { ...smoke, points: [smoke.points[0], acDirection.points[0]] }
+  await assert.rejects(() => host.tool('flowgate_test', {
+    directions: [misplaced, acDirection],
+    acceptance,
+  }))
+  const view = await host.state()
+  assert.equal(view.stage, 'S4')
+  assert.equal(view.test, null)
+})
+
+test('FG-02：只交验收方向时，缺少的两个冒烟点归为未覆盖', async (t) => {
+  const { host, acceptance, directions: [smoke, acDirection] } = await reachS4WithSixPoints(t, 'partial')
+  const receipt = await host.tool('flowgate_test', { directions: [acDirection], acceptance })
+  assertAutoBlockedHalt(receipt, 'flowgate_test', host.definition('flowgate_test'))
+  const pointAudit = { planned: 6, submitted: 4, accepted: 4, dropped: 0, missing: 2, extra: 0 }
+  assert.deepEqual(receipt.pointAudit, pointAudit)
+
+  const status = await host.tool('flowgate_status')
+  assert.equal(status.stage, 'S4')
+  assert.deepEqual(status.pointAudit, pointAudit)
+  const view = await host.state()
+  assert.deepEqual(view.acceptance.items.map(({ status }) => status), ['pass', 'pass', 'pass', 'pass'])
+  const archivedSmoke = view.test.directions.find(({ id }) => id === smoke.id)
+  assert.deepEqual(archivedSmoke?.points.map(({ id, result }) => ({ id, result })),
+    smoke.points.map(({ id }) => ({ id, result: 'uncovered' })))
+})
+
+test('FG-02：完整六点交件的计数贯穿回执、状态和结项证据', async (t) => {
+  const { host, acceptance, directions } = await reachS4WithSixPoints(t, 'complete')
+  const receipt = await host.tool('flowgate_test', { directions, acceptance })
+  const pointAudit = { planned: 6, submitted: 6, accepted: 6, dropped: 0, missing: 0, extra: 0 }
+  assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+  assert.equal(receipt.autoPassed, true)
+  assert.deepEqual(receipt.pointAudit, pointAudit)
+  assert.deepEqual(checkToolOutput(host.definition('flowgate_test'), receipt), [])
+
+  const status = await host.tool('flowgate_status')
+  assert.equal(status.finished, true)
+  assert.deepEqual(status.pointAudit, pointAudit)
+  assert.deepEqual(checkToolOutput(host.definition('flowgate_status'), status), [])
+
+  const evidence = await host.tool('flowgate_evidence')
+  assert.equal(evidence.status, 'ok', evidence.message)
+  assert.equal(evidence.verified, true)
+  assert.deepEqual(evidence.evidence.points, {
+    pointAudit,
+    pointCounts: { total: 6, pass: 6, fail: 0, uncovered: 0, excluded: 0 },
+  })
+  assert.deepEqual(checkToolOutput(host.definition('flowgate_evidence'), evidence), [])
 })

@@ -22,6 +22,9 @@ await test('新版 test：按方向聚合通过、失败与未覆盖，清理后
     assert.equal(before.test.by, 'subagents')
     assert.deepEqual(before.test.directions[0].points.map((point) => point.result), ['pass', 'fail', 'uncovered'])
     assert.equal(value.directions, before.directions.length)
+    const planned = before.directions.reduce((count, direction) => count + direction.pointPlan.length, 0)
+    assert.deepEqual(value.pointAudit, { planned, submitted: planned, accepted: planned, dropped: 0, missing: 0, extra: 0 })
+    assert.deepEqual(before.test.pointAudit, value.pointAudit)
     assert.ok(host.activations.every((activation) => activation.disposeCalls === 1 && activation.stopped))
   })
 })
@@ -86,7 +89,7 @@ await test('N18 子代理按已发布 ID 对齐改写以及乱序的结果', asy
   })
 })
 
-await test('N18 主会话从状态取要点 ID，手工交件按同一计划归档', async () => {
+await test('FG-02 手工交件拒绝未知要点编号，修正后按状态中的固定计划归档', async () => {
   await fixture({}, async (host) => {
     await host.advance('S4')
     await host.action('addDirection', { name: '交件中整组省略', points: ['仍需保留未覆盖'] })
@@ -95,50 +98,53 @@ await test('N18 主会话从状态取要点 ID，手工交件按同一计划归�
     const status = await host.call('flowgate_status')
     assert.deepEqual(status.testPlan?.find(({ id }) => id === desired.id)?.pointPlan, desired.pointPlan)
     assert.match(status.summary, new RegExp(desired.pointPlan[0].id))
-    const directions = [{ id: desired.id, name: desired.name, points: [
-      { id: desired.pointPlan[0].id, result: 'pass' },
-      { id: 'unknown', point: desired.pointPlan[1].point, result: 'pass' },
-    ] }]
+    const directions = [{ id: desired.id, name: desired.name, points: [{ id: desired.pointPlan[0].id, result: 'pass' }] }]
+    await assert.rejects(host.call('flowgate_test', { directions: [{ ...directions[0], points: [
+      ...directions[0].points, { id: 'unknown', point: desired.pointPlan[1].point, result: 'pass' },
+    ] }] }), /unknown[\s\S]*本次报告未保存/)
+    assert.ok(!(await host.state()).test)
     const { before } = await host.complete('test', host.call('flowgate_test', { directions }))
     const actual = before.test.directions[0].points
     assert.deepEqual(actual.map(({ id, point }) => ({ id, point })), desired.pointPlan)
     assert.equal(actual[0].result, 'pass')
     assert.equal(actual[1].result, 'uncovered')
-    assert.match(actual[1].detail, /最接近的候选/)
     const omitted = plan.find((direction) => direction.name === '交件中整组省略')
     assert.deepEqual(before.test.directions.find(({ id }) => id === omitted.id).points.map(({ id, point, result }) => ({ id, point, result })),
       omitted.pointPlan.map(({ id, point }) => ({ id, point, result: 'uncovered' })))
+    const planned = plan.reduce((count, direction) => count + direction.pointPlan.length, 0)
+    assert.deepEqual(before.test.pointAudit, { planned, submitted: 1, accepted: 1, dropped: 0, missing: planned - 1, extra: 0 })
   })
 })
 
-await test('N18 手工旧交件按唯一归一化文本匹配，并兼容自定义方向', async () => {
+await test('FG-02 手工交件按唯一归一化文本匹配，并单列计划外的自定义方向', async () => {
   await fixture({}, async (host) => {
     await host.advance('S4')
     const expected = (await host.call('flowgate_status')).testPlan[0]
-    const legacy = { id: 'legacy-extra', name: '旧自定义方向', points: [{ point: '旧自定义要点', result: 'pass' }] }
+    const extra = { id: 'custom-extra', name: '自定义方向', points: [{ point: '自定义要点', result: 'pass' }] }
     const known = { id: expected.id, name: expected.name, points: [{ point: '  ' + expected.pointPlan[0].point + '！  ', result: 'pass' }] }
-    const { before } = await host.complete('test', host.call('flowgate_test', { directions: [known, legacy] }))
-    const [archived, compatible] = before.test.directions
+    const { before } = await host.complete('test', host.call('flowgate_test', { directions: [known, extra] }))
+    const [archived] = before.test.directions
+    const custom = before.test.directions.at(-1)
     assert.equal(archived.points[0].id, expected.pointPlan[0].id)
     assert.equal(archived.points[0].result, 'pass')
     assert.equal(archived.points[1].result, 'uncovered')
-    assert.deepEqual(compatible.points.map(({ point, result }) => ({ point, result })), legacy.points)
+    assert.equal(custom.source, 'extra')
+    assert.deepEqual(custom.points.map(({ point, result }) => ({ point, result })), extra.points)
+    assert.equal(before.test.pointAudit.extra, 1)
   })
 })
 
 for (const knownId of [true, false]) {
-  await test('N18 旧手工自定义要点交件：' + (knownId ? '复用内置方向 ID' : '只传自定义方向'), async () => {
+  await test('FG-02 手工交件拒绝计划零匹配：' + (knownId ? '自定义要点复用内置方向 ID' : '只交计划外方向'), async () => {
     await fixture({}, async (host) => {
       await host.advance('S4')
       const expected = (await host.call('flowgate_status')).testPlan[0]
       const direction = {
-        id: knownId ? expected.id : 'legacy-extra', name: knownId ? expected.name : '旧自定义方向',
+        id: knownId ? expected.id : 'custom-extra', name: knownId ? expected.name : '自定义方向',
         points: [{ point: '完全独立的测试要点', result: 'pass' }],
       }
-      const { before } = await host.complete('test', host.call('flowgate_test', { directions: [direction] }))
-      assert.deepEqual(before.test.directions, [{
-        ...direction, points: direction.points.map((point) => ({ ...point, detail: '', excludeReason: '' })),
-      }])
+      await assert.rejects(host.call('flowgate_test', { directions: [direction] }), /没有任何提交的测试要点匹配/)
+      assert.ok(!(await host.state()).test)
     })
   })
 }

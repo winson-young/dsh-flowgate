@@ -458,7 +458,7 @@ check('G38 status 的 output.schema 把七个版本字段都列为 required', ()
   }
   // viaParent 只在子代理会话里出现：主会话读状态时它必须缺席，否则「我是不是子代理」就靠猜。
   // autoBlocked 只在这一关真被拦过时出现：它是可选字段，不进 required。
-  const optional = new Set(['pendingFiles', 'testPlan', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
+  const optional = new Set(['pendingFiles', 'testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', ...pauseFields, ...warnFields, 'viaParent'])
   assert.deepEqual(Object.keys(schema.properties).filter((key) => !optional.has(key)).sort(), Object.keys(status0).sort())
   // 键集合全等挡不住「properties 里误加内部字段」——那种情况下两边同样相等。
   // 这里独立证明内部字段既不进契约也不进返回值，pickRuntime 的剔除名单才真的有效。
@@ -1675,19 +1675,16 @@ check('清空豁免名单后恢复默认拒绝', () => {
   assert.deepEqual(allowCleared.body.toolAllowlist, [])
 })
 
+function plannedTestResults(directions) {
+  return directions.map(({ id, name, pointPlan }) => ({
+    id, name, points: pointPlan.map(({ id }) => ({ id, result: 'pass' })),
+  }))
+}
+
 const testPending = gateRound(
   'flowgate_test',
   {
-    directions: [
-      {
-        id: 'smoke',
-        name: '冒烟验证',
-        points: [
-          { point: '超过 30 分钟未活动后请求返回 401', result: 'pass' },
-          { point: '401 响应体含 reauthenticate_url', result: 'pass' },
-        ],
-      },
-    ],
+    directions: plannedTestResults((await getState()).body.directions),
   },
   // 本夹具只验证授权回收；S4 已改方向规则，显式跳过而不伪造当前验收证据。
   // 跳过不再免检：缺口必须由用户显式接受，所以这里带上 acceptUncovered。
@@ -1829,7 +1826,7 @@ check('G38 有流程时 status 首行是运行版本', () => {
   assert.ok(Array.isArray(statusS2.staleModules))
   // 常规 S2 返回值应与 schema 的常规字段集合相同。
   const schemaBoth = host.tools.get('flowgate_status').output.schema
-  const optional = new Set(['testPlan', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
+  const optional = new Set(['testPlan', 'pointAudit', 'autoBlocked', 'reviewAdvisories', 'returnedReviewAdvisories', 'pausedAt', 'resumeHint', 'resumeAction', 'pauseReason', 'persistError', 'persistProblem', 'viaParent'])
   assert.deepEqual(Object.keys(statusS2).sort(), Object.keys(schemaBoth.properties).filter((key) => !optional.has(key)).sort())
 })
 
@@ -3631,7 +3628,7 @@ for (const [kind, reason, expected] of [
   const testSignal = new AbortController()
   const testCall = cx.tool(
     'flowgate_test',
-    { directions: [{ id: 'functional', name: '功能正确性', points: [{ point: '过期返回 401', result: 'pass' }] }] },
+    { directions: plannedTestResults((await cx.request('/api/flowgate/state?sessionId=' + sid)).body.directions) },
     { signal: testSignal.signal },
   )
   await tick()
@@ -4924,16 +4921,9 @@ for (const [kind, reason, expected] of [
     assert.match(String(exclusionError?.message), /必须用 excludeReason 写明环境限制原因/)
   })
 
-  const excludedTest = cx.tool('flowgate_test', {
-    directions: [{
-      id: 'smoke',
-      name: '冒烟验证',
-      points: [
-        { point: '超过 30 分钟未活动后请求返回 401', result: 'pass' },
-        { point: '迁移后回滚可恢复', result: 'excluded', excludeReason: '沙箱没有数据库，无法执行迁移' },
-      ],
-    }],
-  })
+  const testDirections = plannedTestResults((await state()).body.directions)
+  Object.assign(testDirections[0].points[1], { result: 'excluded', excludeReason: '沙箱没有数据库，无法执行迁移' })
+  const excludedTest = cx.tool('flowgate_test', { directions: testDirections })
   await tick()
   const uncoveredGate = await act('gate', { decision: 'pass' })
   check('环境排除与缺失 AC 证据不能默认验收通过', () => {
@@ -5843,7 +5833,7 @@ async function provenanceFixture(label, criteria) {
     return result
   }
   const angles = ['correctness', 'safety'].map((id) => ({ id, name: id, verdict: 'pass', findings: [] }))
-  const directions = ['smoke', 'regression'].map((id) => ({ id, name: id, points: [{ point: '过期请求返回 401', result: 'pass' }] }))
+  const readDirections = async () => plannedTestResults((await state()).directions)
   await px.tool('flowgate_start', { title: label, preset: 'fast' })
   const doc = px.tool('flowgate_doc', {
     html: '<html><body><p>按内容与执行证据验收</p></body></html>',
@@ -5859,7 +5849,7 @@ async function provenanceFixture(label, criteria) {
   assert.equal((await act('doc', { decision: 'approve' })).status, 200)
   await doc
   await round('flowgate_gate', {}, { decision: 'pass' })
-  return { ws, sid, px, act, state, round, readSources, angles, directions }
+  return { ws, sid, px, act, state, round, readSources, angles, readDirections }
 }
 
 {
@@ -6301,10 +6291,11 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       },
     }
   })
-  const { ws, px, act, state, round, angles, directions } = await provenanceFixture('evidence-methods', criteria)
+  const { ws, px, act, state, round, angles, readDirections } = await provenanceFixture('evidence-methods', criteria)
   try {
     await round('flowgate_review', { angles }, { decision: 'pass' })
     const { snapshot } = await state()
+    const directions = await readDirections()
     const acceptance = criteria.map(({ id, verification: { method, commands } }) => ({
       ac: id, status: 'pass', method, version: snapshot.id,
       ...(commands ? { command: commands[0], exitCode: 0 } : {}),
@@ -6359,12 +6350,13 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
 }
 
 {
-  const { ws, px, state, round, angles, directions } = await provenanceFixture('exit-code-mismatch')
+  const { ws, px, state, round, angles, readDirections } = await provenanceFixture('exit-code-mismatch')
   try {
     await round('flowgate_review', { angles, acceptance: [] }, { decision: 'pass' })
     const atS4 = await state()
     assert.equal(atS4.stage, 'S4')
     const version = atS4.snapshot.id
+    const directions = await readDirections()
     const rejected = await px.tool('flowgate_test', {
       directions,
       acceptance: [{
@@ -6387,7 +6379,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
 }
 
 for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
-  const { ws, px, act, state, round, angles, directions } = await provenanceFixture('evidence-' + evidenceCase)
+  const { ws, px, act, state, round, angles, readDirections } = await provenanceFixture('evidence-' + evidenceCase)
   try {
     const reviewedVersion = (await state()).snapshot.id
     await round('flowgate_review', {
@@ -6407,9 +6399,8 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
       citations: evidenceCase === 'uncited' ? [] : [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }],
       command: 'npm test', exitCode: 0, version,
     }]
-    const reportedDirections = evidenceCase === 'nonpass-point'
-      ? [{ ...directions[0], points: [{ point: '未验证的额外边界', result: 'uncovered' }] }]
-      : directions
+    const reportedDirections = await readDirections()
+    if (evidenceCase === 'nonpass-point') reportedDirections[0].points[0].result = 'uncovered'
     if (evidenceCase === 'uncited') {
       const rejected = await px.tool('flowgate_test', { directions: reportedDirections, acceptance: [{ ac: 'AC-1', status: 'pass', method: 'unit' }] })
       check('S4 缺证据字段时退回原交件并逐项指名', () => {
@@ -7846,11 +7837,13 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       name: '方向' + index,
       points: [{ point: '第 ' + (index + 1) + ' 个方向', result: index === 39 ? 'fail' : 'pass' }],
     }))
+    atLimit[0] = (await fx.readDirections())[0]
     const pending = fx.px.tool('flowgate_test', { directions: atLimit })
     await tick()
     const submitted = await fx.state()
     check('G19 恰好 40 个方向时全部计入，最后一个方向的失败不会被丢掉', () => {
-      assert.equal(submitted.test.directions.length, 40)
+      assert.equal(submitted.test.pointAudit.extra, 39)
+      assert.equal(submitted.test.pointAudit.accepted, submitted.test.pointAudit.submitted)
       assert.equal(submitted.test.failed, 1)
     })
     assert.equal((await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'test' })).status, 200)
@@ -7914,7 +7907,7 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       if ((await fx.state()).stage === 'S2') await fx.round('flowgate_gate', {}, { decision: 'pass' })
       await fx.round('flowgate_review', { angles: fx.angles }, { decision: 'pass' })
       // 点击侧只回执「已落盘」，说明文字在工具侧的返回体里：两处都要看，用户看到的是后者。
-      const pending = fx.px.tool('flowgate_test', { directions: fx.directions })
+      const pending = fx.px.tool('flowgate_test', { directions: await fx.readDirections() })
       await tick()
       await fx.act('gate', { decision: 'back', to: 'S2', trigger: 'test' })
       const outcome = await pending
