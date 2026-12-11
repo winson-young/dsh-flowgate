@@ -95,9 +95,10 @@ test('豁免只在未登记工具上生效', () => {
   assert.notEqual(scopeDenial(flowAt(cwd, { stage: 'S1', toolAllowlist: ['write'] }), 'write', { file_path: 'a.js' }), null)
 })
 
-test('单调用解析：允许前置注释，参数必须是严格 JSON', () => {
+test('单调用解析允许前置注释与静态未加引号键', () => {
   const parsed = parseSingleToolCall('// plan: 读取\nreturn await tools.read({"file_path":"a.js"})')
   assert.deepEqual(parsed, { name: 'read', args: { file_path: 'a.js' } })
+  assert.deepEqual(parseSingleToolCall('return await tools.read({file_path: "a.js",})'), parsed)
   assert.equal(parseSingleToolCall("return await tools.read({file_path: 'a.js'})"), null)
   assert.equal(parseSingleToolCall('return await tools.run_code({"code":"x"})'), null)
   assert.equal(parseSingleToolCall('const r = await tools.read({"file_path":"a.js"})'), null)
@@ -110,7 +111,9 @@ test('并行解析：只认 Promise.all 里的纯工具调用', () => {
     { name: 'grep', args: { pattern: 'b' } },
   ])
   assert.equal(parseParallelCalls('return await Promise.all([tools.run_code({"code":"x"})])'), null)
-  assert.equal(parseParallelCalls('return await Promise.all([tools.read({file_path: "a"})])'), null)
+  assert.deepEqual(parseParallelCalls('return await Promise.all([tools.read({file_path: "a",}),]);'), [
+    { name: 'read', args: { file_path: 'a' } },
+  ])
 })
 
 test('主流程和只读子代理共用受限转发语法', () => {
@@ -132,6 +135,62 @@ test('主流程和只读子代理共用受限转发语法', () => {
   }
 })
 
+test('FG-09 顺序静态查询允许绑定结果并返回数组，拒绝动态语法', () => {
+  const cwd = join(tmpdir(), 'proj')
+  const flow = flowAt(cwd)
+  const accepted = [
+    'await tools.ops_stat({path: "a",}); await tools.ops_grep({pattern: "b",});',
+    "return await tools.ops_stat({'path': \"a\"});",
+    'const a = await tools.ops_stat({path: "a",}); const b = await tools.ops_read_files({files: [{path: "b",},],}); return [a, b,];',
+    'return await Promise.all([tools.ops_stat({path: "a",}), tools.ops_grep({pattern: "b",}),]);',
+  ]
+  const rejected = [
+    'const a = await tools.ops_stat({path: "a"}); return [a.path];',
+    'const a = await tools.ops_stat({path: "a"}); return [undeclared];',
+    'const a = await tools.ops_stat({path: "a"}); await tools.ops_stat({path: a});',
+    'await tools.ops_stat({path: "a"}); await tools.ops_stat({["path"]: "b"});',
+    'await tools.ops_stat({path: "a"}); await tools.ops_stat({...options});',
+    'await tools.ops_stat({path: "a"}); await tools.ops_stat({get path() { return "b"; }});',
+    'await tools.ops_stat({path: "a"}); await tools.ops_stat({path: "b", path: "c"});',
+    'await tools.ops_stat({path: "a"}); await tools["ops_stat"]({path: "b"});',
+    'await tools.ops_stat({path: "a"}); return Math.max(1, 2);',
+  ]
+  for (const code of accepted) {
+    assert.equal(runCodeDenial(flow, { code }, cwd), null, code)
+    assert.equal(readonlyDenial('run_code', { code }), null, code)
+  }
+  for (const code of rejected) {
+    assert.equal(parseToolForwarding(code), null, code)
+    assert.ok(runCodeDenial(flow, { code }, cwd), code)
+    assert.ok(readonlyDenial('run_code', { code }), code)
+  }
+  const unsafe = 'await tools.ops_stat({path: "a"}); await tools.ops_stat({constructor: {}, path: "b"});'
+  assert.match(runCodeDenial(flow, { code: unsafe }, cwd), /仅允许已登记的只读查询/u)
+  assert.match(readonlyDenial('run_code', { code: unsafe }), /仅允许已登记的只读查询/u)
+})
+
+test('FG-09 混合转发不能利用单写授权，单次写入仍按原作用域判定', (t) => {
+  const cwd = temp(t)
+  const flow = flowAt(cwd, {
+    scope: { frozen: true, data: { in_scope: { files_expected_to_change: ['allowed.js'], commands: [] } } },
+  })
+  const read = 'tools.ops_inspect_local_file({path: "missing.js"})'
+  const write = 'tools.write({file_path: "allowed.js", content: "x"})'
+  assert.equal(runCodeDenial(flow, { code: 'return await ' + write }, cwd), null)
+  assert.match(runCodeDenial(flow, { code: 'return await tools.write({file_path: "outside.js", content: "x"})' }, cwd), /不在冻结 scope 内/u)
+  assert.ok(readonlyDenial('run_code', { code: 'return await ' + write }))
+  for (const code of [
+    'await ' + read + '; await ' + write + ';',
+    'await ' + write + '; await ' + read + ';',
+    'return await Promise.all([' + read + ', ' + write + ']);',
+    'return await Promise.all([' + write + ', ' + read + ']);',
+    'return await Promise.all([' + write + ']);',
+  ]) {
+    assert.match(runCodeDenial(flow, { code }, cwd), /仅允许已登记的只读查询/u, code)
+    assert.match(readonlyDenial('run_code', { code }), /仅允许已登记的只读查询/u, code)
+  }
+})
+
 test('G66：解析失败时念出位置、那一行原文与改法，不回一句通用骨架', () => {
   const cwd = join(tmpdir(), 'proj')
   const flow = flowAt(cwd)
@@ -139,8 +198,8 @@ test('G66：解析失败时念出位置、那一行原文与改法，不回一�
   const backtick = String.fromCharCode(96)
   const cases = [
     ['newline-in-string', 'return await tools.read({"file_path":"第一行' + nl + '第二行"})', /JSON 字符串里不能有真实换行/u],
-    ['single-quote-key', "return await tools.read({'file_path': 'a'})", /键必须用双引号/u],
-    ['unquoted-key', 'return await tools.read({file_path: "a"})', /键必须带双引号/u],
+    ['single-quote-key', String.raw`return await tools.read({'file_\u0070ath': "a"})`, /单引号.*键/u],
+    ['unquoted-key', 'return await tools.read({路径: "a"})', /键.*双引号/u],
     ['template-literal', 'return await tools.read({"file_path": ' + backtick + 'a' + backtick + '})', /反引号/u],
     ['not-a-forwarding-statement', 'const x = 1' + nl + 'return await tools.read({"file_path":"a"})', /前面还有别的语句/u],
     ['return-not-await', 'return /* c */ await tools.read({"file_path":"a"})', /不在同一行/u],
@@ -262,7 +321,7 @@ test('只读子代理判定：未知能力默认拒绝', () => {
   assert.match(readonlyDenial('bash', { command: 'pwd > out.txt' }), /重定向|管道|子 shell|解释器/u)
 })
 
-test('只读子代理的 run_code 只收单调用与并行只读', () => {
+test('只读子代理的 run_code 放行静态读取并拒绝一般求值', () => {
   assert.equal(readonlyDenial('run_code', { code: 'return await tools.read({"file_path":"a.js"})' }), null)
   const parallel = 'return await Promise.all([tools.read({"file_path":"a"}), tools.grep({"pattern":"b"})])'
   assert.equal(readonlyDenial('run_code', { code: parallel }), null)

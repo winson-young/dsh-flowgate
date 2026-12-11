@@ -79,7 +79,7 @@ await test('最终守卫默认拒绝未知、写入、代理、消息、流程�
   })
 })
 
-await test('run_code 只允许严格 JSON 工具转发，主子流程共用最终守卫', async () => {
+await test('run_code 只允许静态工具转发，主子流程共用最终守卫', async () => {
   await fixture({ manualResult: true }, async (host) => {
     await host.advance()
     const pending = host.call('flowgate_review_run')
@@ -92,6 +92,10 @@ await test('run_code 只允许严格 JSON 工具转发，主子流程共用最�
       // 评审要一次核对十几个文件：并行只读是同一个判定的批量形式。
       'return await Promise.all([tools.ops_stat({"path":"x"}), tools.ops_grep({"pattern":"a"})]);',
       'return await Promise.all([\n  tools.ops_stat({"path":"x"}),\n  tools.read({"file_path":"src/auth/session.ts"}),\n]);',
+      'return await tools.ops_stat({"path":"x",});',
+      'return await tools.ops_stat({path:"x"});',
+      'return await Promise.all([tools.ops_stat({path:"x"})]);',
+      'const r = await Promise.all([tools.ops_stat({"path":"x"})]); return r;',
     ]) {
       for (const session of [id, undefined]) {
         assert.equal((await host.check('run_code', { code, description: 'fixture' }, session, true)).kind, 'allow', code)
@@ -110,10 +114,8 @@ await test('run_code 只允许严格 JSON 工具转发，主子流程共用最�
       'return await tools.ops_result({"action":"release","id":"ref://fixture"});',
       'return await tools.ops_result({"action":"page","nested":{"action":"put"}});',
       'const fs = await import("node:fs"); fs.writeFileSync("x", "x");',
-      'return await tools.ops_stat({"path":"x",});',
       'return await tools.ops_stat({"path":"x"}); await tools.ops_remove({"path":"x"});',
       'return await tools.ops_stat({"path": "x" + "y"});',
-      'return await tools.ops_stat({path:"x"});',
       'return await tools.ops_stat({"path":"x","nested":{"__proto__":{"x":true}}});',
       'return await tools.ops_stat({"path":"x","nested":[{"constructor":"x"}]});',
       'return await tools.ops_stat({"path":"x","prototype":"x"});',
@@ -121,12 +123,10 @@ await test('run_code 只允许严格 JSON 工具转发，主子流程共用最�
       'return await tools.ops_stat({"path":"x","mode":"write"});',
       'return await tools.ops_stat({"path":"x","sandbox_permissions":"danger-full-access"});',
       'return await tools.ops_stat({"path":"x"});\nreturn 1;',
-      // 并行形状也要逐个过同一套判定：夹一个写工具或非严格 JSON 就整体拒绝。
+      // 并行形状也要逐个过同一套判定：夹一个写工具或动态表达式 就整体拒绝。
       'return await Promise.all([tools.ops_stat({"path":"x"}), tools.ops_write_file({"path":"x","content":"x"})]);',
       'return await Promise.all([tools.ops_stat({"path":"x"}), tools.run_code({"code":"return 1"})]);',
-      'return await Promise.all([tools.ops_stat({path:"x"})]);',
       'return await Promise.all([tools.ops_stat({"path":"x"})]).then(() => 1);',
-      'const r = await Promise.all([tools.ops_stat({"path":"x"})]); return r;',
     ]) assert.equal((await host.check('run_code', { code, description: 'fixture' }, id, true)).kind, 'deny', code)
     assert.equal((await host.check('run_code', { code: 'return await tools.ops_stat({"path":"x"});', sandbox_permissions: 'danger-full-access' }, id, true)).kind, 'deny')
     for (let index = 0; index < 2; index++) {

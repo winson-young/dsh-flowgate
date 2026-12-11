@@ -73,6 +73,18 @@ test('G68：单文件查看、批量读取、单文件读取三种入口都算�
 })
 
 
+test('G68：顺序组合不能把尚未执行的读取计入本轮评审', (t) => {
+  const flow = makeFlow(t, ['a.txt', 'b.txt'])
+  const code = 'await tools.read({"file_path":"a.txt"}); return await tools.read({"file_path":"b.txt"})'
+  assert.deepEqual(readInto(flow, 'run_code', { code }), [])
+  assert.deepEqual(readInto(flow, 'read', { file_path: 'a.txt' }), ['a.txt'])
+  auditReviewReadResult(flow, { name: 'run_code', arguments: { code } }, { isError: true })
+  assert.deepEqual(flow.reviewReads, ['a.txt'])
+  assert.deepEqual(readInto(flow, 'run_code', {
+    code: 'return await Promise.all([tools.read({"file_path":"b.txt"})])',
+  }), ['a.txt', 'b.txt'])
+})
+
 test('G68：调用失败时撤掉刚才的痕迹，并说明这个文件打不开', (t) => {
   const flow = makeFlow(t, ['result.txt'])
   assert.deepEqual(readInto(flow, 'ops_inspect_local_file', { path: 'result.txt' }), ['result.txt'])

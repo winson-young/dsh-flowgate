@@ -798,6 +798,51 @@ check('未登记进白名单的工具默认被拒绝', () => {
       assert.equal((await run(cx, outside, 'write', { file_path: join(ws, 'allowed.js'), content: 'x' })).kind, 'allow')
     })
 
+    await checkAsync('FG-09 主通道和只读子通道整批预检静态转发', async () => {
+      const reviewer = child('fg09-readonly-reviewer', owner)
+      service.registerChild(owner, reviewer.id, { flowId: flow.id })
+      const read = 'tools.ops_inspect_local_file({path: "missing.js",})'
+      const stat = 'tools.ops_stat({path: "allowed.js",})'
+      const edit = 'tools.ops_edit_file({path: "allowed.js", expectedRevision: "' + 'a'.repeat(64) + '", edits: [{oldText: "a", newText: "b",}],})'
+      const preflight = async (header, code, kind) => {
+        let dispatched = 0
+        const result = await cx.handlers.get('tools/pre-execute')(
+          { name: 'run_code', arguments: { code }, agent: { session: { header } } },
+          async () => {
+            dispatched += 1
+            return { kind: 'allow' }
+          },
+        )
+        assert.equal(result.kind, kind, code)
+        assert.equal(dispatched, kind === 'allow' ? 1 : 0, code)
+        return result
+      }
+      try {
+        const sequence = '// plan: 查看正文; 查询属性\n' +
+          'const contents = await ' + read + '; const metadata = await ' + stat + '; return [contents, metadata,];'
+        const parallel = 'return await Promise.all([' + stat + ', ' + read + ',]);'
+        for (const header of [headers.get(owner), reviewer]) {
+          await preflight(header, sequence, 'allow')
+          await preflight(header, parallel, 'allow')
+          await preflight(header, 'await ' + read + '; await tools.some_future_write_tool({});', 'deny')
+          await preflight(header, 'await ' + read + '; await tools.ops_stat({path: result.path});', 'deny')
+          // OPS 读取可能返回失败 Outcome 而不抛异常，因此即使末尾写入在 scope 内，整批也不能分发。
+          for (const code of [
+            'const result = await ' + read + '; return await ' + edit + ';',
+            'return await Promise.all([' + read + ', ' + edit + ']);',
+          ]) {
+            const denial = await preflight(header, code, 'deny')
+            assert.match(denial.reason, /仅允许已登记的只读查询/u, code)
+            assert.match(denial.reason, /单独调用/u, code)
+          }
+        }
+        await preflight(headers.get(owner), 'return await ' + edit + ';', 'allow')
+        await preflight(reviewer, 'return await ' + edit + ';', 'deny')
+      } finally {
+        service.unregisterChild(reviewer.id)
+      }
+    })
+
     // 最近已结束的流程是父链边界；热态与第一次调用即守卫的冷态必须一致。
     // endedCwd 刻意放在 ws 之外：ws 上有一条活流程，目录闸（冷恢复后按 cwd_key 查库）不允许在它的子目录里再开一条。
     // 「不套用更远祖先」这条语义由父链承担——finished-middle 的父是 owner（ws 有活流程），

@@ -354,7 +354,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-06">FG-06</a></td><td><b>已修复 0.3.114 · 待实机复测。</b> 候选命令表只给 10/77，新建脚本的出处提示自相矛盾</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O2 + O3</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-07">FG-07</a></td><td><b>已修复 0.3.115 · 待实机复测。</b> flowgate_files 的参数形状靠试错，错误文案不给示例</td><td><span class="tag stage">S2</span></td><td><span class="tag src">O5</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td><b>已修复 0.3.117 · 待实机复测。</b> status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
-    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td>流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
+    <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td><b>已修复 0.3.118 · 待实机复测。</b> 流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td><b>已修复 0.3.116 · 待实机复测。</b> 无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
   </tbody>
 </table>
@@ -784,12 +784,12 @@ loadProblems: [] / wardFailures: …… / auditFailures: …… / staleDrafts: �
     <span class="tag p3">P3 · 体验</span>
     <span class="tag stage">全程</span>
     <span class="tag src">来源 O1</span>
-    <span class="status" data-status="open">待施工</span>
+    <span class="status" data-status="done">已修复 0.3.118 · 待实机复测</span>
   </div>
   <h3 class="rt" tabindex="-1">流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</h3>
   <div class="body">
     <p class="obs"><b class="lbl">现象</b>流程激活期间，<code>run_code</code> 只允许一条 <code>await tools.x(严格 JSON)</code>，或 <code>return await Promise.all([...])</code>。前置赋值、多语句、未加引号的键分别被拒：<code>not-a-forwarding-statement</code>、<code>unquoted-key</code>。一次多步操作必须拆成多次调用，参数里不能使用变量或模板字符串。</p>
-    <p><b class="lbl">预期</b>在<b>不扩大权限</b>的前提下，允许受限的多步只读转发（例如若干条只读调用 + 最后一条变更），并给出可照抄的修正形状。</p>
+    <p><b class="lbl">预期</b>允许在一段程序内完成多条静态只读转发。组合中的变更一律拒绝，主代理的单条变更仍走既有门禁。</p>
     <p><b class="lbl">复现</b></p>
     <ol class="repro">
       <li>流程激活后写一段包含前置赋值与多条 await 的程序。</li>
@@ -804,18 +804,23 @@ loadProblems: [] / wardFailures: …… / auditFailures: …… / staleDrafts: �
       <dt>产品经理话</dt>
       <dd><p class="pm">只收已经贴好邮票、地址写对的信；错一个角就整封退回，还不能一次寄一叠。安全上没毛病，但每封多跑一趟邮局。</p></dd>
       <dt>修复方向</dt>
-      <dd><p><b>1）受限多步。</b>允许若干条只读转发 + 最后一条变更；仍然拒绝 <code>import</code> / <code>require</code> / <code>node:fs</code> / <code>child_process</code> / <code>eval</code> 等痕迹。<b>2）允许 const 别名与简单聚合</b>，但不得构造动态工具名或读取文件。<b>3）或提供专用批量工具</b>（只读批量查询），把常用组合固化。<b>4）文案给形状。</b>拒绝时直接给“最小合法写法”，别只报诊断码。<b>明确：本项不降低安全边界</b>，优先级 P3，排在其他账本修复之后。</p></dd>
+      <dd><p><b>1）受限多步。</b>支持多条只读转发，组合中的变更一律拒绝。仍然拒绝 <code>import</code> / <code>require</code> / <code>node:fs</code> / <code>child_process</code> / <code>eval</code> 等痕迹。<b>2）允许 const 别名与简单聚合</b>，但不得构造动态工具名或读取文件。<b>3）或提供专用批量工具</b>（只读批量查询），把常用组合固化。<b>4）文案给形状。</b>拒绝时直接给“最小合法写法”，别只报诊断码。<b>明确：本项不降低安全边界</b>，优先级 P3，排在其他账本修复之后。</p></dd>
     </dl>
     <ul class="src">
-      <li><code>docs/development.md:60</code> — 流程内 run_code 的转发约束。</li>
+      <li><code>docs/development.md</code> — 流程内 run_code 的转发约束。</li>
       <li><code>lib/run-code-io.js</code> — Node IO 痕迹拒绝。</li>
       <li><code>lib/tool-forwarding.js</code> — 单条转发解析。</li>
     </ul>
     <details class="evidence"><summary>拒绝原文<span>诊断码</span></summary><pre class="q">code 里的转发语句不合法：开头不是 await 或 return await，前面还有别的语句。位置：第 2 行第 1 列（诊断码 not-a-forwarding-statement）… 只允许 await tools.&lt;工具名&gt;(&lt;严格 JSON 对象&gt;) 或 return await Promise.all([...])。
 
 code 里的转发语句不合法：JSON 的键必须带双引号。位置：第 3 行第 20 列（诊断码 unquoted-key）…</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.118 支持用分号分隔静态只读调用、用 <code>const</code> 接住结果，以及用 <code>return</code> 返回一个绑定或一个绑定数组。参数允许静态未加引号键及尾逗号，参数值不能引用变量。</p>
+    <p><b class="lbl">实机复测</b>在激活流程内运行以下例子，确认两个只读结果均可返回。把第二个路径改为不存在的文件，核对宿主返回的失败对象可供调用方识别。再核对变量作为参数会被拒、组合里任意位置的变更会被拒、主代理的单条变更依现有门禁判定。在 S3 使用真实只读子会话调用后核对评审覆盖记录，当前记为待实机复测。</p>
+    <pre class="q">const manifest = await tools.ops_inspect_local_file({ path: "package.json", limit: 4, });
+const notes = await tools.ops_inspect_local_file({ path: "CHANGELOG.md", limit: 8, });
+return [manifest, notes,];</pre>
     <div class="tracking">
-      <label><input type="checkbox" data-k="FG-09-fix"> 已修复</label>
+      <label><input type="checkbox" data-k="FG-09-fix" checked> 已修复</label>
       <label><input type="checkbox" data-k="FG-09-check"> 已复测</label>
     </div>
   </div>
