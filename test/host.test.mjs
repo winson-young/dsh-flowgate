@@ -783,6 +783,7 @@ check('未登记的状态工具保留专用拒绝文案', () => {
 
     flow.stage = 'S2'
     flow.scope.data = { in_scope: { commands: ['npm test'], files_expected_to_change: ['allowed.js', 'nested/allowed-nested.js'] } }
+    mkdirSync(join(ws, 'nested'), { recursive: true })
     const nested = child('relative-child', owner, join(ws, 'nested'))
     const outside = child('relative-outside', owner, tmpdir())
     await checkAsync('G07 后代相对目标按执行目录解析，嵌套调用和批量 root 不得绕出 scope', async () => {
@@ -800,7 +801,10 @@ check('未登记的状态工具保留专用拒绝文案', () => {
         ['run_code', { code: 'return await tools.write({"file_path":"allowed.js","content":"x"})' }, 'deny'],
         ['run_code', { code: 'return await tools.write({"file_path":"../allowed.js","content":"x"})' }, 'allow'],
       ]
-      for (const [name, args, expected] of writes) assert.equal((await run(cx, nested, name, args)).kind, expected, name + ': ' + JSON.stringify(args))
+      for (const [name, args, expected] of writes) {
+        const result = await run(cx, nested, name, args)
+        assert.equal(result.kind, expected, name + ': ' + JSON.stringify(args) + ' => ' + (result.reason ?? ''))
+      }
       assert.equal((await run(cx, outside, 'write', { file_path: 'allowed.js', content: 'x' })).kind, 'deny')
       assert.equal((await run(cx, outside, 'write', { file_path: join(ws, 'allowed.js'), content: 'x' })).kind, 'allow')
     })

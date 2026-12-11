@@ -21,7 +21,7 @@ import {
 } from '../lib/guard.js'
 import { parseToolForwarding } from '../lib/tool-forwarding.js'
 import { bareCodeOf, ioTraceOf } from '../lib/run-code-io.js'
-import { SCOPE_FILE_MAX, normalizeScopeEntry, queuedFileKey } from '../lib/scope.js'
+import { SCOPE_FILE_MAX, appendScopeEntries, inspectScopeFile, normalizeScopeEntry, queuedFileKey, validatedPendingScope } from '../lib/scope.js'
 
 const temp = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'flowgate-guard-'))
@@ -69,6 +69,104 @@ test('双点前缀的合法文件名不算越界：只认 .. 这一整段', (t) 
   assert.equal(scopeDenial(flow, 'write', { file_path: '..notes.txt' }), null)
   assert.ok(scopeDenial(flow, 'write', { file_path: '..缓存/说明.txt' }))
   assert.ok(scopeDenial(flow, 'write', { file_path: '../outside.js' }))
+})
+
+test('FG-14 路径检查分类和真实相对路径（模拟文件系统）', () => {
+  const cwd = resolve(tmpdir(), 'flowgate-inspect-fixture')
+  const abs = (file) => resolve(cwd, file)
+  const nodes = new Map([
+    [cwd, { kind: 'dir', real: cwd }],
+    [abs('src'), { kind: 'dir', real: abs('src') }],
+    [abs('src/existing.js'), { kind: 'file', real: abs('src/existing.js') }],
+    [abs('alias'), { kind: 'link', real: abs('src') }],
+    [abs('alias/existing.js'), { kind: 'file', real: abs('src/existing.js') }],
+    [abs('file-link.js'), { kind: 'link', real: abs('src/existing.js') }],
+    [abs('dangling'), { kind: 'link' }],
+    [abs('unreadable'), { error: 'EACCES' }],
+    [abs('external'), { kind: 'link', real: abs('../another-fixture') }],
+    [abs('.dsh-flowgate'), { kind: 'dir', real: abs('.dsh-flowgate') }],
+    [abs('data-alias'), { kind: 'link', real: abs('.dsh-flowgate') }],
+  ])
+  const fail = (code) => { throw Object.assign(new Error(code), { code }) }
+  const lookup = (path) => {
+    const node = nodes.get(path)
+    if (!node || node.error) fail(node?.error ?? 'ENOENT')
+    return node
+  }
+  const io = {
+    realpath: (path) => lookup(path).real ?? fail('ENOENT'),
+    lstat: (path) => {
+      const { kind } = lookup(path)
+      return {
+        isDirectory: () => kind === 'dir',
+        isSymbolicLink: () => kind === 'link',
+        isFile: () => kind === 'file',
+      }
+    },
+  }
+
+  for (const [requested, file] of [
+    ['src/existing.js', 'src/existing.js'],
+    ['src/new.js', 'src/new.js'],
+    ['src/missing/sub/new.js', 'src/missing/sub/new.js'],
+    ['alias/existing.js', 'src/existing.js'],
+    ['alias/missing/new.js', 'src/missing/new.js'],
+  ]) {
+    assert.deepEqual(inspectScopeFile(cwd, requested, io), { ok: true, file }, requested)
+  }
+
+  for (const [requested, reason] of [
+    ['dangling/new.js', 'unverified'],
+    ['unreadable/new.js', 'unverified'],
+    ['external/new.js', 'outside-root'],
+    ['data-alias/new.json', 'data-dir'],
+    ['src', 'directory'],
+    ['', 'invalid'],
+  ]) {
+    const result = inspectScopeFile(cwd, requested, io)
+    assert.equal(result.ok, false, requested)
+    assert.equal(result.reason, reason, requested)
+    assert.ok(result.message, requested)
+  }
+  for (const requested of ['file-link.js', 'dangling']) {
+    const result = inspectScopeFile(cwd, requested, io)
+    assert.equal(result.ok, false, requested)
+    assert.equal(result.reason, 'unverified', requested)
+    assert.ok(result.message, requested)
+  }
+})
+
+test('FG-14 S1 声明实际文件路径，S2 以真实批准路径匹配根内目录别名', (t) => {
+  const cwd = temp(t)
+  const real = join(cwd, 'src')
+  const alias = join(cwd, 'alias')
+  mkdirSync(real)
+  writeFileSync(join(real, 'existing.js'), '')
+  symlinkSync(real, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  try {
+    const files = ['src/existing.js', 'src/new/sub/file.js']
+    const { scope } = validatedPendingScope(cwd, { files_expected_to_change: files, commands: [] })
+    assert.deepEqual(scope.files_expected_to_change, files)
+    assert.throws(
+      () => validatedPendingScope(cwd, { files_expected_to_change: ['alias/existing.js'], commands: [] }),
+      /声明真实文件路径.*src\/existing\.js/u,
+    )
+
+    const flow = cmdFlow(cwd, 'S2', [], scope.files_expected_to_change)
+    const frozen = flow.scope.data
+    const added = appendScopeEntries(frozen, { files: ['src/new/sub/added.js'] }, cwd)
+    assert.deepEqual(added.files_expected_to_change, [...files, 'src/new/sub/added.js'])
+    assert.throws(() => appendScopeEntries(frozen, { files: ['alias/existing.js'] }, cwd), /src\/existing\.js/u)
+
+    for (const file_path of [...files, 'alias/existing.js', 'alias/new/sub/file.js']) {
+      assert.equal(scopeDenial(flow, 'write', { file_path }), null, file_path)
+    }
+    const legacy = cmdFlow(cwd, 'S2', [], ['alias/existing.js'])
+    assert.match(scopeDenial(legacy, 'write', { file_path: 'alias/existing.js' }), /不在冻结 scope 内/u)
+  } finally {
+    if (process.platform === 'win32') rmdirSync(alias)
+    else unlinkSync(alias)
+  }
 })
 
 test('只读豁免名单只接受已登记的 unlag_refresh', () => {
@@ -336,8 +434,8 @@ test('原型与提权参数一律拒绝', () => {
   assert.match(readonlyDenial('read', { file_path: 'a.js', sandbox_permissions: 'x' }), /提权参数/u)
 })
 
-test('G61：scope 判定（阶段、数据目录、冻结清单三条闸），越界文案念出请求目标与流程根', () => {
-  const cwd = join(tmpdir(), 'proj')
+test('G61：scope 判定（阶段、数据目录、冻结清单三条闸），越界文案念出请求目标与流程根', (t) => {
+  const cwd = temp(t)
   assert.equal(scopeDenial(null, 'write', { file_path: 'a.js' }), null)
   assert.equal(scopeDenial(flowAt(cwd, { finished: true }), 'write', { file_path: 'a.js' }), null)
   assert.equal(scopeDenial(flowAt(cwd), 'read', { file_path: 'a.js' }), null)
@@ -557,15 +655,16 @@ test('R11 只有「scope 少了一个文件」才入队：阶段、冻结、目�
   // 目录目标：scope 只授权精确文件，补一条目录等于补一整棵树。
   const directory = fresh()
   assert.match(scopeDenial(directory, 'write', { file_path: 'src/packages/' }), /不接受目录/u)
-  // 数据目录：那是流程自己的落盘位置，补录不能把它变成可写范围。
+  // 数据目录即使被写进历史清单，也不能成为可写范围或生成待补文件。
+  mkdirSync(join(cwd, '.dsh-flowgate'), { recursive: true })
+  writeFileSync(join(cwd, '.dsh-flowgate', 'scope.json'), '{}')
   const dataDir = fresh()
-  assert.match(String(scopeDenial(dataDir, 'write', { file_path: '.dsh-flowgate/scope.json' })), /不在冻结 scope 内|数据目录/u)
+  dataDir.scope.data.in_scope.files_expected_to_change.push('.dsh-flowgate/scope.json')
+  assert.match(scopeDenial(dataDir, 'write', { file_path: '.dsh-flowgate/scope.json' }), /数据目录/u)
 
-  for (const flow of [s1, unfrozen, directory]) {
+  for (const flow of [s1, unfrozen, directory, dataDir]) {
     assert.deepEqual(flow.scopeCycle.pendingFiles ?? [], [], '这些拒绝不该产生待补条目')
   }
-  // 数据目录这一条仍算越界写：它会进队列，但补录时 scope.js 会再拒一次目录规则。
-  assert.ok((dataDir.scopeCycle.pendingFiles ?? []).length <= 1)
 })
 
 test('结束流程放行普通写入，历史冻结 scope 不再授权命令', (t) => {

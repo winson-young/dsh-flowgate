@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FLOW_SNAPSHOT_VERSION, admitSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
+import { FLOW_SNAPSHOT_VERSION, admitSnapshot, readSnapshot, readSnapshots, snapshotVersionOf } from '../lib/snapshot.js'
 import { captureTerminalEvidence, createFlow, repairFlow, terminalEvidenceOf } from '../lib/flow.js'
 import { buildTerminalEvidence, verifyTerminalEvidence } from '../lib/evidence.js'
 import { findingId } from '../lib/ledger.js'
@@ -99,11 +99,13 @@ test('低代快照不载入：本项目不兼容旧数据', () => {
   assert.equal(result.problem.from, 0)
   assert.match(result.problem.message, /没有版本号/)
   assert.match(result.problem.message, /不兼容旧数据/)
-  assert.equal(FLOW_SNAPSHOT_VERSION, 3)
-  const versionTwo = admitSnapshot({ ...old, schemaVersion: 2 })
-  assert.equal(versionTwo.flow, undefined)
-  assert.equal(versionTwo.problem.reason, 'stale-version')
-  assert.equal(versionTwo.problem.from, 2)
+  assert.equal(FLOW_SNAPSHOT_VERSION, 4)
+  const previous = admitSnapshot({ ...old, schemaVersion: 3, stages: { S3: { reviewOverrides: null } } })
+  assert.equal(previous.flow, undefined)
+  assert.equal(previous.problem.reason, 'stale-version')
+  assert.equal(previous.problem.from, 3)
+  assert.equal(previous.problem.limit, 4)
+  assert.match(previous.problem.message, /第 3 代.*只读第 4 代/)
 })
 
 test('已是当前代数的快照原样返回', () => {
@@ -130,9 +132,10 @@ test('非对象输入返回 null，坏数据不影响其他快照恢复', () => 
   for (const raw of [null, undefined, 1, 'x', true, []]) assert.equal(admitSnapshot(raw), null)
 })
 
-test('冷恢复只认当前代：没有版本号的旧快照与未来版本都不载入', (t) => {
+test('冷恢复与按 ID 读取只认当前代快照', (t) => {
   const cwd = temp(t)
   seedStored(cwd, 'f_legacy', JSON.stringify({ id: 'f_legacy', sessionId: 'sess_a', cwd, title: '旧' }))
+  seedStored(cwd, 'f_previous', JSON.stringify({ id: 'f_previous', sessionId: 'sess_previous', cwd, schemaVersion: 3, stages: { S3: { reviewOverrides: null } } }))
   seedStored(cwd, 'f_now', JSON.stringify({ id: 'f_now', sessionId: 'sess_now', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION, title: '当前', stages: { S3: { reviewOverrides: null } } }))
   seedStored(cwd, 'f_future', JSON.stringify({ id: 'f_future', sessionId: 'sess_b', cwd, schemaVersion: FLOW_SNAPSHOT_VERSION + 5 }))
   seedStored(cwd, 'f_broken', '{not json')
@@ -140,11 +143,17 @@ test('冷恢复只认当前代：没有版本号的旧快照与未来版本都�
   const out = readSnapshots(cwd, problems)
   assert.equal(out.length, 1)
   assert.equal(out[0].id, 'f_now')
+  assert.deepEqual(readSnapshot(cwd, 'f_now'), out[0])
   const repaired = repairFlow(out[0])
   assert.equal(repaired.pausedAt, null)
   assert.equal(repaired.resumeHint, null)
   const reasons = problems.map((item) => item.reason).sort()
-  assert.deepEqual(reasons, ['bad-json', 'future-version', 'stale-version'])
+  assert.deepEqual(reasons, ['bad-json', 'future-version', 'stale-version', 'stale-version'])
+  const previous = problems.find(({ file }) => file === 'f_previous')
+  assert.equal(previous?.from, 3)
+  const idProblems = []
+  assert.equal(readSnapshot(cwd, 'f_previous', idProblems), null)
+  assert.deepEqual(idProblems, [previous])
   // 每一条跳过都要能说清「哪个文件、为什么」——悄悄少一个流程比报错更糟。
   for (const item of problems) assert.ok(item.file && item.message)
 })
