@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：10 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单。每张卡含回执原文、根因线索、复现步骤、技术解析、产品经理话，以及按插件设计理念给出的修复方向。</p>
+  <h1>Flowgate 实机复测汇总：11 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11，记录只读豁免的修复和待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>10</b>条工单 · 11 条原始观察</div>
-    <div><b>2 / 5 / 3</b>P1 / P2 / P3</div>
+    <div><b>11</b>条工单 · 含 1 条补录</div>
+    <div><b>3 / 5 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a> 已修复于 0.3.119，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>10 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>11 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -356,6 +356,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-08">FG-08</a></td><td><b>已修复 0.3.117 · 待实机复测。</b> status 把需求原文当摘要，关键状态被诊断字段淹没</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O11</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-09">FG-09</a></td><td><b>已修复 0.3.118 · 待实机复测。</b> 流程内 run_code 只收一条严格 JSON 转发，多步操作被迫往返</td><td><span class="tag stage">全程</span></td><td><span class="tag src">O1</span></td></tr>
     <tr><td><span class="tag p3">P3</span></td><td><a href="#FG-10">FG-10</a></td><td><b>已修复 0.3.116 · 待实机复测。</b> 无人值守时六项必答面全落 assumptions，S1 照常放行且不展示假设</td><td><span class="tag stage">S1</span></td><td><span class="tag src">O10</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-11">FG-11</a></td><td><b>已修复 0.3.119 · 待实机复测。</b> 只读豁免仅适用于已登记且经用户确认的刷新工具</td><td><span class="tag stage">全程</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -399,9 +400,9 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <option value="partial">进行中</option>
     <option value="done">已验收</option>
   </select>
-  <progress id="progress" max="10" value="0">0 / 10</progress>
-  <span id="progress-text" class="pstat">已验收 0 / 10</span>
-  <span id="visible-text" class="pstat">显示 10 / 10</span>
+  <progress id="progress" max="11" value="0">0 / 11</progress>
+  <span id="progress-text" class="pstat">已验收 0 / 11</span>
+  <span id="visible-text" class="pstat">显示 11 / 11</span>
   <button id="clear-filters" type="button">清除筛选</button>
   <span class="hint" title="快捷键：/ 搜索，Esc 复位">/ 搜索 · Esc 复位</span>
   <button id="toggle-collapse" type="button" title="折叠或展开全部工单正文">折叠全部</button>
@@ -870,6 +871,31 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-11" data-id="FG-11" data-priority="p1" data-status="done">
+  <div class="ch">
+    <span class="rid">FG-11</span>
+    <span class="tag p1">P1 · 高</span>
+    <span class="tag stage">全程</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial">已修复 0.3.119 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">只读豁免只接受已登记并获用户确认的刷新工具</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>旧版只读豁免可接受未登记工具名，历史名单中的批准也可能继续生效。工具名本身无法证明调用仅用于刷新。</p>
+    <p><b class="lbl">修复记录</b>0.3.119 将豁免限于已登记的刷新工具。Agent 可以提交请求，用户须在「阶段设置 → 只读豁免」确认后才生效。历史名单中未登记工具的批准撤销，面板和审计记录均可核对撤销及后续决定。</p>
+    <p><b class="lbl">实机复测</b></p>
+    <ol class="repro">
+      <li>用含未登记豁免项的旧版快照升级，确认该项批准失效，并在面板和审计中核对撤销记录。</li>
+      <li>尝试申请或批准一个未登记工具，确认工具调用继续被拒。</li>
+      <li>调用一个已登记的刷新工具并提交豁免申请，确认用户批准前仍被拒、批准后可运行，并在面板和审计中核对决定记录。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-11-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-11-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -878,6 +904,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>结项分支</td><td><code>accept-risk</code>、<code>accepted_with_gaps</code>、放弃后的终态未验证。</td></tr>
     <tr><td>补录路径</td><td>只验证了 <code>flowgate_files decline</code> 与 <code>flowgate_commands decline</code>；<code>supplement</code>（命令补录、文件补录）未跑。</td></tr>
     <tr><td>复现深度</td><td>MINOR-2（空编号计数）是静态读码定位，未构造真实空编号文档复现；施工时按 FG-04 的复现步骤补做。</td></tr>
+    <tr><td>FG-11</td><td>待在真实工作台复测历史豁免撤销、已登记刷新工具的用户确认和审计留痕。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>

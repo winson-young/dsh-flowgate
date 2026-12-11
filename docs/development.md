@@ -47,9 +47,9 @@ S2 工作台的「补录 scope」只接受被拒的待补文件。Agent 通过 `
 
 冻结前还有一道**验收方案体检**（`scopeReadiness`）：能在静态确认的矛盾直接拒收，只能推断的风险则必须让用户看见。硬阻塞两种——验收标准缺 `id`（S4 无法把执行证据挂到它身上，它永远是未覆盖）、`id` 重复（同一条证据能同时顶两条 AC）。风险四种——声明了可执行验证（`unit` / `integration`）却没有能识别的测试命令、集成验收但 scope 里没有任何测试文件、验证步骤点名了 scope 之外的文件（目录级覆盖也算覆盖，`manual` 方法不检查）、视觉验收没写测量方式。风险不拦流程，但也不留给用户替 Agent 收拾：`flowgate_doc` 的体检未通过时返回 `needs-revision`，在 `revisions` 一次列出已查出的硬缺口和风险。这次交件记入 `flowgate_status.blocks`，门禁保持关闭。退回按缺口签名计数：签名是每条缺口的 AC 身份与缺口代码（`ac:code`）去重排序后拼成的串，同一批缺口连续出现三次就不再自动重试——流程停在 S1 交给用户选路（让 Agent 改 scope 后重交 / 补一条被拒的命令清零计数 / 放弃流程），不替用户判死，也不再 `cancelFlow`。计数与上一轮的缺口原文分别存在 `flow.scopeCycle.strikes` / `flow.scopeCycle.riskLast`，视图对应 `doc.scopeRiskStrikes` / `doc.scopeRiskLast`，工作台与 dock 都能就地摊开看；提交成功、点「修改需求」、或从冻结态退回 S1 补命令清单时，两者一起归零。`flow.scopeCycle` 是这一轮 scope 作业的全部易失状态：`{ epoch, draft, dropped, risks, riskLast, strikes, requests, pendingCommands, declinedCommands }`；退回 S1 时整块换成 `emptyScopeCycle(epoch + 1)`，只有 `pendingCommands` / `declinedCommands` 跨轮保留（它们记的是用户想补、拒绝过的命令，与方案内容无关），并在 scope 冻结时按新清单对账出队。视图字段仍是拍平的 `doc.pendingScope` / `doc.scopeRiskStrikes` 等，名字不变。`decideDoc` 仍保留 `acceptScopeRisks: true` 这条显式接受的路径（冻结落盘写 `scope.data.scope_risks` 与 `scope.risks_accepted` 事件），但正常流程走不到它：缺口在提交时就已经退回去了。接受缺口只表示「知道方法对不上、仍然先走」，不表示缺口算通过：S4 仍按每条 AC 声明的方法核验证据，`unit` 证据顶不了 `integration`。体检放在冻结前而不是 S4，是因为方法对不上证据到 S4 才发现，只剩带缺口结项或整轮退回两条路。缺口清单一律以服务端重算结果为准，界面不自己推断；客户端在操作失败后补拉一次 `/state`，避免服务端已经改口而界面还摆着旧结论。
 
-守卫按**只读白名单**工作：只有显式登记为无磁盘副作用的工具（读取、检索、任务调度、上下文管理、flowgate 自身）直接放行，其余工具一律进入路径核对；没有登记的工具按拒绝处理。这样宿主新增一个写工具时不会静默放行，代价是漏登记的工具会被误拒。漏登记有两个出口：插件侧把它登记进 `PASSIVE_TOOLS`，或用户在工作台「阶段设置 → 只读豁免」里声明（`toolAllowlist`，最多 12 条）。豁免只对既不是写工具、也不是 shell、也不是 flowgate 自身状态工具的未知工具生效：写工具照旧按 scope 核对路径，shell 照旧按自己的命令规则判定，豁免名单不会变成后门。
+守卫按**只读白名单**工作。已登记的写工具与命令按冻结 scope 核对，未知工具默认拒绝。只读豁免仅对源码明确登记的只读刷新入口生效，还需用户确认，且调用参数必须为空对象。旧名单中的未知条目会在恢复时撤销，并在回执与工作台显示。
 
-被默认拒绝过一次，也不能只是一句文案（G67）：拒绝记进 `flow.toolDenials`（首次落 `flow.tool_denied` 审计，重复只累加次数），`flowgate_status` 的 `toolDenials` 会念出来，工作台「只读豁免」按未决优先列出被拦过的工具与次数；Agent 侧唯一动作是 `flowgate_allow_tool`（提交工具名与理由，落 `flow.toolAllowRequests` 与 `flow.tool_allow_requested` 审计），它不能改豁免名单——只有用户在 `decideToolAllowlist` 上点「放行」或「维持拒绝」才写 `toolAllowlist`，两种选择都落一条 `flow.tool_denial_decided`，否则每次重试都会重新冒出来。
+被拒的工具仍记入 `flow.toolDenials`（G67）。只有具备豁免资格的工具可以用 `flowgate_allow_tool` 提交申请，或在工作台被用户放行。申请与授权分开记录。每次实际按豁免放行都会写审计事件。
 
 目标表 `TOOL_TARGETS` 逐项声明正式参数名、是否必填、能否枚举。`write` / `edit` 只取 `file_path`，`str_replace_editor` 与 OPS 单文件工具只取 `path`，移动和复制必须同时提供 `path` / `to`，不猜测 `dest`、`file`、`filename`、`source` 等别名（宿主实测：`ops_copy` / `ops_move` 的 schema 只接受 `path` / `to` / `expectedRevision`，传 `source` / `from` 直接返回 `INVALID_ARGUMENT: unknown field`——别名不是本插件少认的名字，而是宿主本身不收的写法）。结果分为明确无写入、完整目标列表和无法核对；缺目标、空白、错误类型不能用空数组冒充无写入，必须明确拒绝。
 
@@ -511,6 +511,8 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `scope.command_trimmed` | 用户收回了一条没人依赖的命令授权，scope 就地重新冻结 | `commands`、`by`、`remaining` |
 | `scope.command_gap_decided` | 用户对「命令不在清单里」的缺口做了决定：补或不补 | `choice`、`commands`、`stage`、`auto` |
 | `scope.file_gap_decided` | 用户对「文件不在冻结 scope 里」的缺口做了决定：补或不补 | `choice`、`files`、`stage`、`by` |
+| `flow.tool_exemption_allowed` | 守卫按本流程的只读豁免放行一次工具调用 | `name`、`stage` |
+| `flow.tool_allowlist_pruned` | 载入时撤销旧名单中未登记的只读豁免 | `names` |
 | `flow.tool_denied` | 未登记工具按默认拒绝拦下，记下工具名与阶段 | `name`、`stage`、`allowlisted` |
 | `flow.tool_allow_requested` | Agent 请求把某个未登记工具声明为只读，等待用户确认 | `name`、`reason`、`stage`、`by` |
 | `flow.tool_denial_decided` | 用户对被默认拒绝的工具做了决定：放行或维持拒绝 | `name`、`choice`、`by` |

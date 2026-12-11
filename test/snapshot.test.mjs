@@ -821,6 +821,25 @@ test('结项 S1 证据按 UTF-8 预算保存完整假设，拒绝旧版与重签
 // ── FD-01：快照字段形状归一（G74）────────────────────────────────────────────
 // 归一的方向写死在这里：哪类字段规范大小写、哪类往严落、哪类拒载、
 // 哪类连带作废。改归一规则必须先改这张表，让分歧在这里先红一次。
+test('FG-11 恢复快照撤销未登记豁免并保留旧拒绝与申请记录', () => {
+  const raw = {
+    id: 'f_repairfd01a2', sessionId: 's-fd02', cwd: 'D:/Projects/fd02', preset: 'fast',
+    toolAllowlist: ['future_reader', 'unlag_refresh', 'unlag_refresh'],
+    toolDenials: [{ name: 'future_reader', decision: 'allow' }],
+    toolAllowRequests: [{ name: 'future_reader' }],
+  }
+  const repairs = []
+  const restored = repairFlow(raw, repairs)
+  assert.deepEqual(restored.toolAllowlist, ['unlag_refresh'])
+  assert.deepEqual(restored.toolAllowlistPruned, ['future_reader'])
+  assert.deepEqual(restored.toolDenials, raw.toolDenials)
+  assert.deepEqual(restored.toolAllowRequests, raw.toolAllowRequests)
+  assert.ok(repairs.some((entry) => entry.field === 'toolAllowlist' && entry.action === 'tightened'))
+  const subsequentRepairs = []
+  assert.deepEqual(repairFlow(restored, subsequentRepairs).toolAllowlistPruned, ['future_reader'])
+  assert.ok(!subsequentRepairs.some((entry) => entry.field === 'toolAllowlist'))
+})
+
 test('repairFlow 按字段类别归一：大小写规范、往严落、认不出拒载、阶段作废连带复位', () => {
   const base = () => ({
     id: 'f_repairfd01a1', sessionId: 's-fd01', cwd: 'D:/Projects/fd01',

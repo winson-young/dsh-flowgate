@@ -71,28 +71,27 @@ test('双点前缀的合法文件名不算越界：只认 .. 这一整段', (t) 
   assert.ok(scopeDenial(flow, 'write', { file_path: '../outside.js' }))
 })
 
-test('只读豁免名单：拒绝权限开关、已认识工具、非法名与超限', () => {
-  assert.deepEqual(normalizeToolAllowlist(['x_custom', 'x_custom']), ['x_custom'])
+test('只读豁免名单只接受已登记的 unlag_refresh', () => {
+  assert.deepEqual(normalizeToolAllowlist(['unlag_refresh', 'unlag_refresh', '']), ['unlag_refresh'])
   assert.deepEqual(normalizeToolAllowlist(undefined), [])
-  assert.throws(() => normalizeToolAllowlist(['run_code']), /不能声明为只读/u)
-  assert.throws(() => normalizeToolAllowlist(['flowgate_doc']), /不能声明为只读/u)
-  // 已经认识的工具不该进豁免名单：只读的本来就放行，写的仍按 scope 判。
-  assert.throws(() => normalizeToolAllowlist(['read']), /不需要声明为只读豁免/u)
-  // 写工具是权限开关，理由不同（先说「不能声明」而不是「不需要」）。
-  assert.throws(() => normalizeToolAllowlist(['write']), /不能声明为只读/u)
+  for (const name of ['future_reader', 'UNLAG_REFRESH', 'unlag_refresh_extra', 'run_code', 'flowgate_doc', 'read', 'write']) {
+    assert.throws(() => normalizeToolAllowlist([name]), /不能声明为只读/u, name)
+  }
   assert.throws(() => normalizeToolAllowlist(['bad name']), /不合法/u)
-  assert.throws(() => normalizeToolAllowlist(Array.from({ length: 13 }, (_, i) => 't' + i)), /最多 12 条/u)
 })
 
-test('豁免只在未登记工具上生效', () => {
-  const cwd = join(tmpdir(), 'proj')
-  assert.equal(isToolAllowlisted({ toolAllowlist: ['x_custom'] }, 'x_custom'), true)
-  assert.equal(isToolAllowlisted({}, 'x_custom'), false)
-  // G67：文案不再指向「去改源码」，只说这是默认拒绝、出口在用户手里。
-  assert.match(scopeDenial(flowAt(cwd), 'some_unknown_tool', {}), /不在 flowgate 认识的工具表里/u)
-  assert.equal(scopeDenial(flowAt(cwd, { toolAllowlist: ['some_unknown_tool'] }), 'some_unknown_tool', {}), null)
-  // 写工具即使被塞进名单也照自己的规则判，豁免不是后门。
-  assert.notEqual(scopeDenial(flowAt(cwd, { stage: 'S1', toolAllowlist: ['write'] }), 'write', { file_path: 'a.js' }), null)
+test('旧豁免名单不改变未知工具和未登记状态工具的默认拒绝', () => {
+  const names = ['future_reader', 'UNLAG_REFRESH', 'unlag_refresh_extra', 'flowgate_unknown_state']
+  const flow = flowAt(join(tmpdir(), 'proj'), { toolAllowlist: ['unlag_refresh', ...names] })
+  assert.equal(isToolAllowlisted(flow, 'unlag_refresh'), true)
+  assert.equal(isToolAllowlisted({}, 'unlag_refresh'), false)
+  for (const name of names) {
+    assert.equal(isToolAllowlisted(flow, name), false, name)
+    const denial = scopeDenial(flow, name, {})
+    assert.match(denial, /默认拒绝/u, name)
+    assert.doesNotMatch(denial, /flowgate_allow_tool/u, name)
+  }
+  assert.match(scopeDenial(flow, 'flowgate_unknown_state', {}), /自己.*流程通道/u)
 })
 
 test('单调用解析允许前置注释与静态未加引号键', () => {
@@ -824,15 +823,17 @@ test('AC-5 / AC-6 / G65 目录别名指向流程根内的同一目录，按实�
   }
 })
 
-test('未登记工具默认拒，用户声明只读后放行；写工具与 shell 不接受这种豁免', (t) => {
+test('已登记刷新经用户确认后只放行空普通对象；写工具与 shell 保持各自的守卫', (t) => {
   const cwd = stageRoot(t)
   const base = cmdFlow(cwd, 'S2', ['npm test'])
-  assert.match(scopeDenial(base, 'unlag_refresh', {}), /已按默认拒绝拦下/)
-  // 同一句里必须给出 Agent 现在能做的事：调用 flowgate_allow_tool 把请求交给用户。
-  assert.match(scopeDenial(base, 'unlag_refresh', {}), /flowgate_allow_tool/)
-  assert.equal(scopeDenial({ ...base, toolAllowlist: ['unlag_refresh'] }, 'unlag_refresh', {}), null)
-  // 写工具仍然按 scope 判：S2 里写 scope 内的文件本来就允许，写 scope 外照样拒。
-  assert.equal(scopeDenial({ ...base, toolAllowlist: ['write'] }, 'write', { file_path: 'src/a.ts' }), null)
+  const denial = scopeDenial(base, 'unlag_refresh', {})
+  assert.match(denial, /已按默认拒绝拦下/)
+  assert.match(denial, /flowgate_allow_tool/)
+  const allowed = { ...base, toolAllowlist: ['unlag_refresh'] }
+  assert.equal(scopeDenial(allowed, 'unlag_refresh', {}), null)
+  for (const args of [undefined, null, [], '', 42, { option: true }, new Date(0), Object.create({ option: true })]) {
+    assert.ok(scopeDenial(allowed, 'unlag_refresh', args), Object.prototype.toString.call(args))
+  }
   assert.ok(scopeDenial({ ...base, toolAllowlist: ['write'] }, 'write', { file_path: 'src/b.ts' }))
   assert.ok(scopeDenial({ ...cmdFlow(cwd, 'S1', []), toolAllowlist: ['str_replace_editor'] }, 'str_replace_editor', { path: 'src/a.ts' }))
   assert.ok(scopeDenial({ ...base, toolAllowlist: ['ops_bash'] }, 'ops_bash', { command: 'npm publish' }))

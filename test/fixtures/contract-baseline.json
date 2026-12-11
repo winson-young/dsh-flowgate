@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "flowgate_allow_tool",
-      "descriptionHead": "对「某个工具被默认拒绝」表态：把你认为它只读的理由交给用户，等用户在工作台「阶段设置 → 只读豁免」里确认。",
+      "descriptionHead": "为已登记的可豁免只读工具提交申请，由用户在工作台「阶段设置 → 只读豁免」确认。",
       "parameters": {
         "type": "object",
         "required": [

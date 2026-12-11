@@ -3446,16 +3446,17 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
 
 
 {
-  // 宿主新增的只读工具（实机是刷新入口）默认被拒，界面上必须有个声明出口，
-  // 否则 Agent 只能记一条「未覆盖」，用户也看不出该去哪儿改。
+  // 工作台保留已登记刷新入口的豁免面板，并报告旧名单项已撤销。
   state.posted = []
-  state.view = baseView('S1', { toolAllowlist: ['unlag_refresh'] })
+  state.view = baseView('S1', { toolAllowlist: ['unlag_refresh'], toolAllowlistPruned: ['future_reader'] })
   const renderer = await render(FlowDetail, {})
   await openSettings(renderer)
   const tree = await switchGroup(renderer, '只读豁免')
   const text = flat(tree)
   await check('只读豁免面板列出已声明工具并说明边界', () => {
-    assert.ok(text.includes('额外只读工具'))
+    assert.ok(text.includes('已登记的只读工具'))
+    assert.ok(text.includes('调用须为空参数'))
+    assert.ok(text.includes('已撤销未登记的豁免：future_reader'))
     assert.ok(text.includes('写工具、shell 与流程自身的状态工具不能靠这里豁免'))
     const area = nodeByTag(tree, 'textarea')
     assert.ok(area, '必须有输入框')
@@ -3464,14 +3465,14 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
   await check('保存豁免名单提交 setToolAllowlist 并去掉空行', async () => {
     const area = nodeByTag(tree, 'textarea')
     await act(async () => {
-      area.props.onChange({ target: { value: 'unlag_refresh\n\n  ops_extra  ' } })
+      area.props.onChange({ target: { value: '\n\n  unlag_refresh  ' } })
       await new Promise((resolve) => setTimeout(resolve, 20))
     })
     await click(buttonByText(renderer.toJSON(), '保存豁免名单'))
     await settle()
     const call = state.posted.find((item) => item.action === 'setToolAllowlist')
     assert.ok(call, '必须提交 setToolAllowlist')
-    assert.deepEqual(call.payload.tools, ['unlag_refresh', 'ops_extra'])
+    assert.deepEqual(call.payload.tools, ['unlag_refresh'])
   })
 }
 
@@ -3482,37 +3483,56 @@ await check('修改意见超过 2000 字时先拦下来，不提交也不静默�
   state.view = baseView('S2', {
     toolAllowlist: [],
     toolDenials: [
-      { name: 'mystery_inspect_tool', stage: 'S2', count: 3, firstAt: '2026-12-03T00:00:00.000Z', lastAt: '2026-12-03T00:01:00.000Z', allowlisted: false, reason: '它只读目录，不写盘' },
-      { name: 'mystery_write_tool', stage: 'S2', count: 1, allowlisted: false, decision: 'deny', decisionReason: '它会写盘' },
-      { name: 'mystery_refresh_tool', stage: 'S1', count: 1, allowlisted: true, decision: 'allow' },
+      { name: 'unlag_refresh', stage: 'S2', count: 3, eligible: true, allowlisted: false, reason: '刷新入口只读' },
+      { name: 'future_reader', stage: 'S2', count: 1, eligible: false, allowlisted: false },
     ],
-    toolAllowRequests: [{ name: 'mystery_inspect_tool', reason: '它只读目录，不写盘', stage: 'S2', at: '2026-12-03T00:01:00.000Z', by: 'agent' }],
+    toolAllowRequests: [{ name: 'unlag_refresh', reason: '刷新入口只读', stage: 'S2', at: '2026-12-03T00:01:00.000Z', by: 'agent' }],
   })
   const renderer = await render(FlowDetail, {})
   await openSettings(renderer)
   const tree = await switchGroup(renderer, '只读豁免')
   const text = flat(tree)
   await check('G67 只读豁免面板列出被默认拒绝的工具与次数', () => {
-    assert.ok(text.includes('本流程被默认拒绝拦下过 3 个工具'), '要说出有几个工具被拦过')
-    assert.ok(text.includes('mystery_inspect_tool'))
+    assert.ok(text.includes('本流程被默认拒绝拦下过 2 个工具'), '要说出有几个工具被拦过')
+    assert.ok(text.includes('unlag_refresh'))
+    assert.ok(text.includes('future_reader'))
+    assert.ok(text.includes('不可豁免'))
     assert.ok(text.includes('被拦 3 次'))
     assert.ok(text.includes('待决定'))
-    assert.ok(text.includes('Agent 的理由：它只读目录，不写盘'), 'Agent 的表态要摆在用户面前')
+    assert.ok(text.includes('Agent 的理由：刷新入口只读'), 'Agent 的表态要摆在用户面前')
   })
-  await check('G67 已决定的工具显示决定结果，不再出现放行按钮', async () => {
-    assert.ok(text.includes('已维持拒绝'))
-    assert.ok(text.includes('上次的决定理由：它会写盘'))
-    assert.ok(text.includes('已放行'))
+  await check('G67 待决定的刷新入口显示放行按钮，未知工具不可放行', () => {
     const labels = buttons(tree).map((node) => flat(node))
-    assert.equal(labels.filter((label) => label === '放行').length, 1, '只有待决定的那条才有放行按钮')
-    assert.equal(labels.includes('维持拒绝'), true)
+    assert.equal(labels.filter((label) => label === '放行').length, 1)
   })
   await check('G67 点「放行」提交 decideToolAllowlist，带上工具名与 allow', async () => {
     await click(buttonByText(renderer.toJSON(), '放行'))
     await settle()
     const call = state.posted.find((item) => item.action === 'decideToolAllowlist')
     assert.ok(call, '必须提交 decideToolAllowlist')
-    assert.deepEqual(call.payload, { name: 'mystery_inspect_tool', choice: 'allow' })
+    assert.deepEqual(call.payload, { name: 'unlag_refresh', choice: 'allow' })
+  })
+}
+
+for (const choice of ['allow', 'deny']) {
+  const allowlisted = choice === 'allow'
+  state.view = baseView('S2', {
+    toolAllowlist: allowlisted ? ['unlag_refresh'] : [],
+    toolDenials: [{
+      name: 'unlag_refresh', stage: 'S2', count: 1, eligible: true, allowlisted,
+      decision: choice, decisionReason: allowlisted ? null : '本轮不需要刷新',
+    }],
+  })
+  const renderer = await render(FlowDetail, {})
+  await openSettings(renderer)
+  const tree = await switchGroup(renderer, '只读豁免')
+  await check('G67 刷新入口显示用户决定：' + choice, () => {
+    const text = flat(tree)
+    assert.ok(text.includes(allowlisted ? '已放行' : '已维持拒绝'))
+    if (!allowlisted) assert.ok(text.includes('上次的决定理由：本轮不需要刷新'))
+    const labels = buttons(tree).map((node) => flat(node))
+    assert.equal(labels.includes('放行'), false)
+    assert.equal(labels.includes('维持拒绝'), false)
   })
 }
 
