@@ -376,7 +376,10 @@ async function checkAsync(label, fn) {
   }
 }
 const status0 = await runTool('flowgate_status', {})
-check('无流程时 status 返回 active=false', () => assert.equal(status0.active, false))
+check('FG-05 无流程时提供明确终态空值', () => {
+  assert.equal(status0.active, false)
+  assert.deepEqual(status0.terminal, { kind: 'none', label: '未启动' })
+})
 // G38：没有流程时也要能确认「验的是哪一版」，否则 Agent 连自己跑的是不是刚发布的那一版都不知道。
 check('G38 无流程时 status 也带齐七个版本字段', () => {
   // AC-8：版本号必须来自 package.json——写成常量会把「没读盘」也断言成通过，而且每升一次版本就得跟着改一次，忘了改就让整个 host 套件一直红（它曾写死 0.1.5，升到 0.1.6 之后这条断言再没通过过）。所以这里只跟 package.json 比，再校验形状，不钉具体版本号。
@@ -1734,6 +1737,14 @@ check('flowgate_evidence 读回结项证据并核验指纹', () => {
   assert.match(evidenceRead.message, /指纹已核验/)
   assert.match(evidenceRead.message, /验收：共 \d+ 条/)
 })
+check('FG-05 跳过时以签收记录与证据为准', () => {
+  assert.deepEqual(finalStatus.terminal, {
+    kind: 'skipped', label: '跳过验收门禁', at: finalState.body.closure.at,
+    counts: evidenceRead.acceptance.counts, pointCounts: evidenceRead.evidence.points.pointCounts,
+  })
+  assert.equal(finalStatus.terminal.kind, evidenceRead.terminal)
+  assert.equal(finalStatus.terminal.kind, finalState.body.closure.kind)
+})
 const evidenceById = await host.tool('flowgate_evidence', { flowId: finalState.body.id })
 check('flowgate_evidence 按 id 读：结项流程重启后不在内存里，仍然读得到', () => {
   assert.equal(evidenceById.status, 'ok', evidenceById.message)
@@ -2360,6 +2371,16 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   })
   const v = await gx.request('/api/flowgate/state?sessionId=sess-cancel-gate')
   const afterCancelStatus = await gx.tool('flowgate_status', {})
+  const cancelEvidence = await gx.tool('flowgate_evidence', {})
+  check('FG-05 放弃使用已归档时间及计数，测试报告不存在时省略要点计数', () => {
+    assert.equal(cancelEvidence.verified, true)
+    assert.deepEqual(afterCancelStatus.terminal, {
+      kind: 'cancelled', label: '流程已放弃', at: cancelEvidence.evidence.terminal.at,
+      counts: cancelEvidence.acceptance.counts,
+    })
+    assert.equal(afterCancelStatus.terminal.kind, cancelEvidence.terminal)
+    assert.equal(v.body.cancelled, true)
+  })
   check('取消后阶段不再推进，S2 作为结束阶段保留在 endedStage', () => {
     // R1：结束态 stage 为 null（不再自称进行中），真实停下的阶段留在 endedStage。
     assert.equal(v.body.stage, null)
@@ -6415,10 +6436,33 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
     const pending = px.tool('flowgate_test', { directions: reportedDirections, acceptance: evidenceCase === 'uncited' ? [] : acceptance })
     await tick()
     const submitted = await state()
+    const pendingStatus = await px.tool('flowgate_status', {})
+    check(evidenceCase + '：FG-05 签收前只显示 pending', () => {
+      assert.ok(submitted.closureDecision)
+      assert.equal(submitted.closure, null)
+      assert.deepEqual(pendingStatus.terminal, { kind: 'pending', label: '进行中' })
+    })
+    const assertSignedTerminal = async (finished, kind, label) => {
+      const status = await px.tool('flowgate_status', {})
+      const archived = await px.tool('flowgate_evidence', {})
+      check(evidenceCase + '：FG-05 签收后与工作台和证据一致', () => {
+        assert.equal(archived.verified, true)
+        assert.equal(archived.terminal, kind)
+        assert.equal(finished.closure.kind, kind)
+        assert.equal(archived.evidence.terminal.at, finished.closure.at)
+        assert.deepEqual(status.terminal, {
+          kind, label, at: finished.closure.at,
+          counts: archived.acceptance.counts, pointCounts: archived.evidence.points.pointCounts,
+        })
+        assert.deepEqual(status.terminal.counts, finished.closure.counts)
+        assert.deepEqual(status.terminal.pointCounts, finished.closure.pointCounts)
+      })
+    }
     const first = await act('gate', { decision: 'pass' })
     if (evidenceCase === 'valid') {
       const result = await pending
       const finished = await state()
+      await assertSignedTerminal(finished, 'passed', '全部验收通过')
       check('当前版本有实际 AC 执行证据且验证要点全通过才记录 passed', () => {
         assert.equal(first.status, 200)
         assert.equal(result.decision, 'pass')
@@ -6454,6 +6498,7 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
       const accepted = await act('gate', payload)
       await pending
       const finished = await state()
+      await assertSignedTerminal(finished, 'accepted_with_gaps', '带缺口结束')
       check(evidenceCase + '：显式例外记录 accepted-with-gaps，AC 原状态与验证要点不被改写', () => {
         assert.equal(accepted.status, 200)
         assert.equal(finished.finished, true)
@@ -6877,6 +6922,16 @@ async function openG40DevelopmentGate(cx, ws, sid, title) {
       assert.equal(timeouts[0].detail.stage, 'S2')
     })
     const viewAfter = (await cx.request('/api/flowgate/state?sessionId=' + sid)).body
+    const timeoutEvidence = await cx.tool('flowgate_evidence', {})
+    check('FG-05 真正超时结项后端与证据时间一致，无测试报告就省略要点计数', () => {
+      assert.equal(timeoutEvidence.verified, true)
+      assert.equal(timeoutEvidence.terminal, viewAfter.closure.kind)
+      assert.deepEqual(statusAfter.terminal, {
+        kind: 'timed_out', label: '门禁等待超时', at: viewAfter.closure.at,
+        counts: timeoutEvidence.acceptance.counts,
+      })
+      assert.equal(statusAfter.terminal.at, timeoutEvidence.evidence.terminal.at)
+    })
     const staleWait = await cx.tool('flowgate_wait', { gateId })
     const late = await cx.request('/api/flowgate/action', { sessionId: sid, action: 'gate', payload: { gateId, decision: 'pass' } })
     check('G40-5 结束后的门禁不可继续等待或签收', () => {

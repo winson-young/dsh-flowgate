@@ -1560,6 +1560,7 @@
           "staleDrafts",
           "staleModules",
           "summary",
+          "terminal",
           "version",
           "waiting",
           "wardFailures"
@@ -1970,6 +1971,85 @@
           },
           "summary": {
             "type": "string"
+          },
+          "terminal": {
+            "type": "object",
+            "required": [
+              "kind",
+              "label"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "counts": {
+                "type": "object",
+                "required": [
+                  "excluded",
+                  "fail",
+                  "pass",
+                  "pending",
+                  "total",
+                  "uncovered"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "excluded": {
+                    "type": "number"
+                  },
+                  "fail": {
+                    "type": "number"
+                  },
+                  "pass": {
+                    "type": "number"
+                  },
+                  "pending": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "uncovered": {
+                    "type": "number"
+                  }
+                }
+              },
+              "kind": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "pointCounts": {
+                "type": "object",
+                "required": [
+                  "excluded",
+                  "fail",
+                  "pass",
+                  "total",
+                  "uncovered"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "excluded": {
+                    "type": "number"
+                  },
+                  "fail": {
+                    "type": "number"
+                  },
+                  "pass": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "uncovered": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
           },
           "testPlan": {
             "type": "array",

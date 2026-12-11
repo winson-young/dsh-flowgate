@@ -694,3 +694,58 @@ test('FG-04：普通建议不触发未核实缺陷判据', async (t) => {
   assert.equal(status.reviewAdvisories.needsEvidence, 0)
   assert.equal(status.reviewAdvisories.openDefects, 0)
 })
+
+for (const preset of ['fast', 'strict']) {
+  test('FG-05：退回依赖本流程结项的方案，改为可核对的验收标准后正常结项（' + preset + '）', async (t) => {
+    const cwd = freshCwd()
+    t.after(() => rmSync(cwd, { recursive: true, force: true }))
+    const host = makeHost(cwd, 'sess-fg05-' + preset)
+    const automatic = preset === 'fast'
+    const scope = cleanScope()
+    scope.commands = []
+    scope.command_sources = []
+    scope.files_expected_to_change = ['src/app.js']
+    scope.acceptance_criteria[0] = {
+      id: 'AC-1', when: '本流程已结项', then: 'flowgate_status 显示结项方式与门禁序列',
+      verification: { method: 'manual', procedure: '读取 flowgate_status 确认结项方式', files: ['src/app.js'] },
+    }
+    await host.tool('flowgate_start', { brief: '验证结项时序', preset })
+    assert.equal((await host.action('setGateMode', { mode: automatic ? 'auto' : 'manual' })).status, 200)
+    const invalid = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope, ...GRILL })
+    assert.equal(invalid.decision, 'needs-revision', JSON.stringify(invalid))
+    assert.match(invalid.scopeRisks.join(' '), /AC-1.*结项/)
+    assert.equal((await host.action('doc', { decision: 'approve' })).status, 409)
+    scope.acceptance_criteria[0].when = '读取 src/app.js 的导出声明'
+    scope.acceptance_criteria[0].then = 'value 的初始值为 1'
+    scope.acceptance_criteria[0].verification.procedure = '核对源码中的 value 声明'
+    const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope, ...GRILL })
+    assert.equal(doc.decision, automatic ? 'approve' : 'submitted', JSON.stringify(doc))
+    if (!automatic) assert.equal((await host.action('doc', { decision: 'approve' })).status, 200)
+    const dev = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(dev.decision, automatic ? 'pass' : 'submitted', JSON.stringify(dev))
+    if (!automatic) assert.equal((await host.action('gate', { decision: 'pass' })).status, 200)
+    const reviewView = await host.state()
+    const angles = reviewView.angles.filter(({ enabled }) => enabled !== false).map(({ id, name }) => ({ ...cleanAngle(), id, name }))
+    const review = await host.tool('flowgate_review', { angles })
+    assert.equal(review.decision, automatic ? 'pass' : 'submitted', JSON.stringify(review))
+    if (!automatic) assert.equal((await host.action('gate', { decision: 'pass' })).status, 200)
+
+    const before = await host.tool('flowgate_status')
+    assert.equal(before.stage, 'S4')
+    assert.equal(before.terminal.kind, 'pending')
+    const directions = before.testPlan.map(({ id, name, pointPlan }) => ({
+      id, name, points: pointPlan.map(({ id: pointId }) => ({ id: pointId, result: 'pass' })),
+    }))
+    const receipt = await host.tool('flowgate_test', { directions, acceptance: [{
+      ac: 'AC-1', method: 'manual', status: 'pass',
+      citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
+    }] })
+    assert.equal(receipt.decision, automatic ? 'pass' : 'submitted', JSON.stringify(receipt))
+    if (!automatic) assert.equal((await host.action('gate', { decision: 'pass' })).status, 200)
+    const status = await host.tool('flowgate_status')
+    const evidence = await host.tool('flowgate_evidence')
+    assert.equal(status.terminal.kind, 'passed')
+    assert.equal(status.terminal.kind, evidence.terminal)
+    assert.equal(evidence.verified, true)
+  })
+}

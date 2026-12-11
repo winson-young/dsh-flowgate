@@ -30,6 +30,64 @@ const receiptFor = (entry, overrides = {}) => ({ id: entry.evidenceId, version: 
 runtime.layoutEvidence = [receiptFor(measured())]
 const statusOf = (flow, current = snapshot, live = runtime) => acceptanceLedger(flow, current, live).items[0].status
 
+test('FG-05 S1 和 S4 按同一条时序判定拒绝本流程的结项依赖', () => {
+  const commands = unit.verification.commands
+  const files = ['src/ui.js']
+  const cases = [
+    ['manual', '流程已结项', 'flowgate_status 显示结项方式与门禁序列', '读取回执', 'when'],
+    ['unit', '打开当前流程状态', 'closure.kind = passed', '运行状态断言', 'then'],
+    ['unit', '调用状态接口', '返回有效结果', '本流程结项后调用 flowgate_status', 'verification.procedure'],
+    ['manual', '调用状态接口', '返回本流程的结项方式', '读取状态回执', 'then'],
+    ['manual', '结项后读取状态', '显示完成方式', '核对状态回执', 'when'],
+    ['unit', 'Read this workflow', 'terminal: "accepted_with_gaps"', 'Assert the result', 'then'],
+  ]
+  for (const [method, when, then, procedure, field] of cases) {
+    const criterion = { ...unit, when, then, verification: { method, procedure, files, ...(method === 'unit' ? { commands } : {}) } }
+    const flow = flowOf([criterion])
+    const { risks } = scopeReadiness([criterion], method === 'unit' ? commands : [], files)
+    const risk = risks.find(({ code }) => code === 'closure-dependent-ac')
+    assert.deepEqual(risk?.acs, ['AC-1'], when)
+    assert.deepEqual(risk.fields, ['acceptance_criteria[0].' + field], when)
+    const proof = evidence('AC-1', { method })
+    flow.review = report([proof])
+    const reviewLedger = acceptanceLedger(flow, snapshot, runtime)
+    assert.equal(reviewLedger.items[0].status, 'uncovered', when)
+    assert.match(reviewLedger.items[0].reason, /S4 必须在结项前完成/)
+    assert.ok(risk.message.includes(reviewLedger.items[0].reason))
+    flow.test = report([proof])
+    const testLedger = acceptanceLedger(flow, snapshot, runtime)
+    assert.deepEqual(testLedger.items, reviewLedger.items)
+    assert.equal(testLedger.counts.uncovered, 1)
+    assert.deepEqual(evidenceStateOf(flow, testLedger), [{ id: 'AC-1', status: 'missing', reason: reviewLedger.items[0].reason }])
+    flow.finished = true
+    flow.closure = { kind: 'accepted_with_gaps' }
+    assert.deepEqual(acceptanceLedger(flow, snapshot, runtime), testLedger)
+  }
+})
+
+test('FG-05 允许验证夹具结项、结项前 pending 与包含相同术语的可执行行为', () => {
+  const cases = [
+    ['另一条流程结项后', 'status 返回该流程已结项', '读取其结项方式'],
+    ['创建一个独立流程并结项', '结项后显示结项方式', '运行断言核对 closure.kind = passed'],
+    ['加载已结项的夹具流程', 'closure.kind = passed', '运行 fixture 断言'],
+    ['本流程结项前', '本流程结项状态为 pending，结项证据不可用', '读取当前流程的结项证据不可用状态'],
+    ['当前流程尚未结项', '返回本流程结项方式字段，字段值为空', '运行断言'],
+    ['打开当前流程', '显示结项按钮，closure 字段存在', '检查界面及字段结构'],
+    ['打开帮助页', '显示「结项后可查看证据」提示', '核对文案'],
+    ['运行结束钩子测试', '支持 passed 值', '断言 closure.kind = passed'],
+    ['Finish another workflow', 'terminal: "passed"', 'Read closure evidence'],
+  ]
+  for (const [when, then, procedure] of cases) {
+    const files = ['src/ui.js']
+    const criterion = { ...unit, when, then, verification: { ...unit.verification, files, procedure } }
+    const { risks } = scopeReadiness([criterion], criterion.verification.commands, files)
+    assert.ok(!risks.some(({ code }) => code === 'closure-dependent-ac'), when)
+    const flow = flowOf([criterion])
+    flow.test = report([evidence()])
+    assert.equal(statusOf(flow), 'pass', when)
+  }
+})
+
 test('N04 按正常报告入口聚合跨方向验收并保留冲突来源', () => {
   const flow = flowOf()
   const client = { id: 'client', name: '客户端', acceptance: [evidence()] }
