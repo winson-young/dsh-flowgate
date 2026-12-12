@@ -132,6 +132,12 @@ export function checkToolSchemas(definitions) {
     checkSchemaNode(definition.parameters, label + '.parameters', violations)
     const output = definition.output?.schema
     if (output !== undefined) checkSchemaNode(output, label + '.output.schema', violations)
+    if (label === 'flowgate_status') {
+      const diagnostics = output?.properties?.health?.properties?.loadProblems?.items
+      if (diagnostics?.additionalProperties !== true) {
+        violations.push(label + '.output.schema.properties.health.properties.loadProblems.items.additionalProperties 必须为 true（G79）')
+      }
+    }
   }
   return violations
 }

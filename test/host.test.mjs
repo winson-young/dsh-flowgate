@@ -4368,18 +4368,20 @@ for (const [kind, reason, expected] of [
           assert.equal(readService.activity.size, 0)
           assert.equal(readService.loaded.has(ws), false, '读失败不标记已恢复，权限修复后必须能重试')
         })
-        // 缺口 C1：库读不了时，最小可用面是「能问出为什么」，而不是整个插件哑掉。
+        // C1 / FG-17：两种库读取故障均经 mock 宿主的严格回执检查。
         // 没有这一条，flowgate_status 会和别的入口一起抛，用户连「为什么不能用」都问不到。
         await checkAsync('C1 ' + kind + '失败时 flowgate_status 仍能回答，并说清读不了、盘上没丢、修复后不必重启', async () => {
           const status = await restarted.tool('flowgate_status', {})
           assert.equal(status.active, false)
           assert.equal(status.health.loadProblems.length, 1)
-          assert.equal(status.health.loadProblems[0].file, 'flowgate.sqlite')
-          assert.equal(status.health.loadProblems[0].reason, 'read-error')
+          const [problem] = status.health.loadProblems
+          assert.equal(problem.file, 'flowgate.sqlite')
+          assert.equal(problem.reason, 'read-error')
           // 路径必须在文案里：用户要照着它去查权限、磁盘空间，或者 DSH_FLOWGATE_HOME 指错了地方。
-          assert.ok(status.health.loadProblems[0].message.includes(ws), '文案要带工作区路径')
-          assert.match(status.health.loadProblems[0].message, /盘上的流程没有丢/)
-          assert.match(status.health.loadProblems[0].message, /不必重启/)
+          assert.ok(problem.message.includes(ws), '文案要带工作区路径')
+          assert.ok(problem.message.includes(code), '文案要保留读取故障原因')
+          assert.match(problem.message, /盘上的流程没有丢/)
+          assert.match(problem.message, /不必重启/)
           assert.match(status.summary, /无法读取流程存储/)
           assert.doesNotMatch(status.summary.split('\n')[3], /flowgate_start/)
         })
@@ -6091,12 +6093,29 @@ await checkAsync('G77 / FG-15 冷启动区分跨目录的遗留活行与仍需�
           const status = await restarted.tool('flowgate_status', {})
           assert.equal(status.active, false)
           assert.deepEqual(status.health.staleLive, before.body.staleLive)
-          if (relation === 'same') {
-            assert.ok(status.health.loadProblems.some(({ file, reason }) => file === flowId && reason === 'stale-version'))
-          }
         } else {
           assert.equal(before.body.staleLive, undefined)
           assert.equal(before.body.workspace.blockedBy.relation, relation)
+        }
+
+        // FG-17：只有同目录的损坏记录进入 status 的载入诊断。
+        if (relation === 'same') {
+          const status = await restarted.tool('flowgate_status', {})
+          assert.equal(status.active, false)
+          assert.equal(status.health.loadProblems.length, 1)
+          const [problem] = status.health.loadProblems
+          assert.equal(problem.file, flowId)
+          if (kind === '坏 JSON') {
+            assert.equal(problem.reason, 'bad-json')
+            assert.equal(problem.bytes, Buffer.byteLength(body))
+            assert.ok(problem.limit >= problem.bytes)
+            assert.match(problem.message, /不可解析/)
+          } else {
+            assert.equal(problem.reason, kind === '未来代' ? 'future-version' : 'stale-version')
+            assert.equal(problem.from, Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 0)
+            assert.equal(problem.limit, FLOW_SNAPSHOT_VERSION)
+            assert.match(problem.message, /本次未载入/)
+          }
         }
 
         const started = await restarted.request('/api/flowgate/action', {
@@ -6125,6 +6144,26 @@ await checkAsync('G77 / FG-15 冷启动区分跨目录的遗留活行与仍需�
     else process.env.DSH_FLOWGATE_HOME = previousHome
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+await checkAsync('FG-17 flowgate_status 返回当前代快照的 rejected-field 诊断', async () => {
+  const ws = workspace('fg17-rejected-field')
+  const sid = 'fg17-rejected-field'
+  const initial = makeHost(ws, sid)
+  const { flowId } = await initial.tool('flowgate_start', { title: '评审凭据缺失' })
+  const raw = storedSnapshot(ws, flowId)
+  assert.equal(raw.schemaVersion, FLOW_SNAPSHOT_VERSION)
+  delete raw.stages.S3.reviewOverrides
+  replaceStoredBody(ws, flowId, raw)
+
+  const restarted = makeHost(ws, sid)
+  const status = await restarted.tool('flowgate_status', {})
+  assert.equal(status.active, false)
+  assert.equal(status.health.loadProblems.length, 1)
+  const [problem] = status.health.loadProblems
+  assert.equal(problem.file, flowId)
+  assert.equal(problem.reason, 'rejected-field')
+  assert.match(problem.message, /stages\.S3\.reviewOverrides/)
 })
 
 // G09：历史详情必须按流程自己的 id 取。同一个会话开了新流程之后，
@@ -8272,8 +8311,15 @@ for (const { label, action, signal, stage, resultField, queueField } of [
       assert.match(cold.loadProblems[0].message, /超过存储读取上限/)
     })
     const status = await restored.tool('flowgate_status', {})
-    check('G19 flowgate_status 也要念出没载入的快照，并说明数据还在盘上', () => {
+    check('G19 / FG-17 flowgate_status 返回 oversize 诊断，并说明数据还在盘上', () => {
+      assert.equal(status.active, false)
       assert.equal(status.health.loadProblems.length, 1)
+      const [problem] = status.health.loadProblems
+      assert.equal(problem.file, started.flowId)
+      assert.equal(problem.reason, 'oversize')
+      assert.equal(problem.limit, 8 * 1024 * 1024)
+      assert.ok(problem.bytes > problem.limit)
+      assert.match(problem.message, /超过存储读取上限/)
       assert.match(status.summary.split('\n')[5], /^健康：/u)
       assert.match(status.summary, /没有载入/)
       assert.match(status.summary, /数据还在盘上/)

@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：16 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-16，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理及超宽命令授权校验的修复与待复测项。</p>
+  <h1>Flowgate 实机复测汇总：17 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-17，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验及冷恢复状态回执的修复与待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>16</b>条工单 · 含 6 条补录</div>
-    <div><b>7 / 6 / 3</b>P1 / P2 / P3</div>
+    <div><b>17</b>条工单 · 含 7 条补录</div>
+    <div><b>8 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a> 和 <a href="#FG-16">FG-16</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123 和 0.3.124，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a> 和 <a href="#FG-17">FG-17</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124 和 0.3.125，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>16 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>17 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -362,6 +362,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-14">FG-14</a></td><td><b>已修复 0.3.122 · 待实机复测。</b> 文件清单、补录与写入统一核验真实位置</td><td><span class="tag stage">S1 / S2</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-15">FG-15</a></td><td><b>已修复 0.3.123 · 待实机复测。</b> 旧代快照的启动判定与确认清理</td><td><span class="tag stage">启动 / 清理</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1 建议</span></td><td><a href="#FG-16">FG-16</a></td><td><b>已修复 0.3.124 · 待实机复测。</b> S1 命令体检与补录逐段拒绝超宽授权</td><td><span class="tag stage">S1 / 补录</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-17">FG-17</a></td><td><b>已修复 0.3.125 · 待实机复测。</b> 冷恢复诊断扩展字段曾导致状态回执校验失败</td><td><span class="tag stage">冷恢复 / 状态</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -1027,6 +1028,32 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-17" data-id="FG-17" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-17</span>
+    <span class="tag p1">P1</span>
+    <span class="tag stage">冷恢复 / 状态</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.125 · 待实机复测">已修复 0.3.125 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">冷恢复诊断扩展字段曾导致状态回执校验失败</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>本地会话调用 <code>flowgate_status</code> 时，旧工具声明拒绝带 <code>from</code> 的诊断项，整个状态回执无法读取。</p>
+    <details><summary>现场报错</summary><pre>tool "flowgate_status" returned invalid output: "value.loadProblems[0].from" is not a declared property (additionalProperties: false)</pre></details>
+    <p><b class="lbl">修复记录</b>0.3.125 允许 <code>health.loadProblems</code> 数组项携带扩展诊断字段。<code>file</code>、<code>reason</code>、<code>message</code> 仍是必填字符串，<code>bytes</code>、<code>from</code>、<code>limit</code> 出现时仍必须是数字。</p>
+    <p><b class="lbl">实机复测</b></p>
+    <ol class="repro">
+      <li>在隔离工作区和独立流程库用现有回归夹具分别触发六种线上诊断形态。读库失败 <code>read-error</code>、读取超限 <code>oversize</code>、记录不可解析 <code>bad-json</code>、旧代 <code>stale-version</code>、未来代 <code>future-version</code>、当前代记录字段校验失败 <code>rejected-field</code>。</li>
+      <li>逐项通过真实工具通道调用 <code>flowgate_status</code>，核对完整状态回执与 <code>health.loadProblems</code> 中的核心字段和对应诊断详情。旧代和未来代核对 <code>from</code>、<code>limit</code>，超限核对 <code>bytes</code>、<code>limit</code>。回归校验需接受未知诊断字段，同时拒绝缺失或类型错误的核心字段以及类型错误的已声明扩展字段。</li>
+      <li>用 <code>node scripts/verify-install-drift.mjs</code> 检查实机使用的本地安装副本，可用 <code>FLOWGATE_PROFILE_DIR</code> 指定当前 profile。核对仓库与安装副本的一致性，再确认该宿主实际加载 0.3.125 并能返回带 <code>from</code> 的状态回执。记录漂移检查输出、宿主版本和实收回执。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-17-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-17-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -1041,6 +1068,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>FG-14</td><td>待实机复测 S1 清单、S2 补录与写入的真实位置校验，以及第 3 代快照拒载和第 7 版证据核验。</td></tr>
     <tr><td>FG-15</td><td>待实机复测目录互斥、同目录确认清理、未来及不可辨认记录的保留、内存活流程保护与第 7 版证据核验。</td></tr>
     <tr><td>FG-16</td><td>待实机复测工作台的 S1 硬拒、命令补录结果、有界通配与已冻结旧范围的状态回执标注。</td></tr>
+    <tr><td>FG-17</td><td>待实机复测六种冷恢复诊断的工具通道回执，以及本地安装副本与仓库的漂移检查。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>

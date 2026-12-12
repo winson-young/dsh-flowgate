@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { apply } from '../lib/index.js'
-import { checkToolOutput } from '../scripts/verify-tool-schema.mjs'
+import { checkToolOutput, checkToolSchemas, checkValue } from '../scripts/verify-tool-schema.mjs'
 
 // ---------------------------------------------------------------------------
 // FG-E08：halt 回执的字段必须成套出现，且 review / test 真的能返回它。
@@ -90,6 +90,28 @@ function collectTools() {
   })
   return tools
 }
+
+test('G79 状态诊断明细允许附加字段且保留核心约束', () => {
+  const definition = collectTools().get('flowgate_status')
+  const health = definition.output.schema.properties.health
+  const diagnostics = health.properties.loadProblems.items
+  const item = { file: 'f_fixture', reason: 'bad-json', message: '记录不可解析', detail: { offset: 3 } }
+  assert.deepEqual(checkValue(diagnostics, item), [])
+  assert.deepEqual(checkValue(diagnostics, { ...item, from: '3' }), ['"value.from" must be a number'])
+  for (const key of ['file', 'reason', 'message']) {
+    const missing = { ...item }
+    delete missing[key]
+    assert.deepEqual(checkValue(diagnostics, missing), ['"value.' + key + '" is required'])
+  }
+  assert.equal(health.additionalProperties, false)
+  assert.equal(definition.output.schema.additionalProperties, false)
+  assert.deepEqual(checkToolSchemas([definition]), [])
+  const closed = { ...diagnostics, additionalProperties: false }
+  const loadProblems = { ...health.properties.loadProblems, items: closed }
+  const closedHealth = { ...health, properties: { ...health.properties, loadProblems } }
+  const schema = { ...definition.output.schema, properties: { ...definition.output.schema.properties, health: closedHealth } }
+  assert.match(checkToolSchemas([{ ...definition, output: { ...definition.output, schema } }]).join('\n'), /loadProblems\.items\.additionalProperties.*G79/u)
+})
 
 test('静态契约：声明了 halt 回执字段的工具必须五个字段齐全', () => {
   const tools = collectTools()

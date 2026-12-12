@@ -1885,7 +1885,7 @@
                     "message",
                     "reason"
                   ],
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "bytes": {
                       "type": "number"

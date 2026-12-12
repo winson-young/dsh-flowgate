@@ -1,6 +1,6 @@
 {
   "name": "dsh-flowgate",
-  "version": "0.3.124",
+  "version": "0.3.125",
   "description": "四阶段流程约束开发工作台：需求分析 → 开发 → 评审 → 测试，以代码级门禁控制阶段流转",
   "type": "module",
   "main": "lib/index.js",
@@ -111,7 +111,7 @@
     "test:ui": "node scripts/run-ui.mjs --verify-only",
     "ui:verify": "node docs/capture-ui.mjs --verify-only",
     "docs:events": "node scripts/gen-events-doc.mjs",
-    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-tool-schema.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs && node scripts/verify-references.mjs --self-test && node scripts/verify-references.mjs && node scripts/verify-test-entry.mjs --self-test && node scripts/verify-test-entry.mjs"
+    "check": "node scripts/stamp-revisions.mjs --check && node scripts/check-syntax.mjs && node docs/verify-layout.mjs --self-test && node scripts/verify-events.mjs --self-test && node scripts/verify-events.mjs && node scripts/gen-events-doc.mjs --check && node scripts/verify-busy.mjs --self-test && node scripts/verify-busy.mjs && node scripts/verify-checks.mjs && node scripts/verify-tool-schema.mjs && node scripts/verify-layers.mjs --self-test && node scripts/verify-layers.mjs && node scripts/verify-invariants.mjs --self-test && node scripts/verify-invariants.mjs && node scripts/verify-references.mjs --self-test && node scripts/verify-references.mjs && node scripts/verify-test-entry.mjs --self-test && node scripts/verify-test-entry.mjs && node scripts/verify-install-drift.mjs"
   },
   "dsh": {
     "bundle": {
