@@ -336,6 +336,36 @@ function assertAutoBlockedHalt(receipt, label, definition) {
   assert.deepEqual(violations, [], label + ' 的回执必须通过 output.schema 校验：' + violations.join('；'))
 }
 
+async function signManualAcceptance(host, receipt, { automatic = true, manualAcs = ['AC-1'] } = {}) {
+  if (automatic) {
+    assertAutoBlockedHalt(receipt, 'flowgate_test', host.definition('flowgate_test'))
+    assert.match(receipt.blockers.join('\n'), /人工核验.*确认/)
+    assert.equal(receipt.willWake, false)
+  } else {
+    assert.equal(receipt.decision, 'submitted', JSON.stringify(receipt))
+  }
+  const waiting = await host.state()
+  assert.equal(waiting.stage, 'S4')
+  assert.equal(waiting.finished, false)
+  assert.equal(waiting.gate.pending, true)
+  assert.equal(waiting.autoPassed?.S4, undefined)
+  assert.ok(waiting.manualSignoffTicket)
+  assert.ok(receipt.gateId)
+  assert.equal(waiting.gate.request.id, receipt.gateId)
+  assert.deepEqual(waiting.closureDecision.unsignedManual, manualAcs)
+
+  const signed = await host.action('gate', {
+    decision: 'pass', gateId: waiting.gate.request.id, testId: waiting.test.id,
+    manualSignoffTicket: waiting.manualSignoffTicket, manualAcs,
+  })
+  assert.equal(signed.status, 200, JSON.stringify(signed.body))
+  const finished = await host.state()
+  assert.equal(finished.finished, true)
+  assert.equal(finished.closure.kind, 'passed')
+  assert.equal(finished.autoPassed?.S4, undefined)
+  assert.deepEqual(finished.acceptanceDecision.manualSignoff.acs, manualAcs)
+}
+
 // ---------------------------------------------------------------------------
 
 test('真实回执：S3 带阻塞发现交评审，flowgate_review 返回可被宿主接受的 halt', async (t) => {
@@ -462,10 +492,8 @@ test('FG-02：完整六点交件的计数贯穿回执、状态和结项证据', 
   const { host, acceptance, directions } = await reachS4WithSixPoints(t, 'complete')
   const receipt = await host.tool('flowgate_test', { directions, acceptance })
   const pointAudit = { planned: 6, submitted: 6, accepted: 6, dropped: 0, missing: 0, extra: 0 }
-  assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
-  assert.equal(receipt.autoPassed, true)
   assert.deepEqual(receipt.pointAudit, pointAudit)
-  assert.deepEqual(checkToolOutput(host.definition('flowgate_test'), receipt), [])
+  await signManualAcceptance(host, receipt, { manualAcs: ['AC-1', 'AC-2', 'AC-3', 'AC-4'] })
 
   const status = await host.tool('flowgate_status')
   assert.equal(status.finished, true)
@@ -616,7 +644,7 @@ test('FG-04：用户显式接受风险后，结项证据保留 risk_accepted 与
     citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
   }]
   const receipt = await host.tool('flowgate_test', { directions, acceptance })
-  assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+  await signManualAcceptance(host, receipt)
 
   const evidence = await host.tool('flowgate_evidence')
   assert.equal(evidence.status, 'ok', evidence.message)
@@ -686,7 +714,10 @@ for (const terminal of ['passed', 'cancelled']) {
     await host.tool('flowgate_start', { brief: '核对结项时留档的拒绝命令', preset: 'fast' })
     assert.equal((await host.tool('flowgate_doc', { html: '<p>需求</p>', scope, ...GRILL })).decision, 'approve')
     assert.match(host.commandDenial('npm test'), /此命令未获授权.*待补清单/s)
-    assert.equal((await host.tool('flowgate_gate', { summary: '开发完成' })).decision, 'pass')
+    const dev = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(dev.decision, 'pass', JSON.stringify(dev))
+    assert.equal(dev.autoPassed, true)
+    assert.match(dev.message, /仍有 1 条待补命令保持拒绝/)
     assert.equal((await host.tool('flowgate_review', { angles: [cleanAngle()] })).decision, 'pass')
     const before = await host.tool('flowgate_status')
     assert.equal(before.stage, 'S4')
@@ -719,9 +750,8 @@ for (const terminal of ['passed', 'cancelled']) {
         citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
       }]
       const receipt = await host.tool('flowgate_test', { directions, acceptance })
-      assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
-      assert.equal(receipt.autoPassed, true)
-      assert.match(receipt.message, /仍有 1 条待补命令保持拒绝/)
+      assert.deepEqual((await host.state()).pendingCommands, status.pendingCommands)
+      await signManualAcceptance(host, receipt)
     }
 
     const evidence = await host.tool('flowgate_evidence')
@@ -806,8 +836,7 @@ for (const preset of ['fast', 'strict']) {
       ac: 'AC-1', method: 'manual', status: 'pass',
       citations: [{ file: 'src/app.js', line: 1, anchor: 'export const value = 1' }],
     }] })
-    assert.equal(receipt.decision, automatic ? 'pass' : 'submitted', JSON.stringify(receipt))
-    if (!automatic) assert.equal((await host.action('gate', { decision: 'pass' })).status, 200)
+    await signManualAcceptance(host, receipt, { automatic })
     const status = await host.tool('flowgate_status')
     const evidence = await host.tool('flowgate_evidence')
     assert.equal(status.terminal.kind, 'passed')

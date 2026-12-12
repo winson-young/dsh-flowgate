@@ -8,6 +8,7 @@ import { apply, scopeDenial, shellDenial, currentService, parseChanges } from '.
 import { prepareRequirement, SYSTEM_PROMPT, TIMEOUT_MS } from '../lib/requirements.js'
 import { appendEvent, cwdKeyOf, readEvents, storeRoot } from '../lib/store.js'
 import { FLOW_SNAPSHOT_VERSION, readSnapshots } from '../lib/snapshot.js'
+import { currentSnapshot } from '../lib/flow.js'
 import { commitFlowChange } from '../lib/write.js'
 import { DatabaseSync } from 'node:sqlite'
 import { checkToolOutput, checkValue } from '../scripts/verify-tool-schema.mjs'
@@ -6291,19 +6292,23 @@ async function provenanceFixture(label, criteria, command = 'npm test') {
   const angles = ['correctness', 'safety'].map((id) => ({ id, name: id, verdict: 'pass', findings: [] }))
   const readDirections = async () => plannedTestResults((await state()).directions)
   await px.tool('flowgate_start', { title: label, preset: 'fast' })
-  const doc = px.tool('flowgate_doc', {
+  const docArgs = withGrill('flowgate_doc', {
     html: '<html><body><p>按内容与执行证据验收</p></body></html>',
     scope: {
       // 验收方案体检会拦住「声明了 unit 验收却没有测试命令」：这个夹具要走完整条流程，
       // 所以补一条真实可用的测试命令，而不是每次批准都接受缺口。
-      commands: [command], files_expected_to_change: files,
+      commands: !criteria || criteria.some(({ verification }) => ['unit', 'integration'].includes(verification.method)) ? [command] : [],
+      files_expected_to_change: files,
       capabilities: ['过期请求拒绝'], out_of_scope_explicitly: [],
       acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '会话过期后发请求', then: '返回 401', verification: { method: 'unit', procedure: '调用 response(true) 并断言状态码', commands: [command] } }],
     },
   })
-  await tick()
-  assert.equal((await act('doc', { decision: 'approve' })).status, 200)
-  await doc
+  const doc = await px.tools.get('flowgate_doc').execute(docArgs, {
+    name: 'flowgate_doc', arguments: docArgs, agent: { session: { header: { id: sid, cwd: ws } } },
+  })
+  assert.equal(doc.decision, 'submitted', JSON.stringify(doc))
+  const approval = await act('doc', { decision: 'approve' })
+  assert.equal(approval.status, 200, JSON.stringify(approval.body))
   await round('flowgate_gate', {}, { decision: 'pass' })
   return { ws, sid, px, act, state, round, readSources, angles, readDirections }
 }
@@ -6793,7 +6798,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(evidence['AC-1'].status, 'verified')
       assert.equal(evidence['AC-2'].status, 'missing')
       assert.match(evidence['AC-2'].reason, /证据引用对不上/)
-      assert.equal(evidence['AC-3'].status, 'verified')
+      assert.equal(evidence['AC-3'].status, 'unsigned')
       assert.equal(evidence['AC-4'].status, 'missing')
       assert.match(evidence['AC-4'].reason, /视觉|宿主|DOM/)
     })
@@ -6975,6 +6980,127 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
     rmSync(ws, { recursive: true, force: true })
   }
 }
+
+async function manualSignoffFixture(label) {
+  const criteria = [
+    { id: 'AC-1', when: '检查会话过期分支', then: '返回 401', verification: { method: 'manual', procedure: '人工核对状态码', files: ['src/session.mjs'] } },
+    { id: 'AC-2', when: '检查共用辅助模块', then: '保留原导出值', verification: { method: 'manual', procedure: '人工核对导出值', files: ['src/helper.mjs'] } },
+  ]
+  const fx = await provenanceFixture(label, criteria)
+  await fx.round('flowgate_review', { angles: fx.angles }, { decision: 'pass' })
+  const mode = await fx.act('setGateMode', { mode: 'auto' })
+  assert.equal(mode.status, 200, JSON.stringify(mode.body))
+  const directions = await fx.readDirections()
+  const submit = (summary) => {
+    const args = { directions, acceptance: criteria.map(({ id, verification }) => ({
+      ac: id, status: 'pass', method: 'manual', summary,
+      citations: [{ file: verification.files[0], line: 1, anchor: id === 'AC-1' ? 'expired ? 401 : 200' : 'unchanged = true' }],
+    })) }
+    return fx.px.tools.get('flowgate_test').execute(args, {
+      name: 'flowgate_test', arguments: args, agent: { session: { header: { id: fx.sid, cwd: fx.ws } } },
+    })
+  }
+  const passPayload = (view, manualAcs) => ({
+    decision: 'pass', gateId: view.gate.request.id, testId: view.test.id,
+    manualSignoffTicket: view.manualSignoffTicket, manualAcs,
+  })
+  return { ...fx, submit, passPayload }
+}
+
+await checkAsync('FG23 自动门禁等待人工签收，拒绝旧报告和旧快照凭据，当前签收全部通过', async () => {
+  const fx = await manualSignoffFixture('fg23-signed')
+  try {
+    const result = await fx.submit('人工核验已提供引用')
+    assert.equal(result.decision, 'halt')
+    assert.equal(result.waitReason, 'auto-blocked')
+    assert.match(result.blockers.join('\n'), /人工/)
+    const first = await fx.state()
+    assert.equal(first.stage, 'S4')
+    assert.equal(first.finished, false)
+    assert.equal(first.gate.pending, true)
+    assert.deepEqual(first.closureDecision.unsignedManual, ['AC-1', 'AC-2'])
+    assert.deepEqual(first.evidenceState.map(({ status }) => status), ['unsigned', 'unsigned'])
+    assert.ok(first.manualSignoffTicket)
+
+    await fx.submit('核对依据已更新，生成新报告')
+    const second = await fx.state()
+    assert.notEqual(second.test.id, first.test.id)
+    assert.equal(second.snapshot.id, first.snapshot.id)
+    assert.ok(second.manualSignoffTicket)
+    const selected = ['AC-1', 'AC-2']
+    const staleReport = await fx.act('gate', {
+      ...fx.passPayload(second, selected), manualSignoffTicket: first.manualSignoffTicket,
+    })
+    assert.equal(staleReport.status, 409, JSON.stringify(staleReport.body))
+    assert.match(staleReport.body.error, /人工.*凭据/)
+    assert.equal((await fx.state()).finished, false)
+
+    // 只更新内容快照和对应证据，维持报告及门禁身份，以单独检验票据的快照绑定。
+    const flow = currentService().get(fx.sid)
+    const source = join(fx.ws, 'src/session.mjs')
+    writeFileSync(source, readFileSync(source, 'utf8') + '// 更新内容快照\n')
+    const updatedSnapshot = currentSnapshot(flow)
+    flow.snapshot = updatedSnapshot
+    flow.review = { ...flow.review, snapshot: updatedSnapshot }
+    flow.test = {
+      ...flow.test, snapshot: updatedSnapshot,
+      acceptance: flow.test.acceptance.map((entry) => ({ ...entry, version: updatedSnapshot.id })),
+    }
+    const third = await fx.state()
+    assert.notEqual(third.snapshot.id, second.snapshot.id)
+    assert.equal(third.test.id, second.test.id)
+    assert.equal(third.gate.request.id, second.gate.request.id)
+    assert.deepEqual(third.closureDecision.unsignedManual, selected)
+    assert.ok(third.manualSignoffTicket)
+    const staleSnapshot = await fx.act('gate', {
+      ...fx.passPayload(third, selected), manualSignoffTicket: second.manualSignoffTicket,
+    })
+    assert.equal(staleSnapshot.status, 409, JSON.stringify(staleSnapshot.body))
+    assert.match(staleSnapshot.body.error, /人工.*凭据/)
+    assert.equal((await fx.state()).finished, false)
+
+    const signed = await fx.act('gate', fx.passPayload(third, selected))
+    assert.equal(signed.status, 200, JSON.stringify(signed.body))
+    const finished = await fx.state()
+    assert.equal(finished.finished, true)
+    assert.equal(finished.closure.kind, 'passed')
+    assert.equal(finished.acceptanceDecision.status, 'passed')
+    assert.deepEqual(finished.evidenceState.map(({ status }) => status), ['verified', 'verified'])
+    const archived = await fx.px.tool('flowgate_evidence', {})
+    assert.equal(archived.verified, true)
+    assert.equal(archived.terminal, 'passed')
+  } finally {
+    rmSync(fx.ws, { recursive: true, force: true })
+  }
+})
+
+await checkAsync('FG23 不勾选人工项需显式确认，结束后仍保留未签缺口', async () => {
+  const fx = await manualSignoffFixture('fg23-unsigned')
+  try {
+    await fx.submit('已提供人工核验依据')
+    const waiting = await fx.state()
+    assert.ok(waiting.manualSignoffTicket)
+    const payload = fx.passPayload(waiting, [])
+    const rejected = await fx.act('gate', payload)
+    assert.equal(rejected.status, 409, JSON.stringify(rejected.body))
+    assert.match(rejected.body.error, /人工.*确认/)
+    assert.equal((await fx.state()).gate.pending, true)
+
+    const accepted = await fx.act('gate', { ...payload, acceptUnsignedManual: true })
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
+    const finished = await fx.state()
+    assert.equal(finished.finished, true)
+    assert.equal(finished.closure.kind, 'accepted_with_gaps')
+    assert.equal(finished.acceptanceDecision.status, 'accepted-with-gaps')
+    assert.deepEqual(finished.acceptanceDecision.unsignedManual, ['AC-1', 'AC-2'])
+    assert.deepEqual(finished.evidenceState.map(({ status }) => status), ['unsigned', 'unsigned'])
+    const archived = await fx.px.tool('flowgate_evidence', {})
+    assert.equal(archived.verified, true)
+    assert.equal(archived.terminal, 'accepted_with_gaps')
+  } finally {
+    rmSync(fx.ws, { recursive: true, force: true })
+  }
+})
 
 {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-running-recovery-'))

@@ -2,6 +2,10 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.131
+
+- 修复 FG-23，新增 G85。S4 人工核验由用户在结项区逐项确认，确认绑定当前测试报告和代码快照。未签认项不能计为通过，自动模式也不能据此结为全部通过。跳过测试独立记录。`unit` / `integration` 与 `visual` 沿用原证据口径。待实机复测。见 [FG-23](<reports/flowgate-实机复测施工单-2026-12-11.html#FG-23>) 和 [G85](<docs/invariants.md#g85>)。
+
 ## 0.3.130
 
 - 修复 FG-03 复测派生的 [FG-22](<reports/flowgate-实机复测施工单-2026-12-11.html#FG-22>)，新增 [G84](<docs/invariants.md#L103>)。待补命令在手动与自动模式均保持拒绝并列为待决，单有待补命令不阻塞推进。待补文件仅在 S2 阻塞门禁，状态首屏优先显示实际阻塞及下一步。`flowgate_status` 新增 `declinedCommands`，并提示潜在关联的验收项，实际证据状态仍由验收账本判定。待实机复测。

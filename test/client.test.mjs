@@ -3128,6 +3128,88 @@ await check('接受风险阶段标识与接受原因不同于评审通过或跳�
   })
 }
 
+function manualSignoffView(patch = {}) {
+  return baseView('S4', {
+    waiting: true, waitingKind: 'gate',
+    gate: { pending: true, request: { id: 'gate-manual' } },
+    test: { id: 'test-manual' },
+    snapshot: { id: 'snapshot-manual' },
+    closureDecision: { testId: 'test-manual', kind: 'accepted_with_gaps', unsignedManual: ['AC-1', 'AC-2'] },
+    manualSignoffTicket: 'ticket-manual',
+    acceptance: { items: [
+      { id: 'AC-1', status: 'pass', method: 'manual', summary: '核对首条人工验收结果' },
+      { id: 'AC-2', status: 'pass', method: 'manual', summary: '核对第二条人工验收结果' },
+      { id: 'AC-3', status: 'pass', method: 'unit' },
+    ] },
+    evidenceState: [
+      { id: 'AC-1', status: 'unsigned' },
+      { id: 'AC-2', status: 'unsigned' },
+      { id: 'AC-3', status: 'verified' },
+    ],
+    ...patch,
+  })
+}
+
+for (const [entry, Component, selectAll] of [['结束流程', FlowDetail, false], ['确认人工验收…', stageHint, true]]) {
+  await check('FG23：' + entry + '逐条签收，并传递已有的门禁编号与票据', async () => {
+    state.view = manualSignoffView()
+    state.posted = []
+    const renderer = await render(Component, {})
+    const tree = () => renderer.toJSON()
+    const checkboxes = () => checkboxNodes(nodeByLabel(tree(), '人工验收确认'))
+    if (!selectAll) assert.match(flat(tree()), /待你确认/)
+    await click(buttonByText(tree(), entry))
+    assert.equal(state.posted.length, 0)
+    assert.match(flat(nodeByLabel(tree(), '人工验收确认')), /AC-1 · 核对首条人工验收结果/)
+    assert.deepEqual(checkboxes().map((node) => node.props.checked), [false, false])
+    await act(async () => { checkboxes()[0].props.onChange({ target: { checked: true } }) })
+    assert.match(flat(tree()), /还有 1 条人工验收项未勾选/)
+    if (selectAll) await act(async () => { checkboxes()[1].props.onChange({ target: { checked: true } }) })
+    await click(buttonByText(tree(), selectAll ? '确认结束流程' : '确认带缺口结束'))
+    assert.equal(state.posted.length, 1)
+    assert.equal(state.posted[0].action, 'gate')
+    assert.deepEqual(state.posted[0].payload, {
+      decision: 'pass', gateId: 'gate-manual', testId: 'test-manual', manualSignoffTicket: 'ticket-manual',
+      manualAcs: selectAll ? ['AC-1', 'AC-2'] : ['AC-1'],
+      ...(selectAll ? {} : { acceptUnsignedManual: true }), uncoveredReasons: {},
+    })
+  })
+}
+
+await check('FG23：票据续签保留选择，报告、快照或门禁变更后重新勾选', async () => {
+  state.view = manualSignoffView({ revision: 1 })
+  state.posted = []
+  const renderer = await render(FlowDetail, {})
+  const tree = () => renderer.toJSON()
+  const panel = () => nodeByLabel(tree(), '人工验收确认')
+  const open = () => click(buttonByText(tree(), '结束流程'))
+  const selectFirst = () => act(async () => { checkboxNodes(panel())[0].props.onChange({ target: { checked: true } }) })
+  const poll = async (patch) => {
+    state.view = { ...state.view, ...patch, revision: state.view.revision + 1 }
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1650)) })
+  }
+  try {
+    await open()
+    await selectFirst()
+    await poll({ manualSignoffTicket: 'ticket-renewed' })
+    assert.equal(checkboxNodes(panel())[0].props.checked, true)
+    for (const patch of [
+      { test: { id: 'test-new' }, closureDecision: { ...state.view.closureDecision, testId: 'test-new' } },
+      { snapshot: { id: 'snapshot-new' } },
+      { gate: { pending: true, request: { id: 'gate-reopened' } } },
+    ]) {
+      await poll(patch)
+      assert.ok(!panel(), '旧确认区应当关闭')
+      await open()
+      assert.deepEqual(checkboxNodes(panel()).map((node) => node.props.checked), [false, false])
+      await selectFirst()
+    }
+    assert.equal(state.posted.length, 0)
+  } finally {
+    await act(async () => { renderer.unmount() })
+  }
+})
+
 // ---------------------------------------------------------------------------
 // 8. 台账、等待态、设置面板
 // ---------------------------------------------------------------------------

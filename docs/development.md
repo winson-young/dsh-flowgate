@@ -133,11 +133,13 @@ S4 出口门禁有三种结束方式，状态、事件与界面文案各不相�
 
 | 结束方式 | 触发条件 | 阶段记录 | 事件 | `flow.closure.kind` |
 | :--- | :--- | :--- | :--- | :--- |
-| 全部验收通过 | AC 与测试要点全部 `pass` | `status: 'passed'`、`gate: 'passed'` | `gate.passed` | `passed` |
+| 全部验收通过 | AC 与测试要点全部 `pass`，`manual` 项在当前报告和代码快照下已由用户逐项签认 | `status: 'passed'`、`gate: 'passed'` | `gate.passed` | `passed` |
 | 带缺口结束 | 存在未通过 / 未覆盖 / 环境受限项，用户显式接受 | `status: 'accepted_with_gaps'`、`gate: 'accepted_with_gaps'`、`gapAcceptance` | `gate.accepted_with_gaps` | `accepted_with_gaps` |
 | 跳过验收门禁 | 用户选 `skip` | `status: 'skipped_by_user'`、`gate: 'skipped'` | `gate.skipped` | `skipped` |
 
 `skip` 不是免检通道：S4 的跳过和通过走同一套 `gateValidation`，有缺口时同样要求 `acceptUncovered: true`，只是阶段记录成 `skipped_by_user`、缺口原样留在账本里。此前跳过反而比通过更容易过，点一下就绕开了缺口确认。
+
+**人工核验签认（G85）。** S4 报告可以附上可核对的人工证据，由用户在结项区逐项查看并确认。每条确认都绑定当前测试报告与代码快照。替换报告或代码快照变化后，用户须对当前依据重新确认。报告里的通过结论在签认前显示为待确认。未签认项只能作为缺口留在结项记录中。跳过测试仍独立记为 `skipped`，不会签认这些项目。`unit` / `integration` 与 `visual` 分别沿用真实命令执行和真实宿主测量的证据规则。见 [G85](<invariants.md#g85>)。
 
 带缺口结束前，服务端返回 `closureDecision`，其中 `testId` 标识当前测试报告，`requiresUncovered` 和 `requiresExcluded` 表示需要确认的缺口类别。提交确认时需带回 `testId` 及相应的 `acceptUncovered` 或 `acceptExcluded`。报告重交后，旧确认失效，需要按新预览再次确认。`acceptanceNote` 可选。结项记录保留验收证据的原判定。
 
@@ -250,7 +252,7 @@ S3 与 S4 的「更多操作」里都有「回到需求分析调整 scope」，�
 | S1 | scope 体检的 `blockers` 与 `risks` 都为空。判据逐条记录验证方法与步骤，包括人工核验 |
 | S2 | 开发快照完整（`snapshot.complete`），且没有待决定补录的文件 |
 | S3 | `gateValidation` 通过：无阻塞发现、角度均已覆盖、快照一致 |
-| S4 | `gateValidation` 通过，测试要点无失败且验收账本无缺口（`excluded` 不算缺口）。人工核验通过项列出当期可核对的证据位置 |
+| S4 | `gateValidation` 通过，测试要点无失败且验收账本无缺口（`excluded` 不算缺口）。`manual` 项须提供当期可核对的证据，并由用户在结项区逐项确认。自动模式不能代替用户签认 |
 
 自动放行会记进流程：`autoPassed[阶段] = { at, snapshot }`，并写 `gate.auto_passed` 事件；没自动放行时把原因写进 `gateBlockers`，界面据此回答「这一关为什么没自动过」。自动模式遇到阻塞项时不挂起：`awaitGate` 当场返回阻塞项（`waitReason: auto-blocked` + `blockers`），门禁按钮照样可点（G57）——挂到超时的那段时间里 Agent 既做不了下一阶段的事，也不知道该修什么。模式切换写 `gate.mode.changed`，并唤醒正在等待的门禁重新判定——所以手动模式挂起时切到自动通过会当场放行。
 
@@ -531,7 +533,7 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 | `dev.summary` | S2 交件时采集到的代码变更摘要 | `...changes`、`snapshot`、`complete` |
 | `review.submitted` | S3 评审报告交件 | `angles`、`blocking`、`advisories`、`round`、`added`、`persisting`、`waived`、`by?` |
 | `test.submitted` | S4 测试报告交件 | `directions`、`failed`、`excluded`、`by?` |
-| `acceptance.decided` | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at` |
+| `acceptance.decided` | S4 验收结果落盘 | `status`、`version`、`counts`、`unpassedPoints`、`pointCounts`、`note`、`at`、`manualSignoff?`、`unsignedManual?` |
 | `grill.asked` | 追问卡片发出 | `questionId`、`question`、`stage`、`round`、`multiSelect`、`source?`、`deferred?`、`topic?` |
 | `grill.answered` | 用户回答了追问 | `questionId`、`stage`、`round`、`selected`、`custom`、`source?`、`skipped?`、`late?`、`deferred?`、`by?` |
 | `shell.allowed` | shell 命令通过判定，即将执行 | `command`、`truncated`、`outcome`、`reason`、`dir`、`cwd`、`mode`、`directoryError?` |

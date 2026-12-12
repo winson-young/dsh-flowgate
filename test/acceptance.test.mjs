@@ -987,6 +987,74 @@ test('布局 AC 声明 unit 时只提示不改判；声明 visual 就必须交�
   assert.equal(statusOf(visualFlow), 'pass')
 })
 
+test('FG23 人工验收通过后只认可当前报告、快照、AC 的用户签收', () => {
+  const manual = { ...unit, id: 'AC-manual', verification: { method: 'manual', procedure: '人工核对显示文案' } }
+  const flow = flowOf([manual, unit])
+  const proof = evidence(manual.id, { method: 'manual', command: undefined, exitCode: undefined })
+  const at = '2026-12-13T00:00:00.000Z'
+  flow.test = report([proof, evidence()], { id: 'current-report', at })
+  const signoff = { reportId: flow.test.id, snapshotId: snapshot.id, acs: ['AC-MANUAL', unit.id], by: 'user' }
+  const assertSigned = (signed, message, current = snapshot) => {
+    const ledger = acceptanceLedger(flow, current, runtime)
+    const [item, automated] = ledger.items
+    assert.equal(item.status, 'pass', message)
+    assert.equal(item.signed, signed, message)
+    assert.match(item.reason, signed ? /用户已确认/ : /待用户确认/, message)
+    assert.deepEqual(evidenceStateOf(flow, ledger)[0], {
+      id: manual.id, status: signed ? 'verified' : 'unsigned', reason: item.reason,
+    }, message)
+    assert.equal(ledger.counts.pass, 2, message)
+    assert.equal(automated.signed, undefined, message)
+    assert.equal(evidenceStateOf(flow, ledger)[1].status, 'verified', message)
+  }
+
+  assertSigned(false, '没有签收')
+  for (const [message, invalid] of [
+    ['旧报告', { reportId: 'old-report' }],
+    ['显式 ID 优先于旧格式', { reportId: at + ':' + snapshot.id }],
+    ['旧快照', { snapshotId: 'b'.repeat(64) }],
+    ['签收了其他 AC', { acs: [unit.id] }],
+    ['损坏的 AC 列表', { acs: manual.id }],
+    ['自动签收', { by: 'auto' }],
+  ]) {
+    flow.manualSignoff = { ...signoff, ...invalid }
+    assertSigned(false, message)
+  }
+  flow.manualSignoff = signoff
+  assertSigned(true, '当前签收')
+  flow.test = { ...flow.test, id: 'new-report' }
+  assertSigned(false, '同一快照重交报告')
+  const updated = { ...snapshot, id: 'c'.repeat(64) }
+  flow.test = report([{ ...proof, version: updated.id }, evidence(unit.id, { version: updated.id })], { id: signoff.reportId, snapshot: updated })
+  assertSigned(false, '通过证据已随当前快照更新，签收还绑定旧快照', updated)
+
+  flow.test = report([proof, evidence()], { at })
+  flow.manualSignoff = { ...signoff, reportId: at + ':' + snapshot.id }
+  assertSigned(true, '旧格式报告标识')
+  delete flow.test.at
+  flow.manualSignoff = { ...signoff, reportId: null }
+  assertSigned(false, '缺少有效报告标识')
+})
+
+test('FG23 用户签收不能让缺证据、过期或冲突的人工 AC 通过', () => {
+  const manual = { ...unit, verification: { method: 'manual', procedure: '人工核对显示文案' } }
+  const flow = flowOf([manual])
+  const proof = evidence(manual.id, { method: 'manual', command: undefined, exitCode: undefined })
+  flow.manualSignoff = { reportId: 'current-report', snapshotId: snapshot.id, acs: [manual.id], by: 'user' }
+  for (const [entries, status] of [
+    [[], 'uncovered'],
+    [[{ ...proof, citations: [] }], 'uncovered'],
+    [[{ ...proof, version: 'b'.repeat(64) }], 'uncovered'],
+    [[proof, { ...proof, status: 'fail' }], 'fail'],
+  ]) {
+    flow.test = report(entries, { id: flow.manualSignoff.reportId })
+    const ledger = acceptanceLedger(flow, snapshot, runtime)
+    assert.equal(ledger.items[0].status, status)
+    assert.equal(ledger.items[0].signed, undefined)
+    assert.equal(evidenceStateOf(flow, ledger)[0].status, 'missing')
+  }
+})
+
 test('CSS 字符串或截图不能证明对齐，必须包含实际几何测量', () => {
   const flow = flowOf([layout])
   flow.test = report([measured({ measurements: undefined, summary: 'width:100%; margin-left:0', artifact: 'screenshot.png' })])

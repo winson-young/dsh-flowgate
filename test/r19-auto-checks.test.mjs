@@ -281,7 +281,7 @@ await check('R19：判据做坏时不再自动放行', async () => {
   assert.match(String(view.artifactDefects.items[0]), /引用|anchor|找不到/, JSON.stringify(view.artifactDefects.items))
 })
 
-await check('FG-08 纯人工验收在 S1 自动冻结，S4 仍要求可核对的证据', async () => {
+await check('FG-08 纯人工验收在 S1 自动冻结，S4 要求可核对的证据和用户签收', async () => {
   const host = makeHost(freshCwd(), 'sess-r19-manual-acceptance')
   await host.tool('flowgate_start', { brief: '人工核验模块的导出值', preset: 'fast' })
   const scope = cleanScope({
@@ -314,13 +314,38 @@ await check('FG-08 纯人工验收在 S1 自动冻结，S4 仍要求可核对的
   assert.equal(blocked.stage, 'S4')
   assert.equal(blocked.finished, false)
   assert.ok(!blocked.autoPassed?.S4)
+  assert.equal(blocked.manualSignoffTicket, undefined)
 
   const verified = await host.tool('flowgate_test', {
     directions,
     acceptance: [{ ac: 'AC-1', method: 'manual', status: 'pass', citations: [GOOD_CITATION] }],
   })
-  assert.equal(verified.decision, 'pass', JSON.stringify(verified))
-  assert.equal((await host.state()).finished, true)
+  assert.equal(verified.decision, 'halt', JSON.stringify(verified))
+  assert.equal(verified.waitReason, 'auto-blocked')
+  assert.match(verified.blockers.join('\n'), /人工核验.*确认/)
+  const waiting = await host.state()
+  assert.equal(waiting.stage, 'S4')
+  assert.equal(waiting.finished, false)
+  assert.equal(waiting.gate.pending, true)
+  assert.equal(waiting.autoPassed?.S4, undefined)
+  assert.ok(waiting.manualSignoffTicket)
+  assert.ok(verified.gateId)
+  assert.equal(waiting.gate.request.id, verified.gateId)
+  const manualAcs = ['AC-1']
+  assert.deepEqual(waiting.closureDecision.unsignedManual, manualAcs)
+  assert.deepEqual(waiting.evidenceState.map(({ status }) => status), ['unsigned'])
+
+  const signed = await host.act('gate', {
+    decision: 'pass', gateId: waiting.gate.request.id, testId: waiting.test.id,
+    manualSignoffTicket: waiting.manualSignoffTicket, manualAcs,
+  })
+  assert.equal(signed.status, 200, JSON.stringify(signed.body))
+  const finished = await host.state()
+  assert.equal(finished.finished, true)
+  assert.equal(finished.closure.kind, 'passed')
+  assert.equal(finished.autoPassed?.S4, undefined)
+  assert.deepEqual(finished.acceptanceDecision.manualSignoff.acs, manualAcs)
+  assert.deepEqual(finished.evidenceState.map(({ status }) => status), ['verified'])
 })
 
 await check('R19：autoPassChecks 不臆造判据，阶段没有账本就返回空', async () => {

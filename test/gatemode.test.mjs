@@ -1300,12 +1300,12 @@ function strictSignFixture(host) {
       const waitingGateId = waiting[action].request.id
       const gateIdChanged = waitingGateId !== submission.gateId
       assert.equal(gateIdChanged, false)
-      await beforeDecision?.(waiting)
+      const decisionFields = await beforeDecision?.(waiting)
       const confirmation = stage === 'S2' && waiting.reviewDefects?.length ? {
         reviewDefectRound: waiting.reviewDefectRound,
         resolvedReviewDefectIds: waiting.reviewDefects.map(({ id }) => id),
       } : {}
-      const response = await host.act(action, { ...payload, ...confirmation })
+      const response = await host.act(action, { ...payload, ...confirmation, ...decisionFields })
       assert.equal(response.status, 200, JSON.stringify(response.body))
       const outcome = await pending
       assert.equal(outcome.decision, expected)
@@ -1563,9 +1563,15 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
         { ac: 'AC-2', method: 'unit', status: 'pass', citations, command, exitCode },
         { ac: 'AC-3', method: 'manual', status: 'pass', citations, summary: '两种模式拒绝原因相同，后续手动重交正常推进。' },
       ],
-    }, 'gate', { decision: 'pass' }, 'pass')
+    }, 'gate', { decision: 'pass' }, 'pass', (view) => {
+      const manualAcs = ['AC-1', 'AC-3']
+      assert.deepEqual(view.closureDecision.unsignedManual, manualAcs)
+      assert.ok(view.manualSignoffTicket)
+      return { gateId: view.gate.request.id, testId: view.test.id, manualSignoffTicket: view.manualSignoffTicket, manualAcs }
+    })
     assert.equal(closed.finished, true)
     assert.equal(closed.closure.kind, 'passed')
+    assert.deepEqual(closed.acceptanceDecision.manualSignoff.acs, ['AC-1', 'AC-3'])
     assert.equal(closed.skippedCount, 0)
     assert.equal(closed.rollbacks.byReason['review-rejected'], 1)
     assert.equal(closed.autoPassed, null)
@@ -1808,6 +1814,71 @@ await check('R10 状态没存上时盘上那份没生效的凭据被收回去，
     // 所以这条流程的归档里不该有 supplement / reapproved。
     const rows = readWardHistory(cwd).filter((row) => row.flow_id === start.flowId)
     assert.deepEqual(rows.filter((row) => row.kind === 'supplement' || row.kind === 'reapproved'), [])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
+
+await check('FG23 自动模式停在 S4，逐项确认人工验收后才能通过', async () => {
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-auto-manual-signoff')
+  const manualAcs = ['AC-1', 'AC-2']
+  const files = ['src/app.js', 'test/app.test.mjs']
+  try {
+    await host.tool('flowgate_start', { brief: '核对人工验收签收', preset: 'fast' })
+    const scope = cleanScope({
+      commands: [], command_sources: [],
+      acceptance_criteria: manualAcs.map((id, index) => ({
+        id, when: '完成夹具改动', then: '预期代码存在',
+        verification: { method: 'manual', procedure: '人工核对代码', files: [files[index]] },
+      })),
+    })
+    const doc = await host.tool('flowgate_doc', { html: '<p>人工核对</p>', scope })
+    assert.equal(doc.decision, 'approve', JSON.stringify(doc))
+    const gate = await host.tool('flowgate_gate', { summary: '开发完成' })
+    assert.equal(gate.next, 'S3', JSON.stringify(gate))
+    files.forEach(host.read)
+    const review = await host.tool('flowgate_review', {
+      angles: [{ id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }],
+    })
+    assert.equal(review.next, 'S4', JSON.stringify(review))
+    const { directions } = await host.state()
+    const anchors = ['export const value = 1', 'import assert from']
+    const test = await host.tool('flowgate_test', {
+      directions: directions.map(({ id, name, pointPlan }) => ({
+        id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })),
+      })),
+      acceptance: manualAcs.map((ac, index) => ({
+        ac, method: 'manual', status: 'pass', summary: '已核对代码',
+        citations: [{ file: files[index], line: 1, anchor: anchors[index] }],
+      })),
+    })
+    assert.equal(test.decision, 'halt', JSON.stringify(test))
+    assert.equal(test.waitReason, 'auto-blocked')
+    assert.match(test.blockers.join('\n'), /人工/)
+    const view = await host.state()
+    assert.equal(view.stage, 'S4')
+    assert.equal(view.finished, false)
+    assert.equal(view.gate.pending, true)
+    assert.deepEqual(view.closureDecision.unsignedManual, manualAcs)
+    assert.ok(view.manualSignoffTicket)
+
+    const payload = { decision: 'pass', gateId: view.gate.request.id, testId: view.test.id,
+      manualSignoffTicket: view.manualSignoffTicket, manualAcs }
+    const missingGate = await host.act('gate', { ...payload, gateId: undefined })
+    assert.equal(missingGate.status, 409, JSON.stringify(missingGate.body))
+    assert.match(missingGate.body.error, /人工.*凭据/)
+    const partial = await host.act('gate', { ...payload, manualAcs: ['AC-1'] })
+    assert.equal(partial.status, 409, JSON.stringify(partial.body))
+    assert.match(partial.body.error, /人工.*确认/)
+    assert.equal((await host.state()).finished, false)
+
+    const signed = await host.act('gate', payload)
+    assert.equal(signed.status, 200, JSON.stringify(signed.body))
+    const closed = await host.state()
+    assert.equal(closed.finished, true)
+    assert.equal(closed.closure.kind, 'passed')
+    assert.deepEqual(closed.acceptanceDecision.manualSignoff.acs, manualAcs)
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }
