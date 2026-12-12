@@ -1599,6 +1599,9 @@ await check('当前版本的逐 AC 实际执行证据才可正常验收通过', 
   await review
   const version = (await getState(S)).snapshot.id
   assert.equal(readFileSync(sample, 'utf8'), '本轮已读取的样例')
+  host.listeners.get('tools/result')(execFor(S, 'ops_bash', { command: 'node test/integration.test.mjs' }), {
+    isError: false, value: { exitCode: 0 }, content: [],
+  })
   const verified = within(call('flowgate_test', {
     directions: await passingTestDirections(S, '读取样例并断言精确文本'),
     acceptance: [{ ac: 'AC-1', status: 'pass', method: 'integration', version,

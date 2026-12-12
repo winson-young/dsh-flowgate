@@ -11,7 +11,7 @@ import { readSnapshots } from '../lib/snapshot.js'
 import { readWardHistory } from '../lib/sqlite-store.js'
 
 // 在当前进程运行真实夹具断言。交件里的 command 用于校验冻结范围的报告契约。
-async function runAcceptanceFixture(cwd) {
+async function runAcceptanceFixture(cwd, host) {
   const tests = run({ files: [join(cwd, 'test', 'app.test.mjs')], isolation: 'none' })
   let summary
   for await (const event of tests) {
@@ -19,6 +19,8 @@ async function runAcceptanceFixture(cwd) {
     if (event.type === 'test:summary') summary = event.data
   }
   assert.ok(summary?.success && summary.counts.passed > 0, '验收夹具必须实际通过')
+  const command = 'node --test test/app.test.mjs'
+  host.emit(host.execOf('ops_bash', { command }), { isError: false, value: { exitCode: 0 } })
   return 0
 }
 
@@ -978,13 +980,15 @@ for (const [index, sample] of reviewCases.entries()) {
 }
 
 await check('N20 测试报告覆盖后旧确认失效，环境受限单独确认后带缺口结束', async () => {
-  const host = makeHost(freshCwd(), 'sess-closure-report-id')
+  const cwd = freshCwd()
+  const host = makeHost(cwd, 'sess-closure-report-id')
   await host.tool('flowgate_start', { brief: '验证结项判定', preset: 'fast' })
   await host.tool('flowgate_doc', { html: '<p>结项</p>', scope: cleanScope() })
   await host.tool('flowgate_gate', {})
   host.read()
   await host.tool('flowgate_review', { angles: [{ id: 'correctness', name: '正确性', findings: [] }] })
   const plan = (await host.state()).directions
+  await runAcceptanceFixture(cwd, host)
   const submit = (reason) => host.tool('flowgate_test', {
     directions: plan.map(({ id, name, pointPlan }, i) => ({ id, name, points: pointPlan.map((point, j) =>
       i === 0 && j === 0 ? { ...point, result: 'excluded', excludeReason: reason } : { ...point, result: 'pass' }) })),
@@ -1308,7 +1312,7 @@ await check('N07 严格档通过状态与动作路由完成四阶段，并保留
     }
 
     const command = 'node --test test/app.test.mjs'
-    const exitCode = await runAcceptanceFixture(cwd)
+    const exitCode = await runAcceptanceFixture(cwd, host)
     const { directions } = await state()
     const { after: closed } = await sign('S4', 'flowgate_test', {
       directions: directions.map(({ id, name, pointPlan }) => ({ id, name, points: pointPlan.map((point) => ({ ...point, result: 'pass' })) })),
@@ -1485,7 +1489,7 @@ await check('N06 严格档逐字提交报告正文，经正式动作路由完成
     }, 'gate', { decision: 'pass' }, 'pass')
     assert.equal(reviewed.after.stage, 'S4')
     const command = 'node --test test/app.test.mjs'
-    const exitCode = await runAcceptanceFixture(cwd)
+    const exitCode = await runAcceptanceFixture(cwd, host)
     const citations = [{ file: 'src/app.js', line: 1, anchor: 'export const value = 3' }]
     const { after: closed } = await sign('S4', 'flowgate_test', {
       directions: reviewed.after.directions.map(({ id, name, pointPlan }) => ({
@@ -1758,7 +1762,7 @@ await check('自动通过模式走完全程：终态回执与摘要统一念「�
     const review = await host.tool('flowgate_review_run', {})
     assert.equal(review.decision, 'pass', JSON.stringify(review))
     assert.equal(review.next, 'S4')
-    const exitCode = await runAcceptanceFixture(cwd)
+    const exitCode = await runAcceptanceFixture(cwd, host)
     const { directions } = await host.state()
     // FG-E03：S4 验收前宿主真跑一次 AC 声明的命令并采到输出（emit tools/result）——
     // 自动通过不能建立在没人观测过的执行上。

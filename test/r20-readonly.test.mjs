@@ -72,6 +72,7 @@ const flowAt = (stage = 'S2') => ({
 
 /** 记账通道的最小流程：一条 AC 声明了某条命令，测试阶段拿同一条命令作证据。 */
 const ledgerFlow = (command) => ({
+  events: [{ type: 'shell.result', detail: { command, dir: '.', exitCode: 0 } }],
   scope: {
     data: {
       acceptance_criteria: [{

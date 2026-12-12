@@ -145,7 +145,9 @@ function makeHost(cwd, sessionId) {
   const state = async () => (await request('/api/flowgate/state?sessionId=' + sessionId)).body
   const act = (action, payload) => request('/api/flowgate/action', { sessionId, action, payload })
 
-  return { tools, routes, shell, tool, request, state, act, cwd, followups }
+  const recordTestResult = () => handlers.get('tools/result')(execOf('ops_bash', { command: 'node --test test/app.test.mjs' }),
+    { isError: false, value: { exitCode: 0 }, content: [] })
+  return { tools, routes, shell, tool, request, state, act, cwd, followups, recordTestResult }
 }
 
 function freshCwd() {
@@ -346,6 +348,7 @@ await check('引用落在冻结 scope 之外：缺陷码是 citation-outside-sco
 await check('引用站得住时照常交件：artifactDefects 为 null、门禁打开', async () => {
   const host = makeHost(freshCwd(), 'sess-r16-ok')
   const view = await reachS4(host)
+  host.recordTestResult()
   const pending = host.tool('flowgate_test', {
     directions: passDirections(view),
     acceptance: acceptanceOf(GOOD_CITATION),

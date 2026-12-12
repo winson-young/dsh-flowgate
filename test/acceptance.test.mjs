@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { acceptanceRejections, assertPointResults, normalizeAcceptance, normalizeSubmittedAngles, normalizeSubmittedDirections, pointResultProblems, reportAcceptance } from '../lib/findings.js'
-import { normalizeCriteria, acceptanceLedger, annotateEvidenceRejections, assertEvidenceShape, evidenceShapeProblems, evidenceSignalOf, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
+import { normalizeCriteria, acceptanceLedger, annotateEvidenceRejections, assertEvidenceShape, evidenceShapeProblems, evidenceSignalOf, evidenceStateOf, grillReadiness, noAcceptanceDeclarationOf, remediationList, scopeOwnership, scopeReadiness, stageSummary, testEvidenceRevisions, testStall, TEST_STALL_LIMIT } from '../lib/acceptance.js'
 import { assertExclusions } from '../lib/decisions.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
@@ -21,7 +22,11 @@ const runtime = { status: 'verified', hostRevision: 'host-v1', clientRevision: '
 const unit = { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行请求断言', commands: ['node test/ui.test.mjs'] } }
 const layout = { id: 'AC-2', when: '打开桌面界面', then: '输入框与表格左右对齐，宽度相同', verification: { method: 'visual', procedure: '用 inspectLayout 实测输入框与表格的左右边界' } }
 const visual = { id: 'AC-3', when: '打开界面', then: '按钮颜色符合设计', verification: { method: 'visual', procedure: '核对截图' } }
-const flowOf = (criteria = [unit]) => ({ cwd: 'D:/Projects/demo', scope: { data: { acceptance_criteria: criteria, in_scope: { files_expected_to_change: ['src/ui.js'], commands: ['node test/ui.test.mjs'] } } } })
+const flowOf = (criteria = [unit]) => ({
+  cwd: 'D:/Projects/demo',
+  scope: { data: { acceptance_criteria: criteria, in_scope: { files_expected_to_change: ['src/ui.js'], commands: ['node test/ui.test.mjs'] } } },
+  events: [shellEvent({ command: 'node test/ui.test.mjs', dir: '.', exitCode: 0 })],
+})
 const evidence = (ac = 'AC-1', overrides = {}) => ({ ac, status: 'pass', method: 'unit', summary: '实际运行断言：1 项通过', citations: [{ file: 'src/ui.js', line: 12, anchor: 'export function render() {' }], command: 'node test/ui.test.mjs', exitCode: 0, version: snapshot.id, ...overrides })
 const report = (acceptance, overrides = {}) => ({ snapshot: { ...snapshot }, acceptance, ...overrides })
 const layoutEvidenceId = 'a0a0a0a0-1111-4111-8111-a0a0a0a0a0a0'
@@ -1273,6 +1278,7 @@ test('FG-11 S4 pass 和 excluded 都拒绝纯准备命令，混合整链仍可�
     probe: { command, exitCode: 1, failure: 'ENOENT' } })
   const flow = flowOf([{ ...unit, verification: { ...unit.verification, commands: [preparation, mixed] } }])
   flow.scope.data.in_scope.commands = [preparation, mixed]
+  flow.events.push(shellEvent({ command: mixed, exitCode: 0 }))
   for (const entry of [evidence('AC-1', { command: preparation }), probe(preparation)]) {
     const [annotated] = annotateEvidenceRejections(flow, [entry], runtime)
     assert.equal(annotated.rejection.code, 'no-evidence-signal')
@@ -1373,7 +1379,9 @@ test('顺序不参与判定，全部通过时清空记录', () => {
 // 退出码 0 只说明「进程正常退出」：管道（| tail）会把上游的失败换成自己的 0，
 // 所以「命令自己打印了 N 条失败」与「Agent 标了 pass」冲突时，只能按未覆盖记。
 const npmUnit = { id: 'AC-1', when: '提交有效请求', then: '返回成功结果', verification: { method: 'unit', procedure: '运行 npm test', commands: ['npm test'] } }
-const shellEvent = (detail) => ({ at: '2026-12-07T08:00:00.000Z', flowId: 'f_demo', sessionId: 'sess_demo', stage: 'S4', type: 'shell.result', detail })
+function shellEvent(detail) {
+  return { at: '2026-12-07T08:00:00.000Z', flowId: 'f_demo', sessionId: 'sess_demo', stage: 'S4', type: 'shell.result', detail: { dir: '.', ...detail } }
+}
 const shellFlow = (events) => {
   const flow = flowOf([npmUnit])
   // 清单里只批了 npm test：观测能不能被采用，与这条命令有没有被授权是两件事，
@@ -1412,13 +1420,55 @@ test('自报 0 条失败时照常通过，观测到的通过计数一并给出',
   assert.equal(item.observed.failedLines, undefined)
 })
 
-test('只认同一条命令：流水里是 npm run test、AC 填 npm test 时不采用那份观测', () => {
-  const flow = shellFlow([shellEvent({ command: 'npm run test', exitCode: 0, assertions: { passed: 12, failed: 1 } })])
-  flow.test = report([npmEvidence()])
-  const item = acceptanceLedger(flow, snapshot, runtime).items[0]
-  // 「看起来都是跑测试」不能把两次执行绑成一份证据：绑错了会把另一次运行的失败算到这条 AC 上。
-  assert.equal(item.status, 'pass')
-  assert.equal(item.observed, undefined)
+test('FG-19 自动化验收要求同一命令、同一目录的宿主执行结果', () => {
+  const success = { command: 'npm test', dir: '.', exitCode: 0 }
+  const cases = [
+    ['A 没有执行记录', [], 'uncovered'],
+    ['A 只有放行记录', [{ ...shellEvent(success), type: 'shell.allowed' }], 'uncovered'],
+    ['B 命令不同', [shellEvent({ ...success, command: 'npm run test' })], 'uncovered'],
+    ['B 中间空格不同', [shellEvent({ ...success, command: 'npm  test' })], 'uncovered'],
+    ['B 目录不同', [shellEvent({ ...success, dir: 'packages/web' })], 'uncovered'],
+    ['B 不采用请求的目录别名', [shellEvent({ ...success, dir: 'packages/web', requestedDir: '.' })], 'uncovered'],
+    ['B 截断的命令不可认定', [shellEvent({ ...success, truncated: true })], 'uncovered'],
+    ['C 安静成功', [shellEvent(success)], 'pass'],
+    ['C 其他目录的失败不盖掉已执行的成功', [shellEvent(success), shellEvent({ ...success, dir: 'packages/web', exitCode: 1 })], 'pass'],
+    ['C 失败后重跑成功', [shellEvent({ ...success, exitCode: 1 }), shellEvent(success)], 'pass'],
+    ['D 最新执行退出非零', [shellEvent(success), shellEvent({ ...success, exitCode: 1 })], 'uncovered'],
+    ['D 最新执行转入后台', [shellEvent(success), shellEvent({ ...success, exitCode: null, background: true })], 'uncovered'],
+    ['D 最新执行超时', [shellEvent(success), shellEvent({ ...success, timedOut: true })], 'uncovered'],
+    ['D 最新执行被信号终止', [shellEvent(success), shellEvent({ ...success, signal: 'SIGTERM' })], 'uncovered'],
+    ['D 最新执行被沙箱拒绝', [shellEvent(success), shellEvent({ ...success, sandboxDenied: true })], 'uncovered'],
+    ['D 最新执行被宿主标为失败', [shellEvent(success), shellEvent({ ...success, failed: true })], 'uncovered'],
+  ]
+  for (const [label, events, expected] of cases) {
+    const flow = shellFlow(events)
+    const proof = npmEvidence()
+    flow.test = report([proof])
+    const item = acceptanceLedger(flow, snapshot, runtime).items[0]
+    assert.equal(item.status, expected, label)
+    const revisions = testEvidenceRevisions(flow, [proof], runtime)
+    if (expected === 'pass') {
+      assert.deepEqual(revisions, [], label)
+    } else {
+      assert.equal(revisions.length, 1, label)
+      assert.ok(item.reason, label)
+    }
+  }
+})
+
+test('G81 长命令只认完整摘要，不能借用同前缀的结果', () => {
+  const command = 'npm test -- --label=' + 'x'.repeat(201)
+  const result = (raw, exitCode) => shellEvent({
+    command: raw.slice(0, 200), truncated: true,
+    commandSha256: createHash('sha256').update(raw).digest('hex'), exitCode,
+  })
+  const proof = npmEvidence({ command })
+  const flow = shellFlow([result(command + 'y', 0)])
+  assert.equal(testEvidenceRevisions(flow, [proof], runtime).length, 1)
+  flow.events.push(result(command, 0))
+  assert.deepEqual(testEvidenceRevisions(flow, [proof], runtime), [])
+  flow.events.push(result(command, 1))
+  assert.match(testEvidenceRevisions(flow, [proof], runtime)[0], /实际退出码是 1/u)
 })
 
 // ---------------------------------------------------------------------------

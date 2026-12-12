@@ -134,7 +134,9 @@ function makeHost(cwd, sessionId) {
   // 评审交件要求目标文件有本轮读取痕迹（lib/guard.js:951）：由夹具补一次真实的守卫放行。
   const read = (file) => assert.equal(guard(execOf('read', { file_path: file })), undefined, file)
 
-  return { tools, routes, shell, tool, request, state, act, read, cwd, sessionId }
+  const recordTestResult = () => handlers.get('tools/result')(execOf('ops_bash', { command: 'node --test test/app.test.mjs' }),
+    { isError: false, value: { exitCode: 0 }, content: [] })
+  return { tools, routes, shell, tool, request, state, act, read, cwd, sessionId, recordTestResult }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -222,6 +224,7 @@ async function reachS4(host) {
 
 // S4 交一份全部通过、全部 AC 有证据的测试报告（不 wait，结项由用例自己点 pass）。
 async function submitPassingTest(host) {
+  host.recordTestResult()
   const ready = await host.state()
   const submitted = await host.tool('flowgate_test', {
     directions: ready.directions.map(({ id, name, pointPlan }) => ({

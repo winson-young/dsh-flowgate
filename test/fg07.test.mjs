@@ -84,7 +84,7 @@ test('FG-07 S4：实际命令、已声明目录、引用与退出码一起入账
   const evidence = { ac: 'AC-1', status: 'pass', method: 'integration', version: snapshot.id, command: equivalent, exitCode: 0, citations: [citation] }
   const flow = flowOf([listed])
   const shellResult = (detail) => ({ type: 'shell.result', detail })
-  const observed = { command: 'node scripts/verify.mjs', dir: 'packages/web', exitCode: 0, assertions: { passed: 1, failed: 0 } }
+  const observed = { command: 'node "./scripts/verify.mjs"', dir: 'packages/web', exitCode: 0, assertions: { passed: 1, failed: 0 } }
   const ledger = (record = evidence) => {
     flow.test = { snapshot, acceptance: [record] }
     return acceptanceLedger(flow, snapshot, runtime).items[0]
@@ -98,8 +98,12 @@ test('FG-07 S4：实际命令、已声明目录、引用与退出码一起入账
   }
   assert.equal(ledger({ ...evidence, exitCode: 1 }).status, 'uncovered')
   assert.equal(ledger({ ...evidence, citations: [] }).status, 'uncovered')
-  flow.events = [shellResult({ ...observed, dir: '.' })]
-  assert.equal(ledger().observed, undefined)
+  for (const detail of [{ ...observed, dir: '.' }, { ...observed, command: 'node scripts/verify.mjs' }]) {
+    flow.events = [shellResult(detail)]
+    assert.equal(ledger().observed, undefined)
+    assert.equal(ledger().status, 'uncovered')
+    assert.match(testEvidenceRevisions(flow, [evidence], runtime)[0], /没有这条命令的结果/)
+  }
   flow.events = [shellResult({ ...observed, assertions: { failed: 1 } })]
   assert.match(testEvidenceRevisions(flow, [evidence], runtime)[0], /自报 1 条断言失败/)
   assert.equal(ledger().status, 'uncovered')

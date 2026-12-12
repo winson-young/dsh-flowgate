@@ -151,7 +151,9 @@ function makeHost(cwd, sessionId, shellOptions = {}) {
   const state = async () => (await request('/api/flowgate/state?sessionId=' + sessionId)).body
   const act = (action, payload) => request('/api/flowgate/action', { sessionId, action, payload })
 
-  return { tools, routes, shell, tool, request, state, act, cwd, followups }
+  const recordTestResult = () => handlers.get('tools/result')(execOf('ops_bash', { command: 'node --test test/app.test.mjs' }),
+    { isError: false, value: { exitCode: 0 }, content: [] })
+  return { tools, routes, shell, tool, request, state, act, cwd, followups, recordTestResult }
 }
 
 function freshCwd() {
@@ -323,6 +325,7 @@ await check('R21：补齐后重新交件成功，blocked 变 null、门禁回到
     acceptance: acceptanceOf({ ...GOOD_CITATION, anchor: 'NOPE-ANCHOR' }),
   }, { wait: false })
   assert.ok((await host.state()).gate?.blocked, '先要真的被拦下')
+  host.recordTestResult()
   const again = await host.tool('flowgate_test', {
     directions: passDirections(view),
     acceptance: acceptanceOf(GOOD_CITATION),

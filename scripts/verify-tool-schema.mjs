@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apply } from '../lib/index.js'
+import { annotateEvidenceRejections } from '../lib/acceptance.js'
 
 // 工具 schema 的宿主子集校验。
 //
@@ -209,14 +210,30 @@ export function collectToolDefinitions() {
   return collectRegistrations().tools
 }
 
+/** G81：真实结果必须决定自动化通过回执。 */
+function checkExecutionEvidence() {
+  const command = 'npm test'
+  const records = [{ ac: 'AC-1', status: 'pass', method: 'unit', command, exitCode: 0,
+    citations: [{ file: 'test/example.mjs', line: 1, anchor: 'test' }] }]
+  const event = (exitCode) => ({ type: 'shell.result', detail: { command, dir: '.', exitCode } })
+  const cases = [
+    { events: [], rejected: true, label: '缺少执行记录' },
+    { events: [event(0)], rejected: false, label: '静默成功' },
+    { events: [event(0), event(1)], rejected: true, label: '最近一次实际失败' },
+  ]
+  return cases.filter(({ events, rejected }) =>
+    Boolean(annotateEvidenceRejections({ events }, records, {})[0].rejection) !== rejected,
+  ).map(({ label }) => '自动化验收执行记录判定不符（G81）：' + label)
+}
+
 function main() {
   const { tools, routes } = collectRegistrations()
-  const violations = checkToolSchemas(tools)
+  const violations = [...checkToolSchemas(tools), ...checkExecutionEvidence()]
   if (!tools.length) violations.push('apply 没有注册任何工具，收集逻辑可能已失效')
   if (!routes.length) violations.push('apply 没有注册任何路由，收集逻辑可能已失效')
   if (violations.length) {
     for (const violation of violations) console.error('  FAIL ' + violation)
-    console.error('工具 schema 用了宿主不认的写法：' + violations.length + ' 处（' + tools.length + ' 个工具、' + routes.length + ' 条路由）')
+    console.error('工具契约检查失败：' + violations.length + ' 处（' + tools.length + ' 个工具、' + routes.length + ' 条路由）')
     return 1
   }
   console.log('tool schemas verified (' + tools.length + ' tools, ' + routes.length + ' routes).')

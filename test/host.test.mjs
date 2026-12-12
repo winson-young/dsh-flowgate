@@ -202,11 +202,18 @@ function makeHost(cwd, sessionId, options = {}) {
     )
   }
 
+  const shellResult = (command, value) => {
+    const handler = handlers.get('tools/result')
+    assert.ok(handler, '执行结果监听未注册')
+    handler({ name: 'ops_bash', arguments: { command }, agent: { session: { header: { id: sessionId, cwd } } } },
+      { isError: false, value, content: [] })
+  }
+
   // 插件只认最后一次 apply 的 service：用例里临时建 host 验完必须切回来，
   // 否则后面的流程会落到别人的工作目录里。
   const activate = () => apply({ inject: (_names, cb) => cb(scoped) })
   activate()
-  return { tools, routes, handlers, shell, tool, request, guard, delivered, activate }
+  return { tools, routes, handlers, shell, tool, request, guard, shellResult, delivered, activate }
 }
 
 const cwd = mkdtempSync(join(tmpdir(), 'flowgate-'))
@@ -6242,14 +6249,14 @@ await checkAsync('FG-17 flowgate_status 返回当前代快照的 rejected-field 
 // ---------------------------------------------------------------------------
 // 内容、规则与执行证据必须通过真实宿主工具与 HTTP 门禁串起来，不能只测纯函数。
 // ---------------------------------------------------------------------------
-async function provenanceFixture(label, criteria) {
+async function provenanceFixture(label, criteria, command = 'npm test') {
   const ws = mkdtempSync(join(tmpdir(), 'flowgate-provenance-' + label + '-'))
   const sid = 'provenance-' + label
   const files = ['src/session.mjs', 'src/helper.mjs']
   mkdirSync(join(ws, 'src'))
   writeFileSync(join(ws, 'src/session.mjs'), 'export const response = (expired) => expired ? 401 : 200\n')
   writeFileSync(join(ws, 'src/helper.mjs'), 'export const unchanged = true\n')
-  if (criteria?.some(({ verification }) => verification.method === 'integration')) {
+  if (command !== 'npm test' || criteria?.some(({ verification }) => verification.method === 'integration')) {
     mkdirSync(join(ws, 'test'))
     writeFileSync(join(ws, 'test/session.test.mjs'), "import assert from 'node:assert/strict'\nimport { response } from '../src/session.mjs'\nassert.equal(response(true), 401)\n")
     files.push('test/session.test.mjs')
@@ -6289,9 +6296,9 @@ async function provenanceFixture(label, criteria) {
     scope: {
       // 验收方案体检会拦住「声明了 unit 验收却没有测试命令」：这个夹具要走完整条流程，
       // 所以补一条真实可用的测试命令，而不是每次批准都接受缺口。
-      commands: ['npm test'], files_expected_to_change: files,
+      commands: [command], files_expected_to_change: files,
       capabilities: ['过期请求拒绝'], out_of_scope_explicitly: [],
-      acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '会话过期后发请求', then: '返回 401', verification: { method: 'unit', procedure: '调用 response(true) 并断言状态码', commands: ['npm test'] } }],
+      acceptance_criteria: criteria ?? [{ id: 'AC-1', when: '会话过期后发请求', then: '返回 401', verification: { method: 'unit', procedure: '调用 response(true) 并断言状态码', commands: [command] } }],
     },
   })
   await tick()
@@ -6749,6 +6756,7 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       ac: id, status: 'pass', method, version: snapshot.id,
       ...(commands ? { command: commands[0], exitCode: 0 } : {}),
     }))
+    px.shellResult('npm test', { exitCode: 0 })
     const rejected = await px.tool('flowgate_test', { directions, acceptance })
     const afterRejection = await state()
     check('S4 手工交件的四种方法缺引用均退回：报告留在盘上并逐条打标记', () => {
@@ -6765,12 +6773,17 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
     })
 
     const citations = [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }]
+    const unexecuted = await px.tool('flowgate_test', { directions, acceptance: [{
+      ...acceptance[4], command: 'npm run build', citations,
+    }] })
+    assert.equal(unexecuted.decision, 'needs-revision')
+    assert.match(unexecuted.revisions[0], /没有这条命令的结果：npm run build/)
+    assert.equal((await state()).acceptance.items.find(({ id }) => id === 'AC-5')?.status, 'uncovered')
     const pending = px.tool('flowgate_test', {
       directions,
-      acceptance: acceptance.map((entry) => ({
+      acceptance: acceptance.slice(0, 4).map((entry) => ({
         ...entry,
         citations: entry.method === 'integration' ? [{ ...citations[0], anchor: '不存在的片段' }] : citations,
-        ...(entry.ac === 'AC-5' ? { command: 'npm run build' } : {}),
       })),
     })
     await tick()
@@ -6783,13 +6796,6 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
       assert.equal(evidence['AC-3'].status, 'verified')
       assert.equal(evidence['AC-4'].status, 'missing')
       assert.match(evidence['AC-4'].reason, /视觉|宿主|DOM/)
-    })
-    check('FG-12 未授权的命令即使有有效引用和零退出码也无法证明 AC', () => {
-      const evidence = submitted.evidenceState.find(({ id }) => id === 'AC-5')
-      const entry = submitted.acceptance.items.find(({ id }) => id === 'AC-5')
-      assert.equal(evidence.status, 'missing')
-      assert.match(evidence.reason, /执行命令不在授权命令清单内：npm run build/)
-      assert.equal(entry.status, 'uncovered')
     })
     assert.equal((await act('gate', { decision: 'back', to: 'S2', trigger: 'test' })).status, 200)
     await pending
@@ -6828,7 +6834,9 @@ for (const severity of ['MAJOR', 'CRITICAL']) {
 }
 
 for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
-  const { ws, px, act, state, round, angles, readDirections } = await provenanceFixture('evidence-' + evidenceCase)
+  const script = 'test/session.test.mjs'
+  const command = 'node ' + script
+  const { ws, sid, px, act, state, round, angles, readDirections } = await provenanceFixture('evidence-' + evidenceCase, undefined, command)
   try {
     const reviewedVersion = (await state()).snapshot.id
     await round('flowgate_review', {
@@ -6846,7 +6854,7 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
     const acceptance = evidenceCase === 'missing' ? [] : [{
       ac: 'AC-1', status: 'pass', method: 'unit', summary: evidence,
       citations: evidenceCase === 'uncited' ? [] : [{ file: 'src/session.mjs', line: 1, anchor: 'expired ? 401 : 200' }],
-      command: 'npm test', exitCode: 0, version,
+      command, exitCode: 0, version,
     }]
     const reportedDirections = await readDirections()
     if (evidenceCase === 'nonpass-point') reportedDirections[0].points[0].result = 'uncovered'
@@ -6860,7 +6868,34 @@ for (const evidenceCase of ['missing', 'uncited', 'valid', 'nonpass-point']) {
       assert.equal(status.test?.acceptance?.[0]?.rejection?.code, 'evidence-incomplete')
       assert.equal(status.gate.request ?? null, null)
     }
-    const pending = px.tool('flowgate_test', { directions: reportedDirections, acceptance: evidenceCase === 'uncited' ? [] : acceptance })
+    const submission = { directions: reportedDirections, acceptance: evidenceCase === 'uncited' ? [] : acceptance }
+    if (evidenceCase === 'valid' || evidenceCase === 'nonpass-point') {
+      const priorResults = () => readEvents(ws).events.filter((event) => event.sessionId === sid && event.type === 'shell.result')
+      if (evidenceCase === 'valid') {
+        assert.deepEqual(priorResults(), [])
+        const rejected = await px.tool('flowgate_test', submission)
+        const after = await state()
+        check('FG-19 无宿主执行记录时，S4 退回且账本未覆盖', () => {
+          assert.equal(rejected.decision, 'needs-revision')
+          assert.equal(rejected.revisions.length, 1)
+          assert.match(rejected.revisions[0], /AC-1.*没有这条命令的结果：node test\/session\.test\.mjs/)
+          assert.equal(after.stage, 'S4')
+          assert.equal(after.gate.request ?? null, null)
+          assert.equal(after.acceptance.items[0].status, 'uncovered')
+        })
+      }
+      assert.equal((await px.guard('ops_bash', { command })).kind, 'allow')
+      const actual = captureSync(process.execPath, [script], { cwd: ws, timeout: 5000 })
+      assert.ifError(actual.error)
+      assert.equal(actual.status, 0, actual.stderr)
+      assert.equal(actual.stdout + actual.stderr, '')
+      px.shellResult(command, { exitCode: actual.status, signal: actual.signal, stdout: actual.stdout, stderr: actual.stderr })
+      const observed = priorResults().at(-1)
+      assert.equal(observed?.detail?.command, command)
+      assert.equal(observed.detail.dir, '.')
+      assert.equal(observed.detail.exitCode, 0)
+    }
+    const pending = px.tool('flowgate_test', submission)
     await tick()
     const submitted = await state()
     const pendingStatus = await px.tool('flowgate_status', {})
