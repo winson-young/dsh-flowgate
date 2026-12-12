@@ -301,6 +301,69 @@ await check('自动通过模式下 S1 有缺口就直接退回，不摆到批准
   assert.equal((await host.state()).stage, 'S2')
 })
 
+for (const mode of ['auto', 'manual']) {
+  await check('FG-21：S1 文件声明风险可见，修正后可在 ' + mode + ' 模式推进', async () => {
+    const cwd = freshCwd()
+    const host = makeHost(cwd, 'sess-fg21-s1-' + mode)
+    try {
+      await host.tool('flowgate_start', { brief: '核对验收文件声明', preset: 'fast' })
+      if (mode === 'manual') assert.equal((await host.act('setGateMode', { mode })).status, 200)
+      const base = cleanScope()
+      const [criterion] = base.acceptance_criteria
+      const submit = (files) => host.tool('flowgate_doc', {
+        html: '<p>核对验收文件声明</p>',
+        scope: { ...base, acceptance_criteria: [{
+          ...criterion,
+          verification: { ...criterion.verification, files },
+        }] },
+      }, { wait: false })
+      const assertRisk = (message) => {
+        assert.match(message, /AC-1/)
+        assert.match(message, /src\/outside\.js/)
+        assert.match(message, /verification\.files/)
+        assert.match(message, /files_expected_to_change/)
+      }
+
+      const rejected = await submit(['src/app.js', 'src/outside.js'])
+      assert.equal(rejected.decision, 'needs-revision')
+      assert.equal(rejected.frozen, false)
+      assert.equal(rejected.scopeRisks.length, 1)
+      assertRisk(rejected.scopeRisks[0])
+      const blocked = await host.state()
+      assert.equal(blocked.stage, 'S1')
+      assert.equal(blocked.gateMode, mode)
+      assert.equal(blocked.doc.pending, false)
+      assert.equal(blocked.doc.docBlocked.reason, 'scope-risks')
+      assertRisk(blocked.doc.docBlocked.detail.join('\n'))
+      assert.deepEqual(blocked.doc.scopeRiskLast.map(({ code, acs, files }) => ({ code, acs, files })), [
+        { code: 'ac-file-outside-scope', acs: ['AC-1'], files: ['src/outside.js'] },
+      ])
+
+      const fixed = await submit(['src/app.js'])
+      const clean = await host.state()
+      assert.deepEqual(clean.doc.scopeRiskLast, [])
+      assert.deepEqual(clean.doc.pendingScopeRisks, [])
+      assert.equal(clean.doc.scopeRiskStrikes, null)
+      assert.equal(clean.doc.docBlocked ?? null, null)
+      if (mode === 'manual') {
+        assert.equal(fixed.decision, 'submitted')
+        assert.equal(clean.stage, 'S1')
+        assert.equal(clean.doc.pending, true)
+        const approved = await host.act('doc', { decision: 'approve' })
+        assert.equal(approved.status, 200)
+        assert.equal(approved.body.stage, 'S2')
+        assert.equal(approved.body.scope.scopeRisks, null)
+      } else {
+        assert.equal(fixed.decision, 'approve')
+        assert.equal(fixed.frozen, true)
+        assert.equal(clean.stage, 'S2')
+      }
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
+}
+
 await check('硬阻塞项当场拒绝提交，不占缺口退回次数', async () => {
   const host = makeHost(freshCwd(), 'sess-auto-s1-blocker')
   await host.tool('flowgate_start', { brief: '加一个功能', preset: 'fast' })

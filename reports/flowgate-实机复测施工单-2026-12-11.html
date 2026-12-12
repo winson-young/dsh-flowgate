@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：19 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-20，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验、冷恢复状态回执、脚本通配授权边界、自动化验收的真实执行证据及空评审报告的修复与待复测项。</p>
+  <h1>Flowgate 实机复测汇总：21 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-21，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验、冷恢复状态回执、脚本通配授权边界、自动化验收的真实执行证据、空评审报告及 S1 验收标准文件声明的修复与待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>19</b>条工单 · 含 9 条补录</div>
-    <div><b>10 / 6 / 3</b>P1 / P2 / P3</div>
+    <div><b>21</b>条工单 · 含 11 条补录</div>
+    <div><b>12 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a>、<a href="#FG-17">FG-17</a>、<a href="#FG-18">FG-18</a>、<a href="#FG-19">FG-19</a> 和 <a href="#FG-20">FG-20</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124、0.3.125、0.3.126、0.3.127 和 0.3.128，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a>、<a href="#FG-17">FG-17</a>、<a href="#FG-18">FG-18</a>、<a href="#FG-19">FG-19</a>、<a href="#FG-20">FG-20</a> 和 <a href="#FG-21">FG-21</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124、0.3.125、0.3.126、0.3.127、0.3.128 和 0.3.129，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>19 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>21 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -366,6 +366,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-18">FG-18</a></td><td><b>已修复 0.3.126 · 待实机复测。</b> 收紧脚本通配的命令授权边界</td><td><span class="tag stage">S1 / 补录 / 执行</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-19">FG-19</a></td><td><b>已修复 0.3.127 · 待实机复测。</b> 自动化验收通过须有真实成功执行</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-20">FG-20</a></td><td><b>已修复 0.3.128 · 待实机复测。</b> 空评审报告不能通过</td><td><span class="tag stage">S3</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-21">FG-21</a></td><td><b>已修复 0.3.129 · 待实机复测。</b> S1 漏报验收标准声明的清单外改动</td><td><span class="tag stage">S1</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -1124,6 +1125,30 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-21" data-id="FG-21" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-21</span>
+    <span class="tag p1">P1</span>
+    <span class="tag stage">S1</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.129 · 待实机复测">已修复 0.3.129 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">S1 漏报验收标准声明的清单外改动</h3>
+  <div class="body">
+    <p><b class="lbl">修复记录</b>0.3.129 按 G83 逐项核对 <code>verification.files</code>。路径与 <code>files_expected_to_change</code> 使用 <code>sameScopeTarget</code> 双向匹配。越界路径及对应的验收标准以 <code>ac-file-outside-scope</code> 列入 <code>scopeRisks</code>。</p>
+    <p><b class="lbl">实机复测</b>待在加载 0.3.129 的真实宿主中核对。</p>
+    <ol>
+      <li>准备一份可交件的 S1 对齐确认，将清单外路径只写入 <code>verification.files</code>，验证步骤用人工核对。手动模式和自动模式分别交件，核对 <code>scopeRisks</code> 中的风险代码、验收标准及路径。两种模式均退回这份交件，流程留在 S1，scope 保持未冻结。</li>
+      <li>用清单内的同一文件、带 <code>./</code> 的等价路径及其父目录作为 <code>verification.files</code> 分别交件，核对均无本项风险。反向包含用例在 <code>scopeReadiness</code> 层交换匹配输入验证。实机文件清单仍按 G76 只接受精确文件。</li>
+      <li>分别省略 <code>verification.files</code> 和传空数组，核对均可交件且无本项风险。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-21-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-21-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -1142,6 +1167,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>FG-18</td><td>待实机复测脚本通配的匹配边界、包管理器选项拒绝和旧超宽通配在运行期失效。</td></tr>
     <tr><td>FG-19</td><td>待实机复测同命令同目录的最近一次执行、500 条事件窗口、失败断言、静默成功及各独立验收分支。</td></tr>
     <tr><td>FG-20</td><td>待实机复测手动及自动模式拒绝空评审、启用角度的部分报告仍可签收，以及明确跳过的留痕。</td></tr>
+    <tr><td>FG-21</td><td>待实机复测 S1 的文件双向匹配、越界风险回执、两种模式的退件和修正后推进，以及省略或留空 <code>verification.files</code> 的行为。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>

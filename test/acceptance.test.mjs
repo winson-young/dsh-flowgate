@@ -598,6 +598,62 @@ test('G62：验证步骤只读点名 scope 外的文件不算缺口，写着要�
   assert.deepEqual(mixed.files, ['test/fixtures/session.ts'])
 })
 
+test('FG-21：verification.files 与文件清单按双向路径归属对账', async (t) => {
+  const cases = [
+    { name: '同一文件', declared: ['src/app.js'], scope: ['src/app.js'], missing: [] },
+    { name: '点前缀、空白和大小写', declared: ['  ././SRC/页面.js  '], scope: ['src/页面.js'], missing: [] },
+    { name: 'scope 目录覆盖 AC 文件', declared: ['src/ui/app.js'], scope: ['src/ui/'], missing: [] },
+    { name: 'AC 目录与 scope 子文件匹配', declared: ['src/ui/'], scope: ['src/ui/app.js'], missing: [] },
+    { name: '目录近似前缀不能匹配', declared: ['src/ui-old/app.js'], scope: ['src/ui'], missing: ['src/ui-old/app.js'] },
+    { name: '同目录的兄弟文件不能匹配', declared: ['src/other.js'], scope: ['src/app.js'], missing: ['src/other.js'] },
+    { name: '空清单仍报告显式声明的文件', declared: ['src/app.js'], scope: [], missing: ['src/app.js'] },
+    { name: '没有显式声明文件', declared: undefined, scope: ['src/app.js'], missing: [] },
+    { name: '空声明', declared: ['', '  '], scope: [], missing: [] },
+  ]
+
+  for (const { name, declared, scope, missing } of cases) {
+    await t.test(name, () => {
+      const criterion = {
+        id: 'AC-manual', when: '打开页面', then: '显示提示',
+        verification: { method: 'manual', procedure: '人工核对界面提示', files: declared },
+      }
+      const { risks, blockers } = scopeReadiness([criterion], [], scope)
+      assert.deepEqual(blockers, [])
+      assert.deepEqual(risks.map(({ code }) => code), missing.length ? ['ac-file-outside-scope'] : [])
+      if (missing.length) {
+        assert.deepEqual(risks[0].acs, [criterion.id])
+        assert.deepEqual(risks[0].files, missing)
+      }
+    })
+  }
+})
+
+test('FG-21：结构化文件风险列出涉及的 AC 和文件，并按文件去重', () => {
+  const criteria = [
+    { id: 'AC-1', when: '打开页面', then: '显示提示', verification: {
+      method: 'manual', procedure: '人工核对提示', files: ['src/app.js', 'src/missed.js', 'src/missed.js'],
+    } },
+    { id: 'AC-2', when: '运行用例', then: '结果正确', verification: {
+      method: 'unit', procedure: '检查 test/read-only.test.js 的结果，再运行测试',
+      commands: ['npm test'], files: ['src/missed.js', 'src/额外.js'],
+    } },
+    { id: 'AC-3', when: '打开设置', then: '显示版本号', verification: {
+      method: 'manual', procedure: '人工核对版本号', files: ['src/app.js'],
+    } },
+  ]
+  const { risks, blockers } = scopeReadiness(criteria, ['npm test'], ['src/app.js'])
+  assert.deepEqual(blockers, [])
+  assert.deepEqual(risks.map(({ code }) => code), ['ac-file-outside-scope'])
+  const [risk] = risks
+  assert.deepEqual(risk.acs, ['AC-1', 'AC-2'])
+  assert.deepEqual(risk.files, ['src/missed.js', 'src/额外.js'])
+  assert.match(risk.message, /verification\.files/)
+  assert.match(risk.message, /AC-1.*src\/missed\.js/)
+  assert.match(risk.message, /AC-2.*src\/额外\.js/)
+  assert.match(risk.message, /files_expected_to_change/)
+  assert.doesNotMatch(risk.message, /AC-3|read-only\.test\.js/)
+})
+
 test('清单里已经有测试文件时不再报「没有测试文件」', () => {
   const criteria = [{ id: 'AC-1', when: '跨模块调用', then: '夹具联动成功', verification: { method: 'integration', procedure: '运行集成用例', commands: ['npm test'] } }]
   const readiness = scopeReadiness(criteria, ['npm test'], ['test/host.test.mjs'])

@@ -99,3 +99,4 @@
 | G80 | 脚本通配只覆盖单个符合保守规则的字面脚本名，允许在 `--` 后传递脚本参数，带包管理器选项的调用不能命中脚本通配。其他超宽通配在运行期失效，包括已冻结的旧条目 | shellchain.js、guard.js、scope.js | test/command-identity.test.mjs、test/guard.test.mjs |
 | G81 | `unit` / `integration` 验收填 `pass` 时，除 G44 的命令声明要求外，必须在最近 500 条事件内匹配同命令、同执行目录的最近一次真实执行。该次执行退出码须为 0，且不能有失败断言。无匹配记录、最近一次失败或退出码为 0 但有失败断言时不能通过，即使窗口内有较早的成功记录。静默成功可作证。缺记录时可重跑。`manual` / `visual` / `excluded` 仍按各自规则核验 | acceptance.js | test/acceptance.test.mjs |
 | G82 | S3 评审通过须有包含至少一个本轮已启用角度的报告。部分角度仍可交件，已提交角度按现有证据与覆盖规则核验。用户明确跳过评审时，按 G49 保留跳过决定和审计记录 | flow.js | test/n11-revision.test.mjs |
+| G83 | S1 对每项 `verification.files` 声明使用 `sameScopeTarget` 与 `files_expected_to_change` 双向匹配。越界声明以 `ac-file-outside-scope` 列入 `scopeRisks`，告知涉及的验收标准和路径。手动和自动模式均退回有风险的交件，修正后方可推进。省略或留空 `verification.files` 不产生该风险 | acceptance.js、flow.js、index.js | test/acceptance.test.mjs |

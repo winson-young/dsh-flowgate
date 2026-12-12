@@ -2,6 +2,10 @@
 
 0.3.0 之前的记录（0.1.x / 0.2.x）已归档到 [CHANGELOG-legacy.md](<CHANGELOG-legacy.md>)。
 
+## 0.3.129
+
+- 修复 FG-21，新增不变量 G83。S1 使用 `sameScopeTarget` 双向匹配 `verification.files` 与 `files_expected_to_change`。越界声明列入 `scopeRisks`，手动和自动模式均退回有风险的交件。修正后按各自模式推进。`verification.files` 可省略或留空。实机复测待完成。
+
 ## 0.3.128
 
 - 修复 FG-20，新增不变量 G82。S3 评审通过至少需要一份包含一个本轮已启用角度的报告，部分角度的报告仍按原有证据规则校验。空报告不能通过评审。用户明确跳过时，保留跳过决定和审计记录。实机复测待完成。

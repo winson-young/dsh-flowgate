@@ -678,7 +678,11 @@ S4 退回只有 S2 一个目标，所以「AC 本身测不了」的缺口回 S2 
 
 现在验收标准有 `verification.files`（与 `verification.commands` 对称）：这条标准要改哪些文件，由它自己声明。[lib/acceptance.js](../lib/acceptance.js) 的 `fileAttestationOf` 先看声明，再回落到 procedure 的自然语言匹配——`procedureOutsideScope` 只认含变更动词的分句，漏抽是常态，所以声明是主路，反推只当线索。`scopeOwnership(criteria, files, commands)` 列出答不上「为哪条验收标准服务」的文件与命令（测试文件豁免：它是验收标准的执行载体，已经出现在 `verification.commands` 里）。
 
-**这套结论刻意不进 risks。** S1 的 risks 是「接受缺口，还是退回去改」的二选一清单，而「这条文件/命令没人认领」不需要用户拍板——它该由 Agent 自己改。第一版做成 risks，15 套测试当场打红：每一份老夹具都多出一条缺口，交件被退回。结论改由 `ownershipLines` 走 `flowgate_status` 与交件回执交回 Agent，与 0.3.65 的来源核验同构；界面上只做归属陈列——功能卡说「这条要用到 N 个文件、M 条命令」，文件树每行末尾标 `· AC-1` 或「· 没有验收标准认领」，命令代码块下方逐条列归属（代码块本身保持纯净可复制）。
+**清单条目缺少归属时只提示 Agent。** S1 的 risks 是「接受缺口，还是退回去改」的二选一清单，而「这条文件/命令没人认领」不需要用户拍板——它该由 Agent 自己改。第一版做成 risks，15 套测试当场打红：每一份老夹具都多出一条缺口，交件被退回。结论改由 `ownershipLines` 走 `flowgate_status` 与交件回执交回 Agent，与 0.3.65 的来源核验同构；界面上只做归属陈列——功能卡说「这条要用到 N 个文件、M 条命令」，文件树每行末尾标 `· AC-1` 或「· 没有验收标准认领」，命令代码块下方逐条列归属（代码块本身保持纯净可复制）。
+
+**S1 同时校验验收标准声明的改动是否在文件清单里。** G83 由 `scopeReadiness` 对所有验收方式的 `verification.files` 逐项核对 `files_expected_to_change`。核对复用 `fileAttestationOf` 使用的 `sameScopeTarget`，去掉路径开头的 `./` 并忽略大小写。相同路径或任一侧为另一侧的目录时匹配。省略或留空 `verification.files` 不产生此项风险。
+
+越界时，`scopeRisks` 中的 `ac-file-outside-scope` 会列出涉及的验收标准和路径。S1 交件时，手动和自动模式均退回有风险的草稿。修正后，手动模式等待用户批准，自动模式按既有规则判定。确实需要改动的文件应补入 `files_expected_to_change`，其余应修正验收标准。S2 写授权继续按 G76 核验。
 
 **收回授权与扩大授权的代价不同，所以是两条路。**
 
