@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：17 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-17，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验及冷恢复状态回执的修复与待复测项。</p>
+  <h1>Flowgate 实机复测汇总：18 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-18，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验、冷恢复状态回执及脚本通配授权边界的修复与待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>17</b>条工单 · 含 7 条补录</div>
-    <div><b>8 / 6 / 3</b>P1 / P2 / P3</div>
+    <div><b>18</b>条工单 · 含 8 条补录</div>
+    <div><b>9 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a> 和 <a href="#FG-17">FG-17</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124 和 0.3.125，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a>、<a href="#FG-17">FG-17</a> 和 <a href="#FG-18">FG-18</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124、0.3.125 和 0.3.126，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>17 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>18 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -363,6 +363,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-15">FG-15</a></td><td><b>已修复 0.3.123 · 待实机复测。</b> 旧代快照的启动判定与确认清理</td><td><span class="tag stage">启动 / 清理</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1 建议</span></td><td><a href="#FG-16">FG-16</a></td><td><b>已修复 0.3.124 · 待实机复测。</b> S1 命令体检与补录逐段拒绝超宽授权</td><td><span class="tag stage">S1 / 补录</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-17">FG-17</a></td><td><b>已修复 0.3.125 · 待实机复测。</b> 冷恢复诊断扩展字段曾导致状态回执校验失败</td><td><span class="tag stage">冷恢复 / 状态</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-18">FG-18</a></td><td><b>已修复 0.3.126 · 待实机复测。</b> 收紧脚本通配的命令授权边界</td><td><span class="tag stage">S1 / 补录 / 执行</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -1014,12 +1015,12 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
   <h3 class="rt" tabindex="-1">S1 命令体检与补录逐段拒绝超宽授权</h3>
   <div class="body">
-    <p><b class="lbl">修复记录</b>0.3.124 的 S1 命令体检与补录使用执行侧同一个切分器。授权按段检查，任一段超宽即硬拒。输出收尾和合法目录后缀不改变判定，有界通配仍可用。已冻结旧范围仅在状态回执中标注。</p>
+    <p><b class="lbl">修复记录</b>0.3.124 的 S1 命令体检与补录使用执行侧同一个切分器。授权按段检查，任一段超宽即硬拒。输出收尾和合法目录后缀不改变判定，有界通配仍可用。已冻结旧范围在状态回执中标注，运行期授权按 FG-18 判定。</p>
     <p><b class="lbl">实机复测</b></p>
     <ol class="repro">
       <li>在隔离工作区用既有测试夹具提交 S1 命令清单。对照单段超宽、命令链中某段超宽及带输出收尾或合法目录后缀的条目。工作台应给出超宽授权的拒绝原因，清单不得批准或冻结。满足其余清单条件的有界通配应能通过这项体检。</li>
       <li>用夹具中已有的待补条目核对工作台的命令补录结果。任一段超宽均应显示拒绝，原冻结范围不得扩大。带输出收尾或合法目录后缀的对应条目应得到同样的拒绝。满足其余补录条件的有界通配应能通过这项校验。</li>
-      <li>在工作台会话中查看含旧超宽条目的已冻结流程。只有状态回执标注该条目，当前阶段及原冻结范围保持原样。</li>
+      <li>在工作台会话中查看含旧超宽条目的已冻结流程。核对状态回执是否标注该条目，以及当前阶段和原冻结清单是否保留。旧超宽条目的运行期授权按 FG-18 核对。</li>
     </ol>
     <div class="tracking">
       <label><input type="checkbox" data-k="FG-16-fix" checked> 已修复</label>
@@ -1054,6 +1055,25 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-18" data-id="FG-18" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-18</span>
+    <span class="tag p1">P1</span>
+    <span class="tag stage">S1 / 补录 / 执行</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.126 · 待实机复测">已修复 0.3.126 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">收紧脚本通配的命令授权边界</h3>
+  <div class="body">
+    <p><b class="lbl">修复记录</b>0.3.126 按 G80 收紧通配授权。脚本通配只覆盖单个符合保守规则的字面脚本名，可以在 <code>--</code> 后传递脚本参数。带包管理器选项的调用不能凭脚本通配获得授权。其他超宽通配在运行期失效，包括已冻结的旧条目。</p>
+    <p><b class="lbl">实机复测</b>待在加载 0.3.126 的真实宿主中核对合法脚本授权、脚本参数分隔、包管理器选项拒绝和旧宽通配在运行期失效的结果。</p>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-18-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-18-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -1069,6 +1089,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>FG-15</td><td>待实机复测目录互斥、同目录确认清理、未来及不可辨认记录的保留、内存活流程保护与第 7 版证据核验。</td></tr>
     <tr><td>FG-16</td><td>待实机复测工作台的 S1 硬拒、命令补录结果、有界通配与已冻结旧范围的状态回执标注。</td></tr>
     <tr><td>FG-17</td><td>待实机复测六种冷恢复诊断的工具通道回执，以及本地安装副本与仓库的漂移检查。</td></tr>
+    <tr><td>FG-18</td><td>待实机复测脚本通配的匹配边界、包管理器选项拒绝和旧超宽通配在运行期失效。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>

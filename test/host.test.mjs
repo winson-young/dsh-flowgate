@@ -5337,6 +5337,7 @@ for (const [kind, reason, expected] of [
   try {
     mkdirSync(join(cmdCwd, 'test'))
     writeFileSync(join(cmdCwd, 'test/host.test.mjs'), '')
+    writeFileSync(join(cmdCwd, 'package.json'), JSON.stringify({ scripts: { test: 'node --version', build: 'node --version' } }))
     const cx = makeHost(cmdCwd, 'sess-scope-cmd')
     const act = (action, payload) => cx.request('/api/flowgate/action', { sessionId: 'sess-scope-cmd', action, payload })
     await cx.tool('flowgate_start', { title: 'scope 命令清单', preset: 'fast' })
@@ -5418,13 +5419,14 @@ for (const [kind, reason, expected] of [
         commands: ['  npm test  ', 'npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'],
         capabilities: ['改 cmd.ts'],
         out_of_scope_explicitly: [],
-        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'unit', procedure: '执行已登记命令，检查是否直接放行', commands: ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'] } }],
+        acceptance_criteria: [{ id: 'AC-1', when: '清单内命令', then: '不需要授权', verification: { method: 'unit', procedure: '执行已登记命令，检查是否直接放行', commands: ['npm test', 'npm run build', 'node test/host.test.mjs', 'git status && git log --oneline -3'] } }],
       },
     })
     await tick()
     const approvedCmd = await act('doc', { decision: 'approve' })
-    await cmdDoc
+    const submittedCmdDoc = await cmdDoc
     check('scope 命令清单规范化：去空、去重、保留原顺序', () => {
+      assert.equal(approvedCmd.status, 200, JSON.stringify({ approval: approvedCmd.body, submitted: submittedCmdDoc }))
       assert.deepEqual(approvedCmd.body.scope.commands, ['npm test', 'npm run *', 'node test/host.test.mjs', 'git status && git log --oneline -3'])
     })
 
@@ -5448,6 +5450,26 @@ for (const [kind, reason, expected] of [
       // 同一条命令换个可执行体路径仍然算命中，参数不同就不算。
       assert.equal(listAbs.kind, 'allow', JSON.stringify(listAbs))
       assert.equal(listOther.kind, 'deny', JSON.stringify(listOther))
+    })
+
+    await checkAsync('G80：宿主守卫拒绝通配本身及包管理器选项，选项拒绝记入待补清单', async () => {
+      const guardCommand = (command) => cx.guard('bash', { command })
+      const scriptArgs = await guardCommand('npm run Build.X_2:docs-ui -- --label docs')
+      assert.equal(scriptArgs.kind, 'allow', JSON.stringify(scriptArgs))
+      assert.equal((await guardCommand('npm run *')).kind, 'deny')
+      assert.equal((await guardCommand('npm run .build')).kind, 'deny')
+      const managerOptions = ['npm --silent run build', 'npm run build --silent']
+      for (const command of managerOptions) {
+        const result = await guardCommand(command)
+        assert.equal(result.kind, 'deny', command)
+        assert.match(result.reason, /包管理器选项/, command)
+        assert.match(result.reason, /已记进待补清单/, command)
+      }
+      const state = await cx.request('/api/flowgate/state?sessionId=sess-scope-cmd')
+      for (const command of managerOptions) {
+        const pending = state.body.pendingCommands.find((item) => item.command === command)
+        assert.ok(pending?.selectionKey, command)
+      }
     })
 
     mkdirSync(join(cmdCwd, 'packages', 'web'), { recursive: true })

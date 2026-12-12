@@ -60,8 +60,33 @@ test('commandCoveredBy：清单分段授权覆盖整链', () => {
   assert.equal(commandCoveredBy(['npm test', 'npm run lint'], 'npm test && npm run lint'), true)
 })
 
-test('commandCoveredBy：清单通配覆盖具体命令', () => {
-  assert.equal(commandCoveredBy(['node --check *'], 'node --check lib/index.js'), true)
+test('G80：npm/pnpm 通配仅覆盖保守的字面脚本名及脚本参数', () => {
+  for (const manager of ['npm', 'pnpm']) {
+    const prefix = manager + ' run '
+    const allowlist = [prefix + '*']
+    for (const tail of ['Build', '2build', '_build', 'build.X_2:docs-ui', 'build -- docs', 'build --', 'build -- --label docs']) {
+      const command = prefix + tail
+      assert.equal(commandCoveredBy(allowlist, command), true, command)
+    }
+    for (const tail of ['*', 'build*', '-build', '.build', ':build', 'build/docs', '构建', 'build@docs', '"build docs"', 'build --silent']) {
+      const command = prefix + tail
+      assert.equal(commandCoveredBy(allowlist, command), false, command)
+    }
+    const leadingOption = manager + ' --silent run build'
+    assert.equal(commandCoveredBy(allowlist, leadingOption), false, leadingOption)
+  }
+})
+
+test('G80：其他旧通配条目不再授权具体命令', () => {
+  for (const [pattern, command] of [
+    ['node --check *', 'node --check lib/index.js'],
+    ['npm *', 'npm run build'],
+    ['pnpm *', 'pnpm run build'],
+    ['npm run build *', 'npm run build docs'],
+    ['pnpm run build *', 'pnpm run build docs'],
+  ]) {
+    assert.equal(commandCoveredBy([pattern], command), false, pattern)
+  }
 })
 
 test('commandCoveredBy：清单外的另一条命令仍然不覆盖', () => {

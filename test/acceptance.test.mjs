@@ -326,7 +326,7 @@ test('严格执行规则不收紧体检的测试、宽泛命令和生态依赖�
   for (const command of ['npm *', 'PYTHON *', 'php *', 'deno *', '*']) {
     assert.equal(isBroadCommand(command), true, command)
   }
-  // 判据与执行侧共用：执行侧对 `xxx*` 是前缀放行，所以 `npm exec *` 与 `npm *` 是同一个洞。
+  // S1 与执行侧只承认同一组有界模式。
   // 不按子命令逐个列举——列举只能覆盖想到的那几个，`npm x *`、`uv run *` 这类就漏了。
   for (const command of [
     'npm exec *', 'npm exec --package *', 'npm x *', 'pnpm exec *', 'pnpm dlx *', 'yarn dlx *', 'bun x *',
@@ -356,9 +356,10 @@ test('严格执行规则不收紧体检的测试、宽泛命令和生态依赖�
   assert.ok(!readiness.risks.some((risk) => risk.code === 'no-test-command'))
   // 超宽命令是硬阻塞：`npm exec *` 等于授权安装并运行任意第三方包，不是「缺口，需显式接受」。
   const overBroad = scopeReadiness([{ ...unit, verification: { ...unit.verification, commands: ['npm exec *'] } }], ['npm exec *'], ['test/example.test.js'])
-  assert.deepEqual(overBroad.blockers.map((item) => item.code), ['over-broad-command'])
-  assert.deepEqual(overBroad.blockers[0].commands, ['npm exec *'])
-  assert.match(overBroad.blockers[0].message, /npm exec/)
+  const broadBlocker = overBroad.blockers.find((item) => item.code === 'over-broad-command')
+  assert.deepEqual(broadBlocker?.commands, ['npm exec *'])
+  assert.match(broadBlocker.message, /npm exec/)
+  assert.ok(overBroad.blockers.some((item) => item.code === 'ac-command-not-authorized'))
 })
 
 test('G78 S1 对命令链的任一超宽段给出硬阻塞', () => {
