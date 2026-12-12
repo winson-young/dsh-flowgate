@@ -4493,6 +4493,14 @@ for (const [kind, reason, expected] of [
     assert.equal(third.body.id, before.id)
     assert.equal(third.body.stage, before.stage)
   })
+  const snapshot = storedSnapshot(ws, before.id)
+  snapshot.scope.data.in_scope.commands.push('npm * 2>&1')
+  replaceStoredBody(ws, before.id, snapshot)
+  const historicalStatus = await makeHost(ws, sid).tool('flowgate_status', {})
+  check('G78 已冻结的历史清单在状态回执给出逐段提示', () => {
+    assert.equal(historicalStatus.scopeFrozen, true)
+    assert.match(historicalStatus.summary, /已冻结的命令范围过宽.*第 1 段.*列出具体要运行的命令/u)
+  })
 }
 // 四阶段统一配置：旧格式迁移、内置对照、来源优先、局部重置与原子失败。
 

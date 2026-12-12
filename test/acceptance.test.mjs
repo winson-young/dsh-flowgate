@@ -5,7 +5,8 @@ import { normalizeCriteria, acceptanceLedger, annotateEvidenceRejections, assert
 import { assertExclusions } from '../lib/decisions.js'
 import { acceptanceManifestHtml } from '../lib/index.js'
 import { archiveDirectionPoints } from '../lib/subagents.js'
-import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, isBroadCommand, needsOf, resolveExecutable } from '../lib/ecosystems.js'
+import { INLINE_EXEC, PARSE_ONLY, READONLY_VERSION, TEST_COMMAND, ecosystemsFor, needsOf, resolveExecutable } from '../lib/ecosystems.js'
+import { isBroadCommand } from '../lib/shellchain.js'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { projectProfile } from '../lib/profile.js'
 import { tmpdir } from 'node:os'
@@ -358,6 +359,47 @@ test('严格执行规则不收紧体检的测试、宽泛命令和生态依赖�
   assert.deepEqual(overBroad.blockers.map((item) => item.code), ['over-broad-command'])
   assert.deepEqual(overBroad.blockers[0].commands, ['npm exec *'])
   assert.match(overBroad.blockers[0].message, /npm exec/)
+})
+
+test('G78 S1 对命令链的任一超宽段给出硬阻塞', () => {
+  const files = ['src/ui.js']
+  for (const command of [
+    'npm * && npm test',
+    'npm test && npm * && npm run build',
+    'npm test && npm * [packages/web]',
+    'npm * 2>&1 | tail -5 && npm test',
+    'npm test && npm * 2>&1 | tail -5 [packages/web]',
+  ]) {
+    assert.equal(isBroadCommand(command), true, command)
+    const criterion = { ...unit, verification: { ...unit.verification, commands: [command], files } }
+    const { blockers } = scopeReadiness([criterion], [command], files)
+    assert.deepEqual(blockers.filter(({ code }) => code === 'over-broad-command').flatMap(({ commands }) => commands), [command])
+  }
+})
+
+test('G78 S1 对裸星条目给出任意命令的专属提示', () => {
+  const files = ['src/ui.js']
+  const command = '* [packages/web]'
+  const criterion = { ...unit, verification: { ...unit.verification, commands: [command], files } }
+  const { blockers } = scopeReadiness([criterion], [command], files)
+  const blocker = blockers.find(({ code }) => code === 'over-broad-command')
+  assert.deepEqual(blocker?.commands, [command])
+  assert.match(blocker.message, /任意命令/)
+})
+
+test('G78 引号内分隔符和有界命令不触发超宽判定', () => {
+  const files = ['src/ui.js']
+  for (const command of [
+    'git log --grep="fix && notes" && npm test',
+    "git log --grep='fix; notes | summary' && npm test",
+    'npm run * && npm test [packages/web]',
+    'npm test && pnpm run * 2>&1 | tail -5',
+  ]) {
+    assert.equal(isBroadCommand(command), false, command)
+    const criterion = { ...unit, verification: { ...unit.verification, commands: [command], files } }
+    const { blockers } = scopeReadiness([criterion], [command], files)
+    assert.equal(blockers.some(({ code }) => code === 'over-broad-command'), false, command)
+  }
 })
 
 test('带目录的写法相对仓库根解析：宿主进程 cwd 不是仓库根时也不误报', () => {

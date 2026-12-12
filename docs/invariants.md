@@ -94,3 +94,4 @@
 | G75 | 评审发现挂在哪条验收标准上，判定只有一份口径：`decisions.js` 的 `acceptanceIds` / `classifyFinding` 与验收证据同走 `normalizeAc`（合法 + 大写化），编号大小写漂移不改变归属，「对不上标准就降级成建议」只留给真没挂上的；没有调用点又带着错误分支的死代码（如 `canEnter`）直接删除，不从 git 历史捞回 | decisions.js、flow.js、acceptance.js | test/rev06-ac-ownership.test.mjs |
 | G76 | S1 文件清单、文件补录和 S2 写入共用真实位置校验。S1 和补录只接受真实相对路径，根内目录别名在 S2 解析到同一实际文件时才命中精确授权。叶子符号链接、越界、不可核验或位于插件数据目录的目标均拒绝 | scope.js、guard.js、snapshot.js | test/guard.test.mjs、test/scope-append.test.mjs、test/snapshot.test.mjs |
 | G77 | 快照的恢复、启动互斥和清理各自判定准入。清理在同目录预览并确认后，仅处理当前代终态和明确旧代记录。未来代及不可辨认的记录在任何生命周期都保留，同 ID 的内存活流程始终受保护。确认时重新核对候选和快照身份 | index.js、snapshot.js、store.js、sqlite-store.js | test/snapshot.test.mjs、test/integration.test.mjs |
+| G78 | S1 命令体检与命令补录共用执行侧的切分器，逐段校验命令授权。任一段超宽即硬拒。输出收尾和合法目录后缀不影响判定，有界通配仍可用。已冻结旧范围仅在状态回执标注 | scope.js、shellchain.js、index.js | test/command-identity.test.mjs、test/host.test.mjs |

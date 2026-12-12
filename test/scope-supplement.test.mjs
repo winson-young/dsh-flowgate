@@ -14,6 +14,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { scopeDenial, unregisteredToolDenial } from '../lib/guard.js'
 import { scopeReadiness } from '../lib/acceptance.js'
+import { assessCommandSupplement, commandSupplementContext, executionDirectory } from '../lib/scope.js'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const flowAt = (over = {}) => ({
   id: 'f_g69',
@@ -65,4 +69,27 @@ test('G69：验证步骤里「用脚本核对结果」不算要改那个脚本�
   assert.equal(riskOf('改 lib/guard.js，再用 node scripts/build.mjs 看输出'), undefined)
   // 反例：路径紧跟在变更动词后面（中间只隔一个 scope 内文件），仍要报它。
   assert.ok(riskOf('改 scripts/stamp-revisions.mjs 之后跑 npm test'))
+})
+
+test('G78 命令补录在真实子目录拒绝超宽权限并接收具体命令', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'flowgate-g78-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const subdir = join(root, 'web app')
+  mkdirSync(subdir)
+  const flow = flowAt({ cwd: root, scopeCycle: { draft: { commands: [] } } })
+  const context = commandSupplementContext(flow)
+  const directory = executionDirectory(root, subdir)
+
+  const bare = assessCommandSupplement(root, { ...directory, command: '*' }, context)
+  assert.equal(bare.ok, false)
+  assert.equal(bare.code, 'over-broad-command')
+  assert.match(bare.message, /任意命令/)
+
+  const broad = assessCommandSupplement(root, { ...directory, command: 'npm test && npm *' }, context)
+  assert.equal(broad.ok, false)
+  assert.equal(broad.code, 'over-broad-command')
+
+  const specific = assessCommandSupplement(root, { ...directory, command: 'npm test' }, context)
+  assert.equal(specific.ok, true)
+  assert.equal(specific.text, 'npm test [web app]')
 })
