@@ -2141,8 +2141,8 @@ check('PRD 4.5 未知规则 id 被拒绝', () => assert.equal(unknownRule.status
   writeFileSync(join(cwd, 'src', 'config', 'secrets.ts'), 'export const secret = process.env.API_KEY\nexport const rotated = () => secret\nexport const ttl = 60\n')
   const review4 = ctx4.tool('flowgate_review', {
     angles: [{
-      id: 'security',
-      name: '安全',
+      id: 'correctness',
+      name: '正确性',
       verdict: 'blocking',
       // 挂上了验收标准，但文件不在 scope 内：仍然不算阻塞项，且说明 scope 没划够。
       findings: [reviewFinding({ file: 'src/config/secrets.ts', line: 1, severity: 'CRITICAL', ac: 'AC-1', summary: '密钥硬编码', evidence: 'API_KEY' })],

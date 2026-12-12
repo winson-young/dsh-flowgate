@@ -28,7 +28,7 @@ function s3Details(angles) {
 }
 
 function rejectedAngle() {
-  return { id: 'quality', name: '测试质量', findings: [], rejectedFindings: [
+  return { id: 'tests', name: '测试质量', findings: [], rejectedFindings: [
     { index: 0, severity: 'MAJOR', missing: ['kind', 'counter.attempt', 'counter.survived'] },
   ] }
 }
@@ -77,7 +77,7 @@ test('FG-E02：dropped 与 rejectedOnly 不重复报同一角度', () => {
 
 test('FG-E02：details 顺序按角度数组顺序，missing-fields 在 unverified 之后', () => {
   const details = s3Details([
-    { id: 'quality', name: '测试质量', findings: [], rejectedFindings: [{ index: 0, severity: 'MAJOR', missing: ['kind'] }] },
+    { id: 'tests', name: '测试质量', findings: [], rejectedFindings: [{ index: 0, severity: 'MAJOR', missing: ['kind'] }] },
     { id: 'correctness', name: '正确性', findings: [{ severity: 'MINOR', unverified: true, unverifiedReason: 'evidence 标识符 foo 不在 src/a.js 中' }] },
   ])
   // details 按「信号分类」成块 push（未核实先、缺字段后），不强求与角度数组同序；

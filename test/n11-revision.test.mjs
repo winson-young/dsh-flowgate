@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply } from '../lib/index.js'
+import { apply, currentService } from '../lib/index.js'
+import { readSnapshots } from '../lib/snapshot.js'
 import { readEvents as readAudit } from '../lib/store.js'
 
 // ---------------------------------------------------------------------------
@@ -153,7 +154,8 @@ function makeHost(cwd, sessionId) {
   const state = async () => (await request('/api/flowgate/state?sessionId=' + sessionId)).body
   const act = (action, payload) => request('/api/flowgate/action', { sessionId, action, payload })
 
-  return { tools, routes, shell, tool, request, state, act, cwd, followups }
+  const guardTool = (name, args) => guard(execOf(name, args))
+  return { tools, routes, shell, tool, request, state, act, guardTool, cwd, followups }
 }
 
 // 一个工作区同时只允许一条流程：每个用例开自己的目录，互不干扰。
@@ -330,6 +332,104 @@ await check('审计流水：被拦下写 gate.artifact_blocked，请求重提写
   assert.equal(response.status, 200, JSON.stringify(response.body))
   const after = readEvents(host.cwd)
   assert.ok(hasEvent(after, 'gate.revision.requested', { stage: 'S3' }), '审计流水要有 gate.revision.requested：' + JSON.stringify(after.map((e) => e.type)))
+})
+
+async function submitReadAngle(host) {
+  await host.guardTool('read', { file_path: 'src/app.js' })
+  const angle = { id: 'correctness', name: '正确性', verdict: 'pass', findings: [] }
+  const submitted = await host.tool('flowgate_review', { angles: [angle] }, { wait: false })
+  assert.equal(submitted.decision, 'submitted', JSON.stringify(submitted))
+  assert.ok(submitted.gateId, JSON.stringify(submitted))
+  return submitted.gateId
+}
+
+await check('FG-20：空手工评审退回，阶段和落盘报告保持原样', async () => {
+  const host = makeHost(freshCwd(), 'sess-fg20-empty-review')
+  const before = await reachS3(host)
+  const submitEmpty = () => host.tool('flowgate_review', { angles: [] }, { wait: false })
+  const review = await submitEmpty()
+  assert.equal(review.decision, 'needs-revision', JSON.stringify(review))
+  assert.ok(review.revisions?.length > 0, JSON.stringify(review))
+  assert.equal(review.submitted, undefined)
+  assert.equal(review.gateId, undefined)
+  const after = await host.state()
+  assert.equal(after.stage, 'S3')
+  assert.equal(after.gate?.pending, false)
+  assert.deepEqual(after.review ?? null, before.review ?? null)
+  assert.ok(readSnapshots(host.cwd).some((flow) => flow.stage === 'S3'))
+  assert.ok(readSnapshots(host.cwd).every((flow) => !flow.review), '空评审不能写入流程快照')
+
+  const gateId = await submitReadAngle(host)
+  const saved = readSnapshots(host.cwd).find((flow) => flow.review)?.review
+  assert.equal(saved?.angles.length, 1)
+  assert.equal((await submitEmpty()).decision, 'needs-revision')
+  const current = await host.state()
+  assert.equal(current.review?.id, saved.id)
+  assert.equal(current.gate?.pending, true)
+  assert.deepEqual(readSnapshots(host.cwd).find((flow) => flow.review)?.review, saved)
+  const accepted = await host.act('gate', { decision: 'pass', gateId })
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
+  assert.equal(accepted.body.stage, 'S4')
+})
+
+await check('FG-20：只提交未知角度时退回且不落盘', async () => {
+  const host = makeHost(freshCwd(), 'sess-fg20-unknown-angle')
+  await reachS3(host)
+  await host.guardTool('read', { file_path: 'src/app.js' })
+  const angle = { id: 'unknown-angle', name: '正确性', verdict: 'pass', findings: [] }
+  const review = await host.tool('flowgate_review', { angles: [angle] }, { wait: false })
+  assert.equal(review.decision, 'needs-revision', JSON.stringify(review))
+  assert.ok(review.revisions?.length > 0, JSON.stringify(review))
+  assert.equal(review.submitted, undefined)
+  assert.equal((await host.state()).gate?.pending, false)
+  assert.ok(readSnapshots(host.cwd).every((flow) => !flow.review))
+})
+
+await check('FG-20：空报告退件后可从工作台显式跳过并进入 S4', async () => {
+  const host = makeHost(freshCwd(), 'sess-fg20-skip-empty-review')
+  const before = await reachS3(host)
+  assert.notEqual(before.actions?.skipReview?.allowed, true)
+  const review = await host.tool('flowgate_review', { angles: [] }, { wait: false })
+  assert.equal(review.decision, 'needs-revision', JSON.stringify(review))
+
+  const state = await host.state()
+  const skip = state.actions?.skipReview
+  assert.equal(skip?.allowed, true, JSON.stringify(state.actions))
+  const pass = state.actions.passReview
+  assert.equal(pass.allowed, false)
+  const rejected = await host.act(pass.action, pass.payload)
+  assert.equal(rejected.status, 409, JSON.stringify(rejected.body))
+  const skipped = await host.act(skip.action, skip.payload)
+  assert.equal(skipped.status, 200, JSON.stringify(skipped.body))
+  assert.equal(skipped.body.stage, 'S4')
+  const saved = readSnapshots(host.cwd).find((flow) => flow.stage === 'S4')
+  assert.equal(saved?.stages.S3.status, 'skipped_by_user')
+  assert.equal(saved?.stages.S3.gate, 'skipped')
+  assert.equal(saved?.review ?? null, null)
+  assert.ok(hasEvent(readEvents(host.cwd), 'gate.skipped', { stage: 'S3' }))
+})
+
+await check('FG-20：历史空评审无法签收通过，仍可显式跳过', async () => {
+  const id = 'sess-fg20-legacy-review'
+  const host = makeHost(freshCwd(), id)
+  await reachS3(host)
+  const gateId = await submitReadAngle(host)
+  const flow = currentService().get(id)
+  // 模拟旧版本保存过的空报告，保留已打开的门禁及其快照。
+  flow.review = { ...flow.review, angles: [] }
+
+  const rejected = await host.act('gate', { decision: 'pass', gateId })
+  assert.equal(rejected.status, 409, JSON.stringify(rejected.body))
+  assert.match(rejected.body.error, /评审.*角度|空.*评审/)
+  assert.equal((await host.state()).stage, 'S3')
+  assert.equal((await host.state()).gate?.pending, true)
+
+  const skipped = await host.act('gate', { decision: 'skip', gateId })
+  assert.equal(skipped.status, 200, JSON.stringify(skipped.body))
+  assert.equal(skipped.body.stage, 'S4')
+  const receipt = await host.tool('flowgate_wait', { gateId })
+  assert.equal(receipt.decision, 'skip')
+  assert.ok(hasEvent(readEvents(host.cwd), 'gate.skipped', { stage: 'S3' }))
 })
 
 console.log('\n全部通过：' + passed + ' 项')
