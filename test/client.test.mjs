@@ -130,6 +130,63 @@ await check('阶段提示：工作区等待使用摘要阶段与 waitingKind，�
   }
 })
 
+await check('阶段提示：遗留诊断可见，同目录清理建议不拦启动', async () => {
+  const staleLive = { count: 1, ids: ['old'], blocking: false, message: '请切换到记录所属目录，运行 flowgate_cleanup() 预览。' }
+  for (const diagnostics of [{ staleLive }, { workspace: { flow: null, staleLive } }]) {
+    state.view = baseView('S2', { active: false, workspace: { flow: null }, ...diagnostics })
+    const tree = (await render(stageHint, {})).toJSON()
+    assert.ok(flat(tree).includes(staleLive.message))
+    assert.ok(hasButton(tree, '开始需求分析'))
+    assert.equal(nodeByClass(tree, 'fg-hint-stage'), null)
+  }
+})
+
+await check('阶段提示：快照挡路时指出所属目录，不渲染阶段和等待状态', async () => {
+  for (const [snapshotKind, snapshotVersion, relation, expected] of [
+    ['future', 5, 'ancestor', /上级目录.*第 5 代.*插件版本/],
+    ['unknown', 0, 'descendant', /子目录.*备份流程库/],
+  ]) {
+    const blockedBy = { ...workspaceFlow({ stage: 'S3', waiting: true }), snapshotKind, snapshotVersion, relation, cwd: '/projects/example' }
+    // 同会话未载入的 blocker 可以没有 neighbor。
+    state.view = baseView('S2', { active: false, workspace: { flow: null, blockedBy } })
+    const tree = (await render(stageHint, {})).toJSON()
+    const text = flat(tree)
+    assert.match(text, expected)
+    assert.match(text, /暂时无法开始新流程/)
+    assert.doesNotMatch(text, /进行中|等待|flowgate_cleanup/)
+    assert.equal(nodeByClass(tree, 'fg-hint-stage'), null)
+    assert.equal(buttons(tree).length, 0)
+  }
+})
+
+await check('工作台流程记录：非当前代快照行仅展示说明，不提供详情或删除', async () => {
+  const id = hubId('snapshot-demo')
+  const previousMembers = state.members
+  const entries = [
+    { id: 'stale', snapshotKind: 'stale', snapshotVersion: 3, title: '旧代遗留记录', waiting: true },
+    { id: 'future', snapshotKind: 'future', snapshotVersion: 5, title: '未来代记录', finished: true },
+    { id: 'unknown', snapshotKind: 'unknown', snapshotVersion: 0, title: '无法判别的记录', cancelled: true },
+  ]
+  let renderer
+  state.members = [{ id, name: '快照示例工作区', path: '/projects/snapshot-demo', flowCount: entries.length, activeCount: 0, waitingCount: 0, flows: entries }]
+  try {
+    renderer = await render(componentOf('main'), {}, false)
+    await click(buttonByText(renderer.toJSON(), '快照示例工作区'))
+    const tree = renderer.toJSON()
+    const text = flat(tree)
+    assert.match(text, /旧代遗留记录.*flowgate_cleanup.*清理只作用于该目录/u)
+    assert.match(text, /未来代记录.*第 5 代.*插件版本/u)
+    assert.match(text, /无法判别的记录.*备份流程库/u)
+    assert.ok(hasButton(tree, '开始需求分析'))
+    assert.ok(!hasButton(tree, '继续流程'))
+    assert.equal(buttons(tree).some((button) => /旧代遗留记录|未来代记录|无法判别的记录|删除/.test(flat(button))), false)
+    assert.doesNotMatch(text, /等你确认|S1 · 0%/)
+  } finally {
+    if (renderer) await act(async () => { renderer.unmount() })
+    state.members = previousMembers
+  }
+})
+
 await check('阶段提示：workspace 空摘要不回退，入口始终保留', async () => {
   for (const workspace of [{ flow: null }, {}, null]) {
     state.view = baseView('S2', { workspace })

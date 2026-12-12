@@ -191,7 +191,7 @@
     },
     {
       "name": "flowgate_cleanup",
-      "descriptionHead": "预览当前工作区已结束流程的清理清单。",
+      "descriptionHead": "预览当前工作区已结束流程与旧代遗留记录的清理清单。",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -212,6 +212,7 @@
           "latest",
           "message",
           "skipped",
+          "staleLiveCount",
           "status",
           "titles"
         ],
@@ -239,6 +240,9 @@
             "type": "string"
           },
           "skipped": {
+            "type": "number"
+          },
+          "staleLiveCount": {
             "type": "number"
           },
           "status": {
@@ -1919,6 +1923,33 @@
                     "items": {
                       "type": "string"
                     }
+                  }
+                }
+              },
+              "staleLive": {
+                "type": "object",
+                "required": [
+                  "blocking",
+                  "count",
+                  "ids",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "blocking": {
+                    "type": "boolean"
+                  },
+                  "count": {
+                    "type": "number"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "message": {
+                    "type": "string"
                   }
                 }
               },

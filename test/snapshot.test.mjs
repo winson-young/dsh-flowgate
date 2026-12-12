@@ -308,7 +308,7 @@ test('第二条审计写入失败回滚快照和本事务全部事件', (t) => {
 
 const cleanupSession = 'sess_cleanup'
 const cleanupFields = [
-  'status', 'message', 'count', 'bytes', 'earliest', 'latest', 'titles', 'skipped', 'deleted', 'confirmation',
+  'status', 'message', 'count', 'bytes', 'earliest', 'latest', 'titles', 'skipped', 'staleLiveCount', 'deleted', 'confirmation',
 ].sort()
 
 function cleanupTool(cwd) {
@@ -520,6 +520,72 @@ test('清理只认本目录库里的终态行：读不出来与认不得的行�
   assert.deepEqual(readSnapshots(cwd, problems), [])
   assert.ok(problems.some(({ reason }) => reason === 'future-version'))
 })
+test('G77 / FG-15 清理只预览并删除本目录的历史终态和旧代活行', async (t) => {
+  const root = temp(t)
+  const cwd = join(root, 'workspace')
+  const child = join(cwd, 'child')
+  mkdirSync(child, { recursive: true })
+  const previousHome = process.env.DSH_FLOWGATE_HOME
+  process.env.DSH_FLOWGATE_HOME = join(root, 'home')
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
+    else process.env.DSH_FLOWGATE_HOME = previousHome
+  })
+  const terminal = { finished: true }
+  const stale = { schemaVersion: FLOW_SNAPSHOT_VERSION - 1 }
+  const active = seedCleanupFlow(cwd, '当前代活行')
+  const ended = seedCleanupFlow(cwd, '当前代终态', terminal)
+  const oldActive = seedCleanupFlow(cwd, '旧代活行', stale)
+  const oldEnded = seedCleanupFlow(cwd, '旧代终态', { ...terminal, ...stale })
+  const futureActive = seedCleanupFlow(cwd, '未来代活行', { schemaVersion: FLOW_SNAPSHOT_VERSION + 1 })
+  const futureEnded = seedCleanupFlow(cwd, '未来代终态', { ...terminal, schemaVersion: FLOW_SNAPSHOT_VERSION + 1 })
+  const unknown = createFlow({ sessionId: cleanupSession, cwd, title: '无法辨认代数' })
+  const missing = createFlow({ sessionId: cleanupSession, cwd, title: '缺失代数' })
+  seedStored(cwd, unknown.id, JSON.stringify({ ...unknown, schemaVersion: String(FLOW_SNAPSHOT_VERSION - 1) }))
+  seedStored(cwd, missing.id, JSON.stringify({ ...missing, schemaVersion: undefined }))
+  const brokenId = 'fg15-broken'
+  seedStored(cwd, brokenId, '{broken')
+  const parentActive = seedCleanupFlow(root, '父目录旧代活行', stale)
+  const childActive = seedCleanupFlow(child, '子目录旧代活行', stale)
+  const cleanup = cleanupTool(cwd)
+
+  const preview = await cleanup()
+  assert.equal(preview.status, 'preview', preview.message)
+  assert.equal(preview.count, 3)
+  assert.equal(preview.staleLiveCount, 1)
+  assert.equal(preview.skipped, 5, '未来代、不可辨认代数与坏 JSON 各自计入；当前代活行正常排除')
+  assert.equal(preview.bytes, storedFlowBytes(cwd, [ended, oldActive, oldEnded]))
+  assert.deepEqual([...preview.titles].sort(), [ended.title, '【旧代遗留】' + oldActive.title, '【旧代遗留】' + oldEnded.title].sort())
+  assert.ok(preview.confirmation)
+  assert.equal(storedRows(cwd), 9, '预览保留全部行')
+
+  const db = new DatabaseSync(join(storeRoot(), DATABASE_NAME))
+  try {
+    // 预览后原地改遗留活行的内容，连清单显示的标题也改变，旧令牌必须失效。
+    assert.equal(db.prepare('UPDATE flows SET body = json_set(body, ?, ?) WHERE id = ?')
+      .run('$.title', '已改的旧代活行', oldActive.id).changes, 1)
+    const changed = await cleanup({ confirmation: preview.confirmation })
+    assert.equal(changed.status, 'stale', changed.message)
+    assert.equal(changed.deleted, 0)
+    assert.equal(storedRows(cwd), 9)
+
+    const renewed = await cleanup()
+    assert.ok(renewed.titles.includes('【旧代遗留】已改的旧代活行'))
+    assert.notEqual(renewed.confirmation, preview.confirmation)
+    const deleted = await cleanup({ confirmation: renewed.confirmation })
+    assert.equal(deleted.status, 'deleted', deleted.message)
+    assert.equal(deleted.deleted, 3)
+    assert.equal(deleted.staleLiveCount, 1)
+    const exists = db.prepare('SELECT count(*) AS n FROM flows WHERE id = ?')
+    for (const { id } of [ended, oldActive, oldEnded]) assert.equal(exists.get(id).n, 0, id)
+    for (const { id } of [active, futureActive, futureEnded, unknown, missing, parentActive, childActive, { id: brokenId }]) {
+      assert.equal(exists.get(id).n, 1, id)
+    }
+  } finally {
+    db.close()
+  }
+})
+
 function advisory(file, summary) {
   const finding = { file, resolvedFile: file, line: 1, summary, severity: 'MINOR', kind: 'design', ac: 'AC-1',
     blocking: false, fileInScope: true, acMatched: true }

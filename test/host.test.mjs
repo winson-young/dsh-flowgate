@@ -6036,6 +6036,89 @@ for (const [kind, reason, expected] of [
   }
 }
 
+// FG-15：库里仍标为活跃的旧代快照只给遗留提示；未来代和不可辨认的行沿用目录闸。
+await checkAsync('G77 / FG-15 冷启动区分跨目录的遗留活行与仍需阻塞的活行', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'flowgate-fg15-start-'))
+  const previousHome = process.env.DSH_FLOWGATE_HOME
+  process.env.DSH_FLOWGATE_HOME = join(root, 'home')
+  const assertStale = (stale, id) => {
+    assert.deepEqual({ count: stale?.count, ids: stale?.ids, blocking: stale?.blocking }, {
+      count: 1, ids: [id], blocking: false,
+    })
+    assert.ok(stale.message.trim())
+  }
+  try {
+    for (const kind of ['旧代', '未来代', '缺失代数', '无效代数', '坏 JSON']) {
+      for (const relation of ['same', 'ancestor', 'descendant']) {
+        const parent = join(root, kind, relation)
+        const child = join(parent, 'child')
+        mkdirSync(child, { recursive: true })
+        const storedCwd = relation === 'descendant' ? child : parent
+        const startCwd = relation === 'ancestor' ? child : parent
+        const storedSession = 'fg15-stored-' + kind + '-' + relation
+        const startSession = 'fg15-start-' + kind + '-' + relation
+        const initial = makeHost(storedCwd, storedSession)
+        const { flowId } = await initial.tool('flowgate_start', { title: kind })
+        const { storageRevision, ...raw } = storedSnapshot(storedCwd, flowId)
+        if (kind === '旧代') raw.schemaVersion = FLOW_SNAPSHOT_VERSION - 1
+        if (kind === '未来代') raw.schemaVersion = FLOW_SNAPSHOT_VERSION + 1
+        if (kind === '缺失代数') delete raw.schemaVersion
+        if (kind === '无效代数') raw.schemaVersion = String(FLOW_SNAPSHOT_VERSION - 1)
+        const body = kind === '坏 JSON' ? '{broken' : JSON.stringify(raw)
+        withTestDatabase((db) => {
+          assert.equal(db.prepare('UPDATE flows SET body = ? WHERE id = ? AND live = 1').run(body, flowId).changes, 1)
+        })
+
+        const restarted = makeHost(startCwd, startSession)
+        const readView = () => restarted.request('/api/flowgate/state?sessionId=' + encodeURIComponent(startSession))
+        const before = await readView()
+        assert.equal(before.status, 200, JSON.stringify(before.body))
+        assert.equal(before.body.active, false)
+        assert.equal(before.body.workspace.flow, null)
+        if (kind === '旧代') {
+          assert.equal(before.body.workspace.blockedBy, null)
+          assert.deepEqual(before.body.workspace.neighbors, [])
+          assertStale(before.body.staleLive, flowId)
+          assert.deepEqual(before.body.workspace.staleLive, before.body.staleLive)
+          const status = await restarted.tool('flowgate_status', {})
+          assert.equal(status.active, false)
+          assert.deepEqual(status.health.staleLive, before.body.staleLive)
+          if (relation === 'same') {
+            assert.ok(status.health.loadProblems.some(({ file, reason }) => file === flowId && reason === 'stale-version'))
+          }
+        } else {
+          assert.equal(before.body.staleLive, undefined)
+          assert.equal(before.body.workspace.blockedBy.relation, relation)
+        }
+
+        const started = await restarted.request('/api/flowgate/action', {
+          sessionId: startSession, action: 'start', payload: { title: 'FG-15 测试开工' },
+        })
+        if (kind === '旧代') {
+          assert.equal(started.status, 200, JSON.stringify(started.body))
+          assert.equal(started.body.stage, 'S1')
+          assert.notEqual(started.body.id, flowId)
+          const after = await readView()
+          assert.equal(after.body.active, true)
+          assert.equal(after.body.id, started.body.id)
+          assertStale(after.body.staleLive, flowId)
+        } else {
+          assert.equal(started.status, 409, JSON.stringify(started.body))
+          assert.equal(started.body.code, 'workspace-busy')
+          assert.equal(started.body.blockedBy.relation, relation)
+        }
+        withTestDatabase((db) => {
+          assert.equal(db.prepare('SELECT body FROM flows WHERE id = ? AND live = 1').get(flowId)?.body, body)
+        })
+      }
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_FLOWGATE_HOME
+    else process.env.DSH_FLOWGATE_HOME = previousHome
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 // G09：历史详情必须按流程自己的 id 取。同一个会话开了新流程之后，
 // 再按 sessionId 问只会拿到新的那条——用户以为在翻旧账，看的却是今天的。
 {

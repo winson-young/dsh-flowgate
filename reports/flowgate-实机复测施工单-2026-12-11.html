@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：14 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-14，记录只读豁免、评审越过留痕、内联命令拒绝指引和文件真实位置核验的修复与待复测项。</p>
+  <h1>Flowgate 实机复测汇总：15 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-15，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验及旧代快照处理的修复与待复测项。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>14</b>条工单 · 含 4 条补录</div>
-    <div><b>5 / 6 / 3</b>P1 / P2 / P3</div>
+    <div><b>15</b>条工单 · 含 5 条补录</div>
+    <div><b>6 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a> 和 <a href="#FG-14">FG-14</a> 分别已修复于 0.3.119、0.3.120、0.3.121 和 0.3.122，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a> 和 <a href="#FG-15">FG-15</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122 和 0.3.123，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>14 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>15 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -360,6 +360,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-12">FG-12</a></td><td><b>已修复 0.3.120 · 待实机复测。</b> 结项时保留 S3 带风险继续与跳过评审的事实</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p2">P2</span></td><td><a href="#FG-13">FG-13</a></td><td><b>已修复 0.3.121 · 待实机复测。</b> 内联命令的拒绝指引曾指向不可用的命令清单</td><td><span class="tag stage">全程</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-14">FG-14</a></td><td><b>已修复 0.3.122 · 待实机复测。</b> 文件清单、补录与写入统一核验真实位置</td><td><span class="tag stage">S1 / S2</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-15">FG-15</a></td><td><b>已修复 0.3.123 · 待实机复测。</b> 旧代快照的启动判定与确认清理</td><td><span class="tag stage">启动 / 清理</span></td><td><span class="tag src">补录</span></td></tr>
   </tbody>
 </table>
 
@@ -975,6 +976,32 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-15" data-id="FG-15" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-15</span>
+    <span class="tag p1">P1 · 高</span>
+    <span class="tag stage">启动 / 清理</span>
+    <span class="tag src">补录</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.123 · 待实机复测">已修复 0.3.123 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">旧代快照的启动判定与确认清理</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">现象</b>升级后，旧代快照已无法恢复，旧代记录的活跃标记仍可能拦住重叠目录的启动，旧版清理又无法将该记录列入候选。</p>
+    <p><b class="lbl">修复记录</b>0.3.123 允许当前代终态和明确旧代记录进入同目录的确认清理。未来代和不可辨认的记录在所有生命周期下均保留。内存中的实际活流程始终受保护。流程快照为第 4 代，结项证据为第 7 版格式。</p>
+    <p><b class="lbl">实机复测</b></p>
+    <ol class="repro">
+      <li>用隔离工作区与独立流程库建立第 4 代活流程及终态记录、第 3 代活跃及终态记录、未来代及不可辨认记录。未来代与不可辨认记录均覆盖落盘活跃和终态。在清理前对第 4 代结项快照核验第 7 版证据。</li>
+      <li>重启后核对同目录及父子目录的启动提示和启动结果。第 4 代、未来代及不可辨认的活跃记录均应阻挡，单独存在的明确旧代活跃记录应允许启动。</li>
+      <li>在同目录预览清理，核对仅列出第 4 代终态与明确旧代记录。同 ID 在内存仍实际活跃时必须保留。预览后改变候选应使旧令牌失效，重新预览并确认后，仅删除该目录内仍符合条件的候选。</li>
+      <li>核对父子目录的快照、当前活流程、未来代及不可辨认记录仍保留。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-15-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-15-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -987,6 +1014,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>FG-12</td><td>待实机复测带风险继续、跳过评审、重启和退回后当前与历史记录，以及 S4 回执和第 7 版结项证据。</td></tr>
     <tr><td>FG-13</td><td>待实机复测内联命令的永久拒绝与清单拒收、仓库脚本批准执行、静态核对与运行证据的区分，以及 <code>--output</code> 的文件工具指引。</td></tr>
     <tr><td>FG-14</td><td>待实机复测 S1 清单、S2 补录与写入的真实位置校验，以及第 3 代快照拒载和第 7 版证据核验。</td></tr>
+    <tr><td>FG-15</td><td>待实机复测目录互斥、同目录确认清理、未来及不可辨认记录的保留、内存活流程保护与第 7 版证据核验。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>
