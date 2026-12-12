@@ -629,6 +629,45 @@ test('FG-04：用户显式接受风险后，结项证据保留 risk_accepted 与
   assert.equal(evidence.evidence.review.openDefects, 0)
 })
 
+for (const mode of ['auto', 'manual']) {
+  test('FG-22：有待补命令时仍按 ' + mode + ' 门禁模式推进', async (t) => {
+    const cwd = freshCwd()
+    t.after(() => rmSync(cwd, { recursive: true, force: true }))
+    const host = makeHost(cwd, 'sess-fg22-' + mode)
+    await host.tool('flowgate_start', { brief: '验证待补命令与门禁状态', preset: 'fast' })
+    assert.equal((await host.action('setGateMode', { mode: 'auto' })).status, 200)
+    const doc = await host.tool('flowgate_doc', { html: '<p>需求</p>', scope: cleanScope(), ...GRILL })
+    assert.equal(doc.decision, 'approve', JSON.stringify(doc))
+    assert.equal((await host.action('setGateMode', { mode })).status, 200)
+    assert.match(host.commandDenial('npm test'), /此命令未获授权.*待补清单/s)
+
+    const before = await host.tool('flowgate_status')
+    assert.equal(before.stage, 'S2')
+    assert.deepEqual(before.pendingCommands.map(({ command }) => command), ['npm test'])
+    if (mode === 'auto') {
+      assert.match(before.summary, /^在等：无$/m)
+      assert.match(before.summary, /^下一步：.*flowgate_gate/m)
+    }
+
+    const receipt = await host.tool('flowgate_gate', { summary: '开发完成' })
+    const status = await host.tool('flowgate_status')
+    assert.deepEqual(status.pendingCommands, before.pendingCommands)
+    assert.doesNotMatch(status.summary, /^(?:在等|下一步)：.*(?:待补命令|flowgate_commands)/m)
+    if (mode === 'auto') {
+      assert.equal(receipt.decision, 'pass', JSON.stringify(receipt))
+      assert.equal(receipt.autoPassed, true)
+      assert.equal(status.stage, 'S3')
+      assert.match(status.summary, /^下一步：.*flowgate_review/m)
+    } else {
+      assert.equal(receipt.decision, 'submitted', JSON.stringify(receipt))
+      assert.ok(receipt.gateId)
+      assert.equal(status.stage, 'S2')
+      assert.match(status.summary, /^在等：用户签收$/m)
+      assert.match(status.summary, /^下一步：.*flowgate_wait/m)
+    }
+  })
+}
+
 for (const terminal of ['passed', 'cancelled']) {
   test('FG-03：结项证据记录未决定和明确不补的命令（' + terminal + '）', async (t) => {
     const cwd = freshCwd()
@@ -653,13 +692,18 @@ for (const terminal of ['passed', 'cancelled']) {
     assert.equal(before.stage, 'S4')
     assert.match(host.commandDenial('npm test'), /此命令未获授权/)
     assert.match(host.commandDenial('npm run test:extra'), /此命令未获授权.*待补清单/s)
-    const declined = await host.tool('flowgate_commands', { action: 'decline', commands: ['npm run test:extra'] })
+    const candidate = (await host.state()).pendingCommands.find(({ command }) => command === 'npm run test:extra')
+    assert.ok(candidate?.selectionKey)
+    const declined = await host.tool('flowgate_commands', { action: 'decline', commands: [candidate.selectionKey] })
     assert.equal(declined.changed, true)
     assert.equal(declined.remaining, 1)
     assert.match(host.commandDenial('npm run test:extra'), /此命令未获授权/)
     const status = await host.tool('flowgate_status')
     assert.deepEqual(checkToolOutput(host.definition('flowgate_status'), status), [])
     assert.deepEqual(status.pendingCommands, (await host.state()).pendingCommands)
+    assert.deepEqual(status.declinedCommands.map(({ command, dir, stage, selectionKey, uncoveredAcs }) => ({
+      command, dir, stage, selectionKey, uncoveredAcs,
+    })), [{ command: 'npm run test:extra', dir: '.', stage: 'S4', selectionKey: candidate.selectionKey, uncoveredAcs: [] }])
     assert.deepEqual(status.pendingCommands.map(({ command, stage }) => ({ command, stage })), [{ command: 'npm test', stage: 'S2' }])
 
     if (terminal === 'cancelled') {

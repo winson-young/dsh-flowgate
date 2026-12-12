@@ -242,8 +242,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
 
 <header class="hero">
   <p class="eyebrow">实测复盘 · 施工单</p>
-  <h1>Flowgate 实机复测汇总：21 条工单</h1>
-  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-21，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验、冷恢复状态回执、脚本通配授权边界、自动化验收的真实执行证据、空评审报告及 S1 验收标准文件声明的修复与待复测项。</p>
+  <h1>Flowgate 实机复测汇总：22 条工单</h1>
+  <p class="lede">子智能体在 0.3.107 上独立走完一条 fast / 自动通过全流程（S1 → 结项，人工点按 0 次），把 11 条现场观察归并为 10 张工单，工单卡记录回执原文、根因线索、复现步骤、技术解析、产品经理话和修复方向。其后补录 FG-11 至 FG-21，记录只读豁免、评审越过留痕、内联命令拒绝指引、文件真实位置核验、旧代快照处理、超宽命令授权校验、冷恢复状态回执、脚本通配授权边界、自动化验收的真实执行证据、空评审报告及 S1 验收标准文件声明的修复与待复测项。 <a href="#FG-22">FG-22</a> 记录 FG-03 复测中留下的门禁与状态首屏问题。</p>
   <div class="meta">
     <span class="chip"><span class="dot"></span>生成 <b>2026-12-11</b></span>
     <span class="chip">插件 <b>0.3.107</b></span>
@@ -256,8 +256,8 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
     <span class="chip">人工点按 <b>0 次</b></span>
   </div>
   <div class="kpi">
-    <div><b>21</b>条工单 · 含 11 条补录</div>
-    <div><b>12 / 6 / 3</b>P1 / P2 / P3</div>
+    <div><b>22</b>条工单 · 含 12 条补录</div>
+    <div><b>13 / 6 / 3</b>P1 / P2 / P3</div>
     <div><b>4 / 4</b>门禁自动放行</div>
     <div><b>1 次</b>auto-blocked</div>
     <div><b>0 次</b>人工点按</div>
@@ -269,7 +269,7 @@ details.evidence[open] { box-shadow: 0 2px 10px rgba(15, 30, 50, .06); }
   <b>证据口径。</b>本轮由子智能体以独立会话执行，主会话只负责创建任务，并在事后用 <code>flowgate_evidence</code> 独立读回结项证据。原始记录在 <code>C:/Users/lonsdor/AppData/Local/Temp/flowgate-run-2026-12-11.md</code>（93 行）；演示产物 <code>docs/testbed-note-2026-12-11.md</code>（46 行）与 <code>scripts/verify-experience-2026-12-11.mjs</code>（31 行）是当时的一次性演练产物，现已清理。下文引用保留当时的路径与行号。复测时可新建等价的演练文件，按各工单的步骤核对行为。客户端 UI 与手动签收未参与本轮，未覆盖项单列在文末。
 </div>
 
-<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a>、<a href="#FG-17">FG-17</a>、<a href="#FG-18">FG-18</a>、<a href="#FG-19">FG-19</a>、<a href="#FG-20">FG-20</a> 和 <a href="#FG-21">FG-21</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124、0.3.125、0.3.126、0.3.127、0.3.128 和 0.3.129，待实机复测。</div>
+<div class="callout ok"><b>施工进度。</b>FG-01 已修复于 0.3.108，0.3.109 移除旧流程兼容，待实机复测。补录的 <a href="#FG-11">FG-11</a>、<a href="#FG-12">FG-12</a>、<a href="#FG-13">FG-13</a>、<a href="#FG-14">FG-14</a>、<a href="#FG-15">FG-15</a>、<a href="#FG-16">FG-16</a>、<a href="#FG-17">FG-17</a>、<a href="#FG-18">FG-18</a>、<a href="#FG-19">FG-19</a>、<a href="#FG-20">FG-20</a> 和 <a href="#FG-21">FG-21</a> 分别已修复于 0.3.119、0.3.120、0.3.121、0.3.122、0.3.123、0.3.124、0.3.125、0.3.126、0.3.127、0.3.128 和 0.3.129，待实机复测。<a href="#FG-22">FG-22</a> 已修复于 0.3.130，待实机复测。</div>
 
 <h2>1 · 走查基线<small>这条流程的真实形态</small></h2>
 <table class="kv2">
@@ -342,7 +342,7 @@ pointCounts: total 0
 diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-12-11.mjs (31 行)</pre>
 </details>
 
-<h2>4 · 工作清单<small>21 条工单一览，点编号跳转</small></h2>
+<h2>4 · 工作清单<small>22 条工单一览，点编号跳转</small></h2>
 <table class="work-list">
   <thead><tr><th style="width:4.2rem">优先级</th><th style="width:4.6rem">工单</th><th>问题一句话</th><th style="width:4rem">阶段</th><th style="width:6.6rem">来源</th></tr></thead>
   <tbody>
@@ -367,6 +367,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-19">FG-19</a></td><td><b>已修复 0.3.127 · 待实机复测。</b> 自动化验收通过须有真实成功执行</td><td><span class="tag stage">S3 / S4</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-20">FG-20</a></td><td><b>已修复 0.3.128 · 待实机复测。</b> 空评审报告不能通过</td><td><span class="tag stage">S3</span></td><td><span class="tag src">补录</span></td></tr>
     <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-21">FG-21</a></td><td><b>已修复 0.3.129 · 待实机复测。</b> S1 漏报验收标准声明的清单外改动</td><td><span class="tag stage">S1</span></td><td><span class="tag src">补录</span></td></tr>
+    <tr><td><span class="tag p1">P1</span></td><td><a href="#FG-22">FG-22</a></td><td><b>已修复 0.3.130 · 待实机复测。</b> 待补命令占据状态首屏的等待位置</td><td><span class="tag stage">全程 / S2</span></td><td><span class="tag src"><a href="#FG-03">FG-03</a> 复测</span></td></tr>
   </tbody>
 </table>
 
@@ -549,6 +550,7 @@ diff: docs/testbed-note-2026-12-11.md (46 行), scripts/verify-experience-2026-1
       <li><code>lib/guard.js:1001</code> — 被拒命令进入待补队列。</li>
     </ul>
     <p><b class="lbl">修复记录</b>0.3.112 的自动门禁按阶段判据推进。工作台与状态工具共用待补清单，结项证据记录处置结果。</p>
+    <p><b class="lbl">后续工单</b>两种模式的待决口径、状态首屏顺序和明确不补的命令回执见 <a href="#FG-22">FG-22</a>。</p>
     <p class="pm"><b class="lbl">产品经理话</b>选「自动通过」后，「完成开发」按开发门禁的条件推进。超范围命令仍被拒绝，待补卡可以用来补录或明确不补，Agent 也能从状态回执查到同一清单。结项证据会记录尚未决定和明确不补的命令。</p>
     <details class="evidence"><summary>回执原文<span>E2 + E3 · 被拒命令与 auto-blocked</span></summary><pre class="q">此命令未获授权：npm run test:ledger
 这条命令已记进待补清单。用户下次到门禁时会看到它并决定补不补。
@@ -1149,6 +1151,32 @@ assumptions：……（未在回执正文展示）</pre></details>
   </div>
 </article>
 
+<article class="card" id="FG-22" data-id="FG-22" data-priority="p1">
+  <div class="ch">
+    <span class="rid">FG-22</span>
+    <span class="tag p1">P1</span>
+    <span class="tag stage">全程 / S2</span>
+    <span class="tag src">FG-03 复测派生</span>
+    <span class="status" data-status="partial" data-fixed-label="已修复 0.3.130 · 待实机复测">已修复 0.3.130 · 待实机复测</span>
+  </div>
+  <h3 class="rt" tabindex="-1">待补命令占据状态首屏的等待位置</h3>
+  <div class="body">
+    <p class="obs"><b class="lbl">复测残留</b>0.3.112 恢复了自动推进和待补清单可见性，状态首屏仍可能把待补命令显示为正在等待的事项，抢占实际阻塞和可用下一步的位置。工具回执也缺少明确不补的命令清单。原始问题与首次修复见 <a href="#FG-03">FG-03</a>。</p>
+    <p><b class="lbl">修复记录</b>手动与自动模式均把待补命令列为待决。命令保持拒绝，单有待补命令不阻塞门禁。待补文件只在 S2 阻塞门禁。状态首屏优先显示实际阻塞及其可用的下一步。</p>
+    <p><b class="lbl">验收口径</b><code>flowgate_status</code> 通过 <code>declinedCommands</code> 列出明确不补的命令，并提示潜在关联的验收项。关联供核对，实际证据覆盖由验收账本判定。规则见 <a href="../docs/invariants.md#g84">G84</a> 和 <a href="../CHANGELOG.md#03130">0.3.130 版本记录</a>。</p>
+    <p><b class="lbl">实机复测</b>待在加载 0.3.130 的真实宿主和工作台中核对。</p>
+    <ol class="repro">
+      <li>手动和自动模式各跑一次。S2 执行清单外命令并保留待决。核对命令拒绝、工具和工作台可见，并验证手动模式可正常签收，自动模式可按该阶段判据推进。</li>
+      <li>让待补命令与待补文件或其他实际阻塞并存。核对首屏优先显示实际阻塞及其可用下一步，命令继续列为待决。分别核对待补文件在 S2 阻塞及 S2 之外可按原门禁判据推进。</li>
+      <li>将待补命令明确标为不补，核对它从 <code>pendingCommands</code> 移入 <code>declinedCommands</code>。核对潜在关联验收项的提示，并用已有有效证据或替代证据核对实际验收状态仍按账本判定。</li>
+    </ol>
+    <div class="tracking">
+      <label><input type="checkbox" data-k="FG-22-fix" checked> 已修复</label>
+      <label><input type="checkbox" data-k="FG-22-check"> 已复测</label>
+    </div>
+  </div>
+</article>
+
 <h2>8 · 未覆盖项与下一步<small>本轮没证明的事</small></h2>
 <table class="kv2">
   <tbody>
@@ -1168,6 +1196,7 @@ assumptions：……（未在回执正文展示）</pre></details>
     <tr><td>FG-19</td><td>待实机复测同命令同目录的最近一次执行、500 条事件窗口、失败断言、静默成功及各独立验收分支。</td></tr>
     <tr><td>FG-20</td><td>待实机复测手动及自动模式拒绝空评审、启用角度的部分报告仍可签收，以及明确跳过的留痕。</td></tr>
     <tr><td>FG-21</td><td>待实机复测 S1 的文件双向匹配、越界风险回执、两种模式的退件和修正后推进，以及省略或留空 <code>verification.files</code> 的行为。</td></tr>
+    <tr><td><a href="#FG-22">FG-22</a></td><td>待实机复测两种门禁模式、仅 S2 待补文件阻塞、状态首屏优先级，以及明确不补和潜在关联验收项的工具回执。</td></tr>
     <tr><td>下一步</td><td>先修 FG-01 / FG-02，再按批次 2 处理自动模式三条；修完用「复测口径」跑 fast + strict 两条全流程，并补客户端手动签收。</td></tr>
   </tbody>
 </table>

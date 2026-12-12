@@ -1608,6 +1608,7 @@
           "clientRevision",
           "clientStatus",
           "cwd",
+          "declinedCommands",
           "diskModuleRevision",
           "finished",
           "health",
@@ -1844,6 +1845,40 @@
           },
           "cwd": {
             "type": "string"
+          },
+          "declinedCommands": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "command",
+                "dir",
+                "selectionKey",
+                "stage",
+                "uncoveredAcs"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "command": {
+                  "type": "string"
+                },
+                "dir": {
+                  "type": "string"
+                },
+                "selectionKey": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string"
+                },
+                "uncoveredAcs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
           },
           "diskModuleRevision": {
             "type": "string"

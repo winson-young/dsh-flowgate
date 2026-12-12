@@ -266,7 +266,8 @@ test('默认链路把元测试自己接在最后，并复用同一份 TAP 完成
   // 每个 test:* 都指向 run-tests --only：单跑与全量共用一条入口，隔离才只有一份实现。
   assert.equal(manifest.scripts['test:ask'], 'node scripts/run-tests.mjs --only ask')
   assert.equal(manifest.scripts['test:ask-native'], 'node scripts/run-tests.mjs --only ask-native')
-  assert.equal(suites.length, 67 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
+  assert.ok(suiteFor('status-wait'), '默认链路应当包含状态等待项回归')
+  assert.equal(suites.length, 68 + (existsSync(join(root, 'test/publish.test.mjs')) ? 1 : 0))
 })
 
 test('--only 只跑点名的套件，拼错名字不静默通过', () => {

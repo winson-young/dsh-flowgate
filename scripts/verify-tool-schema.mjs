@@ -134,6 +134,11 @@ export function checkToolSchemas(definitions) {
     const output = definition.output?.schema
     if (output !== undefined) checkSchemaNode(output, label + '.output.schema', violations)
     if (label === 'flowgate_status') {
+      for (const key of ['pendingCommands', 'declinedCommands']) {
+        if (output?.properties?.[key]?.type !== 'array' || !output?.required?.includes(key)) {
+          violations.push(label + '.output.schema 必须声明必填数组 ' + key + '（G84）')
+        }
+      }
       const diagnostics = output?.properties?.health?.properties?.loadProblems?.items
       if (diagnostics?.additionalProperties !== true) {
         violations.push(label + '.output.schema.properties.health.properties.loadProblems.items.additionalProperties 必须为 true（G79）')
